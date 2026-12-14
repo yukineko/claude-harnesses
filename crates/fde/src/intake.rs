@@ -1,9 +1,10 @@
 //! `fde intake --task <ID> --spec <SPEC> [TARGET]` and `fde intake done
 //! [TARGET]` (docs/DESIGN-fde-stage3-flow-integration.md pieces 8 and 9).
 //!
-//! `intake` claims the backlog task for this session (`backlog next --claim`;
-//! the CLI has no claim-by-id, so a claim of a different task is released
-//! again and refused), registers the target exactly like `fde begin --spec`
+//! `intake` claims exactly the named backlog task for this session
+//! (`backlog next --claim --id <ID>`; fde-t17 R3: a task that cannot be claimed
+//! makes backlog exit 1 and nothing is claimed; a bare `next --claim`, which
+//! hands out the queue head, is never run), registers the target exactly like `fde begin --spec`
 //! ([`crate::ratify::begin`]), and records the link in the target's state dir
 //! (`intake.json`: task id, hashkey, session id, the directory `backlog` ran in).
 //!
@@ -130,6 +131,9 @@ enum Ran {
     Ok(String),
     /// Could not be run, or did not exit 0 (reason).
     Failed(String),
+    /// Ran and exited exactly 1 (backlog's "refused" exit; reason). Callers
+    /// that do not distinguish it treat it like [`Ran::Failed`].
+    Exit1(String),
 }
 
 fn run_backlog(dir: &Path, args: &[&str]) -> Ran {
@@ -149,14 +153,19 @@ fn run_backlog(dir: &Path, args: &[&str]) -> Ran {
         Err(e) => return Ran::Failed(format!("cannot run {}: {e}", exe.display())),
     };
     if !out.status.success() {
-        return Ran::Failed(format!(
+        let why = format!(
             "`backlog {}` exited {}: {}",
             args.join(" "),
             out.status
                 .code()
                 .map_or_else(|| "by signal".to_owned(), |c| c.to_string()),
             String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        );
+        return if out.status.code() == Some(1) {
+            Ran::Exit1(why)
+        } else {
+            Ran::Failed(why)
+        };
     }
     match String::from_utf8(out.stdout) {
         Ok(s) => Ran::Ok(s),
@@ -172,12 +181,18 @@ fn say(msg: impl std::fmt::Display) {
 fn unclaim(dir: &Path, id: &str) -> Result<(), String> {
     match run_backlog(dir, &["unclaim", id]) {
         Ran::Ok(_) => Ok(()),
-        Ran::Failed(why) => Err(why),
+        Ran::Failed(why) | Ran::Exit1(why) => Err(why),
     }
 }
 
 /// `fde intake`. Exit codes: 0 ok, 1 refused, 2 undetermined.
 pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -> i32 {
+    // fde-t17 R1: a primary work tree shared with linked worktrees is never a
+    // target; refused before anything is claimed or registered.
+    if let Some((code, msg)) = crate::delegate::shared_primary_refusal(&target.root) {
+        say(format!("fde intake: {msg}"));
+        return code;
+    }
     let Some(session) = owner::session_id() else {
         say("fde intake: the calling session id (CLAUDE_CODE_SESSION_ID) is absent or blank; nothing was claimed or registered");
         return 2;
@@ -211,8 +226,14 @@ pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -
         say(format!("fde intake: refused: {why}; nothing was claimed"));
         return 1;
     }
-    let claimed = match run_backlog(&dir, &["next", "--claim"]) {
+    let claimed = match run_backlog(&dir, &["next", "--claim", "--id", task]) {
         Ran::Ok(s) => s,
+        Ran::Exit1(why) => {
+            say(format!(
+                "fde intake: refused: task {task} could not be claimed (nothing was claimed or registered): {why}"
+            ));
+            return 1;
+        }
         Ran::Failed(why) => {
             say(format!("fde intake: {why}"));
             return 2;
@@ -357,9 +378,83 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
             ));
             0
         }
-        Ran::Failed(why) => {
+        Ran::Failed(why) | Ran::Exit1(why) => {
             say(format!("fde intake done: {why}"));
             2
         }
     }
+}
+
+/// fde-t17 R2: may `fde begin` replace the spec of a target that `fde intake`
+/// linked? Only while the engagement has not started: the target is
+/// unratified (`ratification.json` absent), the evidence ledger holds zero
+/// records (absent file = 0; the raw count, past epochs included), and the
+/// calling session is the one recorded in `intake.json`.
+///
+/// `Known(true)` = replace allowed; `Known(false)` = keep the refusal (exit 1);
+/// `Undetermined` = an unreadable ledger / link (exit 2).
+pub fn begin_may_replace(state_dir: &Path, state_key: &str) -> Determination<bool> {
+    let dir = state::target_dir(state_dir, state_key);
+    let link: Link = match state::read_json(&dir.join(LINK_FILE)) {
+        Determination::Known(Some(l)) => l,
+        Determination::Known(None) => {
+            return Determination::undetermined("intake.json vanished while it was being read")
+        }
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    match dir.join("ratification.json").try_exists() {
+        Ok(true) => return Determination::known(false),
+        Ok(false) => {}
+        Err(e) => {
+            return Determination::undetermined(format!("cannot stat ratification.json: {e}"))
+        }
+    }
+    let records = match state::read_json::<serde_json::Value>(&dir.join("evidence.json")) {
+        Determination::Known(None) => 0,
+        Determination::Known(Some(v)) => match v.get("records").and_then(|r| r.as_array()) {
+            Some(a) => a.len(),
+            None => {
+                return Determination::undetermined(
+                    "evidence.json has no `records` array; its record count is unknown",
+                )
+            }
+        },
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    if records > 0 {
+        return Determination::known(false);
+    }
+    match owner::session_id() {
+        Some(s) => Determination::known(s == link.session),
+        None => Determination::known(false),
+    }
+}
+
+/// fde-t17 R2: replace the registered spec through [`ratify::begin`] while
+/// keeping `intake.json` (untouched by `begin`) and the owner: `begin` rewrites
+/// owner.json to the calling session, so the previous bytes are put back when
+/// they existed. A failed restore is `Undetermined` (the registration already
+/// changed; the message says so).
+pub fn replace_spec(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict {
+    let owner_path = state::target_dir(state_dir, &target.state_key).join(owner::OWNER_FILE);
+    let before = match std::fs::read(&owner_path) {
+        Ok(b) => Some(b),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            return Verdict::undetermined(format!(
+                "cannot read {}: {e}; the spec was not replaced",
+                owner_path.display()
+            ))
+        }
+    };
+    let v = ratify::begin(target, spec, state_dir);
+    if let (Verdict::Clean(_), Some(bytes)) = (&v, before) {
+        if let Determination::Undetermined(why) = state::write_bytes_atomic(&owner_path, &bytes) {
+            return Verdict::undetermined(format!(
+                "the spec was replaced but the previous owner.json could not be restored: {}",
+                why.as_str()
+            ));
+        }
+    }
+    v
 }

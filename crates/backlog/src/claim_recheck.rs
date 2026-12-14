@@ -230,6 +230,17 @@ pub(crate) fn fix_landed(
     Ok(evidence::fixed_task_ids(&root)?.contains(&cand.id))
 }
 
+/// Every task id in the store except `id`: the exclusion set that turns "the
+/// next task" into "this task only" (`next --id`). An `id` that is not in the
+/// store is an error naming it, never an empty (= "nothing pending") answer.
+pub(crate) fn all_ids_except(tasks_path: &Path, id: &str) -> Result<HashSet<String>> {
+    let all = store::load(tasks_path)?;
+    if !all.iter().any(|t| t.id == id) {
+        return Err(anyhow::anyhow!("task {id} does not exist in this store"));
+    }
+    Ok(all.into_iter().map(|t| t.id).filter(|i| i != id).collect())
+}
+
 /// Plain `next` (no claim): like `store::next_excluding`, but a candidate whose
 /// fix already landed is skipped with a stderr notice and the next candidate
 /// is considered.
@@ -332,10 +343,16 @@ pub(crate) fn claim_rechecked(
     identity: &str,
     session_id: Option<&str>,
     store_root: Option<&Path>,
+    only: Option<&str>,
 ) -> Result<Option<task::Task>> {
     const REFUSED: &str = "backlog next --claim REFUSED to claim (this is NOT \"no pending \
                            tasks\" — nothing was claimed and the queue was not judged empty)";
-    let mut skip: HashSet<String> = HashSet::new();
+    // `--id`: every other task is excluded up front, so the pick (both the
+    // outside-lock candidate and the locked pin) can only ever be `only`.
+    let mut skip: HashSet<String> = match only {
+        Some(id) => all_ids_except(tasks_path, id)?,
+        None => HashSet::new(),
+    };
     let mut undetermined: Vec<(String, String, String)> = Vec::new();
     let mut moved_rounds = 0usize;
     loop {

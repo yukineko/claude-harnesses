@@ -138,21 +138,32 @@ impl Fx {
         let main = TempRepo::new();
         let wt_holder = TempPlace::new("fde-wt-");
         let wt_path = wt_holder.path.join("wt");
-        git(
-            &main.root,
-            &[
-                "worktree",
-                "add",
-                "-q",
-                "-b",
-                "fde-wt",
-                wt_path.to_str().unwrap(),
-            ],
-        );
-        let mut wt = wt_path.canonicalize().unwrap();
-        if !linked {
-            wt = main.root.clone();
+        // fde-t17 R1: `fde begin` refuses a primary tree that already has
+        // linked worktrees. A linked target must therefore be added before its
+        // own begin (the worktree is the target); a main-checkout target must be
+        // registered first and only then gain a worktree.
+        let main_root = main.root.clone();
+        let add_worktree = || {
+            git(
+                &main_root,
+                &[
+                    "worktree",
+                    "add",
+                    "-q",
+                    "-b",
+                    "fde-wt",
+                    wt_path.to_str().unwrap(),
+                ],
+            );
+        };
+        if linked {
+            add_worktree();
         }
+        let wt = if linked {
+            wt_path.canonicalize().unwrap()
+        } else {
+            main.root.clone()
+        };
         let state = TempPlace::new("fde-state-");
         let spec_dir = TempPlace::new("fde-spec-");
         let spec = spec_dir.path.join("spec.toml");
@@ -165,6 +176,11 @@ impl Fx {
             &["begin", "--spec", spec.to_str().unwrap()],
         );
         assert_eq!(code(&out), Some(0), "fixture: begin: {}", show(&out));
+        if !linked {
+            // Registered first; the primary now gains a linked worktree, so the
+            // delegated-ratify refusal path is still exercised on a real repo.
+            add_worktree();
+        }
         let (_, key) = parse_resolved(&run_fde(&wt, &state.path, &["resolve"]));
         // N11: a session that has run the gate has left this marker.
         fs::write(
@@ -899,6 +915,36 @@ fn s6_3_main_checkout_instead_of_linked_worktree_still_refuses() {
     assert!(fx.wt.join(".git").is_dir(), "premise: .git is a directory");
     let p = fx.write_verdict(&good_verdict());
     assert_refused_without_writes(&fx, || fx.ratify_delegated(&p), "main checkout");
+
+    // fde-t17 R1 (intentional spec change): the original fixture order - begin
+    // on a primary that already has a linked worktree - is itself refused.
+    {
+        let main = TempRepo::new();
+        let holder = TempPlace::new("fde-r1-wt-");
+        git(
+            &main.root,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "r1-wt",
+                holder.path.join("wt").to_str().unwrap(),
+            ],
+        );
+        let state = TempPlace::new("fde-r1-state-");
+        let out = run_fde(
+            &main.root,
+            &state.path,
+            &["begin", "--spec", fx.spec.to_str().unwrap()],
+        );
+        assert_eq!(
+            code(&out),
+            Some(1),
+            "R1: begin on a primary with linked worktrees must exit 1: {}",
+            show(&out)
+        );
+    }
 
     let linked = Fx::new();
     assert!(linked.wt.join(".git").is_file(), "premise: .git is a file");

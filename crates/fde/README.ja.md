@@ -29,7 +29,7 @@ red/green/pass は macOS と Linux(bwrap あり)で記録できる**。
 閉じ込めを変更・無効化する env var や flag は無い(差し替えは `#[cfg(test)]` のテスト専用)。macOS でも Linux
 でもないホストでの拒否経路はコンパイル確認のみで、実行を観測していない。
 
-**Linux は bwrap で閉じ込め**: `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev <許可リストの --bind> /bin/sh -c CMD`
+**Linux は bwrap で閉じ込め**: `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev --proc /proc <許可リストの --bind> /bin/sh -c CMD`
 (`--ro-bind` だけだと /dev が nodev になり git が `/dev/urandom` を開けず commit できないため、最小の /dev を読み取り専用で載せ直す)。
 許可リストは上と同じ(`/dev/null` と `/dev/tty` は `--dev-bind`、他は `--bind`)で、それ以外は読み取り専用。
 bwrap は固定の絶対パス `/usr/bin/bwrap` → `/bin/bwrap` だけを探す(**`PATH` は探索しない**。偽物の bwrap で閉じ込めを
@@ -68,7 +68,7 @@ bwrap・probe の失敗も CMD を実行せず何も記録せず exit 2。**bwra
 |---|---|---|
 | `fde resolve [TARGET]` | `{"root", "state_key"}` を JSON で出力 | 0 解決 / 2 判定不能 |
 | `fde begin [TARGET] --spec FILE` | 下書き spec を登録。target は未批准になる | 0 登録 / 1 拒否(spec が無い・ファイルでない・target の中にある)/ 2 判定不能 |
-| `fde intake --task ID --spec FILE [TARGET]` | backlog タスク ID を `backlog next --claim` で確保し(次の pending が ID と違えば `backlog unclaim` して拒否)、`fde begin --spec` と同じ登録をし、リンク(task id・hashkey・session id)を state dir の `intake.json` に記録する。登録済み target・リンク済み target への `fde begin` は拒否(`fde forget` が先) | 0 確保・登録 / 1 拒否(pending でない・他者が確保・登録済み・begin 拒否。claim は解放される)/ 2 判定不能(backlog が無い・異常終了・出力が読めない) |
+| `fde intake --task ID --spec FILE [TARGET]` | backlog タスク ID を `backlog next --claim --id ID` で確保し(指定 ID だけを claim。claim できなければ backlog が exit 1 で何も確保しない)、`fde begin --spec` と同じ登録をし、リンク(task id・hashkey・session id)を state dir の `intake.json` に記録する。登録済み target への `fde intake` は拒否。リンク済み target への `fde begin` は拒否(`fde forget` が先)だが、intake した本人のセッションが未批准かつ evidence の records 0 件の間だけ spec を差し替えられる(intake.json・owner は不変)。linked worktree を持つ repo の primary 作業ツリーは `fde begin` / `fde intake` とも exit 1 で拒否(判定不能は exit 2) | 0 確保・登録 / 1 拒否(pending でない・他者が確保・登録済み・begin 拒否。claim は解放される)/ 2 判定不能(backlog が無い・異常終了・出力が読めない) |
 | `fde intake done [TARGET]` | `fde report` が 0 のときだけ、現 epoch の RED 記録の cmd と HEAD で `backlog done ID --test CMD --red-rev REV` を実行する | 0 完了 / 1 拒否(リンク無し・report が 0 でない。backlog は触らない)/ 2 判定不能(`backlog done` 失敗・backlog が無い・RED 記録が読めない) |
 | `fde ratify [TARGET] [--spec FILE]` | 登録 spec の批准を記録(内容の SHA-256 を fingerprint とし、target の HEAD コミットと dirty かどうかも記録する) | 0 記録 / 1 拒否(未登録、または FILE が登録 spec でない)/ 2 判定不能(HEAD・dirty が判定できない場合を含む。例: コミットが 1 つも無い repo。このとき何も記録しない) |
 | `fde ratify --delegated --verdict FILE [TARGET]` | **委任批准**(下の「委任批准」)。verifier の verdict を根拠に登録 spec の批准を記録し、委任の記録を `ratification.json` に、verdict の複製を `ratify-verdict.json` に残す。`--spec` とは併用できない。`--delegated` の無い `fde ratify` は従来どおり人間専用 | 0 記録 / 1 拒否(設定が delegated-reversible でない・linked worktree でない・blocking な仮定が残る・verdict が不正または未解決・verdict が target の中にある・未登録。**何も書かない**)/ 2 判定不能(`.git` が判定できない等) |

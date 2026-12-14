@@ -1347,7 +1347,7 @@ fn sys_rm_home_claude_settings_glob() {
 // docs/specs/blastguard-policy.md:64-68 names `~/.bash*` as a Deny form and 「`~` 展開」 of the
 // fixed part; `$HOME` is the same directory.
 #[test]
-#[ignore = "RED: 91c57b3a real fail-open: `rm -f $HOME/.bash*` is allow, `rm -f ~/.bash*` is deny"]
+#[ignore = "RED(02a1dc14): 91c57b3a real fail-open: `rm -f $HOME/.bash*` is allow, `rm -f ~/.bash*` is deny"]
 fn red_glob_home_var_shell_init_deny() {
     deny_after("", "{R}", "rm -f $HOME/.bash*");
 }

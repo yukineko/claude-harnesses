@@ -112011,3 +112011,152 @@ rev = "fb6b555fc371f793e8e8d8e88e1d63cabb08f6cf"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "346d0986"
+title = 'fde/flow probes.rs:390 run("condukt") flagged as bare-name spawn by test_backlog_abba6f0d (resolver links run() to parallelguard load_macos.rs:131; may be a scanner mis-resolution)'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797201323
+updated_at = 1797286655
+weight = 0.0
+issue_number = 2149
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2149"
+issue_closed_at = 1797286658
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_abba6f0d.py"
+rev = "91909a2f094264d5b7bcc8e6ace4323905308be9"
+observed_at = 1797201323
+detail = """
+exit 1: ========================= short test summary info ============================
+FAILED scripts/test_backlog_abba6f0d.py::RemainingAdHocResolvers::test_no_bare_spawn_or_adhoc_resolver_outside_plugin_bin
+FAILED scripts/test_backlog_abba6f0d.py::RemainingAdHocResolvers::test_no_plugin_name_literal_into_a_bare_spawn_helper
+========================= 2 failed, 5 passed in 22.40s ========================="""
+
+[task.closure]
+reason = "already-fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_backlog_abba6f0d.py"
+exit = 0
+passed = 7
+rev = "8193a29450616b56450bd753b28e63dabd366292"
+observed_at = 1797286633
+output_digest = "sha256:4d18db573499e1b607c708942c96f9c48d1edec6e54ac0df68b69e1f8f4409d6"
+excerpt = """
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/yuki/src/.harness-worktrees/fix-fde-batch3
+plugins: anyio-4.9.0, langsmith-0.4.8
+collected 7 items
+
+scripts/test_backlog_abba6f0d.py .......                                 [100%]
+
+============================== 7 passed in 20.96s ==============================
+"""
+
+[task.closure.red]
+rev = "91909a2f094264d5b7bcc8e6ace4323905308be9"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9fc5baa5"
+title = "fde: regression baseline (DESIGN-client-delivery A3) - record passing tests at ratification, report non-zero on regression, say unset explicitly"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = []
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797211242
+updated_at = 1797286669
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261214_baseline_regression"
+rev = "c8487033fd423b949c890d5f7a52099787cd3a6d"
+observed_at = 1797211242
+detail = """
+exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.84s
+     Running tests/backlog_20261214_baseline_regression.rs (target/debug/deps/backlog_20261214_baseline_regression-8745f37cb779c6ee)
+error: test failed, to rerun pass `-p fde --test backlog_20261214_baseline_regression`"""
+
+[task.closure]
+reason = "already-fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261214_baseline_regression"
+exit = 0
+passed = 40
+rev = "8193a29450616b56450bd753b28e63dabd366292"
+observed_at = 1797286662
+output_digest = "sha256:3314e3591fbae2b2bc74f9c122df041aa82eadbd3133f1cab1ac0b6b0843b45a"
+excerpt = """
+
+running 40 tests
+test r1_gate_denies_baseline_on_unratified_target ... ok
+test r1_baseline_drops_failed_keeps_failed_set_and_real_nonzero_status ... ok
+test r1_baseline_records_pass_set_status_head_and_cmd ... ok
+test r1_head_moving_cmd_writes_nothing ... ok
+test r1_after_spec_change_refused_and_existing_record_unchanged ... ok
+test r1_dirty_worktree_refused_and_record_unchanged ... ok
+test r1_head_advanced_past_ratified_head_refused_and_record_unchanged ... ok
+test r1_cmd_writing_outside_root_is_refused_like_evidence ... ok
+test r1_missing_cmd_is_refused ... ok
+test r1_registered_but_unratified_target_is_refused ... ok
+test r1_unregistered_target_is_refused ... ok
+test r1_same_name_ok_and_failed_in_baseline_cmd_writes_nothing ... ok
+test r2_baseline_but_unratified_target_is_unratified_and_cmd_not_rerun ... ok
+test r2_already_nonzero_report_keeps_its_exit_code ... ok
+test r2_failed_test_is_listed_as_regression_and_exit_nonzero ... ok
+test r2_cache_miss_when_dirty_reruns ... ok
+test r2_cache_hit_skips_rerun_and_says_so ... ok
+test r2_fake_ok_line_with_mismatching_test_result_total_is_undetermined ... ok
+test r1_unrunnable_cmds_write_nothing ... ok
+test r1_unparseable_output_writes_nothing ... ok
+test r2_incomplete_requirements_say_not_run_and_keep_exit_code ... ok
+test r2_head_moving_during_rerun_is_undetermined_exit_2 ... ok
+test r2_stale_after_reratify_at_new_head_is_undetermined_not_unset ... ok
+test r2_no_regression_reports_count_and_ignores_new_tests ... ok
+test r2_stale_after_reratify_with_changed_spec_is_undetermined ... ok
+test r2_report_shows_cmd_head_failed_count_and_exit_status ... ok
+test r2_same_name_ok_and_failed_on_rerun_is_undetermined_exit_2 ... ok
+test r2_rerun_cmd_nonzero_but_parseable_is_decided_by_comparison ... ok
+test r2_undetermined_baseline_records_no_completion_review_entry ... ok
+test r2_stderr_only_failed_line_is_a_regression ... ok
+test r2_regression_records_no_completion_review_entry ... ok
+test r2_test_lines_without_any_test_result_line_is_undetermined ... ok
+test r3_corrupt_baseline_is_undetermined_even_when_requirements_incomplete ... ok
+test r2_unparseable_rerun_is_undetermined_exit_2 ... ok
+test r2_unrunnable_rerun_is_undetermined_exit_2 ... ok
+test r2_vanished_test_is_listed_as_disappeared ... ok
+test r3_no_baseline_says_unset_and_keeps_nonzero_when_unresolved ... ok
+test r2_undetermined_result_is_not_cached ... ok
+test r3_corrupt_baseline_is_undetermined_not_unset ... ok
+test r3_no_baseline_says_unset_and_keeps_exit_0_when_clean ... ok
+
+test result: ok. 40 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.88s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/backlog_20261214_baseline_regression.rs (target/debug/deps/backlog_20261214_baseline_regression-6d97c0b186a59e4b)
+"""
+
+[task.closure.red]
+rev = "cddde1b8d97d4d0ee6a83a6aacd26b4b232c909f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

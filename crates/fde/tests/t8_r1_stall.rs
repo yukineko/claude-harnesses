@@ -232,7 +232,9 @@ fn ac5_streak_of_another_epoch_is_not_repeated_failure() {
 fn both_reasons_can_appear_together() {
     let e = ratified(&[("R1", "first")]);
     classify_fail(&e, "R1", 3);
-    set_registered_at(&e, real_now() - OLD);
+    let now = real_now();
+    set_registered_at(&e, now - OLD);
+    set_all_recorded_at(&e, now - OLD);
     let reasons = assert_stalled(&stall(&e), "idle and repeated failure");
     assert!(reason_of(&reasons, "idle").is_some(), "{reasons:?}");
     assert!(reason_of(&reasons, "repeated_failure").is_some(), "{reasons:?}");

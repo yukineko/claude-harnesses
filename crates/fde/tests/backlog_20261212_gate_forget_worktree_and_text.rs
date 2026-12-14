@@ -61,7 +61,6 @@ fn accepted_forget_from_the_main_tree_of_the_same_repo_is_allowed() {
 /// notes.md is not itself gated; the pending target keeps a plain forget
 /// denied, which is what the text must not trigger.
 #[test]
-#[ignore = "RED(ce2260d7): fde forget as text is denied as an invocation"]
 fn fde_forget_inside_a_heredoc_body_or_a_quoted_string_is_not_an_invocation() {
     let fx = pending();
     let o = TempRepo::new();

@@ -27,33 +27,6 @@ exit 101: 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in
 error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""
 
 [[task]]
-id = "ce2260d7"
-title = "fde gate false positive: 'fde forget' inside heredoc body or quoted string denied as invocation"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "Heredoc body (cat > notes.md <<'EOF' ... run fde forget later ... EOF) and quoted strings are text, not an invocation; asserted allow, denied today with 'not exactly fde forget [TARGET]'. Fix via a real parser (see gate-text-vs-code-via-parser)."
-created_at = 1797065684
-updated_at = 1797065763
-weight = 0.0
-issue_number = 2104
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2104"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261212_gate_forget_worktree_and_text fde_forget_inside -- --ignored"
-rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
-observed_at = 1797065762
-detail = """
-exit 101: fde v0.1.114 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.54s
-     Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-6b54ae2caa6a69a2)
-error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""
-
-[[task]]
 id = "4e484aa6"
 title = "session-master drain: nothing-to-push decided from stale local origin ref without fetching"
 project = "/Users/yuki/src/harness"

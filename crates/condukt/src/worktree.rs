@@ -1522,11 +1522,11 @@ pub fn resolve_merge(cfg: &Config, repo: &Path, conflict_id: &str) -> Result<Res
     use overwatch::merge_conflict::ResolveChoice;
 
     // Serialize with every other default-branch mutator (same lock `merge`
-    // holds), and REFUSE on cannot-acquire (`?`) for the same reason: this path
+    // holds, incl. the main-tree integration lock), and REFUSE on cannot-acquire (`?`): this path
     // checks out `default_branch` and completes a merge onto it in the shared
     // primary working tree. Taken FIRST, before the store reads below, so a
     // degraded lock can never be masked by a later "no such conflict" error.
-    let _repo_lock = lock::acquire_repo_primary(cfg, repo)?;
+    let (_repo_lock, _integration_lock) = lock::acquire_merge_locks(cfg, repo)?;
 
     // The entry names the branch pair. Read from the full stream (the entry may
     // already be resolved, i.e. out of the OPEN set) and take the latest match.

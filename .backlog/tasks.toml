@@ -1082,6 +1082,8 @@ notes = "Observed 2026-12-14: cargo test -p fde --test t17_r1_primary_tree_refus
 created_at = 1797247063
 updated_at = 1797247063
 weight = 0.0
+issue_number = 2154
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2154"
 rev = 0
 
 [task.repro]

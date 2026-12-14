@@ -25,8 +25,12 @@
 //!
 //! What it does not see (documented limits): aliases, functions and `PATH`
 //! resolution; `cd` inside the command (every relative word resolves against
-//! the payload cwd); paths a program computes at run time; here-doc bodies
-//! (lexed as words like the rest of the command).
+//! the payload cwd); paths a program computes at run time. Here-doc bodies:
+//! the bodies of quoted here-documents (`<<'X'`, `<<"X"`, `<<-'X'`, `<<-"X"`)
+//! are not words (`crate::heredoc::strip_quoted_bodies`, fde-t14 R2); unquoted
+//! here-doc bodies, and a quoted one with no terminator line in a command that
+//! does not end with a newline, are lexed as words like the rest of the command.
+//! A stripped body is not made safe: `bash <<'X'` still runs it, unseen here.
 
 /// One lexed word: its characters with a quoted flag each, the first
 /// expansion / glob character found in it (if any), and its spelling in the
@@ -106,7 +110,9 @@ pub enum WordPath {
 /// Lex `command` and turn every word into path candidates (see the module
 /// doc). `home` is the value of `HOME` (`None` when unset).
 pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
-    let words = match lex(command) {
+    // fde-t14 R2: quoted here-document bodies are data, not words.
+    let stripped = crate::heredoc::strip_quoted_bodies(command);
+    let words = match lex(&stripped) {
         Ok(w) => w,
         Err(partial) => {
             return vec![WordPath::Unresolvable {

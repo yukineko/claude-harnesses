@@ -175,14 +175,16 @@
 //!    * Not seen (limits, not fixed): aliases, shell functions and `PATH`
 //!      resolution of a different binary; directory changes inside the
 //!      command (`cd x && ...` — every relative word resolves against the
-//!      payload cwd); paths a program constructs at run time; here-doc bodies
-//!      are lexed as words like the rest of the command.
+//!      payload cwd); paths a program constructs at run time. Quoted here-doc
+//!      bodies are not words (fde-t14 R2, `crate::heredoc`); unquoted ones are
+//!      lexed as words like the rest of the command.
 //!    * Exception (user ruling 2026-11-03), Bash only: a Bash call that
 //!      touches a target whose status is `Unratified` is not a violation when
 //!      its command is an exact single `fde status|report|begin` invocation
 //!      ([`is_allowed_fde_invocation`]). plain `fde ratify` stays denied (ratification is an
 //!      Ask approval then `fde ratify --by-ask`). The same exception covers exactly one
-//!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]):
+//!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]) and a single
+//!      read-only `fde wait [TARGET] [--timeout SECS]` ([`is_allowed_fde_wait`], fde-t14 R3):
 //!      no redirect, chain or extra argument. The exception does not apply to a target whose status is
 //!      `Undetermined` (still `Undetermined`, i.e. deny — the gate does not
 //!      know the target is merely unratified), nor to an area that cannot be
@@ -617,7 +619,7 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
             }),
         Checked::Bash {
             cwd,
-            command,
+            text: command,
             words,
             ..
         } => {
@@ -787,6 +789,59 @@ const ALLOWED_FDE_SUBCOMMANDS: &[&str] = &["status", "report", "begin"];
 /// reach the program verbatim.
 fn is_safe_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "-_./=:,@+%".contains(c)
+}
+
+/// Whether `path` is this plugin's installed binary: exactly
+/// `<plugin cache root>/fde/<version>/bin/fde`, an existing file.
+fn is_installed_fde_bin(path: &str) -> bool {
+    use std::path::Component;
+    let p = Path::new(path);
+    let root = harness_core::plugin_bin::cache_root();
+    let Ok(rest) = p.strip_prefix(&root) else {
+        return false;
+    };
+    let parts: Vec<Component> = rest.components().collect();
+    match parts.as_slice() {
+        [Component::Normal(a), Component::Normal(_), Component::Normal(b), Component::Normal(c)] => {
+            *a == "fde" && *b == "bin" && *c == "fde" && p.is_file()
+        }
+        _ => false,
+    }
+}
+
+/// Whether `command` is exactly a read-only `fde wait [TARGET] [--timeout SECS]`
+/// (fde-t14 R3): the command word is the bare `fde` or the absolute path of the
+/// installed plugin binary ([`is_installed_fde_bin`]); the arguments are only
+/// an optional TARGET (not starting with `-`) and an optional `--timeout` with
+/// a decimal number, in either order; every character is an
+/// [`is_safe_word_char`], so no redirect, chain, expansion or environment
+/// prefix can ride along. `./fde` and any other absolute path answer `false`.
+pub fn is_allowed_fde_wait(command: &str) -> bool {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    let [cmd, "wait", args @ ..] = words.as_slice() else {
+        return false;
+    };
+    if *cmd != "fde" && !is_installed_fde_bin(cmd) {
+        return false;
+    }
+    let secs = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit());
+    match args {
+        [] => true,
+        [t] => !t.starts_with('-'),
+        ["--timeout", n] => secs(n),
+        [t, "--timeout", n] | ["--timeout", n, t] => !t.starts_with('-') && secs(n),
+        _ => false,
+    }
 }
 
 /// Whether `command` is exactly the delegated ratification
@@ -1049,6 +1104,9 @@ enum Checked {
         cwd: PathBuf,
         raw_cwd: PathBuf,
         command: String,
+        /// `command` with quoted here-document bodies removed (fde-t14 R2):
+        /// the text the "names the target" check reads.
+        text: String,
         words: Vec<BashWord>,
     },
 }
@@ -1177,8 +1235,9 @@ fn touches_gone(req: &Checked, root: &Path) -> Touch {
         Checked::Bash {
             cwd,
             raw_cwd,
-            command,
+            text: command,
             words,
+            ..
         } => {
             if let Some(c) = [raw_cwd, cwd].into_iter().find(|c| c.starts_with(root)) {
                 return Touch::Hit(format!(
@@ -1536,6 +1595,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                 words: bash_words(&command, &c, &cwd),
                 cwd: c,
                 raw_cwd: cwd,
+                text: crate::heredoc::strip_quoted_bodies(&command),
                 command,
             },
             Determination::Undetermined(why) => return why.into_verdict(),
@@ -1550,6 +1610,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
             is_allowed_fde_invocation(command)
                 || is_allowed_hostaudit_deps_scan(command)
                 || is_allowed_push_grant(command)
+                || is_allowed_fde_wait(command)
         }
         Checked::Path { .. } => false,
     };
@@ -1742,6 +1803,7 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
                 words: bash_words(command, &c, cwd),
                 cwd: c,
                 raw_cwd: cwd.clone(),
+                text: crate::heredoc::strip_quoted_bodies(command),
                 command: command.clone(),
             },
             Determination::Undetermined(why) => return Some(why.into_verdict()),

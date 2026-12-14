@@ -95,6 +95,7 @@ mod git_credential;
 #[path = "git_credential/tests.rs"]
 mod git_credential_tests;
 mod globexp;
+mod heredoc;
 mod intake;
 mod owner;
 mod p_condukt;
@@ -110,6 +111,7 @@ mod state;
 mod stop_gate;
 mod stop_intent;
 mod target;
+mod wait;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -193,6 +195,14 @@ enum Cmd {
     Status {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
+    },
+    /// Poll until the target is ratified (read-only). Exit 0 ratified / 1 timeout / 2 undetermined.
+    Wait {
+        /// Target path (default: the git top-level of the cwd).
+        target: Option<PathBuf>,
+        /// Give up after this many seconds (poll interval 2 s).
+        #[arg(long, default_value_t = wait::DEFAULT_TIMEOUT_SECS)]
+        timeout: u64,
     },
     /// R3 run driver: where the run is (`next`) and what a failed `fde evidence` means (`classify`).
     Run {
@@ -604,6 +614,9 @@ fn run(cmd: Cmd) -> i32 {
             delegated,
             verdict.as_deref(),
         ),
+        Cmd::Wait { target, timeout } => with_target(target.as_deref(), |t, state| {
+            wait::until_ratified(t, state, timeout)
+        }),
         Cmd::Status { target } => {
             if let Some(code) = status_of_gone(target.as_deref()) {
                 return code;
@@ -748,7 +761,14 @@ fn report_exit(t: &ResolvedTarget, state: &Path) -> i32 {
             match emit(&format!(
                 "{}\n{}",
                 r.text.trim_end_matches('\n'),
-                owner::report_line(state, &t.state_key)
+                [
+                    Some(owner::report_line(state, &t.state_key)),
+                    stop_gate::advisory_report_line(state, &t.root),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n")
             )) {
                 0 if record_failed => EXIT_UNDETERMINED,
                 0 => verdict_exit(r.verdict),

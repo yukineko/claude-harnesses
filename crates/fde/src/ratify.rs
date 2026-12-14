@@ -720,6 +720,9 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
     if let Determination::Undetermined(why) = crate::ask::spec_items(&spec_bytes) {
         return Verdict::undetermined(format!("refused: spec check (items): {why}"));
     }
+    if let Determination::Undetermined(why) = crate::platforms::declared_of(&spec, &spec_bytes) {
+        return Verdict::undetermined(format!("refused: spec check (platforms): {why}"));
+    }
     let dir = state::target_dir(state_dir, &target.state_key);
     // Unratify first: a failed registration write below then leaves the
     // target unratified, never ratified against a stale record.

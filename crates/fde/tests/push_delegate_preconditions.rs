@@ -22,6 +22,10 @@ fn grant(fx: &Fx, url: &str, rref: &str, sha: &str) -> std::process::Output {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn exact_entry_with_ff_main_tip_is_granted() {
     let fx = Fx::new();
     let out = grant(&fx, URL, REF, &fx.sha.clone());
@@ -30,6 +34,10 @@ fn exact_entry_with_ff_main_tip_is_granted() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn sha_not_the_local_main_tip_is_exit_1() {
     let fx = Fx::new();
     let out = grant(&fx, URL, REF, &fx.old_sha.clone());
@@ -37,6 +45,10 @@ fn sha_not_the_local_main_tip_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn non_main_ref_is_exit_1() {
     let fx = Fx::new();
     git(&fx.repo.path, &["branch", "dev"]);
@@ -45,6 +57,10 @@ fn non_main_ref_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn all_zero_sha_deletion_is_exit_1() {
     let fx = Fx::new();
     let out = grant(&fx, URL, REF, &"0".repeat(40));
@@ -52,6 +68,10 @@ fn all_zero_sha_deletion_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn malformed_sha_is_exit_1() {
     let fx = Fx::new();
     let upper = fx.sha.to_uppercase();
@@ -62,6 +82,10 @@ fn malformed_sha_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn diverged_remote_tracking_ref_is_exit_1() {
     let fx = Fx::new();
     let r = &fx.repo.path;
@@ -82,6 +106,10 @@ fn diverged_remote_tracking_ref_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn url_only_in_global_gitconfig_is_exit_1() {
     let fx = Fx::new();
     let other = "https://example.invalid/org/global-only.git";
@@ -95,6 +123,10 @@ fn url_only_in_global_gitconfig_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn url_only_in_repo_config_is_exit_1() {
     let fx = Fx::new();
     let other = "https://example.invalid/org/repo-only.git";
@@ -104,6 +136,10 @@ fn url_only_in_repo_config_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn near_miss_urls_are_exit_1() {
     let near = [
         "https://example.invalid/org/rep",
@@ -129,6 +165,10 @@ fn near_miss_urls_are_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn push_toml_absent_without_key_or_empty_is_exit_1() {
     let fx = Fx::new();
     fs::remove_file(fx.fde_dir().join("push.toml")).unwrap();
@@ -210,6 +250,10 @@ fn register_linked_worktree_target(fx: &Fx) -> std::path::PathBuf {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn same_common_dir_target_with_undetermined_item_blocks_the_grant() {
     let fx = Fx::new();
     let _wt = register_linked_worktree_target(&fx);
@@ -223,6 +267,10 @@ fn same_common_dir_target_with_undetermined_item_blocks_the_grant() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn target_of_another_common_dir_does_not_block() {
     let fx = Fx::new();
     let other = TempPlace::new("pd-other-");

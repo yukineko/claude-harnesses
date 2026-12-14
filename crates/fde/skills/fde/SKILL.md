@@ -334,6 +334,7 @@ CMD の実行中に HEAD が変わると `fde evidence` は exit 2 で何も記�
 
 - `retry`(env): 環境を直して同じ `fde evidence` を再試行する。
 - `add-assumption`(spec): spec に仮定を追加し、人間に再批准を求める(自分で `fde ratify` しない)。
+- `run-elsewhere`(env-mismatch): 要件が `platforms` で宣言した OS に今の OS が無い(CMD は実行されず記録もされない)。宣言した OS の環境で実行する。ここでは直そうとしない。
 - `send-back-to-condukt`(impl): condukt に差し戻して実装を直す。
 - `file-backlog`(harness): `revise_target` を添えて backlog に起票する。迂回しない。
 - `shrink`: 同じ失敗が 3 回続いた。問題(要件・CMD)を小さくする。
@@ -341,6 +342,22 @@ CMD の実行中に HEAD が変わると `fde evidence` は exit 2 で何も記�
 
 成功したら `fde run classify --success --req <REQ-ID>`(`fde evidence green|pass` の成功でも自動でリセットされる)。
 classify は state を書くので、批准前は gate が拒否する。
+
+## 環境依存のテスト(アプリを作るとき)
+
+アプリのテストには、特定の OS・環境でしか動かないものがある(例: macOS の `chflags`・Keychain、Windows のパス)。
+別の環境で落ちたとき、それを実装の失敗と取り違えない。次の 3 つを守る。
+
+1. **理由つきスキップにする。** 動かない環境では、理由を書いて明示的にスキップする。テスト本体の先頭で早期 return して pass にしない
+   (何も検証していない pass になる)。Rust は `#[cfg_attr(not(target_os = "macos"), ignore = "理由")]`、
+   Python は `@pytest.mark.skipif(..., reason="理由")`(skipif)、JS/TS は `test.skip`(または環境で分ける条件付き skip)。
+   スキップは「この環境では実行していない」と報告に書く。通ったとは書かない。
+2. **要件に `platforms` を宣言する。** 要件が特定の OS でしか実行できないなら、spec の要件に `platforms = ["macos"]` を書く。
+   宣言外の OS では `fde evidence` が CMD を実行せず `fde: env-mismatch:` で exit 2 になり、`fde report` / `fde evidence verify` は
+   その要件を `not runnable here (environment)` として挙げる(unmeasured ではない)。別 OS の環境で RED→GREEN を取る。
+   別 OS の記録の合算は T22 で予定しており、それまでは not runnable のまま完了にならない。
+3. **失敗を本物と判断する前に分類する。** 失敗したら `fde run classify` にかけ、`run-elsewhere`(env-mismatch)なら
+   実装の失敗ではなく環境の不一致として扱い、宣言した OS で実行する。
 
 ## (e) 報告
 

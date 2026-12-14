@@ -888,3 +888,24 @@ pub fn make_dangling_gitfile_dir(tag: &str) -> PathBuf {
     );
     dir
 }
+
+/// macOS `chflags uchg`: the file stays readable but cannot be replaced or
+/// written. Used to make exactly one later write fail (fault injection).
+#[allow(dead_code)]
+pub struct Immutable(PathBuf);
+impl Immutable {
+    pub fn set(path: &Path) -> Immutable {
+        let st = Command::new("chflags").arg("uchg").arg(path).status();
+        assert!(
+            st.is_ok_and(|s| s.success()),
+            "chflags uchg {} failed: this fault-injection needs macOS BSD file flags",
+            path.display()
+        );
+        Immutable(path.to_path_buf())
+    }
+}
+impl Drop for Immutable {
+    fn drop(&mut self) {
+        let _ = Command::new("chflags").arg("nouchg").arg(&self.0).status();
+    }
+}

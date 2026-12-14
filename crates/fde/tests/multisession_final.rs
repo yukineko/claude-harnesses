@@ -749,6 +749,10 @@ fn control_absent_owner_json_stays_legacy() {
 // ------------------------------------------------------------------ forget order
 
 #[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "macOS only: uses chflags (uchg) to make a file immutable, which Linux does not have"
+)]
 fn forget_removes_registration_before_owner_json_and_never_orphans_a_registration() {
     // Ordering observation: make owner.json undeletable while it stays a
     // valid REGULAR file (so the owner check passes as the owner): the macOS

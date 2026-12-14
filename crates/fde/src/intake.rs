@@ -74,7 +74,7 @@ fn read_tags(json: &serde_json::Value) -> Result<Vec<String>, String> {
 
 /// The spec types `fde intake` accepts (design stage 4, D-7: recorded, not yet
 /// acted on; the list is not frozen).
-const SPEC_TYPES: [&str; 5] = ["existing", "new", "legacy", "web", "harness"];
+pub(crate) const SPEC_TYPES: [&str; 5] = ["existing", "new", "legacy", "web", "harness"];
 
 /// Stage-4 piece 8: exactly one `[[assumption]]` whose statement starts with
 /// `type:` must name a known type; `legacy` must be `blocking = true`.

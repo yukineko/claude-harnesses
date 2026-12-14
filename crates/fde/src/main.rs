@@ -110,6 +110,7 @@ mod sandbox_cfg;
 mod sandbox_profiles;
 mod schema_hint;
 mod skew;
+mod smoke;
 mod stall;
 mod state;
 mod stop_gate;

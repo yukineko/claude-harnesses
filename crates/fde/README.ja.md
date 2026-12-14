@@ -206,6 +206,28 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 
 guard にするのは、既に満たされている性質を回帰から守る要件だけ。新しい振る舞いを足す要件は通常の要件にして RED→GREEN を取る(失敗を先に確かめていない PASS は、新しい振る舞いが入ったことの証拠にならない)。
 
+#### 起動して確かめる要件 `kind = "smoke"`(fde-t11)
+
+要件は `kind = "smoke"` を持てる(`kind = "guard"` と並ぶ。それ以外の値は従来どおり判定不能で、`fde begin` / `fde intake` は exit 2)。smoke 要件の CMD は、サーバなどを裏で起動し、待ち、`curl` で確かめる 1 本のシェルコマンドで、**後片付けは fde がする**。完了は通常の要件と同じく RED→GREEN(PASS だけでは完了しない)。
+
+```toml
+[[requirement]]
+id = "R2"
+statement = "サーバが起動し /health が 200 を返す"
+kind = "smoke"
+timeout_secs = 60   # 任意。整数 1〜3600。無ければ 120
+```
+
+CMD の例: `./server & for i in $(seq 1 30); do curl -fsS localhost:8080/health && exit 0; sleep 1; done; exit 1`。
+
+smoke 要件の CMD だけが次の枠で走る(smoke でない要件の扱いは変わらない)。
+- 新しいプロセスグループで走り、Linux は加えて新しい PID 名前空間(bwrap の `--unshare-pid`)で走る。名前空間の最初のプロセスが終わると全プロセスが終わるので、`setsid` や二重 fork で抜けたプロセスも残らない。**macOS(sandbox-exec)ではプロセスグループまでで、`setsid` で抜けたプロセスは止められず検知もできない(既知の限界)。** docker など外のデーモンに起動を頼んだものは、どちらの OS でも止まらない。
+- `timeout_secs`(既定 120 秒)が上限。CMD の開始から後片付けの終わりまでを単調時計で測り、超えたらグループ全体を止めて exit 2(判定不能、記録しない)。`timeout_secs` が範囲外・整数でない・smoke でない要件に書かれていると `fde begin` が exit 2。
+- 直接の子(CMD のシェル)が終わったら、終了ステータスを確定してから、出力を読み切る前に残りを止める(SIGTERM、2 秒後に SIGKILL)。裏のプロセスが stdout を握っていても待たされない。止めたあとグループ(`kill(-pgid, 0)` が ESRCH)が空にならなければ exit 2 で記録しない。
+- **GREEN は CMD が 0 で終わったことだけを示す。** 本当に起動したかは CMD の書き方に依る(fde は検査しない)。
+
+アプリを作る課題(spec の `type: existing|new|legacy|web`)は、現 epoch で GREEN を持つ smoke 要件が 1 つ以上なければ `fde report` と `fde evidence verify` が完了にしない(exit 1。`fde run stall` は `smoke_missing` の停滞として示す)。`type: harness` と、type の無い spec は要求しない(type が無いときは `fde report` と完了レビュー entry に `起動確認: 課題の種類が無いので smoke を要求していない` と出す)。人間は target.toml の `[smoke] required = false` で外せる(モデルは target.toml を書けない。外すと report に `起動確認: 人間が外した (target.toml)`)。`[smoke]` の値が bool でない・未知のキーは判定不能(exit 2)。`fde report` は smoke 要件の行に `[smoke]` と印を付ける。
+
 #### `platforms` と `not runnable here (environment)`(fde-t21 R1)
 
 要件は任意キー `platforms = ["linux" | "macos", ...]` を持てる(空配列・未知の値・配列でない値は `fde begin` が exit 2 で拒否。

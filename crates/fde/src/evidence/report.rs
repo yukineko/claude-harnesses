@@ -150,6 +150,20 @@ pub fn report_with(
             ));
         }
     }
+    // fde-t11 R2/R3: the smoke need is judged here, in the body every consumer
+    // of the verdict shares; the requirement lines mark `smoke`.
+    let smoke_policy = match super::smokegate::policy(state_dir, &target.state_key, &spec) {
+        Determination::Known(p) => p,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let smoke_missing = match super::smokegate::missing(&smoke_policy, &spec, &ev) {
+        Determination::Known(m) => m,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let smoke_ids = match crate::kind::kinds_of(&spec.path, &spec.bytes) {
+        Determination::Known(k) => k.smokes,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
     for ((id, st), recs) in ev.states.iter().zip(&ev.records) {
         let mut line = match st {
             ReqState::GreenAfterRed { cmds } => format!("  {id}: RED then GREEN (cmd {cmds:?})"),
@@ -204,7 +218,14 @@ pub fn report_with(
                 .collect();
             line.push_str(&format!("; records: {}", at.join(", ")));
         }
+        if smoke_ids.contains_key(id) {
+            line.push_str(" [smoke]");
+        }
         out.push_str(&line);
+        out.push('\n');
+    }
+    if let Some(l) = smoke_policy.line {
+        out.push_str(l);
         out.push('\n');
     }
     let (not_red_green, env_line) = match super::envnote::missing_reasons(&spec, &ev) {
@@ -319,7 +340,13 @@ pub fn report_with(
     out.push_str(&bl.text);
     let baseline_finding = bl.finding;
     let verdict = if not_red_green.is_empty() {
-        Verdict::from_findings(Vec::new())
+        match &smoke_missing {
+            None => Verdict::from_findings(Vec::new()),
+            Some(s) => Verdict::violation(format!(
+                "report: not done for {}: {s}",
+                target.root.display()
+            )),
+        }
     } else {
         Verdict::violation(format!(
             "report: not done for {}: {} of {} requirement(s) are not verified RED then GREEN: {}",

@@ -259,11 +259,17 @@ pub fn ensure_recorded_with(
         let ids: Vec<&str> = guards.iter().map(String::as_str).collect();
         format!(" 回帰ガード（PASS で完了）: {}.", ids.join(", "))
     };
+    // fde-t11 R2: a spec without a task type is not passed silently.
+    let smoke_note = match evidence::review_line(state_dir, &target.state_key, spec) {
+        Determination::Known(Some(l)) => format!(" {l}."),
+        Determination::Known(None) => String::new(),
+        Determination::Undetermined(why) => return Err(why.to_string()),
+    };
     let summary = format!(
         "fde completed {} (spec {}, delegated ratification, author {}, verifier {} — verifier \
          identity self-declared). Assumptions: {}. Verifier findings, unresolved / undetermined \
          items and rationale follow. Note: the merge block for an undetermined item is \
-         prose-only (a SKILL.md rule); no code enforces it.{imported}{guard_note}",
+         prose-only (a SKILL.md rule); no code enforces it.{imported}{guard_note}{smoke_note}",
         target.root.display(),
         spec.fingerprint,
         d.author,

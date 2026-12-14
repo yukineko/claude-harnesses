@@ -204,6 +204,18 @@ pub struct CommandOutput {
 }
 
 impl CommandOutput {
+    /// An output assembled by a caller that ran the process itself (the smoke
+    /// frame reads the pipes on its own so that a background process holding
+    /// them cannot stall the read). `code` must be a real exit code.
+    pub fn from_parts(code: i32, stdout: String, stderr: String, display: String) -> Self {
+        Self {
+            code,
+            stdout,
+            stderr,
+            display,
+        }
+    }
+
     /// The process's exit code.
     pub fn code(&self) -> i32 {
         self.code

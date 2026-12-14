@@ -36,6 +36,7 @@
 //! | `fde gate` | JSON `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"\|"deny","permissionDecisionReason":"..."}}` (deny reason also on stderr) | 0 allow / 2 deny (PreToolUse block) |
 //! | `fde evidence red\|green\|pass --req ID --cmd CMD [TARGET]` | — | 0 recorded (with the target HEAD and dirty flag observed just before CMD ran, and the ratification HEAD as `ratified_head`) / 1 refused (not ratified incl. spec changed, ID not in the ratified spec, GREEN without a RED of the same ID and CMD, PASS after a RED, or the exit status of CMD run at the target root contradicts the kind) / 2 undetermined (store, spec or ledger unreadable/corrupt; a current-fingerprint record without `ratified_head`; a legacy ratification without a recorded HEAD (re-ratify); the current target HEAD not a descendant of or equal to the ratification HEAD, or not comparable (both commits named); HEAD or dirty flag unobservable; the CMD write confinement refused (sandbox-exec missing or not spawnable, its preflight probe exited non-zero, or the host is not macOS — CMD not run); CMD killed by a signal, timed out, could not spawn, or exited 126/127; the target HEAD changed while CMD ran — back, forward, or unobservable after it — checked before the exit status, both commits named, nothing recorded) |
 //! | `fde evidence verify [TARGET]` | — | 0 complete: every requirement GREEN after RED / 1 incomplete (a requirement unresolved, unmeasured or PASS-only — user ruling 2026-11-04: PASS-only is not complete; each named on stderr) / 2 undetermined (not ratified, zero requirements, ledger unreadable/corrupt/inconsistent, or the history rule fails: legacy ratification without HEAD, a current-fingerprint record without `ratified_head`, a counted record without HEAD, current HEAD C unobservable, or not ratification HEAD R <= C and R <= H <= C for every counted record head H, or any comparison failed) |
+//! | (fde-t21 R1) requirement key `platforms` | optional `platforms = ["linux" \| "macos", ...]` per requirement; read by `begin`, `evidence`, `report` and `verify` through one function. An empty / unknown / non-array value makes `begin` exit 2. For an OS not declared, `fde evidence red\|green\|pass` runs no CMD, records nothing, exit 2, stderr starting `fde: env-mismatch:` (`fde run classify`: class `env-mismatch`, action `run-elsewhere`); `report` (stdout) and `verify` (stderr) name a requirement without RED then GREEN that cannot run here in a `not runnable here (environment)` section (not under unmeasured; PASS-only keeps its treatment) and it is not complete; an OS that is neither linux nor macos makes every requirement with `platforms` not runnable. `evidence.json` schema unchanged | — |
 //! | `fde report [TARGET]` | the report text (ratification HEAD with clean/dirty, current HEAD, per-requirement state with each record's kind, HEAD and clean/dirty, unresolved and unmeasured sections; for an unratified target, `ratification: UNRATIFIED`) | **0 done: ratified and every requirement RED then GREEN / 1 not done (unratified incl. not registered and spec changed since ratification, or a requirement unresolved, unmeasured or PASS-only; named on stderr) / 2 undetermined (store, spec or ledger unreadable/corrupt/inconsistent, zero requirements, the history rule of `verify` fails, stdout write failed)** |
 //! | `fde deliver [TARGET] --out DIR` | writes `test-spec.md`, `test-report.md` and `traceability.csv` into the existing directory DIR (outside the target and the state dir) and prints the three paths, only when `fde report` is 0, the completion review entry is recorded (no final confirmation), the last GREEN of every RED command is clean and the target work tree is clean; otherwise nothing is written and stdout is empty (spec `docs/specs/fde-deliver.toml`) | 0 written / 1 refused (not finished, final confirmation pending, dirty GREEN or tree, bad DIR, a different file in the way; stderr starts `fde deliver:`) / 2 undetermined (an unreadable record, git cannot answer, no `--out`) |
 //!
@@ -94,20 +95,28 @@ mod git_credential;
 #[path = "git_credential/tests.rs"]
 mod git_credential_tests;
 mod globexp;
+mod heredoc;
 mod intake;
+mod kind;
 mod owner;
 mod p_condukt;
 mod p_driver;
+mod platforms;
 mod postreview;
 mod push_delegate;
 mod ratify;
 mod run_driver;
 mod sandbox_cfg;
+mod sandbox_profiles;
+mod schema_hint;
 mod skew;
+mod smoke;
+mod stall;
 mod state;
 mod stop_gate;
 mod stop_intent;
 mod target;
+mod wait;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -192,6 +201,14 @@ enum Cmd {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
     },
+    /// Poll until the target is ratified (read-only). Exit 0 ratified / 1 timeout / 2 undetermined.
+    Wait {
+        /// Target path (default: the git top-level of the cwd).
+        target: Option<PathBuf>,
+        /// Give up after this many seconds (poll interval 2 s).
+        #[arg(long, default_value_t = wait::DEFAULT_TIMEOUT_SECS)]
+        timeout: u64,
+    },
     /// R3 run driver: where the run is (`next`) and what a failed `fde evidence` means (`classify`).
     Run {
         #[command(subcommand)]
@@ -232,6 +249,14 @@ enum Cmd {
     Evidence {
         #[command(subcommand)]
         op: EvidenceCmd,
+    },
+    /// Record the regression baseline: run CMD (confined like an evidence CMD) on a ratified target at its ratified HEAD with a clean tree and store the passing libtest names; `fde report` then re-runs CMD and flags regressions.
+    Baseline {
+        /// The command whose libtest output (`test <name> ... ok|FAILED`) is the baseline.
+        #[arg(long)]
+        cmd: String,
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
     },
     /// Print the ratification and evidence report for the target.
     Report {
@@ -297,6 +322,11 @@ enum RunCmd {
         #[arg(long)]
         success: bool,
     },
+    /// Is the unfinished target stalled? Print {"stalled", "reasons", "last_progress_at", "idle_limit_secs"}; exit 0 not stalled (or complete), 1 stalled (idle / repeated_failure), 2 undetermined (never read as not stalled).
+    Stall {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -309,6 +339,22 @@ enum EvidenceCmd {
     Pass(RecordArgs),
     /// Check that every requirement has complete evidence.
     Verify {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
+    /// Write this epoch's evidence records to a new JSON file (to carry to another machine).
+    Export {
+        /// The file to create: it must not exist, and must be outside the target and the state dir.
+        #[arg(long)]
+        out: PathBuf,
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
+    /// Merge another machine's export file (records of requirements that cannot run here; self-declared).
+    Import {
+        /// The export file.
+        #[arg(long)]
+        file: PathBuf,
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
     },
@@ -518,18 +564,35 @@ fn run(cmd: Cmd) -> i32 {
         }
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
+            // fde-t17 R1: a primary work tree shared with linked worktrees is
+            // never registered.
+            if let Some((code, msg)) = delegate::shared_primary_refusal(&t.root) {
+                let _ = writeln!(std::io::stderr(), "fde: {msg}");
+                return code;
+            }
             // A target taken by `fde intake` holds a backlog claim; re-registering
             // it would silently replace the engagement that claim belongs to.
             // An unreadable answer counts as "linked" (refuse), never as "free".
+            // fde-t17 R2: the one exception is the claiming session replacing the
+            // spec before the engagement started (unratified, zero evidence
+            // records): the link and the owner are kept.
             if state::target_dir(state, &t.state_key)
                 .join(intake::LINK_FILE)
                 .try_exists()
                 .unwrap_or(true)
             {
-                return verdict_exit(Verdict::violation(
-                    "refused: this target is linked to a backlog task by `fde intake`; \
-                     `fde forget` it first to register anew",
-                ));
+                return match intake::begin_may_replace(state, &t.state_key) {
+                    Determination::Known(true) => {
+                        verdict_exit(intake::replace_spec(t, &spec, state))
+                    }
+                    Determination::Known(false) => verdict_exit(Verdict::violation(
+                        "refused: this target is linked to a backlog task by `fde intake`; \
+                         `fde forget` it first to register anew (the spec can only be replaced \
+                         by the intake session while the target is unratified and has no \
+                         evidence records)",
+                    )),
+                    Determination::Undetermined(why) => undetermined(why.as_str()),
+                };
             }
             verdict_exit(ratify::begin(t, &spec, state))
         }),
@@ -585,6 +648,9 @@ fn run(cmd: Cmd) -> i32 {
             delegated,
             verdict.as_deref(),
         ),
+        Cmd::Wait { target, timeout } => with_target(target.as_deref(), |t, state| {
+            wait::until_ratified(t, state, timeout)
+        }),
         Cmd::Status { target } => {
             if let Some(code) = status_of_gone(target.as_deref()) {
                 return code;
@@ -642,6 +708,7 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::Forget { by_ask, target } => run_forget(target.as_deref(), by_ask),
         Cmd::Run { op } => match op {
             RunCmd::Next { target } => with_target(target.as_deref(), run_driver::next),
+            RunCmd::Stall { target } => with_target(target.as_deref(), stall::run),
             RunCmd::Claim {
                 target,
                 req,
@@ -687,8 +754,17 @@ fn run(cmd: Cmd) -> i32 {
             EvidenceCmd::Verify { target } => with_target(target.as_deref(), |t, state| {
                 verdict_exit(evidence::verify(t, state))
             }),
+            EvidenceCmd::Export { out, target } => with_target(target.as_deref(), |t, state| {
+                verdict_exit(evidence::export(t, state, &out))
+            }),
+            EvidenceCmd::Import { file, target } => with_target(target.as_deref(), |t, state| {
+                verdict_exit(evidence::import(t, state, &file))
+            }),
         },
         Cmd::Deliver { target, out } => deliver::run(target.as_deref(), out.as_deref()),
+        Cmd::Baseline { cmd, target } => with_target(target.as_deref(), |t, state| {
+            verdict_exit(evidence::record_baseline(&cmd, t, state))
+        }),
         Cmd::Report { target } => with_target(target.as_deref(), report_exit),
     }
 }
@@ -726,10 +802,25 @@ fn report_exit(t: &ResolvedTarget, state: &Path) -> i32 {
                     );
                 }
             }
+            // fde-t8 R3: an unfinished target shows its stall (display only;
+            // the exit code is the verdict's).
+            let stall_line = if matches!(r.verdict, Verdict::Clean(_)) {
+                None
+            } else {
+                stall::display_line(t, state)
+            };
             match emit(&format!(
                 "{}\n{}",
                 r.text.trim_end_matches('\n'),
-                owner::report_line(state, &t.state_key)
+                [
+                    stall_line,
+                    Some(owner::report_line(state, &t.state_key)),
+                    stop_gate::advisory_report_line(state, &t.root),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join("\n")
             )) {
                 0 if record_failed => EXIT_UNDETERMINED,
                 0 => verdict_exit(r.verdict),

@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{Fixture, Out};
+use common::{Fixture, Immutable, Out};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -904,26 +904,6 @@ fn claim_id(f: &Fixture) -> String {
     v["id"].as_str().unwrap().to_string()
 }
 
-/// macOS `chflags uchg`: the file stays readable but cannot be replaced or
-/// written. Used to make exactly one later write fail (fault injection).
-struct Immutable(PathBuf);
-impl Immutable {
-    fn set(path: &Path) -> Immutable {
-        let st = Command::new("chflags").arg("uchg").arg(path).status();
-        assert!(
-            st.is_ok_and(|s| s.success()),
-            "chflags uchg {} failed: this fault-injection needs macOS BSD file flags",
-            path.display()
-        );
-        Immutable(path.to_path_buf())
-    }
-}
-impl Drop for Immutable {
-    fn drop(&mut self) {
-        let _ = Command::new("chflags").arg("nouchg").arg(&self.0).status();
-    }
-}
-
 fn stored_rows(path: &Path) -> Vec<toml::Value> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let v: toml::Value = toml::from_str(&text).unwrap();
@@ -1237,6 +1217,7 @@ fn claim_r_rows_already_in_the_done_file_keep_their() {
 /// making the SECOND write (the `tasks.toml` replace) fail: the done file
 /// already has the row.
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "needs macOS chflags (uchg)")]
 fn claim_r_done_file_is_written_first() {
     let (f, keeper, _x, _y) = store_with_done_rows("order");
     let z = f.add("row Z still pending");
@@ -1268,6 +1249,7 @@ fn claim_r_done_file_is_written_first() {
 /// README.md:156 -- a crash between the two writes leaves the row in both
 /// files; terminal-wins resolves it (listed once, as terminal, never handed out).
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "needs macOS chflags (uchg)")]
 fn claim_r_a_crash_between_the_two_writes() {
     let f = Fixture::new("crash");
     let z = f.add("row Z");
@@ -1811,8 +1793,15 @@ fn claim_r_the_ledger_directory_not_being_creatable() {
         "no task handed out: {:?}",
         o.stdout
     );
+}
 
-    // (b) The ledger exists and is readable but cannot be replaced.
+/// Second half of the test above (README.md:221): the ledger exists and is
+/// readable but cannot be replaced. Needs `chflags` (macOS), so it is ignored
+/// elsewhere (fde-t21 R3); the first half keeps running everywhere.
+#[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "needs macOS chflags (uchg)")]
+fn claim_r_the_ledger_directory_not_being_creatable_immutable_ledger() {
+    // The ledger exists and is readable but cannot be replaced.
     let g = Fixture::new("ledgerfile");
     let _ = g.add("claimable one");
     let _ = g.add("claimable two");

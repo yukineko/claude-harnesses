@@ -17,6 +17,21 @@ use harness_core::verdict::{Determination, Verdict};
 
 use super::Kind;
 
+/// fde-t16 R4: `--tdd-task` on a PASS or RED (any value, the empty string
+/// included) is a misuse, refused (exit 1) before CMD runs; silently ignoring
+/// it would hide the mistake. `None` for GREEN or no flag.
+pub(super) fn reject_non_green(kind: Kind, task: Option<&str>, req: &str) -> Option<Verdict> {
+    task?;
+    if kind == Kind::Green {
+        return None;
+    }
+    Some(Verdict::violation(format!(
+        "{} not recorded for {req}: --tdd-task is accepted only on `fde evidence green` \
+         (the tdd oracle confirms a GREEN); drop --tdd-task, or record the GREEN with it",
+        kind.label()
+    )))
+}
+
 /// The refusing verdict, or `None` when no check is due (not a GREEN, no
 /// `--tdd-task`) or tdd confirmed TASK. Runs outside the CMD sandbox; cannot
 /// move the HEAD that was observed around the CMD.

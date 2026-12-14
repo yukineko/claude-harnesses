@@ -27,6 +27,11 @@ use crate::sandbox_cfg::Confinement;
 use crate::target;
 use text::{csv_cell, md_cell, md_id, md_span, Redactor};
 
+/// Secret masking only, for `fde evidence export` (see [`text::secrets_only`]).
+pub(crate) fn redact_secrets(s: &str) -> (String, bool) {
+    text::secrets_only(s)
+}
+
 /// Fixed prefix of every stderr line (exit 1 and exit 2).
 const PREFIX: &str = "fde deliver:";
 /// The three files, in the order they are written and printed.
@@ -94,18 +99,54 @@ fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<(Vec<PathBuf>, Vec<P
         return refuse(why);
     }
     let facts = gate(&t, &state)?;
-    check_out(out, &t.root, &state)?;
+    let to_create = check_out(out, &t.root, &state)?;
     let docs = documents(&facts)?;
-    let written = write_all(out, &docs)?;
-    let out_dir = out
-        .canonicalize()
-        .or_else(|e| undet(format!("cannot resolve {}: {e}", out.display())))?;
+    // fde-t16 R3: the directory is made after the documents were produced and
+    // right before they are written. EEXIST (a race, a dangling symlink) is a
+    // refusal and the directory is not ours to remove.
+    let made = if to_create {
+        match std::fs::create_dir(out) {
+            Ok(()) => Some(out.to_path_buf()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return refuse(format!(
+                    "--out {} appeared while delivering (or is a dangling symlink); it was \
+                     not created by this run and is left as it is",
+                    out.display()
+                ))
+            }
+            Err(e) => return undet(format!("cannot create --out {}: {e}", out.display())),
+        }
+    } else {
+        None
+    };
+    let mut written = match write_all(out, &docs) {
+        Ok(w) => w,
+        Err(stop) => return Err(drop_made_dir(made.as_deref(), stop)),
+    };
+    let out_dir = match out.canonicalize() {
+        Ok(d) => d,
+        Err(e) => {
+            let refs: Vec<&PathBuf> = written.1.iter().collect();
+            let stop = match rollback::<()>(&refs, format!("cannot resolve {}: {e}", out.display()))
+            {
+                Err(stop) => stop,
+                Ok(()) => Stop::Undetermined(format!("cannot resolve {}: {e}", out.display())),
+            };
+            return Err(drop_made_dir(made.as_deref(), stop));
+        }
+    };
     if let Err(why) =
         crate::postreview::mark_delivered(&state, &t.state_key, &facts.fingerprint, &out_dir)
     {
         let refs: Vec<&PathBuf> = written.1.iter().collect();
-        return rollback::<_>(&refs, why);
+        let stop = match rollback::<()>(&refs, why.clone()) {
+            Err(stop) => stop,
+            Ok(()) => Stop::Undetermined(why),
+        };
+        return Err(drop_made_dir(made.as_deref(), stop));
     }
+    // The made directory goes last: `run` removes files first, then it.
+    written.1.extend(made);
     Ok(written)
 }
 
@@ -129,6 +170,32 @@ fn gate(t: &target::ResolvedTarget, state: &Path) -> Res<Facts> {
         for c in counted(id, recs)? {
             if c.green.dirty {
                 dirty_greens.push(format!("{id} (EV-{})", c.green.position));
+            }
+        }
+    }
+    // fde-t15 R2: a guard completed by a PASS alone has no RED to count by; its
+    // last PASS per command must come from a clean tree as well.
+    let guards = match crate::kind::guards_of(&view.spec.path, &view.spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
+    for (id, recs) in &view.reqs {
+        if !guards.contains(id) || recs.iter().any(|r| r.kind == evidence::Kind::Red) {
+            continue;
+        }
+        let mut cmds: Vec<&str> = Vec::new();
+        for r in recs.iter().filter(|r| r.kind == evidence::Kind::Pass) {
+            if !cmds.contains(&r.cmd.as_str()) {
+                cmds.push(&r.cmd);
+            }
+        }
+        for cmd in cmds {
+            let last = recs
+                .iter()
+                .rev()
+                .find(|r| r.kind == evidence::Kind::Pass && r.cmd == cmd);
+            if let Some(p) = last.filter(|p| p.dirty) {
+                dirty_greens.push(format!("{id} (EV-{}, PASS)", p.position));
             }
         }
     }
@@ -217,6 +284,8 @@ struct Row {
 
 struct ReqFacts {
     id: String,
+    /// `kind = "guard"` (fde-t15): complete on a PASS.
+    guard: bool,
     spec: SpecReq,
     rows: Vec<Row>,
 }
@@ -299,6 +368,10 @@ fn facts(
     head: String,
 ) -> Res<Facts> {
     let (spec_id, mut spec_reqs) = parse_spec(&view.spec.bytes)?;
+    let guards = match crate::kind::guards_of(&view.spec.path, &view.spec.bytes) {
+        Determination::Known(g) => g,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
     let red = Redactor::new(&t.root, state);
     let mut reqs = Vec::new();
     for (id, recs) in &view.reqs {
@@ -322,6 +395,7 @@ fn facts(
             })
             .collect();
         reqs.push(ReqFacts {
+            guard: guards.contains(id),
             id: id.clone(),
             spec,
             rows,
@@ -370,11 +444,16 @@ fn carried_mark(fp: &str) -> String {
 /// An EV id as the two Markdown documents print it: a carried-over RED is
 /// followed by one blank and the marker; every other record is printed bare.
 fn ev_marked(r: &ViewRecord) -> String {
-    match &r.carried {
+    let base = match &r.carried {
         Some(fp) if r.kind == evidence::Kind::Red => {
             format!("{} {}", ev(r.position), carried_mark(fp))
         }
         _ => ev(r.position),
+    };
+    // fde-t22 A9: an imported record names its source OS only, never the host name.
+    match &r.imported_os {
+        Some(os) => format!("{base} 取り込み（OS: {os}）"),
+        None => base,
     }
 }
 
@@ -409,6 +488,7 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
     if any_carried {
         head_cells.push(csv_cell("引き継ぎ"));
     }
+    head_cells.push(csv_cell("kind"));
     o.push_str(&row(&head_cells));
     for r in &f.reqs {
         for w in &r.rows {
@@ -444,6 +524,8 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
                     None => String::new(),
                 }));
             }
+            // fde-t15 A3: `kind` is the last column (guard = "guard", normal = empty).
+            cells.push(csv_cell(if r.guard { crate::kind::GUARD } else { "" }));
             o.push_str(&row(&cells));
         }
     }
@@ -546,8 +628,12 @@ fn test_report(f: &Facts) -> Res<String> {
     ));
     o.push_str("\n## 3. 要件別結果\n\n");
     o.push_str(
-        "`fde deliver` は未完了の要件が 1 つでもあるあいだは文書を書かないため、ここに載る要件には、すべて失敗確認のあとに合格確認があります。\n\n",
+        "`fde deliver` は未完了の要件が 1 つでもあるあいだは文書を書かないため、ここに載る要件には、すべて失敗確認のあとに合格確認があります。\n",
     );
+    if f.reqs.iter().any(|r| r.guard) {
+        o.push_str("ただし回帰ガード（kind = guard）は、失敗確認なしの適合済み（PASS）だけでも完了です。\n");
+    }
+    o.push('\n');
     o.push_str("| 要件ID | 失敗確認 | 合格確認 | 適合済み |\n| --- | --- | --- | --- |\n");
     for r in &f.reqs {
         let of_kind = |k: Kind| ev_list(r.rows.iter().filter(|w| w.rec.kind == k).map(|w| &w.rec));
@@ -558,6 +644,18 @@ fn test_report(f: &Facts) -> Res<String> {
             of_kind(Kind::Green),
             of_kind(Kind::Pass)
         ));
+    }
+    // fde-t15 R3: a regression guard is named per requirement, with its commands.
+    for r in f.reqs.iter().filter(|r| r.guard) {
+        o.push_str(&format!("\n### {}\n\n", md_id(&r.id)));
+        o.push_str("- 種別: 回帰ガード（PASS で完了）\n");
+        for w in &r.rows {
+            o.push_str(&format!(
+                "- 試験コマンド: {} ({})\n",
+                md_span(&w.cmd),
+                ev_marked(&w.rec)
+            ));
+        }
     }
     o.push_str(REPORT_LIMITS);
     Ok(o)
@@ -603,8 +701,18 @@ const REPORT_LIMITS: &str = "
 // ------------------------------------------------------------------- output
 
 /// `--out` must be an existing directory outside the target and the fde state
-/// directory (compared after resolving symlinks and `..`).
-fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
+/// directory (compared after resolving symlinks and `..`), or (fde-t16 R3) a
+/// name that does not exist yet (not even as a symlink) whose parent is such a
+/// directory. Returns `true` when the directory has to be created. Nothing is
+/// created here: the place is judged first, the directory made later.
+fn check_out(out: &Path, root: &Path, state: &Path) -> Res<bool> {
+    match std::fs::symlink_metadata(out) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return check_new_out(out, root, state).map(|()| true)
+        }
+        Err(e) => return undet(format!("cannot resolve --out {}: {e}", out.display())),
+    }
     let canon = match std::fs::canonicalize(out) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -615,6 +723,45 @@ fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
     if !canon.is_dir() {
         return refuse(format!("--out {} is not a directory", out.display()));
     }
+    check_place(&canon, out, root, state, true).map(|()| false)
+}
+
+/// fde-t16 R3: `out` does not exist. Its parent must exist (one level is
+/// created, never `mkdir -p`); the place is the canonical parent plus the
+/// name, judged exactly like an existing `--out`.
+fn check_new_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
+    let Some(name) = out.file_name() else {
+        return refuse(format!(
+            "--out {} has no final name to create",
+            out.display()
+        ));
+    };
+    let parent = match out.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let canon_parent = match std::fs::canonicalize(parent) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return refuse(format!(
+                "--out {0} does not exist and neither does its parent; fde creates one level                  only: run `mkdir -p {0}` yourself, then deliver again",
+                out.display()
+            ))
+        }
+        Err(e) => return undet(format!("cannot resolve --out {}: {e}", out.display())),
+    };
+    if !canon_parent.is_dir() {
+        return refuse(format!(
+            "--out {}: its parent is not a directory",
+            out.display()
+        ));
+    }
+    check_place(&canon_parent.join(name), out, root, state, false)
+}
+
+/// The containment test shared by both cases: `canon` (canonical, `exists`
+/// says whether it is on disk) is outside the target and the state dir.
+fn check_place(canon: &Path, out: &Path, root: &Path, state: &Path, exists: bool) -> Res<()> {
     let state_canon = match std::fs::canonicalize(state) {
         Ok(c) => Some(c),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -651,7 +798,7 @@ fn check_out(out: &Path, root: &Path, state: &Path) -> Res<()> {
         Some(c) => Some(ident(c)?),
         None => None,
     };
-    for a in canon.ancestors() {
+    for a in canon.ancestors().skip(usize::from(!exists)) {
         let id = ident(a)?;
         if id == root_id {
             return refuse(format!(
@@ -703,6 +850,12 @@ fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<(Vec<PathBu
             collisions.join(", ")
         ));
     }
+    // fde-t16 R3 fault injection: compiled only with the `test-fault` feature
+    // (never in the default build); fails before the first document is written.
+    #[cfg(feature = "test-fault")]
+    if std::env::var_os("FDE_TEST_FAIL_DELIVER_WRITE").is_some_and(|v| v == "1") {
+        return refuse("injected write failure (FDE_TEST_FAIL_DELIVER_WRITE=1, test-fault build)");
+    }
     let mut created: Vec<&PathBuf> = Vec::new();
     for (path, bytes, slot) in &plan {
         if matches!(slot, Slot::Same) {
@@ -729,9 +882,15 @@ fn rollback<T>(created: &[&PathBuf], why: String) -> Res<T> {
     let failed: Vec<String> = created
         .iter()
         .filter_map(|p| {
-            std::fs::remove_file(p)
-                .err()
-                .map(|e| format!("{}: {e}", p.display()))
+            // A directory this run created (listed after its files) goes with
+            // `remove_dir`, which refuses a non-empty one.
+            let is_dir = std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_dir());
+            let r = if is_dir {
+                std::fs::remove_dir(p)
+            } else {
+                std::fs::remove_file(p)
+            };
+            r.err().map(|e| format!("{}: {e}", p.display()))
         })
         .collect();
     if failed.is_empty() {
@@ -741,5 +900,28 @@ fn rollback<T>(created: &[&PathBuf], why: String) -> Res<T> {
             "{why}; these files could NOT be removed: {}",
             failed.join("; ")
         ))
+    }
+}
+
+/// fde-t16 R3: after a failure, remove the directory this run created (only
+/// when it is empty) and say so in the message. `None`: the directory was
+/// already there, so it stays.
+fn drop_made_dir(made: Option<&Path>, stop: Stop) -> Stop {
+    let Some(dir) = made else {
+        return stop;
+    };
+    let note = match std::fs::remove_dir(dir) {
+        Ok(()) => format!(
+            "the directory this run created ({}) was removed",
+            dir.display()
+        ),
+        Err(e) => format!(
+            "the directory this run created ({}) could NOT be removed: {e}",
+            dir.display()
+        ),
+    };
+    match stop {
+        Stop::Refuse(m) => Stop::Refuse(format!("{m}; {note}")),
+        Stop::Undetermined(m) => Stop::Undetermined(format!("{m}; {note}")),
     }
 }

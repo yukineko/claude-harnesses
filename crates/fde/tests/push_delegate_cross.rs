@@ -58,6 +58,10 @@ fn push_line(fx: &Fx, sha: &str) -> String {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn checker_accepts_a_matching_delegated_grant() {
     let fx = Fx::new();
     delegated_grant(&fx);
@@ -66,6 +70,10 @@ fn checker_accepts_a_matching_delegated_grant() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn checker_rejects_a_different_sha() {
     let fx = Fx::new();
     delegated_grant(&fx);
@@ -81,6 +89,10 @@ fn rewrite_grant(fx: &Fx, f: impl FnOnce(&mut serde_json::Value)) {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn checker_rejects_expired_and_wrong_ttl_delegated_grants() {
     let fx = Fx::new();
     let g = delegated_grant(&fx);
@@ -101,6 +113,10 @@ fn checker_rejects_expired_and_wrong_ttl_delegated_grants() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn credential_helper_passes_with_a_delegated_grant_and_quits_without() {
     let fx = Fx::new();
     let stub = fx.bin.path.join("downstream");

@@ -186,8 +186,13 @@ fn undetermined_tags_call_no_hypothesis_and_are_reported() {
         stub_calls(&s, "hypothesis")
     );
     let all = format!("{}{}", stderr(&out), String::from_utf8_lossy(&out.stdout)).to_lowercase();
+    // Origin (fde-t9) words the indeterminacy "cannot be determined"
+    // (intake/writeback.rs; pinned by t9_r2_intake_done_hyp.rs
+    // tags_undetermined_is_exit_2_and_backlog_done_not_called). The requirement
+    // is: refuse non-zero, never treat unknown tags as empty, say so visibly.
+    assert_eq!(code(&out), Some(2), "{}", show(&out));
     assert!(
-        all.contains("undetermined"),
+        all.contains("undetermined") || all.contains("cannot be determined"),
         "unreadable tags must be reported as undetermined: {}",
         show(&out)
     );

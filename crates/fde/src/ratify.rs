@@ -265,9 +265,10 @@ fn read_registration_file(path: &Path) -> Determination<Option<Registration>> {
     };
     if reg.schema != SCHEMA {
         return Determination::undetermined(format!(
-            "registration {} has unknown schema {}",
+            "registration {} has unknown schema {}{}",
             path.display(),
-            reg.schema
+            reg.schema,
+            crate::schema_hint::newer_schema_hint(u64::from(reg.schema), SCHEMA)
         ));
     }
     Determination::known(Some(reg))
@@ -577,6 +578,28 @@ fn reg_name_os() -> std::ffi::OsString {
     std::ffi::OsString::from(REGISTRATION_FILE)
 }
 
+/// The registration time (unix seconds) of `target`, for `fde run stall`
+/// (fde-t8). `Undetermined` when the target is not registered, the
+/// registration cannot be read, or it has no readable `registered_at` (a
+/// missing or non-integer value is not a time, never a default).
+#[track_caller]
+pub fn registered_at_secs(target: &ResolvedTarget, state_dir: &Path) -> Determination<u64> {
+    match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => match r.registered_at {
+            Some(t) => Determination::known(t),
+            None => Determination::undetermined(format!(
+                "the registration of {} has no readable registered_at, so the idle time cannot be counted",
+                target.root.display()
+            )),
+        },
+        Determination::Known(None) => Determination::undetermined(format!(
+            "target {} is not registered (run `fde begin` first)",
+            target.root.display()
+        )),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
 fn read_registration(
     target: &ResolvedTarget,
     state_dir: &Path,
@@ -634,8 +657,9 @@ fn read_ratification(
         }
         (other, _, _) => {
             return Determination::undetermined(format!(
-                "ratification {} has unknown schema {other}",
-                path.display()
+                "ratification {} has unknown schema {other}{}",
+                path.display(),
+                crate::schema_hint::newer_schema_hint(u64::from(other), RATIFICATION_SCHEMA)
             ))
         }
     };
@@ -719,6 +743,12 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
     }
     if let Determination::Undetermined(why) = crate::ask::spec_items(&spec_bytes) {
         return Verdict::undetermined(format!("refused: spec check (items): {why}"));
+    }
+    if let Determination::Undetermined(why) = crate::platforms::declared_of(&spec, &spec_bytes) {
+        return Verdict::undetermined(format!("refused: spec check (platforms): {why}"));
+    }
+    if let Determination::Undetermined(why) = crate::kind::guards_of(&spec, &spec_bytes) {
+        return Verdict::undetermined(format!("refused: spec check (kind): {why}"));
     }
     let dir = state::target_dir(state_dir, &target.state_key);
     // Unratify first: a failed registration write below then leaves the

@@ -5,7 +5,8 @@
 //! Run: `cargo test -p fde --test fix1_forget_order`.
 //!
 //! macOS only: the failure injections use `chflags uchg` (immutable flag), so
-//! the whole file is `cfg(target_os = "macos")`. On Linux these two injections
+//! every item is `cfg(target_os = "macos")` except one ignored marker test
+//! (`fix1_forget_order_is_macos_only_marker`). On Linux these two injections
 //! are unobserved (spec). Every test restores `chflags -R nouchg` on the state
 //! dir in a Drop guard, also when an assertion fails, so temp dirs can go.
 //!
@@ -13,22 +14,41 @@
 //! byte/leftover checks of the ordinary success with target.toml.
 //! Not tested: the order in which the individual non-registration files go.
 
-#![cfg(target_os = "macos")]
+// The file's real tests are macOS only (every item below is gated); this marker
+// is the one item visible elsewhere, so a Linux run lists the file as ignored
+// instead of silently containing nothing (t21 R3).
+#[test]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "macOS only: the failure injections use chflags uchg, which Linux does not have"
+)]
+fn fix1_forget_order_is_macos_only_marker() {}
 
+#[cfg(target_os = "macos")]
 mod common;
+#[cfg(target_os = "macos")]
 mod fix1_support;
 
+#[cfg(target_os = "macos")]
 use std::fs;
+#[cfg(target_os = "macos")]
 use std::os::unix::fs::MetadataExt;
+#[cfg(target_os = "macos")]
 use std::path::{Path, PathBuf};
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
+#[cfg(target_os = "macos")]
 use common::{code, fde_bin, show, snapshot_files, stderr};
+#[cfg(target_os = "macos")]
 use fix1_support::*;
+#[cfg(target_os = "macos")]
 use serde_json::json;
 
+#[cfg(target_os = "macos")]
 /// Restores the immutable flag on everything under the state dir when dropped.
 struct Unlock(PathBuf);
+#[cfg(target_os = "macos")]
 impl Drop for Unlock {
     fn drop(&mut self) {
         let _ = Command::new("chflags")
@@ -38,6 +58,7 @@ impl Drop for Unlock {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn uchg(path: &Path) {
     let s = Command::new("chflags")
         .arg("uchg")
@@ -47,13 +68,16 @@ fn uchg(path: &Path) {
     assert!(s.success(), "premise: chflags uchg {}", path.display());
 }
 
+#[cfg(target_os = "macos")]
 const CONFIG: &str = "ratify = \"delegated-reversible\"\n";
 
+#[cfg(target_os = "macos")]
 struct Fx {
     _unlock: Unlock, // declared first: dropped before `r` removes the temp dirs
     r: Reg,
 }
 
+#[cfg(target_os = "macos")]
 impl Fx {
     /// Registered + delegated-ratified, with evidence.json; optional target.toml.
     fn new(with_config: bool) -> Fx {
@@ -96,6 +120,7 @@ impl Fx {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn assert_toml_untouched(f: &Fx, ino: u64) {
     assert_eq!(
         fs::read_to_string(f.toml()).unwrap(),
@@ -113,6 +138,7 @@ fn assert_toml_untouched(f: &Fx, ino: u64) {
     );
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn immutable_target_toml_is_left_alone_and_forget_succeeds() {
     let f = Fx::new(true);
@@ -138,6 +164,7 @@ fn immutable_target_toml_is_left_alone_and_forget_succeeds() {
     );
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn immutable_evidence_fails_with_exit_2_registration_kept_target_toml_untouched() {
     let f = Fx::new(true);
@@ -162,6 +189,7 @@ fn immutable_evidence_fails_with_exit_2_registration_kept_target_toml_untouched(
     assert_toml_untouched(&f, ino);
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn registration_json_goes_last_so_no_state_file_outlives_it() {
     // Immutable registration.json: everything else may go first, registration stays.
@@ -182,6 +210,7 @@ fn registration_json_goes_last_so_no_state_file_outlives_it() {
     );
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn ordinary_forget_without_target_toml_leaves_nothing() {
     // Control (passes today).
@@ -200,6 +229,7 @@ fn ordinary_forget_without_target_toml_leaves_nothing() {
     );
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn ordinary_forget_with_target_toml_keeps_the_same_file() {
     let f = Fx::new(true);
@@ -217,6 +247,7 @@ fn ordinary_forget_with_target_toml_keeps_the_same_file() {
     assert!(!f.forgotten_has_target_toml());
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn by_ask_forget_removes_the_approval_before_registration_json() {
     let f = Fx::new(true);

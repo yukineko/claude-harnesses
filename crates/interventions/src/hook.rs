@@ -1,6 +1,6 @@
 //! `interventions hook <event>`: always exits 0, stdout empty. Anything that
 //! cannot be interpreted is still recorded (kind U, parse "undetermined").
-use crate::store::{append, note_failure, project_of, record, truncate};
+use crate::store::{append, last_record_in_session, note_failure, project_of, record, truncate};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::Path;
@@ -50,10 +50,7 @@ pub fn run(event: &str) {
         .to_string();
     match event {
         "user-prompt-submit" => match v.get("prompt").and_then(Value::as_str) {
-            Some(p) => {
-                let d = json!({"prompt": p});
-                emit(&record("U", &source, &project, &session, "ok", d));
-            }
+            Some(p) => user_prompt(p, &source, &project, &session),
             None => emit(&undetermined("U", &source, &project, &session, &raw)),
         },
         "post-tool-use" => post_tool_use(&v, &raw, &project, &session),
@@ -148,4 +145,54 @@ fn h5_match(cmd: &str) -> Option<String> {
         return Some("rollout-plugins.sh".to_string());
     }
     None
+}
+
+/// Deterministic attribution of a prompt. Anything unsure stays U.
+fn user_prompt(p: &str, source: &str, project: &str, session: &str) {
+    let mut d = json!({"prompt": p});
+    let (kind, rule, parse) = match last_record_in_session(session) {
+        Err(e) => {
+            d["attribution_error"] = json!(truncate(&e, 512));
+            ("U", None, "undetermined")
+        }
+        Ok(prev) => {
+            let after_block = prev.is_some_and(|r| {
+                r["kind"] == "H4" && r["source"] != "hook:user-prompt-submit"
+            });
+            if let Some(r) = ship_rule(p) {
+                ("H5", Some(r), "ok")
+            } else if after_block {
+                ("H4", Some("after-gate-block"), "ok")
+            } else {
+                ("U", None, "ok")
+            }
+        }
+    };
+    let mut rec = record(kind, source, project, session, parse, d);
+    if let Some(r) = rule {
+        rec["rule"] = json!(r);
+    }
+    emit(&rec);
+}
+
+/// Short, non-negated ship instruction (push/rollout/merge/release/deploy).
+fn ship_rule(p: &str) -> Option<&'static str> {
+    let t = p.trim().to_lowercase();
+    if t.chars().count() > 20 {
+        return None;
+    }
+    const NEG: [&str; 8] = ["しない", "するな", "ないで", "やめ", "don't", "dont", "do not", "not "];
+    if NEG.iter().any(|n| t.contains(n)) {
+        return None;
+    }
+    [
+        ("push", "ship-push"),
+        ("rollout", "ship-rollout"),
+        ("merge", "ship-merge"),
+        ("リリース", "ship-release"),
+        ("デプロイ", "ship-deploy"),
+    ]
+    .iter()
+    .find(|(k, _)| t.contains(k))
+    .map(|(_, r)| *r)
 }

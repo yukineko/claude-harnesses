@@ -133,13 +133,22 @@ fn intake_claims_task_registers_target_and_records_link() {
         state_contains(&e.state.path, TEST_SESSION_ID),
         "the link must record the session id"
     );
-    // Registration really happened: a second begin on the same target is refused.
-    let again = e.fde(&["begin", "--spec", e.spec_str()]);
-    assert_ne!(
-        code(&again),
-        Some(0),
-        "target must already be registered by intake: {}",
-        show(&again)
+    // Registration really happened: `fde status` reports the target as
+    // registered with the spec but not yet ratified (exit 1). (fde-t17 R2: an
+    // intake'd, unratified, evidence-free target now accepts a second `begin`
+    // that replaces the spec, so "a second begin is refused" no longer proves
+    // registration; this replaces that assert by intentional spec change.)
+    let status = e.fde(&["status"]);
+    assert_eq!(
+        code(&status),
+        Some(1),
+        "target must be registered and unratified: {}",
+        show(&status)
+    );
+    assert!(
+        stderr(&status).contains("registered with spec"),
+        "status must say the target is registered with the spec: {}",
+        show(&status)
     );
 }
 

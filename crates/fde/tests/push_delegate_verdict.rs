@@ -18,6 +18,10 @@ fn run_with(fx: &Fx, v: &Value) -> std::process::Output {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn valid_verdict_writes_exactly_one_grant() {
     let fx = Fx::new();
     let out = fx.delegated_ok();
@@ -40,6 +44,10 @@ fn valid_verdict_writes_exactly_one_grant() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn decision_other_than_push_is_exit_1() {
     for d in [json!("refuse"), json!("ask"), json!("maybe"), Value::Null] {
         let fx = Fx::new();
@@ -56,6 +64,10 @@ fn decision_other_than_push_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn author_equal_or_empty_is_exit_1() {
     let fx = Fx::new();
     let mut v = fx.verdict();
@@ -72,6 +84,10 @@ fn author_equal_or_empty_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn empty_findings_is_exit_1() {
     let fx = Fx::new();
     let mut v = fx.verdict();
@@ -86,6 +102,10 @@ fn empty_findings_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn unresolved_finding_of_each_status_is_exit_1() {
     for st in ["CONFIRMED", "UNVERIFIED", "REFUTED"] {
         let fx = Fx::new();
@@ -108,6 +128,10 @@ fn unresolved_finding_of_each_status_is_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn refuted_with_evidence_is_resolved() {
     let fx = Fx::new();
     let mut v = fx.verdict();
@@ -121,6 +145,10 @@ fn refuted_with_evidence_is_resolved() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn binding_fields_must_equal_the_arguments() {
     let other_sha = "a".repeat(40);
     let cases: [(&str, &str, Value); 3] = [
@@ -171,6 +199,10 @@ fn without_delegated_flag_exit_1() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn review_entry_says_identity_is_self_declared() {
     let fx = Fx::new();
     let out = fx.delegated_ok();

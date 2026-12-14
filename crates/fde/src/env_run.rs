@@ -245,9 +245,11 @@ fn read_runs(path: &Path) -> Determination<Vec<RunRecord>> {
         Determination::Known(None) => Determination::known(Vec::new()),
         Determination::Known(Some(f)) if f.schema == 1 => Determination::known(f.runs),
         Determination::Known(Some(f)) => Determination::undetermined(format!(
-            "{} has unknown schema {}",
+            "{} has unknown schema {}{}",
             path.display(),
-            f.schema
+            f.schema,
+            // The schema this fde reads is the literal `1` of the arm above.
+            crate::schema_hint::newer_schema_hint(u64::from(f.schema), 1)
         )),
         Determination::Undetermined(why) => Determination::Undetermined(why),
     }

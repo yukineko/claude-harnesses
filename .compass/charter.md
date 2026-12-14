@@ -1,4 +1,10 @@
 ## north_star
+【目的と手段（ユーザー表明 2026-12-14、逐語）】
+- 「実際には開発そのものがかわるだろうし、かえるものをつくる」— 最上位の目的は、開発のやり方そのものを変えるものを作ること。
+- 「coding engineは手段,SESのおきかえは目的。もちろんそれだけではない」— SES（人月）の置き換えは目的の一つ（測定できる具体例）であって唯一ではない。
+- 手段: LLM の進歩に合わせて harness を向上させ続け、ほぼ完全に自律して動く coding engine を作る。そのために不足している機能をまず追加・更新する。最初の一歩が fde。
+- fde の目標は guard ではなく project を前に進めること（2026-12-11）。gate が止めてよいのは本当に守るべきもの（批准前の target 変更・証跡の改ざん・system / main の破壊）だけで、過剰な停止は不具合。人間に `!` コマンドを打たせるのは非常事態だけで、承認は AskUserQuestion で取る。
+
 顧客に納品できる道具にする — SES（人月）が提供している開発・テスト・保守を、AI エージェント＋harness で置き換えて納品できる状態を作る。顧客が人月に払っている価値（要件の吸収・実装・品質保証・納品物と説明責任・顧客環境での安全）を、**機械判定と証跡**で代替する（docs/DESIGN-client-delivery.md）。
 
 【2026-12-11 に北極星を移した — 人間裁定 R5】外向き（顧客へ納品）を主、内向き（ゲートの正しさ）はその土台とする。fail-open 対策・三値 verdict は『顧客環境で判定を信用できる根拠』として位置づけ直し、独立した目的としては追わない。根拠: docs/client-delivery-evidence-20261211.md（価値が残る立ち位置の証拠順位 1 位が権限管理・安全な実行環境、2 位が検証の仕組みで、いずれも本土台と重なる）。
@@ -34,7 +40,7 @@ fail-open を『後から検出する』のをやめ、『そもそも書けな�
 
 ## current_gap
 【2026-12-11 — 外向きの gap（新北極星に対する）】
-- DESIGN-client-delivery の波 0〜4 はすべて未着手（状態: 計画）。DoD-C1〜C3 の確定数は 2（DoD-C2・DoD-C3。2026-12-13 記録）。
+- DESIGN-client-delivery の波 0〜4 は一部着手済み（2026-12-14 訂正: B0・F1・C1・B1・B2〈機構のみ〉・B4〈機構のみ〉・A2・A4 は commit 済み。状態表は docs/ANALYSIS-goal-gap-20261214.md §1）。DoD-C1〜C3 の確定数は 2（DoD-C2・DoD-C3。2026-12-13 記録）。
 - DoD-C3 確定（2026-12-13）: fde target harness-dodc3（委任批准、R1〜R4 RED 1e1d6d086 → GREEN、人間の最終確認 同意する）を 09a1a9336 で統合。後から入った memgate の hook が R3 の網羅表に無く main で RED になった（`registered hook (memgate, "gate") is in neither table nor exclusion list`）ので、判定を持つ hook として表に追加（1657e12e2、除外リストではない）。HEAD 3d6c297ba で `cargo test -p harness-core --test dodc3_r1_scope --test dodc3_r2_verdict --test dodc3_r3_coverage --test dodc3_r4_undetermined` が 7 / 9 / 6 / 5 passed。未計測: memgate の `Verdict::Silent` 経路が usage ログに 1 行書くかは個別に確かめていない。
 - DoD-C2 確定（2026-12-13）: B4 = RED d8fefefef（独立 agent、parent c7b20a998 に profile 層なし）→ fix d2d9501b7、`cargo test -p blastguard --test b4_prod_destructive` 13 passed。B2 = RED 44e5202f5（parent 4c6a8a570 に `detect/secrets.rs` なし）→ fix e7bdba186、`cargo test -p blastguard --test b2_secrets` 9 passed（いずれも HEAD 10a7a12e6 で観測）。profile 層は一時 HOME の `.config/harness/profile/*.toml` で再現（実 profile 層の読み込み経路を通る。B4 は repo 層・各層単独・層壊れも検証）。
 - DoD-C2 の backlog 行は未起票: `backlog add` は HEAD で落ちる repro が無いと起票を拒否する（修正済みのため exit 2）ので、`backlog done --test --red-rev` による台帳クローズは記録できていない。測れない事実としてここに残す。

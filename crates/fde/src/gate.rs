@@ -175,14 +175,16 @@
 //!    * Not seen (limits, not fixed): aliases, shell functions and `PATH`
 //!      resolution of a different binary; directory changes inside the
 //!      command (`cd x && ...` — every relative word resolves against the
-//!      payload cwd); paths a program constructs at run time; here-doc bodies
-//!      are lexed as words like the rest of the command.
+//!      payload cwd); paths a program constructs at run time. Quoted here-doc
+//!      bodies are not words (fde-t14 R2, `crate::heredoc`); unquoted ones are
+//!      lexed as words like the rest of the command.
 //!    * Exception (user ruling 2026-11-03), Bash only: a Bash call that
 //!      touches a target whose status is `Unratified` is not a violation when
 //!      its command is an exact single `fde status|report|begin` invocation
 //!      ([`is_allowed_fde_invocation`]). plain `fde ratify` stays denied (ratification is an
 //!      Ask approval then `fde ratify --by-ask`). The same exception covers exactly one
-//!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]):
+//!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]) and a single
+//!      read-only `fde wait [TARGET] [--timeout SECS]` ([`is_allowed_fde_wait`], fde-t14 R3):
 //!      no redirect, chain or extra argument. The exception does not apply to a target whose status is
 //!      `Undetermined` (still `Undetermined`, i.e. deny — the gate does not
 //!      know the target is merely unratified), nor to an area that cannot be
@@ -199,6 +201,11 @@ use crate::delegate::{self, RatifyMode};
 use crate::ratify;
 use crate::target::{self, ResolvedTarget};
 
+mod cd_out;
+mod push_toml;
+mod readonly;
+mod transfer;
+
 /// Tools whose path is in `tool_input.file_path`.
 const FILE_PATH_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit"];
 
@@ -206,7 +213,12 @@ const FILE_PATH_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit"];
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Request {
     /// A file-editing tool acting on `path` (absolute, not yet canonicalized).
-    Edit { tool: String, path: PathBuf },
+    Edit {
+        tool: String,
+        path: PathBuf,
+        /// The payload spelled the path relative to the cwd (`path` is the cwd-joined form).
+        relative: bool,
+    },
     /// A Bash command run in `cwd` (absolute, not yet canonicalized).
     Bash { cwd: PathBuf, command: String },
     /// A tool this gate does not judge.
@@ -257,6 +269,7 @@ fn parse(payload: &str) -> Determination<Request> {
                 ))
             }
         };
+        let relative = !raw.is_absolute();
         let path = if raw.is_absolute() {
             raw
         } else {
@@ -270,7 +283,11 @@ fn parse(payload: &str) -> Determination<Request> {
                 }
             }
         };
-        return Determination::known(Request::Edit { tool, path });
+        return Determination::known(Request::Edit {
+            tool,
+            path,
+            relative,
+        });
     }
     if tool == "Bash" {
         let command = match input.and_then(|i| i.get("command")).and_then(Value::as_str) {
@@ -617,7 +634,7 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
             }),
         Checked::Bash {
             cwd,
-            command,
+            text: command,
             words,
             ..
         } => {
@@ -787,6 +804,59 @@ const ALLOWED_FDE_SUBCOMMANDS: &[&str] = &["status", "report", "begin"];
 /// reach the program verbatim.
 fn is_safe_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "-_./=:,@+%".contains(c)
+}
+
+/// Whether `path` is this plugin's installed binary: exactly
+/// `<plugin cache root>/fde/<version>/bin/fde`, an existing file.
+fn is_installed_fde_bin(path: &str) -> bool {
+    use std::path::Component;
+    let p = Path::new(path);
+    let root = harness_core::plugin_bin::cache_root();
+    let Ok(rest) = p.strip_prefix(&root) else {
+        return false;
+    };
+    let parts: Vec<Component> = rest.components().collect();
+    match parts.as_slice() {
+        [Component::Normal(a), Component::Normal(_), Component::Normal(b), Component::Normal(c)] => {
+            *a == "fde" && *b == "bin" && *c == "fde" && p.is_file()
+        }
+        _ => false,
+    }
+}
+
+/// Whether `command` is exactly a read-only `fde wait [TARGET] [--timeout SECS]`
+/// (fde-t14 R3): the command word is the bare `fde` or the absolute path of the
+/// installed plugin binary ([`is_installed_fde_bin`]); the arguments are only
+/// an optional TARGET (not starting with `-`) and an optional `--timeout` with
+/// a decimal number, in either order; every character is an
+/// [`is_safe_word_char`], so no redirect, chain, expansion or environment
+/// prefix can ride along. `./fde` and any other absolute path answer `false`.
+pub fn is_allowed_fde_wait(command: &str) -> bool {
+    let trimmed = command.trim_matches(|c| c == ' ' || c == '\t');
+    if !trimmed
+        .chars()
+        .all(|c| c == ' ' || c == '\t' || is_safe_word_char(c))
+    {
+        return false;
+    }
+    let words: Vec<&str> = trimmed
+        .split([' ', '\t'])
+        .filter(|w| !w.is_empty())
+        .collect();
+    let [cmd, "wait", args @ ..] = words.as_slice() else {
+        return false;
+    };
+    if *cmd != "fde" && !is_installed_fde_bin(cmd) {
+        return false;
+    }
+    let secs = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_digit());
+    match args {
+        [] => true,
+        [t] => !t.starts_with('-'),
+        ["--timeout", n] => secs(n),
+        [t, "--timeout", n] | ["--timeout", n, t] => !t.starts_with('-') && secs(n),
+        _ => false,
+    }
 }
 
 /// Whether `command` is exactly the delegated ratification
@@ -1049,6 +1119,9 @@ enum Checked {
         cwd: PathBuf,
         raw_cwd: PathBuf,
         command: String,
+        /// `command` with quoted here-document bodies removed (fde-t14 R2):
+        /// the text the "names the target" check reads.
+        text: String,
         words: Vec<BashWord>,
     },
 }
@@ -1177,8 +1250,9 @@ fn touches_gone(req: &Checked, root: &Path) -> Touch {
         Checked::Bash {
             cwd,
             raw_cwd,
-            command,
+            text: command,
             words,
+            ..
         } => {
             if let Some(c) = [raw_cwd, cwd].into_iter().find(|c| c.starts_with(root)) {
                 return Touch::Hit(format!(
@@ -1477,7 +1551,9 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
         // B1: a command that runs fde with an unresolvable subcommand word
         // (`fde $v`, `fde $(echo push-grant)`, a glob, an unterminated quote)
         // could be any verb, so it is denied.
-        if fde_subcommand_unresolved(command) {
+        // fde-t16 R1: the exact read-only forms (`fde --version` ...) have no
+        // subcommand word but cannot name a verb either.
+        if !readonly::is_allowed_fde_readonly(command) && fde_subcommand_unresolved(command) {
             return Verdict::violation(
                 "the Bash command runs `fde` but its subcommand word cannot be statically \
                  resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); \
@@ -1496,6 +1572,11 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                  human AskUserQuestion approval; only that hook may run it (a payload fed from \
                  Bash would forge the human's approval)",
             );
+        }
+    }
+    if let Request::Bash { command, cwd } = &req {
+        if let Some(v) = transfer::evidence_transfer_verdict(command, cwd, state) {
+            return v;
         }
     }
     let targets = match ratify::registered_targets(state) {
@@ -1523,7 +1604,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                  it cannot tell whether {tool} edits one"
             ))
         }
-        Request::Edit { tool, path } => match canonical_lenient(&path) {
+        Request::Edit { tool, path, .. } => match canonical_lenient(&path) {
             Determination::Known(p) => Checked::Path {
                 tool,
                 path: p,
@@ -1536,6 +1617,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                 words: bash_words(&command, &c, &cwd),
                 cwd: c,
                 raw_cwd: cwd,
+                text: crate::heredoc::strip_quoted_bodies(&command),
                 command,
             },
             Determination::Undetermined(why) => return why.into_verdict(),
@@ -1550,6 +1632,16 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
             is_allowed_fde_invocation(command)
                 || is_allowed_hostaudit_deps_scan(command)
                 || is_allowed_push_grant(command)
+                || is_allowed_fde_wait(command)
+                // fde-t16 R1: a lone `fde --version` / `-V` / `--help` / `-h` / `help`.
+                || readonly::is_allowed_fde_readonly(command)
+                // fde-t16 R2: a lone `cd <abs>` out of the target.
+                || cd_out::is_allowed_cd_out(
+                    command,
+                    &targets,
+                    state,
+                    harness_core::config::account_home().as_deref(),
+                )
         }
         Checked::Path { .. } => false,
     };
@@ -1727,9 +1819,10 @@ fn gone_target_is_foreign(
 ///
 /// `None` means "not a state-dir touch": the ordinary steps run.
 fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
+    let spelled_relative = matches!(req, Request::Edit { relative: true, .. });
     let checked = match req {
         Request::Other { .. } => return None,
-        Request::Edit { tool, path } => match canonical_lenient(path) {
+        Request::Edit { tool, path, .. } => match canonical_lenient(path) {
             Determination::Known(p) => Checked::Path {
                 tool: tool.clone(),
                 path: p,
@@ -1742,26 +1835,38 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
                 words: bash_words(command, &c, cwd),
                 cwd: c,
                 raw_cwd: cwd.clone(),
+                text: crate::heredoc::strip_quoted_bodies(command),
                 command: command.clone(),
             },
             Determination::Undetermined(why) => return Some(why.into_verdict()),
         },
     };
-    if let Some(v) = guard_area(&checked, state) {
-        return Some(v);
-    }
-    // R4c: the delegated push grants and the human override live under the
-    // account home (getpwuid), not under FDE_STATE_DIR, so they are guarded
-    // even when the state dir points elsewhere. Undeterminable home: deny.
+    // R4c / fde-t23 R1: the delegated push grants and the human override live under the
+    // account home (getpwuid), not under FDE_STATE_DIR, so they are guarded even when the
+    // state dir points elsewhere. Undeterminable home: deny. `<home>/.fde/push.toml` (exactly
+    // that file, see `push_toml`) is the one file the model may write: it is set aside before
+    // the areas are checked, so it is excepted from the state-dir guard too.
+    let mut checked = checked;
     let Some(home) = harness_core::config::account_home() else {
+        if let Some(v) = guard_area(&checked, state) {
+            return Some(v);
+        }
         return Some(Verdict::undetermined(
             "the account home directory cannot be determined, so the push grant directory and \
-             push.toml cannot be shown to be untouched",
+             the human push override cannot be shown to be untouched",
         ));
     };
+    if let Some(ex) = push_toml::exact(&home) {
+        match push_toml::apply(&mut checked, &ex, spelled_relative) {
+            push_toml::Applied::Exempt => return None,
+            push_toml::Applied::Verdict(v) => return Some(v),
+            push_toml::Applied::Scrubbed | push_toml::Applied::Unchanged => {}
+        }
+    }
     let fde_home = home.join(".fde");
-    guard_area(&checked, &fde_home.join("push-grants"))
-        .or_else(|| guard_area(&checked, &fde_home.join("push.toml")))
+    guard_area(&checked, state)
+        .or_else(|| guard_area(&checked, &fde_home.join("push-grants")))
+        .or_else(|| guard_area(&checked, &fde_home.join("push-human.toml")))
 }
 
 /// One protected path of [`state_dir_guard`]: `Some` when `checked` writes

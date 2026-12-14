@@ -151,3 +151,28 @@ pub(super) fn ratified_with(
         }
     }
 }
+
+/// The refusal for `req` when it is not a requirement of the ratified spec, or
+/// (fde-t21 R1) declares `platforms` without this OS: prints the signal / the
+/// `fde: env-mismatch:` line on stderr. Nothing has run or been recorded.
+pub(super) fn refuse_req(req: &str, spec: &RatifiedSpec, reqs: &[String]) -> Option<Verdict> {
+    if !reqs.iter().any(|r| r == req) {
+        spec_signal(&format!(
+            "{req:?} is not a requirement of the ratified spec"
+        ));
+        let all = if reqs.is_empty() {
+            "<none>".to_owned()
+        } else {
+            reqs.join(", ")
+        };
+        return Some(Verdict::violation(format!(
+            "refused: {req:?} is not a requirement of the ratified spec {} (requirements: {all})",
+            spec.path.display()
+        )));
+    }
+    let why = crate::platforms::refusal(req, &spec.path, &spec.bytes)?;
+    eprintln!("{why}");
+    Some(Verdict::undetermined(format!(
+        "not recorded for {req}: the requirement is not runnable on this OS; the command was not run"
+    )))
+}

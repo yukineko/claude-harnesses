@@ -150,11 +150,28 @@ pub fn report_with(
             ));
         }
     }
+    // fde-t11 R2/R3: the smoke need is judged here, in the body every consumer
+    // of the verdict shares; the requirement lines mark `smoke`.
+    let smoke_policy = match super::smokegate::policy(state_dir, &target.state_key, &spec) {
+        Determination::Known(p) => p,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let smoke_missing = match super::smokegate::missing(&smoke_policy, &spec, &ev) {
+        Determination::Known(m) => m,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let smoke_ids = match crate::kind::kinds_of(&spec.path, &spec.bytes) {
+        Determination::Known(k) => k.smokes,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
     for ((id, st), recs) in ev.states.iter().zip(&ev.records) {
         let mut line = match st {
             ReqState::GreenAfterRed { cmds } => format!("  {id}: RED then GREEN (cmd {cmds:?})"),
             ReqState::Pass { cmds } => {
                 format!("  {id}: PASS, already conforming (cmd {cmds:?})")
+            }
+            ReqState::GuardPass { cmds } => {
+                format!("  {id}: PASS, 回帰ガード（PASS で完了）(cmd {cmds:?})")
             }
             ReqState::Unresolved { open } => {
                 format!("  {id}: RED recorded, GREEN missing (cmd {open:?})")
@@ -183,24 +200,48 @@ pub fn report_with(
                         }
                         None => String::new(),
                     };
+                    let os = r.os.as_deref().unwrap_or("unknown");
+                    let from = r.imported.as_ref().map_or(String::new(), |o| {
+                        format!(" [imported from {}, host {}]", o.os, o.hostname)
+                    });
                     match (&r.head, r.dirty) {
                         (Some(h), Some(d)) => {
-                            format!("{} at {h} ({}){origin}", r.kind.label(), tree(d))
+                            format!(
+                                "{} at {h} ({}) os: {os}{from}{origin}",
+                                r.kind.label(),
+                                tree(d)
+                            )
                         }
-                        _ => format!("{} at unknown HEAD{origin}", r.kind.label()),
+                        _ => format!("{} at unknown HEAD os: {os}{from}{origin}", r.kind.label()),
                     }
                 })
                 .collect();
             line.push_str(&format!("; records: {}", at.join(", ")));
         }
+        if smoke_ids.contains_key(id) {
+            line.push_str(" [smoke]");
+        }
         out.push_str(&line);
         out.push('\n');
     }
+    if let Some(l) = smoke_policy.line {
+        out.push_str(l);
+        out.push('\n');
+    }
+    let (not_red_green, env_line) = match super::envnote::missing_reasons(&spec, &ev) {
+        Determination::Known(x) => x,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
     let ids_where = |f: fn(&ReqState) -> bool| -> String {
         let ids: Vec<&str> = ev
             .states
             .iter()
-            .filter(|(_, st)| f(st))
+            .filter(|(id, st)| {
+                f(st)
+                    && !env_line
+                        .as_ref()
+                        .is_some_and(|l| l.contains(&format!("{id} (declared")))
+            })
             .map(|(id, _)| id.as_str())
             .collect();
         if ids.is_empty() {
@@ -217,6 +258,10 @@ pub fn report_with(
         "unmeasured (no evidence): {}\n",
         ids_where(|s| matches!(s, ReqState::Unmeasured))
     ));
+    if let Some(l) = &env_line {
+        out.push_str(l);
+        out.push('\n');
+    }
     let complete = ev.states.iter().filter(|(_, st)| st.complete()).count();
     out.push_str(&format!(
         "complete: {complete} of {} requirement(s)",
@@ -236,6 +281,25 @@ pub fn report_with(
     out.push_str(&env_section);
     match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known((l, _)) => {
+            // fde-t22 R3: imported records are self-declared; say so, and name the
+            // requirements that are complete only thanks to them.
+            let mut total = 0usize;
+            let mut per_req: Vec<(String, Vec<(String, String)>)> = Vec::new();
+            for ((id, st), recs) in ev.states.iter().zip(ev.records.iter()) {
+                let from: Vec<(String, String)> = recs
+                    .iter()
+                    .filter_map(|at| at.imported.as_ref())
+                    .map(|o| (o.os.clone(), o.hostname.clone()))
+                    .collect();
+                total += from.len();
+                if st.complete() && !from.is_empty() {
+                    per_req.push((id.clone(), from));
+                }
+            }
+            if let Some(s) = super::transfer::section(&per_req, total) {
+                out.push('\n');
+                out.push_str(&s);
+            }
             out.push_str(&confinement_section(&l.records, env_section.is_empty()));
             // Piece 11: a counted GREEN that tdd's oracle confirmed names its task.
             for ((id, _), recs) in ev.states.iter().zip(ev.records.iter()) {
@@ -268,13 +332,21 @@ pub fn report_with(
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     }
-    let not_red_green: Vec<String> = ev
-        .states
-        .iter()
-        .filter_map(|(id, st)| incomplete_reason(id, st))
-        .collect();
+    // fde-a3: the regression baseline is judged inside the report, so every
+    // consumer of the verdict (stop gate, push grant, deliver, postreview,
+    // intake done) gets the same answer.
+    let bl = super::baseline::section(target, state_dir, &spec, not_red_green.is_empty(), mk);
+    out.push('\n');
+    out.push_str(&bl.text);
+    let baseline_finding = bl.finding;
     let verdict = if not_red_green.is_empty() {
-        Verdict::from_findings(Vec::new())
+        match &smoke_missing {
+            None => Verdict::from_findings(Vec::new()),
+            Some(s) => Verdict::violation(format!(
+                "report: not done for {}: {s}",
+                target.root.display()
+            )),
+        }
     } else {
         Verdict::violation(format!(
             "report: not done for {}: {} of {} requirement(s) are not verified RED then GREEN: {}",
@@ -283,6 +355,15 @@ pub fn report_with(
             ev.states.len(),
             not_red_green.join("; ")
         ))
+    };
+    // Priority (spec A9): undetermined beats everything (exit 2); a regression
+    // turns only a Clean report into Violation; an existing Violation stays.
+    let verdict = match (baseline_finding, verdict) {
+        (super::baseline::Finding::Undetermined(why), _) => {
+            Verdict::undetermined(format!("report: regression baseline undetermined: {why}"))
+        }
+        (super::baseline::Finding::Regression(why), Verdict::Clean(_)) => Verdict::violation(why),
+        (_, v) => v,
     };
     // fde-delegate-all R7: no final confirmation. A finished DELEGATED target
     // is complete; the human reviews afterwards and nothing waits on them.

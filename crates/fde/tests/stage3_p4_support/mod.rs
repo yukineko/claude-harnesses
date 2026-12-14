@@ -391,6 +391,16 @@ impl Fixture {
 
     /// Run `fde stop-gate` with an explicit `PATH`.
     pub fn run_with_path(&self, path: &str, stop_hook_active: bool) -> Outcome {
+        self.run_payload(path, &self.payload(stop_hook_active))
+    }
+
+    /// Run `fde stop-gate` with the default `PATH` and an arbitrary Stop payload.
+    pub fn run_with_payload(&self, payload: &Value) -> Outcome {
+        self.run_payload(&self.path, payload)
+    }
+
+    /// Run `fde stop-gate` with an explicit `PATH` and an arbitrary Stop payload.
+    pub fn run_payload(&self, path: &str, payload: &Value) -> Outcome {
         let mut child = Command::new(env!("CARGO_BIN_EXE_fde"))
             .arg("stop-gate")
             .current_dir(&self.project)
@@ -418,7 +428,7 @@ impl Fixture {
             .stdin
             .take()
             .unwrap()
-            .write_all(self.payload(stop_hook_active).to_string().as_bytes())
+            .write_all(payload.to_string().as_bytes())
             .unwrap();
         let out = child.wait_with_output().expect("wait fde stop-gate");
         Outcome {

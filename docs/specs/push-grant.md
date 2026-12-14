@@ -44,10 +44,18 @@ AI が決める経路がある。`fde push-grant --delegated --verdict FILE <rem
   remote-tracking ref からの fast-forward（`git merge-base --is-ancestor`）。
 - URL は `<pw_dir>/.fde/push.toml` の `remotes = [...]` にだけ由来し、引数の URL がその 1 要素と**完全一致**する
   （prefix・host・正規化なし）。リポジトリの設定やグローバル gitconfig は源にしない（モデルが書き換えられるため）。
-- **人間は `<pw_dir>/.fde/push.toml` を一度だけ作り、`remotes = ["<repo url>", ...]`（完全一致の URL）を書く。**
-  これが委任 push を有効にする操作である。push.toml が無い・`remotes` キーが無い・空リストだと、委任 push は拒否される。
-- `push = "human"` と書くと `fde push-grant --delegated` は exit 1 になる（人間専用に戻す）。キーが無ければ委任、
-  ファイルが読めない・値が未知なら人間（制限側）。
+- **`<pw_dir>/.fde/push.toml` に `remotes = ["<repo url>", ...]`（完全一致の URL）を書く。** これが委任 push を有効にする操作である。
+  `push.toml` は fde gate の対象外で、**モデルが書ける**（fde-t23、2026-12-14 ユーザー裁定「push.toml を gate の対象から外す」。
+  モデルが remote を増やせることは選択肢に明記して承知されている）。push.toml が無い・`remotes` キーが無い・空リストだと、委任 push は拒否される。
+- `push.toml` に `push = "human"` と書くと `fde push-grant --delegated` は exit 1 になる（人間専用に戻す）。キーが無ければ委任、
+  ファイルが読めない・値が未知なら人間（制限側）。`push.toml` は通常ファイル（symlink 不可・O_NOFOLLOW|O_NONBLOCK で開き fstat で確認）で
+  64 KiB 以下でなければならず、超過・非通常ファイルは判定不能として拒否する（fde-t23 R3）。
+- **人間専用の上書きは `<pw_dir>/.fde/push-human.toml`**（fde-t23 R2）。人間が自分で作る（例: `printf 'push = "human"\n' > ~/.fde/push-human.toml`）。
+  `push = "human"` があれば、push.toml がどうであれ委任 push-grant は exit 1。無ければ上書きなし。読めない・壊れている・
+  通常ファイルでない・64 KiB 超は判定不能で拒否。gate は `push-human.toml`・`push-grants`・state dir へのモデルの書き込みを拒否し、
+  `<pw_dir>/.fde/push.toml` ちょうど 1 ファイルだけを例外として許可する（symlink 先・hardlink（link 数が 1 でない）・
+  `..`・cwd 相対・`.fde` 自体が symlink・保護パスを source にする `ln`/`mv`/`cp`・1 コマンドで保護パスにも書くものは拒否）。
+  ホームが判定不能なときも拒否する。この上書きは verdict の author≠verifier と git の事実の判定とは別軸で、それらは変わらない。
 - grant を書く前に、`overwatch record-finding` で review entry を記録し、その stdout の JSON が `recorded == true` でなければ
   exit 2 で grant を書かない。人間の AskUserQuestion の経路には review entry は要らない。
 - grant 本体は人間発行と同じ束縛（`<pw_dir>/.fde/push-grants/<sha>-<sha256(ref)>.json`、有効期限 3600 秒）で、

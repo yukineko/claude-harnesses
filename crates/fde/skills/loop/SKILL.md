@@ -169,6 +169,7 @@ budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予�
    spec には課題の種類を宣言する `[[assumption]]` を**ちょうど 1 つ**入れる。statement は
    `type: existing` / `type: new` / `type: legacy` / `type: web` / `type: harness` のどれか。`legacy` は `blocking = true` にする。
    無い・未知の種類・2 つ以上は `fde intake` が claim の前に exit 1 で拒否する（stage 4 piece 8）。
+   アプリを作る課題(`type: existing|new|legacy|web`)は、起動して確かめる要件を spec に 1 つ以上置く: `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書き、CMD は 1 本のシェルコマンドでサーバを裏で起動し、待ってから `curl` で確かめる。後片付けと上限時間は fde が持つ。smoke の GREEN が無いと `fde report` は 0 にならない(`type: harness` と type 無しは要求しない。人間は target.toml の `[smoke] required = false` で外せる)。GREEN は CMD が 0 で終わったことだけを示す。macOS では `setsid` で抜けたプロセス、docker など外のデーモンは止まらない。
 2. 次のコマンドで登録する。素の `fde begin` は使わない（claim と結びつかないため）。
 
 ```bash
@@ -189,6 +190,10 @@ exit 0 以外は理由を逐語で記録し、その課題を `backlog fail` に
 4. GREEN を観測し、`fde report` が 0 になるまで回す。失敗の分類・再試行は fde skill の `fde run next` / `fde run classify` に従う。
 5. 未解決・未測定は逐語で報告する。やっていないことを「やった」と書かない。
 
+各課題の区切りで `fde run stall` を見る（0 = 停滞なし、1 = 停滞あり、2 = 判定不能。判定不能を停滞なしと読まない）。
+停滞（idle または repeated_failure）なら、同じ手を繰り返さない。CLAUDE.md §0 の W-G の順に、まず問題を小さくする（要件・CMD を小さく割る）、
+それでも進まなければやり方を変える、最後に harness を変える。`fde report` の `停滞:` の行も同じ情報を示す。
+
 ### 3-4. 閉じる
 
 `fde report` が 0 のときだけ、次で閉じる。
@@ -200,12 +205,20 @@ fde intake done [TARGET]
 `backlog done` を直接使うのではなく、必ず `fde intake done` を使う（report が 0 でなければ fde 側が閉じない）。
 0 にならない課題は理由を書いて `backlog fail` し、次へ進む。
 
+閉じた後の書き戻しも `fde intake done` が受け持つ（自分で呼ばない）:
+
+- 課題の tag が `hyp:<ID>` なら、`hypothesis await-measurement <ID> --run <spec id>` が呼ばれ、その仮説は「出荷済み・未計測」になる。計測は後で `hypothesis measure <ID>` が行う。
+- tag が `compass` なら、`compass suggest-verdict` の提案を使って `compass outcome` が記録される。
+- 書き込み先を判定できないとき（tags が読めない・`hyp:` の ID が空・実行ファイルや charter が見つからない）は、`backlog done` の前に exit 2 で止まる。
+- `backlog done` の後で書き戻しだけが失敗したときも exit 2 になる。課題は既に done 済みなので、`backlog fail` や再 claim をせず、stderr に出た手動コマンドをそのまま実行して補う。
+
 ### 3-5. 継続の判定 — 止め方は `fde stop-gate` が決める
 
 停止は LLM の判断ではなく、Stop hook の `fde stop-gate` が決める。止めてよいのは次の出口だけ:
 
 - `fde report` が 0（仕事が残らない）
 - 人間の批准待ち（stop-gate が systemMessage で待機通知を出す。block はしない）
+- background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 - ユーザーによる明示的な停止の指示
 - condukt の circuit の trip
 

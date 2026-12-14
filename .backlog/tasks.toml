@@ -448,6 +448,8 @@ notes = "Reopened from stale-red sweep 2026-12-15: counts = {determined:false, r
 created_at = 1797287590
 updated_at = 1797287590
 weight = 0.0
+issue_number = 2166
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2166"
 rev = 0
 
 [task.repro]

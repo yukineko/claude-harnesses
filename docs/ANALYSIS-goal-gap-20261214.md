@@ -171,3 +171,12 @@ harness を向上させ続け、ほぼ完全に自律して動く coding engine 
   1. fde gate が `fde --version` の単独呼び出しを拒否する（逐語: `the Bash command runs `fde` but its subcommand word cannot be statically resolved to a literal`）。読み取りだけの `fde` 呼び出しは allow してよい。
   2. 作業ディレクトリが未批准 target の中に残ると、`cd` を含むすべての Bash が拒否される。抜けるために EnterWorktree で別の worktree に移ると、今度はセッション全体（subagent を含む）がその worktree に隔離され、本来の target への書き込みと git が拒否された（T14 の RED 作成が 1 回空振りした）。ExitWorktree で戻すまで解けない。
   3. `fde deliver --out DIR` は DIR が無いと `does not exist` で失敗する。作るか、エラーに作り方を出す。
+  4. `fde evidence pass` に付けた `--tdd-task` は黙って無視される（`crates/fde/src/evidence/tdd_oracle.rs`: `let (Kind::Green, Some(task)) = (kind, task) else { return None; };`）。拒否するか警告する。fde-t15 の検証 F5 で発見。guard 固有ではない既存挙動。
+  5. 古い版の fde hook は、新しい形式の台帳（schema 4）を読めず、stop-gate と forget の判定が止まる（逐語: `evidence ledger ... has unknown schema 4`）。fde を rollout したら `/reload-plugins` が要る。T22 の rollout 直後に発生。
+
+## 8. 追補（2026-12-14、T22・T23・T15 の結果）
+
+- **T22 済**（4d602d05a、fde 0.1.228）: 記録に OS と時刻（schema 4）、`fde evidence export` / `import`。取り込んだ記録は手元の OS で実行できない要件だけ数える（ユーザー回答）。
+- **T23 済**（cecf6b48a、fde 0.1.231）: push.toml をモデルが書ける（ユーザー裁定「push.toml を gate の対象から外す」）。人間専用の上書きは gate 保護の `~/.fde/push-human.toml` に分けた（判断で決定、D レコード `fde-t23-A1`）。push.toml を作成し、以後の push は委任（Ask なし）。ユーザー裁定「権限を問う Ask は禁止。Ask は何を作るかと作業上の不明点だけ」。
+- **T15 済**（dd4dfd786、fde 0.1.234）: `kind = "guard"` の要件は PASS で完了。RED が出た guard は RED→GREEN を要する。report・deliver・postreview に `回帰ガード` を表示。
+- 手順の誤り: T23 で worktree を削除してから `fde forget` を打ったため、gate が deliver 済みを判定できず Ask が 1 回要った。順序は deliver → forget → worktree 削除。

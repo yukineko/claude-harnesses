@@ -341,3 +341,32 @@ exit 101: ng blastguard v0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
      Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""
+
+[[task]]
+id = "8edaf756"
+title = "blastguard: 596ef57d r_fakeeof and r_cargo fail in a normal run (not ignored, pre-existing)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Found in stale-red sweep 2026-12-15: r_fakeeof and r_cargo (never ignored) fail at :146 on main and before the sweep. Side not yet diagnosed; tagged fail-open conservatively."
+created_at = 1797287540
+updated_at = 1797287540
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_596ef57d_requirements r_fakeeof -- --exact"
+rev = "abbe52a57e130c14ab25e2f0003ab23c679aa2d3"
+observed_at = 1797287540
+detail = """
+exit 101: result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 1.55s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""

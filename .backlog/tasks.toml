@@ -922,3 +922,32 @@ exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run �
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running tests/sandbox_scope.rs (target/debug/deps/sandbox_scope-b15d5f466f289be3)
 error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
+
+[[task]]
+id = "02a1dc14"
+title = "blastguard: rm -f HOME-var/.bash* is allow while ~/.bash* is deny (glob via HOME var skips shell-init dotfile rule)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797283889
+updated_at = 1797283889
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --ignored red_glob_home_var_shell_init_deny"
+rev = "eca580bcdd0f717582a1f2d51965e5158361a091"
+observed_at = 1797283889
+detail = """
+exit 101: 
+   Compiling blastguard v0.2.1652 (/Users/yuki/src/.harness-worktrees/fix-91c57b3a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.36s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-2c840e702f15a2e9)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""

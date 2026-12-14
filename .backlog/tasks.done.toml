@@ -109786,3 +109786,71 @@ rev = "20a7ea98bee68dc9ebe17819bca54588ed5621a0"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "aea0ac20"
+title = 'overwatch ask-learn: all 13 contract tests RED since blastguard stopped emitting Ask (fixture rm "$f1" now deny); ask-learn untested, needs spec decision'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = '''
+Observed 2026-12-14 on main 1fc0d2eb5: overwatch ask_learn_contract 1 passed / 12 failed, ask_learn_r2_contract 1 failed. All 13 panic at the fixture precondition (ask_learn_contract.rs:137, ask_learn_r2_contract.rs:128): `fixture drift: "rm \"$f1\"" must be an interactive Ask today` -> blastguard now returns deny ("対象パスに値が決まらない変数がある ... user ruling 2026-12-08"). No ask-learn src code runs, so ask-learn is currently UNTESTED (no src defect found).
+
+No replacement fixture exists: blastguard resolves every Ask before output (crates/blastguard/src/mission.rs:1116-1125 apply_in: Deny|Ask -> Deny if kept else Allow; header mission.rs:8-10 "every `Ask` ... becomes `Allow`"; docs/specs/blastguard-policy.md:156 "Ask は使わない", :315 "Ask は存在しない"). ~30 probed commands gave allow or deny, never ask. Also stale: docs/specs/blastguard-policy.md:292 says rm confined is "依然として Ask" and rules/rm.toml still has rm-confined-ask, but the mission filter turns it into Allow.
+
+Decision needed (spec): (A) ask-learn is dead under the Ask-eradication ruling -> retire/redesign the feature and these tests (and the overwatch ask-learn Stop hook); (B) restore a narrow Ask path for learning; (C) drive tests from synthetic Ask records in the block log (weaker end-to-end claim). Plus fix the stale policy doc line 292.'''
+created_at = 1797204699
+updated_at = 1797245677
+weight = 0.0
+issue_number = 2151
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2151"
+issue_closed_at = 1797245680
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p overwatch --test ask_learn_r2_contract"
+rev = "1fc0d2eb5e123736a38e45593a752b8df9788d06"
+observed_at = 1797204699
+detail = """
+exit 101:     hook_denied_tool_results_are_not_approvals
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/ask_learn_r2_contract.rs (target/debug/deps/ask_learn_r2_contract-2f49f79b0e1bdf35)
+error: test failed, to rerun pass `-p overwatch --test ask_learn_r2_contract`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p overwatch --test ask_learn_retired"
+exit = 0
+passed = 4
+rev = "b3563047b9d0b827b743dae76879f101e079c462"
+observed_at = 1797245670
+output_digest = "sha256:d7294c883c61e4f803108ce945207e8b66596c303274ccc53ea1183f1544bada"
+excerpt = """
+
+running 4 tests
+test dodc3_table_has_no_ask_learn_row ... ok
+test hooks_json_has_no_ask_learn_entry ... ok
+test ask_learn_hook_subcommand_is_gone_and_does_not_block ... ok
+test ask_learn_file_reds_subcommand_is_gone ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+   Compiling overwatch v0.2.145 (/Users/yuki/src/.harness-worktrees/asklearn-retire/crates/overwatch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.55s
+     Running tests/ask_learn_retired.rs (target/debug/deps/ask_learn_retired-cf8507d36f692393)
+"""
+
+[task.closure.red]
+rev = "b6ec6750ddccae91710861899825d5862c3836fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

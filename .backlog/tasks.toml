@@ -1,37 +1,4 @@
 [[task]]
-id = "91c57b3a"
-title = "blastguard: 2026-12-11 の方針と食い違う古いテストを仕分けて片付ける（510959e9 の続き）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "stale-test",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "510959e9 は代表テスト 1 本が緑になり自動 cancel されたが作業は残る。実測 2026-12-11 (main 8050a82d9): 候補 178 のうち 88 計測、失敗 85。基準は docs/specs/blastguard-policy.md §0。作業 worktree: bg-stale-tests"
-created_at = 1796944690
-updated_at = 1796944690
-weight = 0.0
-issue_number = 2101
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2101"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test heredoc_safe_reader_line_continuation"
-rev = "f1e1f9b61ce21bcc6375588a1120e0eb09e09249"
-observed_at = 1796944690
-detail = """
-exit 101: est result: FAILED. 2 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
-     Running tests/heredoc_safe_reader_line_continuation.rs (target/debug/deps/heredoc_safe_reader_line_continuation-2c5241d1c89f29bd)
-error: test failed, to rerun pass `-p blastguard --test heredoc_safe_reader_line_continuation`"""
-
-[[task]]
 id = "15fb8900"
 title = "fde gate: accepted plain forget unusable for a linked-worktree target outside session dirs (needs-ruling: same git common dir = same project?)"
 project = "/Users/yuki/src/harness"
@@ -841,3 +808,65 @@ exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run �
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running tests/sandbox_scope.rs (target/debug/deps/sandbox_scope-b15d5f466f289be3)
 error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
+
+[[task]]
+id = "02a1dc14"
+title = "blastguard: rm -f HOME-var/.bash* is allow while ~/.bash* is deny (glob via HOME var skips shell-init dotfile rule)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797283889
+updated_at = 1797283889
+weight = 0.0
+issue_number = 2156
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2156"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --ignored red_glob_home_var_shell_init_deny"
+rev = "eca580bcdd0f717582a1f2d51965e5158361a091"
+observed_at = 1797283889
+detail = """
+exit 101: 
+   Compiling blastguard v0.2.1652 (/Users/yuki/src/.harness-worktrees/fix-91c57b3a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.36s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-2c840e702f15a2e9)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""
+
+[[task]]
+id = "737636b5"
+title = "blastguard: git alias set from an undetermined value then run is allowed (may be a !shell alias)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797284008
+updated_at = 1797284008
+weight = 0.0
+issue_number = 2157
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2157"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 n_same_line_alias_var_value"
+rev = "e90d278563830195a04b3ba9eed5d700e457419a"
+observed_at = 1797284008
+detail = """
+exit 101: 
+   Compiling blastguard v0.2.1653 (/Users/yuki/src/.harness-worktrees/fix-91c57b3a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.91s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-00328d4f8628cdc0)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""

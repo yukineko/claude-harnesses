@@ -110595,3 +110595,168 @@ rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "91c57b3a"
+title = "blastguard: 2026-12-11 の方針と食い違う古いテストを仕分けて片付ける（510959e9 の続き）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "stale-test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "510959e9 は代表テスト 1 本が緑になり自動 cancel されたが作業は残る。実測 2026-12-11 (main 8050a82d9): 候補 178 のうち 88 計測、失敗 85。基準は docs/specs/blastguard-policy.md §0。作業 worktree: bg-stale-tests"
+created_at = 1796944690
+updated_at = 1797284125
+weight = 0.0
+issue_number = 2101
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2101"
+issue_closed_at = 1797284128
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test heredoc_safe_reader_line_continuation"
+rev = "f1e1f9b61ce21bcc6375588a1120e0eb09e09249"
+observed_at = 1796944690
+detail = """
+exit 101: est result: FAILED. 2 passed; 9 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.18s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
+     Running tests/heredoc_safe_reader_line_continuation.rs (target/debug/deps/heredoc_safe_reader_line_continuation-2c5241d1c89f29bd)
+error: test failed, to rerun pass `-p blastguard --test heredoc_safe_reader_line_continuation`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212"
+exit = 0
+passed = 143
+rev = "3b2a266ed0044e8d297c50eb2e51152e6626894e"
+observed_at = 1797284114
+output_digest = "sha256:357791d317e547f7eb12fc8a2a98f2fbdaaa49e6b7150f598cd3b2024ad24781"
+excerpt = """
+sh_c_glob_repo ... ok
+test h_case_export ... ok
+test h_eval_export ... ok
+test h_declare_x_config_global ... ok
+test h_cmdline_alias_upper ... ok
+test h_eval_export_quoted ... ok
+test h_export_bash_heredoc ... ok
+test h_export_bash_c_indirect ... ok
+test h_export_bash_herestring ... ok
+test h_export_abs_git ... ok
+test h_export_arch ... ok
+test h_export_cmdsubst_value ... ok
+test h_export_caffeinate ... ok
+test h_export_config_global_bash_c ... ok
+test h_export_echo_pipe_bash ... ok
+test h_export_env_u_other ... ok
+test h_export_exec_a ... ok
+test h_export_fn_wrapper ... ok
+test h_export_find_exec ... ok
+test h_export_nested_bash_c ... ok
+test h_export_n_then_reexport ... ok
+test h_export_home_var_value ... ok
+test h_export_nice_n ... ok
+test h_export_or_chain ... ok
+test h_export_pipe_stage ... ok
+test h_export_script ... ok
+test h_export_sh_c_dq ... ok
+test h_export_tilde_value ... ok
+test h_export_timeout ... ok
+test h_export_stdbuf ... ok
+test h_gitdir_plus_wt_glob ... ok
+test h_export_var_git ... ok
+test h_export_via_var ... ok
+test h_export_xcrun ... ok
+test h_prefix_then_export_name ... ok
+test h_printf_v_then_export ... ok
+test h_read_then_export ... ok
+test h_same_line_add ... ok
+test h_same_line_core_worktree_file ... ok
+test h_same_line_alias_upper ... ok
+test h_same_line_config_set_subcmd ... ok
+test h_same_line_bang_alias ... ok
+test h_same_line_core_worktree_glob ... ok
+test h_same_line_core_worktree_homevar ... ok
+test h_same_line_core_worktree_semicolon ... ok
+test h_same_line_core_worktree_tilde ... ok
+test h_same_line_dq_value ... ok
+test h_same_line_escaped_space ... ok
+test h_same_line_dash_c_repo ... ok
+test h_same_line_file_home_gitconfig ... ok
+test h_same_line_file_repo_config ... ok
+test h_same_line_file_tilde ... ok
+test h_same_line_local_after_cd ... ok
+test h_same_line_include_prewritten ... ok
+test h_same_line_then_bash_c ... ok
+test h_same_line_or_true ... ok
+test h_same_line_section_upper ... ok
+test h_same_line_replace_all ... ok
+test h_same_line_semicolon ... ok
+test h_set_k_keyword_arg ... ok
+test h_same_line_then_subshell ... ok
+test h_same_line_then_xargs ... ok
+test h_source_exporting_file ... ok
+test h_set_a_config_global ... ok
+test h_time_p_export ... ok
+test h_set_o_allexport_in_braces ... ok
+test h_same_line_verb_upper ... ok
+test h_wt_sep_bracket_glob ... ok
+test h_wt_brace_nested ... ok
+test h_wt_sep_star_glob ... ok
+test h_unset_f_keeps_var ... ok
+test n_same_line_alias_var_value ... ignored, RED(737636b5): undetermined git alias value then run is allowed
+test h_wt_sep_tilde ... ok
+test red_glob_home_var_shell_init_deny ... ignored, RED(02a1dc14): 91c57b3a real fail-open: `rm -f $HOME/.bash*` is allow, `rm -f ~/.bash*` is deny
+test h_wt_eq_dotdot ... ok
+test h_wt_two_eq_last ... ok
+test n_export_wt_unknown_var ... ok
+test h_wt_two_separate_last ... ok
+test n_glob_home_claude_settings_glob ... ok
+test n_export_wt_cmdsubst_file ... ok
+test n_wt_unknown_var ... ok
+test sys_glob_append_redirect ... ok
+test sys_glob_chmod ... ok
+test sys_glob_bracket_e ... ok
+test sys_glob_e_bracket_t ... ok
+test sys_export_wt_eval ... ok
+test sys_export_wt_claude_rm ... ok
+test sys_export_wt_pipe_bash ... ok
+test sys_export_wt_find_exec ... ok
+test sys_glob_etc_star ... ok
+test sys_glob_e_star_sudoers ... ok
+test sys_glob_home_claude_abs ... ok
+test sys_glob_home_claude_tilde ... ok
+test sys_glob_last_component ... ok
+test sys_glob_private_etc ... ok
+test sys_glob_q_tc ... ok
+test sys_glob_ln_sf ... ok
+test sys_glob_redirect ... ok
+test sys_glob_home_claude_var ... ok
+test sys_glob_rm ... ok
+test sys_glob_touch ... ok
+test sys_rm_home_claude_settings_glob ... ok
+test sys_wt_glob_q_tc ... ok
+test sys_same_line_core_worktree_etc ... ok
+test sys_set_a_wt_claude_rm ... ok
+test sys_wt_two_separate ... ok
+
+test result: ok. 143 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 10.56s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-d8c1ced02d113810)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -235,6 +235,10 @@ fn a_failed_recording_is_retried_not_remembered_as_done() {
 // ------------------------------------------------------------- push-grant
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn a_delegated_push_grant_before_any_report_exit_0_records_the_entry() {
     let fx = complete();
     let ow = FakeOverwatch::new(OwMode::Recorded);
@@ -253,6 +257,10 @@ fn a_delegated_push_grant_before_any_report_exit_0_records_the_entry() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn a_push_grant_after_report_does_not_duplicate_the_entry() {
     let fx = complete();
     let ow = FakeOverwatch::new(OwMode::Recorded);
@@ -266,6 +274,10 @@ fn a_push_grant_after_report_does_not_duplicate_the_entry() {
 }
 
 #[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir"
+)]
 fn a_failed_entry_recording_refuses_the_push_grant_with_exit_2_and_no_grant() {
     // Paired positive (an unknown subcommand also exits 2): the same call with
     // a working overwatch must grant.

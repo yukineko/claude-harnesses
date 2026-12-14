@@ -10,7 +10,8 @@
 //!    cmd-output-end` block, only prefixed lines inside it, no prefixed line
 //!    outside it), else `undetermined`;
 //! 1. an unprefixed line starting `fde: env-not-ready:` -> `env`;
-//! 2. ... `fde: spec-signal:` -> `spec`;
+//! 2. ... `fde: spec-signal:` -> `spec`; `fde: env-mismatch:` -> `env-mismatch`
+//!    (the requirement declares `platforms` without this OS; action `run-elsewhere`);
 //! 3. ... `fde: harness:` -> `harness` (with the revise target of its pattern);
 //! 4. exit code 2 (no prefix above) -> `undetermined`;
 //! 5. a forwarded line (prefix stripped) matching an impl pattern -> `impl`;
@@ -55,6 +56,12 @@ const SIGNALS: &[Pattern] = &[
         id: "spec-signal",
         class: "spec",
         words: &["fde: spec-signal:"],
+        revise_target: None,
+    },
+    Pattern {
+        id: "env-mismatch",
+        class: "env-mismatch",
+        words: &["fde: env-mismatch:"],
         revise_target: None,
     },
 ];
@@ -197,6 +204,7 @@ pub fn classify_text(text: &str, exit_code: i32) -> Found {
 pub fn action_of(class: &str) -> &'static str {
     match class {
         "env" => "retry",
+        "env-mismatch" => "run-elsewhere",
         "spec" => "add-assumption",
         "impl" => "send-back-to-condukt",
         "harness" => "file-backlog",

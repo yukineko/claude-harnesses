@@ -1235,19 +1235,8 @@ pub fn record(
             why.as_str()
         ));
     }
-    if !reqs.iter().any(|r| r == req) {
-        forward::spec_signal(&format!(
-            "{req:?} is not a requirement of the ratified spec"
-        ));
-        return Verdict::violation(format!(
-            "refused: {req:?} is not a requirement of the ratified spec {} (requirements: {})",
-            spec.path.display(),
-            if reqs.is_empty() {
-                "<none>".to_owned()
-            } else {
-                reqs.join(", ")
-            }
-        ));
+    if let Some(v) = forward::refuse_req(req, &spec, &reqs) {
+        return v;
     }
     if cmd.trim().is_empty() {
         return Verdict::violation("refused: --cmd is empty; there is nothing to observe");
@@ -1597,11 +1586,10 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
     if let Determination::Undetermined(why) = check_history(target, &spec, &ev, path_git) {
         return why.into_verdict();
     }
-    let missing: Vec<String> = ev
-        .states
-        .iter()
-        .filter_map(|(id, st)| incomplete_reason(id, st))
-        .collect();
+    let (missing, env_line) = match envnote::missing_reasons(&spec, &ev) {
+        Determination::Known(x) => x,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
     if missing.is_empty() {
         return Verdict::from_findings(Vec::new());
     }
@@ -1610,10 +1598,11 @@ pub fn verify(target: &ResolvedTarget, state_dir: &Path) -> Verdict {
         target.root.display(),
         missing.len(),
         ev.states.len(),
-        missing.join("; ")
+        envnote::joined(&missing, &env_line)
     ))
 }
 
+mod envnote;
 mod ledger_read;
 mod tdd_oracle;
 mod witness;

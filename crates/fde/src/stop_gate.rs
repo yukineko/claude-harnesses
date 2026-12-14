@@ -64,7 +64,11 @@ pub enum Outcome {
 /// The lines of a report naming the incomplete requirement ids.
 fn id_lines(text: &str) -> Vec<&str> {
     text.lines()
-        .filter(|l| l.starts_with("unresolved (") || l.starts_with("unmeasured ("))
+        .filter(|l| {
+            l.starts_with("unresolved (")
+                || l.starts_with("unmeasured (")
+                || l.starts_with("not runnable here (")
+        })
         .collect()
 }
 

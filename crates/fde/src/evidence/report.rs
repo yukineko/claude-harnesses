@@ -196,11 +196,20 @@ pub fn report_with(
         out.push_str(&line);
         out.push('\n');
     }
+    let (not_red_green, env_line) = match super::envnote::missing_reasons(&spec, &ev) {
+        Determination::Known(x) => x,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
     let ids_where = |f: fn(&ReqState) -> bool| -> String {
         let ids: Vec<&str> = ev
             .states
             .iter()
-            .filter(|(_, st)| f(st))
+            .filter(|(id, st)| {
+                f(st)
+                    && !env_line
+                        .as_ref()
+                        .is_some_and(|l| l.contains(&format!("{id} (declared")))
+            })
             .map(|(id, _)| id.as_str())
             .collect();
         if ids.is_empty() {
@@ -217,6 +226,10 @@ pub fn report_with(
         "unmeasured (no evidence): {}\n",
         ids_where(|s| matches!(s, ReqState::Unmeasured))
     ));
+    if let Some(l) = &env_line {
+        out.push_str(l);
+        out.push('\n');
+    }
     let complete = ev.states.iter().filter(|(_, st)| st.complete()).count();
     out.push_str(&format!(
         "complete: {complete} of {} requirement(s)",
@@ -268,11 +281,6 @@ pub fn report_with(
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     }
-    let not_red_green: Vec<String> = ev
-        .states
-        .iter()
-        .filter_map(|(id, st)| incomplete_reason(id, st))
-        .collect();
     let verdict = if not_red_green.is_empty() {
         Verdict::from_findings(Vec::new())
     } else {

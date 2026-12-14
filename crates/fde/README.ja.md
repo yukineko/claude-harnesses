@@ -173,6 +173,7 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 |---|---|---|
 | `retry` | env | `fde: env-not-ready:` — 環境を直して同じ `fde evidence` を再試行 |
 | `add-assumption` | spec | `fde: spec-signal:`(spec パース不能・`--req` が spec 外・批准後の spec 変更)— spec に仮定を追加して人間に再批准を求める |
+| `run-elsewhere` | env-mismatch | `fde: env-mismatch:`(要件が `platforms` で宣言した OS に今の OS が無い。CMD は実行されず何も記録されない)— 宣言した OS の環境で同じ `fde evidence` を実行する |
 | `send-back-to-condukt` | impl | CMD 出力にコンパイルエラー / assertion 失敗 — condukt に差し戻して実装を直す |
 | `file-backlog` | harness | `fde: harness:`(bwrap / sandbox-exec の preflight 失敗・private TMPDIR の作成失敗)— `revise_target` を添えて backlog に起票 |
 | `shrink` | 任意 | 同じシグネチャが 3 回連続 — 問題を小さくする(要件・CMD を分割する) |
@@ -182,6 +183,16 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 終了コードが期待と食い違ったとき(RED が 0、GREEN / PASS が非 0)は CMD の stdout と stderr の末尾(最大 16KB)を
 `fde: cmd-output-begin` / `fde: cmd-output-end` で囲み、全行を `fde: | ` 前置きで stderr に転送する。CMD が
 `fde: harness: x` のような行を出しても `fde: | fde: harness: x` になるので、fde 自身の信号と区別される。
+
+#### `platforms` と `not runnable here (environment)`(fde-t21 R1)
+
+要件は任意キー `platforms = ["linux" | "macos", ...]` を持てる(空配列・未知の値・配列でない値は `fde begin` が exit 2 で拒否。
+`begin` と `evidence` / `report` / `verify` は同じ読み取り関数を使う)。宣言した OS に今の OS が無いとき、
+`fde evidence red|green|pass` はその要件の CMD を実行せず、何も記録せず、exit 2 で stderr の先頭に `fde: env-mismatch:` を出す
+(`fde run classify` は class `env-mismatch` / action `run-elsewhere`)。`fde report`(stdout)と `fde evidence verify`(stderr)は、
+RED→GREEN が揃っておらず今の OS で実行できない要件を `unmeasured` ではなく `not runnable here (environment)` の節に要件 ID と宣言 OS つきで挙げ、
+完了には数えない(PASS のみの要件は従来どおり PASS のみ)。今の OS が linux / macos 以外・判定不能なら、`platforms` を持つ要件はすべて実行不能として扱う。
+別 OS で取った記録の合算は T22 で予定しており、それまでは not runnable のまま完了にならない。`evidence.json` の schema は変えない。
 
 #### `parallel`(並列に回せる要件)
 

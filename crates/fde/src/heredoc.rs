@@ -11,9 +11,8 @@
 //!   is not a here-document;
 //! * a delimiter that is not exactly one quoted word, or an unquoted one that
 //!   is not a plain word, stops stripping for that line;
-//! * a body with no terminator line is kept unless the command ends with a
-//!   newline (the body then runs to the end of the input, as the shell reads
-//!   it); a command cut in the middle of a line keeps everything.
+//! * a quoted body with no terminator line is kept whole (its words are judged
+//!   as before), whether or not the command ends with a newline;
 //!
 //! This only changes which words the gate resolves. It does not make a body
 //! safe to run: `bash <<'X'` still executes its body, and that is outside what
@@ -231,11 +230,9 @@ pub fn strip_quoted_bodies(command: &str) -> String {
                             i = next;
                         }
                         None => {
-                            // No terminator: strip only a quoted body that runs to
-                            // the end of an input that ends with a newline.
-                            if !(strip && chars.last() == Some(&'\n')) {
-                                out.extend(&chars[i..]);
-                            }
+                            // No terminator line: the body is not provably a body,
+                            // so nothing is stripped (restrictive).
+                            out.extend(&chars[i..]);
                             i = chars.len();
                             stopped = true;
                         }

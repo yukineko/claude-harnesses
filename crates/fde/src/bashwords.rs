@@ -28,8 +28,7 @@
 //! the payload cwd); paths a program computes at run time. Here-doc bodies:
 //! the bodies of quoted here-documents (`<<'X'`, `<<"X"`, `<<-'X'`, `<<-"X"`)
 //! are not words (`crate::heredoc::strip_quoted_bodies`, fde-t14 R2); unquoted
-//! here-doc bodies, and a quoted one with no terminator line in a command that
-//! does not end with a newline, are lexed as words like the rest of the command.
+//! here-doc bodies, and a quoted one with no terminator line, are lexed as words like the rest of the command.
 //! A stripped body is not made safe: `bash <<'X'` still runs it, unseen here.
 
 /// One lexed word: its characters with a quoted flag each, the first

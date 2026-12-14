@@ -94,7 +94,7 @@
 //!    `Undetermined` and `CMD` does not run.
 //!    `CMD` runs **confined** (spec `fde-evidence-confine`) as
 //!    `sandbox-exec -p PROFILE /bin/sh -c CMD` (macOS `/usr/bin/sandbox-exec`)
-//!    or, on Linux (WSL), as `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev BINDS /bin/sh -c CMD`
+//!    or, on Linux (WSL), as `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev --proc /proc BINDS /bin/sh -c CMD`
 //!    (bubblewrap, user ruling ab3d047d; see the Linux paragraph below), with cwd= the target root, stdin null, the repo-relocating `GIT_*`
 //!    variables removed, `TMPDIR` set to a fresh private per-invocation
 //!    directory (mode 0700, under the parent temp dir), bounded by

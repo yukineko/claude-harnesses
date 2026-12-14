@@ -34,6 +34,9 @@ fn bwrap_args(set: &[Writable]) -> Vec<std::ffi::OsString> {
     // `--ro-bind / /` makes the host /dev nodev (git then cannot open
     // /dev/urandom), so a fresh minimal /dev is mounted and made read-only
     // again; only the allow-set's /dev entries are writable afterwards.
+    // `--proc` mounts a fresh procfs: the inherited one belongs to the outer
+    // pid namespace, so a nested bwrap (fde evidence run inside fde evidence)
+    // could not mount its own proc over it. No `--unshare-pid`.
     let mut a: Vec<OsString> = [
         "--die-with-parent",
         "--ro-bind",
@@ -43,6 +46,8 @@ fn bwrap_args(set: &[Writable]) -> Vec<std::ffi::OsString> {
         "/dev",
         "--remount-ro",
         "/dev",
+        "--proc",
+        "/proc",
     ]
     .iter()
     .map(OsString::from)

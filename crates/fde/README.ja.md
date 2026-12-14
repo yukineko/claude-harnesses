@@ -29,7 +29,7 @@ red/green/pass は macOS と Linux(bwrap あり)で記録できる**。
 閉じ込めを変更・無効化する env var や flag は無い(差し替えは `#[cfg(test)]` のテスト専用)。macOS でも Linux
 でもないホストでの拒否経路はコンパイル確認のみで、実行を観測していない。
 
-**Linux は bwrap で閉じ込め**: `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev <許可リストの --bind> /bin/sh -c CMD`
+**Linux は bwrap で閉じ込め**: `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev --proc /proc <許可リストの --bind> /bin/sh -c CMD`
 (`--ro-bind` だけだと /dev が nodev になり git が `/dev/urandom` を開けず commit できないため、最小の /dev を読み取り専用で載せ直す)。
 許可リストは上と同じ(`/dev/null` と `/dev/tty` は `--dev-bind`、他は `--bind`)で、それ以外は読み取り専用。
 bwrap は固定の絶対パス `/usr/bin/bwrap` → `/bin/bwrap` だけを探す(**`PATH` は探索しない**。偽物の bwrap で閉じ込めを

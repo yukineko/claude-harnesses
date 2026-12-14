@@ -37,6 +37,9 @@
   `condukt worktree merge` は判定対象外。`gh pr merge` 等の GitHub 側 merge は従来どおり master 専用。
   `git send-pack` / `git http-push` は push 扱い、`ssh host <command>` のリモートコマンドも再帰で読む。
   git の subcommand 位置が非 literal（`git $X`・`git "$@"`）なら、文字列に push 等が無くても判定不能。
+  判定不能は member に Deny する（fail-closed）が **master の queue には積まない**（0.1.38、backlog b770b76d。
+  master 専用と確定した push / rollout / merge だけが積まれる）。Deny 理由に「積んでいない」と
+  分割・自 worktree 実行・`session-master request` の案内を出す。
   0.1.4 から、判定不能は**本文に push 等の文字列があるかどうかに依存しない**。command 名・
   `eval` / `sh -c` / `ssh` リモート / `find -exec` / `source` / shell の script 引数が非 literal
   （変数・置換・glob）なら判定不能。git の未知の subcommand（alias の可能性）・`-c alias.*` も

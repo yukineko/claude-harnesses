@@ -98,7 +98,7 @@ fn heartbeat_only(session: Option<&str>, cwd: Option<&Path>) {
 enum Role {
     Master,
     Member { id: String, master: String },
-    MemberControl { master: String },
+    MemberControl { master: String, undetermined: bool },
 }
 
 fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
@@ -115,19 +115,25 @@ fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
         Some(c) => c.to_path_buf(),
         None => PathBuf::from("/nonexistent-session-master-cwd"),
     };
+    let mut undetermined = false;
     let (op_name, kind) = match detect::classify(command, &cwd_for_detect, session).require() {
         Required::Determined(None) => {
             heartbeat_only(session, cwd);
             return GateOut::Allow;
         }
         Required::Determined(Some(op)) => (op_label(op).to_string(), op.kind().to_string()),
-        Required::Blocked(why) => (
-            format!("master 専用操作か判定不能（{}）", why.as_str()),
-            "other".to_string(),
-        ),
+        Required::Blocked(why) => {
+            undetermined = true;
+            (
+                format!("master 専用操作か判定不能（{}）", why.as_str()),
+                "other".to_string(),
+            )
+        }
     };
     // A control call is not queued: the master has nothing to run for it.
-    let enqueue = kind != Op::Control.kind();
+    // An UNDETERMINED verdict is a refusal to guess, not a request: it is
+    // denied (fail-closed) but never queued (b770b76d).
+    let enqueue = kind != Op::Control.kind() && !undetermined;
     let (Some(me), Some(c)) = (session, cwd) else {
         return GateOut::Deny(format!(
             "session-master gate: {op_name} を検出したが、payload に session_id / cwd が無く役割を判定できない（判定不能）ので Deny。queue にも積めていない。"
@@ -142,6 +148,7 @@ fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
         } else if !enqueue {
             Role::MemberControl {
                 master: st.master_label(),
+                undetermined,
             }
         } else {
             let q = st.enqueue(me, &kind, command, &cwd_s, None, ctx.now);
@@ -153,7 +160,16 @@ fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
     });
     match tx {
         Ok(Role::Master) => GateOut::Allow,
-        Ok(Role::MemberControl { master }) => GateOut::Deny(format!(
+        Ok(Role::MemberControl {
+            master,
+            undetermined: true,
+        }) => GateOut::Deny(format!(
+            "session-master: このセッション ({me}) は member。{op_name}。判定不能は fail-closed で Deny したが、\
+             master の queue には積んでいない（master 専用と確定した依頼ではないため）。master: {master}。\
+             対処: コマンドを分割して master 専用部分だけを切り出す / 自分の worktree 内で実行する / \
+             本当に master の作業なら `session-master request` で明示的に依頼する。"
+        )),
+        Ok(Role::MemberControl { master, .. }) => GateOut::Deny(format!(
             "session-master: このセッション ({me}) は member。{op_name} は master だけが行える（または別セッションを名乗る）\
              session-master の呼び出しなので Deny した。queue には積んでいない。master: {master}。\
              member が使えるのは自分の session での register / heartbeat / leave / name / role / status / request / results。"

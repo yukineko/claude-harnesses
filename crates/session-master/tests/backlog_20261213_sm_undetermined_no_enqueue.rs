@@ -21,7 +21,6 @@ fn queue_len(sb: &Sandbox) -> usize {
 }
 
 #[test]
-#[ignore = "RED(b770b76d): undetermined member command is enqueued to the master"]
 fn undetermined_interpreter_code_is_denied_but_not_enqueued() {
     let sb = Sandbox::new();
     sb.master_and_member();
@@ -32,7 +31,12 @@ fn undetermined_interpreter_code_is_denied_but_not_enqueued() {
         NOW,
     );
     assert!(is_deny(&o), "stdout {}", o.stdout);
-    assert_eq!(queue_len(&sb), 0, "undetermined command was enqueued: {}", o.stdout);
+    assert_eq!(
+        queue_len(&sb),
+        0,
+        "undetermined command was enqueued: {}",
+        o.stdout
+    );
 }
 
 #[test]

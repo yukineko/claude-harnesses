@@ -732,33 +732,6 @@ exit 101: ing fde v0.1.157 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde
 error: test failed, to rerun pass `-p fde --test backlog_20261213_pushgrant_gate_harmless_mention`"""
 
 [[task]]
-id = "b770b76d"
-title = "session-master: undetermined member command is denied AND enqueued to the master (junk q12/q16-q22/q30)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "RED 6838f89e2. Decision (AI, reversible): undetermined -> deny without enqueue; positive master-only stays queued."
-created_at = 1797171356
-updated_at = 1797171356
-weight = 0.0
-issue_number = 2139
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2139"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p session-master --test backlog_20261213_sm_undetermined_no_enqueue"
-rev = "6838f89e250eb6b0adaad82165366ce890c8ad9a"
-observed_at = 1797171356
-detail = """
-exit 101: (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/session-master)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.34s
-     Running tests/backlog_20261213_sm_undetermined_no_enqueue.rs (target/debug/deps/backlog_20261213_sm_undetermined_no_enqueue-2cc9853ca5e51bac)
-error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_undetermined_no_enqueue`"""
-
-[[task]]
 id = "72e50cf1"
 title = "blastguard: git config --unset/--remove-section/--edit of credential helper is not stopped"
 project = "/Users/yuki/src/harness"

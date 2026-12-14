@@ -29,6 +29,9 @@ Stop は block しない。queue が残っていれば systemMessage で件数�
 
 - push / rollout / main への merge が Deny されたら、**別の書き方で再試行しない**。
   Deny 理由に queue の item id が書いてある。master の処理を待つ。
+- Deny 理由に「判定不能」「queue には積んでいない」とある場合は、master 専用と確定したのではなく
+  gate が判断できなかっただけ。依頼は積まれない（0.1.38〜）。コマンドを分割する / 自分の
+  worktree 内で実行する / 本当に master の作業なら `session-master request` で明示的に依頼する。
 - 結果は次の prompt の additionalContext に届く。手で見るなら
   `session-master results`（`--ack` で配達済みにする）。
 - Bash 以外の依頼（裁定・相談など）は

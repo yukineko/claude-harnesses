@@ -93,34 +93,6 @@ exit 101:  in 0.81s
 error: test failed, to rerun pass `-p fde --test backlog_20261212_api_key_eq_blank_leak`"""
 
 [[task]]
-id = "15fb8900"
-title = "fde gate: accepted plain forget unusable for a linked-worktree target outside session dirs (needs-ruling: same git common dir = same project?)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "NEEDS-RULING. Registration made inside linked worktree W of repo R (registered_from=W). Session cwd cannot stay in W (outside working dirs), so 済 plain forget from R is denied 'another project'. Option A (asserted by the test): same git common dir = same project, so R and W count as one. Option B: keep per-toplevel projects; document that the 済 route needs cwd inside W and the Ask route is the way for out-of-dirs W (then re-anchor the test to the deny). Test asserts A (FAILS today)."
-created_at = 1797065669
-updated_at = 1797065765
-weight = 0.0
-issue_number = 2103
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2103"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261212_gate_forget_worktree_and_text accepted_forget -- --ignored"
-rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
-observed_at = 1797065764
-detail = """
-exit 101: 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.76s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
-     Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-6b54ae2caa6a69a2)
-error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""
-
-[[task]]
 id = "573d0e44"
 title = "fde: split one target's requirements across sessions (claim lease, holder-only evidence, cross-session batch barrier, single finalizer)"
 project = "/Users/yuki/src/harness"

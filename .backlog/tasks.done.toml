@@ -110100,3 +110100,60 @@ rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "15fb8900"
+title = "fde gate: accepted plain forget unusable for a linked-worktree target outside session dirs (needs-ruling: same git common dir = same project?)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "NEEDS-RULING. Registration made inside linked worktree W of repo R (registered_from=W). Session cwd cannot stay in W (outside working dirs), so 済 plain forget from R is denied 'another project'. Option A (asserted by the test): same git common dir = same project, so R and W count as one. Option B: keep per-toplevel projects; document that the 済 route needs cwd inside W and the Ask route is the way for out-of-dirs W (then re-anchor the test to the deny). Test asserts A (FAILS today)."
+created_at = 1797065669
+updated_at = 1797284873
+weight = 0.0
+issue_number = 2103
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2103"
+issue_closed_at = 1797284875
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261212_gate_forget_worktree_and_text accepted_forget -- --ignored"
+rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
+observed_at = 1797065764
+detail = """
+exit 101: 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.76s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-6b54ae2caa6a69a2)
+error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261212_gate_forget_worktree_and_text accepted_forget"
+exit = 0
+passed = 1
+rev = "b81527ef0fd7745a192e7df56d53b7780eb0c2a0"
+observed_at = 1797284870
+output_digest = "sha256:8ccc263230eaf6eb68214d1db64b2229eadd12c53d6fe26608d3d3dd3cca4e60"
+excerpt = """
+
+running 1 test
+test accepted_forget_from_the_main_tree_of_the_same_repo_is_allowed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.68s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-cf355d7044d1e701)
+"""
+
+[task.closure.red]
+rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

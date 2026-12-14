@@ -110037,3 +110037,69 @@ rev = "3bf8e9db81f565b76788aa3a70af1e90750eae69"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5bdbbfd8"
+title = "fde t17_r1: begin with a regular file under .git/worktrees exits 0 (should be undeterminable/refused) - RED on origin/main 67f17b68a"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-14: cargo test -p fde --test t17_r1_primary_tree_refused -> 8 passed / 1 failed, non_directory_entries_in_git_worktrees_are_undeterminable panicked at t17_r1_primary_tree_refused.rs:194: 'begin with regular file: exit=Some(0)'. Same failure on origin/main 67f17b68a (pushed by another session) and on main after integ-t11, so pre-existing. A judgement path (begin refusing on the primary tree) returns 0 on an undeterminable input = fail-open (CLAUDE.md s3), hence p1."
+created_at = 1797247063
+updated_at = 1797282722
+weight = 0.0
+issue_number = 2154
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2154"
+issue_closed_at = 1797282725
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test t17_r1_primary_tree_refused"
+rev = "517ee0c1b960b628a62c4bcb440225445ba88a54"
+observed_at = 1797247063
+detail = """
+exit 101: yuki/src/.harness-worktrees/bl-t17/crates/overwatch)
+   Compiling fde v0.1.250 (/Users/yuki/src/.harness-worktrees/bl-t17/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.02s
+     Running tests/t17_r1_primary_tree_refused.rs (target/debug/deps/t17_r1_primary_tree_refused-f43db475f9616dc6)
+error: test failed, to rerun pass `-p fde --test t17_r1_primary_tree_refused`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test t17_r1_primary_tree_refused"
+exit = 0
+passed = 9
+rev = "db7c1479738a8b60395e54d88f50ca6f5863f212"
+observed_at = 1797282715
+output_digest = "sha256:a7ba49685bf724157e66148632db899e0c467ec6e9fc79f5eaae896ded5c56df"
+excerpt = """
+
+running 9 tests
+test stale_unpruned_worktree_entry_counts_as_one_and_is_refused ... ok
+test begin_with_explicit_primary_target_is_refused ... ok
+test begin_with_target_omitted_and_cwd_primary_gives_the_same_refusal ... ok
+test linked_worktree_still_registers ... ok
+test primary_without_linked_worktrees_still_registers ... ok
+test primary_with_empty_git_worktrees_dir_still_registers ... ok
+test intake_on_primary_is_refused_and_backlog_is_never_called ... ok
+test unreadable_git_worktrees_dir_is_undeterminable_exit_2_for_begin_and_intake ... ok
+test non_directory_entries_in_git_worktrees_are_undeterminable ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
+
+   Compiling fde v0.1.252 (/Users/yuki/src/.harness-worktrees/fix-5bdbbfd8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.62s
+     Running tests/t17_r1_primary_tree_refused.rs (target/debug/deps/t17_r1_primary_tree_refused-af96b7fd164b7253)
+"""
+
+[task.closure.red]
+rev = "3bf8e9db81f565b76788aa3a70af1e90750eae69"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

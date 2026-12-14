@@ -985,34 +985,6 @@ exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run �
 error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
 
 [[task]]
-id = "5bdbbfd8"
-title = "fde t17_r1: begin with a regular file under .git/worktrees exits 0 (should be undeterminable/refused) - RED on origin/main 67f17b68a"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p1"]
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-14: cargo test -p fde --test t17_r1_primary_tree_refused -> 8 passed / 1 failed, non_directory_entries_in_git_worktrees_are_undeterminable panicked at t17_r1_primary_tree_refused.rs:194: 'begin with regular file: exit=Some(0)'. Same failure on origin/main 67f17b68a (pushed by another session) and on main after integ-t11, so pre-existing. A judgement path (begin refusing on the primary tree) returns 0 on an undeterminable input = fail-open (CLAUDE.md s3), hence p1."
-created_at = 1797247063
-updated_at = 1797247063
-weight = 0.0
-issue_number = 2154
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2154"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test t17_r1_primary_tree_refused"
-rev = "517ee0c1b960b628a62c4bcb440225445ba88a54"
-observed_at = 1797247063
-detail = """
-exit 101: yuki/src/.harness-worktrees/bl-t17/crates/overwatch)
-   Compiling fde v0.1.250 (/Users/yuki/src/.harness-worktrees/bl-t17/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.02s
-     Running tests/t17_r1_primary_tree_refused.rs (target/debug/deps/t17_r1_primary_tree_refused-f43db475f9616dc6)
-error: test failed, to rerun pass `-p fde --test t17_r1_primary_tree_refused`"""
-
-[[task]]
 id = "aace8df4"
 title = "session-master verify3_0_1_7_plain: 7 control_cd_* / control_pushd_main_merge tests fail on main (pre-existing, seen 2026-12-15)"
 project = "/Users/yuki/src/harness"

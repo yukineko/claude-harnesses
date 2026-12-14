@@ -360,9 +360,25 @@ classify は state を書くので、批准前は gate が拒否する。
 2. **要件に `platforms` を宣言する。** 要件が特定の OS でしか実行できないなら、spec の要件に `platforms = ["macos"]` を書く。
    宣言外の OS では `fde evidence` が CMD を実行せず `fde: env-mismatch:` で exit 2 になり、`fde report` / `fde evidence verify` は
    その要件を `not runnable here (environment)` として挙げる(unmeasured ではない)。別 OS の環境で RED→GREEN を取る。
-   別 OS の記録の合算は T22 で予定しており、それまでは not runnable のまま完了にならない。
+   別 OS で取った記録は、下の「別マシンの記録を合算する」で取り込める(取り込まない限り not runnable のまま完了にならない)。
 3. **失敗を本物と判断する前に分類する。** 失敗したら `fde run classify` にかけ、`run-elsewhere`(env-mismatch)なら
    実装の失敗ではなく環境の不一致として扱い、宣言した OS で実行する。
+
+### 別マシンの記録を合算する(`fde evidence export` / `fde evidence import`、T22)
+
+別 OS のマシンで要件の RED→GREEN を記録し、そこで `fde evidence export --out FILE [TARGET]` を実行する(FILE は新規の
+ファイル。target の中・fde の state dir の中・既存ファイルは拒否される)。export したファイルを手元のマシンへ運ぶ。
+運び方(コピー・共有ストレージなど)は fde の範囲外で、fde はファイルの内容だけを検査する。手元で
+`fde evidence import --file FILE [TARGET]` を実行する。検査を 1 件でも通らなければ何も取り込まれない(全件か無しか)。
+
+取り込めるのは、手元で実行できない要件、つまり spec で `platforms` を宣言し、そこに今の OS が含まれない要件の記録だけである。
+`platforms` の無い要件や今の OS を含む要件の記録を含むファイルは import が拒否する(手元で取れる記録は手元で取る)。
+`fde report` は取り込んだ記録が 1 件でもあれば「取り込んだ記録: N 件」の節を出し、それに依存して完了した要件を挙げる。
+
+取り込んだ記録は自己申告である。fde は書き出し元で CMD が実行されたことを確かめられない(export ファイルは偽造できる)。
+機械判定するのは整合性(fingerprint・HEAD の範囲・platforms・kind と exit_code・author の分離・重複)だけで、
+完了レビュー entry に件数・要件・書き出し元の OS とホスト名を載せ、人間が事後にレビューする。import の記録の信用を
+fde の判定として報告しない。「テストで確かめた」ではなく「別マシンの自己申告を取り込んだ」と書く。
 
 ## (e) 報告
 

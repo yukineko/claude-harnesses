@@ -201,6 +201,8 @@ use crate::delegate::{self, RatifyMode};
 use crate::ratify;
 use crate::target::{self, ResolvedTarget};
 
+mod transfer;
+
 /// Tools whose path is in `tool_input.file_path`.
 const FILE_PATH_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit"];
 
@@ -1555,6 +1557,11 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                  human AskUserQuestion approval; only that hook may run it (a payload fed from \
                  Bash would forge the human's approval)",
             );
+        }
+    }
+    if let Request::Bash { command, cwd } = &req {
+        if let Some(v) = transfer::evidence_transfer_verdict(command, cwd, state) {
+            return v;
         }
     }
     let targets = match ratify::registered_targets(state) {

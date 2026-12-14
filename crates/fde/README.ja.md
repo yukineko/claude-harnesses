@@ -195,7 +195,30 @@ fde は agent を起動しない(仮定 A5)。phase / class / action を出す�
 (`fde run classify` は class `env-mismatch` / action `run-elsewhere`)。`fde report`(stdout)と `fde evidence verify`(stderr)は、
 RED→GREEN が揃っておらず今の OS で実行できない要件を `unmeasured` ではなく `not runnable here (environment)` の節に要件 ID と宣言 OS つきで挙げ、
 完了には数えない(PASS のみの要件は従来どおり PASS のみ)。今の OS が linux / macos 以外・判定不能なら、`platforms` を持つ要件はすべて実行不能として扱う。
-別 OS で取った記録の合算は T22 で予定しており、それまでは not runnable のまま完了にならない。`evidence.json` の schema は変えない。
+別 OS で取った記録は下の「別マシンの記録の合算」で取り込める(取り込まない限り not runnable のまま完了にならない)。
+
+#### 別マシンの記録の合算(`fde evidence export` / `fde evidence import`、fde-t22)
+
+`evidence.json` は schema 4 で、各記録は記録したマシンの OS(`os`、`std::env::consts::OS`)と記録時刻(`recorded_at`、unix 秒)を持つ。
+schema 3 以前の記録は os 不明として読み、`fde report` の記録行に `os: unknown` と出す(読み込み時に補わない)。
+`platforms` を宣言した要件では、os 不明の記録を完了に数えない。os / recorded_at / imported_from が schema 3 以前の ledger にあれば corrupt(exit 2)。
+
+手順: 別 OS のマシンで記録 → `fde evidence export --out FILE [TARGET]` → ファイルを手元へ運ぶ → 手元で
+`fde evidence import --file FILE [TARGET]`。運ぶ手段(コピー・共有ストレージなど)は fde の範囲外で、fde はファイルの内容だけを検査する。
+export は批准済み target の現在の epoch の記録(前の epoch から引き継いだ RED は除く)を、書き出し元の os・ホスト名・fde の版・
+spec fingerprint とともに JSON 1 ファイルへ書く。FILE は新規ファイル(`O_CREAT|O_EXCL`)で、target の中・state dir の中・既存・親なしは exit 1。
+`cmd` は秘密らしい引数だけ `[REDACTED]` に置換し(パスは置換しない)、置換した記録は `cmd_redacted: true`。
+
+import は全記録が検査を通ったときだけ全件を追記する(全件か無しか。排他ロックと原子的な書き換え)。取り込めるのは、
+要件が `platforms` を宣言し、そこに今の OS が含まれない、つまり手元で実行できない要件の記録だけで、記録の os はその platforms に含まれ、今の OS と異なり、unknown でない必要がある。
+spec fingerprint の一致、HEAD が批准時 HEAD 以降かつ現在の HEAD 以前であること、kind と exit_code の整合、author の存在と
+GREEN/RED の分離、`cmd_redacted` でないこと、取り込み後の台帳が評価できることも検査する(重複は書き出し元ホスト名を含む鍵で除く)。
+取り込んだ記録は `imported_from`(os・ホスト名・fde の版・書き出し元の ratified_head・ファイルの sha256)を持ち、ローカルの記録と同じ規則で完了判定に数える。
+
+取り込んだ記録は自己申告である。fde は書き出し元での実行を確かめない(ファイルは偽造できる)ので、偽造の余地を「他の方法では取れない記録」に狭めたうえで、
+`fde report` に「取り込んだ記録: N 件(自己申告。…)」と依存して完了した要件を、完了レビュー entry に件数・要件・書き出し元の os とホスト名を載せ、人間が事後にレビューする。
+`fde deliver` の文書には「取り込み(OS: …)」とだけ書き、ホスト名は書かない。取り込んだ記録は証跡として数えるので、本人の `fde forget` はできない。
+`fde gate` は単独の `fde evidence import` / `fde evidence export --out`(target と state dir の外)だけを許可し、連結・リダイレクトなどを含む呼び出しは拒否する。
 
 #### `parallel`(並列に回せる要件)
 

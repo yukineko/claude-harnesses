@@ -183,11 +183,19 @@ pub fn report_with(
                         }
                         None => String::new(),
                     };
+                    let os = r.os.as_deref().unwrap_or("unknown");
+                    let from = r.imported.as_ref().map_or(String::new(), |o| {
+                        format!(" [imported from {}, host {}]", o.os, o.hostname)
+                    });
                     match (&r.head, r.dirty) {
                         (Some(h), Some(d)) => {
-                            format!("{} at {h} ({}){origin}", r.kind.label(), tree(d))
+                            format!(
+                                "{} at {h} ({}) os: {os}{from}{origin}",
+                                r.kind.label(),
+                                tree(d)
+                            )
                         }
-                        _ => format!("{} at unknown HEAD{origin}", r.kind.label()),
+                        _ => format!("{} at unknown HEAD os: {os}{from}{origin}", r.kind.label()),
                     }
                 })
                 .collect();
@@ -249,6 +257,25 @@ pub fn report_with(
     out.push_str(&env_section);
     match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known((l, _)) => {
+            // fde-t22 R3: imported records are self-declared; say so, and name the
+            // requirements that are complete only thanks to them.
+            let mut total = 0usize;
+            let mut per_req: Vec<(String, Vec<(String, String)>)> = Vec::new();
+            for ((id, st), recs) in ev.states.iter().zip(ev.records.iter()) {
+                let from: Vec<(String, String)> = recs
+                    .iter()
+                    .filter_map(|at| at.imported.as_ref())
+                    .map(|o| (o.os.clone(), o.hostname.clone()))
+                    .collect();
+                total += from.len();
+                if st.complete() && !from.is_empty() {
+                    per_req.push((id.clone(), from));
+                }
+            }
+            if let Some(s) = super::transfer::section(&per_req, total) {
+                out.push('\n');
+                out.push_str(&s);
+            }
             out.push_str(&confinement_section(&l.records, env_section.is_empty()));
             // Piece 11: a counted GREEN that tdd's oracle confirmed names its task.
             for ((id, _), recs) in ev.states.iter().zip(ev.records.iter()) {

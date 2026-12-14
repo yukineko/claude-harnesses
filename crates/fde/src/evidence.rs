@@ -25,7 +25,9 @@
 //! `head` and `dirty` together with `ratified_head`, `head` and `dirty`
 //! without it (written by an fde before epochs), or none of the three
 //! (carried over); anything else, or an unknown schema, makes the ledger
-//! `Undetermined`.
+//! `Undetermined`. Current schema is 4 (later than the example above): a record
+//! may also carry `confinement` (schema 3+), `os` / `recorded_at` / `imported_from`
+//! (schema 4 only; earlier schemas with them are corrupt) — see `evidence/transfer.rs`.
 //!
 //! Records are append-only and kept in recording order. A record **counts**
 //! only when its `fingerprint` equals the *current* ratified fingerprint
@@ -211,7 +213,10 @@ use crate::target::ResolvedTarget;
 
 /// Schema version of the ledger file as written now (records carry `head` /
 /// `dirty`).
-const SCHEMA: u32 = 3;
+const SCHEMA: u32 = 4;
+/// Schema 3 (records may carry `confinement` but no `os` / `recorded_at` /
+/// `imported_from`), still read.
+const CONFINEMENT_SCHEMA: u32 = 3;
 /// Schema 2 (records have `head` / `dirty` but no `confinement`), still read.
 /// A record without `confinement` stays without it (reported as 不明).
 const PRE_CONFINEMENT_SCHEMA: u32 = 2;
@@ -278,6 +283,13 @@ struct Record {
     /// tdd task whose oracle confirmed this GREEN (`--tdd-task`); `None` otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tdd_task: Option<String>,
+    /// fde-t22: recording OS, unix seconds, import origin (schema 4 on; `None` = unknown).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    os: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recorded_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    imported_from: Option<transfer::ImportedFrom>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -478,6 +490,9 @@ struct RecordAt {
     /// For a carried-over RED: the head of the ratification it was recorded
     /// under (its own `R_old`, the lower bound of the history rule).
     carried_from: Option<String>,
+    /// fde-t22: recording OS (`None` = unknown) and import origin.
+    os: Option<String>,
+    imported: Option<transfer::ImportedFrom>,
 }
 
 /// The evaluated ledger against the requirements of one ratified spec.
@@ -543,6 +558,7 @@ fn evaluate(
     fingerprint: &str,
     ratified_head: &str,
     carried: &[crate::change::CarriedRec],
+    platform_reqs: &BTreeSet<String>,
 ) -> Determination<Evaluation> {
     let mut accs: Vec<Acc> = reqs.iter().map(|_| Acc::default()).collect();
     let mut records: Vec<Vec<RecordAt>> = reqs.iter().map(|_| Vec::new()).collect();
@@ -557,6 +573,9 @@ fn evaluate(
             stale += 1;
             continue;
         };
+        if transfer::uncounted_unknown_os(rec, platform_reqs) {
+            continue; // fde-t22 R1: os unknown never completes a `platforms` requirement
+        }
         let Some(idx) = reqs.iter().position(|r| *r == rec.req) else {
             return Determination::undetermined(format!(
                 "evidence ledger is inconsistent: record #{i} names requirement {:?}, \
@@ -576,6 +595,8 @@ fn evaluate(
             head: rec.head.clone(),
             dirty: rec.dirty,
             carried_from: how.map(str::to_string),
+            os: rec.os.clone(),
+            imported: rec.imported_from.clone(),
         });
         match rec.kind {
             Kind::Red => {
@@ -644,68 +665,6 @@ fn require_placed(ev: &Evaluation) -> Determination<()> {
          decide what to do with the ledger (e.g. drop the target state and re-begin)",
         list.join(", ")
     ))
-}
-
-/// Step-5 precondition for recording `kind` of `cmd` for `req`. `None` = met.
-#[allow(clippy::too_many_arguments)]
-fn precondition_unmet(
-    kind: Kind,
-    req: &str,
-    cmd: &str,
-    ledger: &Ledger,
-    fingerprint: &str,
-    ratified_head: &str,
-    carried: &[crate::change::CarriedRec],
-    author: Option<&str>,
-) -> Option<String> {
-    let mut current = ledger
-        .records
-        .iter()
-        .enumerate()
-        .filter(|(i, r)| {
-            counting(*i, r, fingerprint, ratified_head, carried).is_some() && r.req == req
-        })
-        .map(|(_, r)| r);
-    match kind {
-        Kind::Red => None,
-        Kind::Green => {
-            let reds: Vec<&Record> = current
-                .filter(|r| r.kind == Kind::Red && r.cmd == cmd)
-                .collect();
-            if let Some(a) = author {
-                // D-6: the GREEN author must differ from the RED author.
-                let a = a.trim();
-                if reds
-                    .iter()
-                    .any(|r| r.author.as_deref().map(str::trim) == Some(a))
-                {
-                    return Some(format!(
-                        "refused: the GREEN author must differ from the RED author, but {a:?} \
-                         recorded the RED of requirement {req} with the command {cmd:?}"
-                    ));
-                }
-            }
-            if !reds.is_empty() {
-                None
-            } else {
-                Some(format!(
-                    "refused: no RED is recorded for requirement {req} with the command {cmd:?} \
-                     under the current ratification; a GREEN must follow a recorded RED of the \
-                     same requirement and command"
-                ))
-            }
-        }
-        Kind::Pass => {
-            if current.any(|r| r.kind == Kind::Red) {
-                Some(format!(
-                    "refused: requirement {req} has a recorded RED; close it with a GREEN of \
-                     that command, not a PASS"
-                ))
-            } else {
-                None
-            }
-        }
-    }
 }
 
 /// The ratified spec of `target` and its requirement ids, or the verdict to
@@ -1226,6 +1185,10 @@ pub fn record(
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
+    let plat = match transfer::platform_reqs(&spec) {
+        Determination::Known(p) => p,
+        Determination::Undetermined(why) => return why.into_verdict(),
+    };
     if let Determination::Undetermined(why) =
         head_on_ratified_line(&ratified_head, &target.root, path_git)
     {
@@ -1259,6 +1222,7 @@ pub fn record(
         &spec.fingerprint,
         &ratified_head,
         &spec.carried,
+        &plat,
     ) {
         Determination::Known(ev) => {
             if let Determination::Undetermined(why) = require_placed(&ev) {
@@ -1320,6 +1284,7 @@ pub fn record(
         &ratified_head,
         &spec.carried,
         author,
+        &plat,
     ) {
         return Verdict::violation(why);
     }
@@ -1449,6 +1414,7 @@ pub fn record(
             &spec.fingerprint,
             &ratified_head,
             &spec.carried,
+            &plat,
         ) {
             Determination::Known(ev) => {
                 if let Determination::Undetermined(why) = require_placed(&ev) {
@@ -1466,6 +1432,7 @@ pub fn record(
             &ratified_head,
             &spec.carried,
             author,
+            &plat,
         ) {
             return Determination::known(Verdict::violation(why));
         }
@@ -1481,6 +1448,9 @@ pub fn record(
             confinement: Some(confinement.as_str().to_owned()),
             author: author.map(|a| a.trim().to_owned()),
             tdd_task: tdd_oracle::row(kind, tdd_task),
+            os: Some(std::env::consts::OS.to_owned()),
+            recorded_at: Some(transfer::now_secs()),
+            imported_from: None,
         });
         match state::write_json_atomic(&path, &ledger) {
             Determination::Known(()) => {
@@ -1532,6 +1502,10 @@ fn evaluated(
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
+    let plat = match transfer::platform_reqs(&spec) {
+        Determination::Known(p) => p,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
     let (ledger, unreadable) = match read_ledger_judging(&ledger_path(target, state_dir)) {
         Determination::Known(l) => l,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
@@ -1542,6 +1516,7 @@ fn evaluated(
         &spec.fingerprint,
         &ratified_head,
         &spec.carried,
+        &plat,
     ) {
         Determination::Known(mut ev) => {
             // The placeholders are not "records from an earlier ratification".
@@ -1620,7 +1595,12 @@ mod forward;
 mod privtmp;
 use privtmp::{make_private_tmp, remove_private_tmp, warn};
 mod next;
+mod precond;
+use precond::precondition_unmet;
+mod transfer;
 pub use next::phases;
+pub(crate) use transfer::section as imported_section;
+pub use transfer::{export, import};
 
 /// Test-only overrides of the confinement (spec R8: none of this exists in a
 /// release build, so no env var or flag can change or skip the confinement).

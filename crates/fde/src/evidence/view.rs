@@ -17,6 +17,9 @@ pub(crate) struct ViewRecord {
     /// For a RED carried over from an earlier ratification (spec fde-change):
     /// the first 8 hex digits of the spec fingerprint it was recorded under.
     pub carried: Option<String>,
+    /// fde-t22: source OS and host name of an imported record (self-declared).
+    pub imported_os: Option<String>,
+    pub imported_host: Option<String>,
 }
 
 /// The ledger judged exactly as `fde report` judges it (same `evaluated`, same
@@ -79,6 +82,8 @@ pub(crate) fn delivery_view_with(
                 head,
                 dirty,
                 confinement: rec.confinement.clone(),
+                imported_os: rec.imported_from.as_ref().map(|o| o.os.clone()),
+                imported_host: rec.imported_from.as_ref().map(|o| o.hostname.clone()),
                 carried: at.carried_from.as_ref().map(|_| {
                     spec.carried
                         .iter()

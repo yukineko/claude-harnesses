@@ -27,6 +27,11 @@ use crate::sandbox_cfg::Confinement;
 use crate::target;
 use text::{csv_cell, md_cell, md_id, md_span, Redactor};
 
+/// Secret masking only, for `fde evidence export` (see [`text::secrets_only`]).
+pub(crate) fn redact_secrets(s: &str) -> (String, bool) {
+    text::secrets_only(s)
+}
+
 /// Fixed prefix of every stderr line (exit 1 and exit 2).
 const PREFIX: &str = "fde deliver:";
 /// The three files, in the order they are written and printed.
@@ -370,11 +375,16 @@ fn carried_mark(fp: &str) -> String {
 /// An EV id as the two Markdown documents print it: a carried-over RED is
 /// followed by one blank and the marker; every other record is printed bare.
 fn ev_marked(r: &ViewRecord) -> String {
-    match &r.carried {
+    let base = match &r.carried {
         Some(fp) if r.kind == evidence::Kind::Red => {
             format!("{} {}", ev(r.position), carried_mark(fp))
         }
         _ => ev(r.position),
+    };
+    // fde-t22 A9: an imported record names its source OS only, never the host name.
+    match &r.imported_os {
+        Some(os) => format!("{base} 取り込み（OS: {os}）"),
+        None => base,
     }
 }
 

@@ -110481,3 +110481,60 @@ rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f7f110f4"
+title = "condukt resolve_merge does not take the main-tree integration lock"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "resolve_merge takes only acquire_repo_primary; worktree merge uses acquire_merge_locks. Completes a merge onto default branch unserialized with backlog add and merge."
+created_at = 1797082155
+updated_at = 1797283847
+weight = 0.0
+issue_number = 2108
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2108"
+issue_closed_at = 1797283849
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p condukt --test backlog_20261212_resolve_merge_integration_lock"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082155
+detail = """
+exit 101:  v0.7.521 (/Users/yuki/src/.harness-worktrees/p2-file/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.30s
+     Running tests/backlog_20261212_resolve_merge_integration_lock.rs (target/debug/deps/backlog_20261212_resolve_merge_integration_lock-0faf0d4052f8d9b5)
+error: test failed, to rerun pass `-p condukt --test backlog_20261212_resolve_merge_integration_lock`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p condukt --test backlog_20261212_resolve_merge_integration_lock"
+exit = 0
+passed = 1
+rev = "419b6d4b8869d867a7a040dd48c0bb037e24c592"
+observed_at = 1797283843
+output_digest = "sha256:9e94a488c5bc7abb9a6a29b02da129caa000e25e2f3c37acff6ae39d515bb4f1"
+excerpt = """
+
+running 1 test
+test resolve_merge_waits_on_the_main_tree_integration_lock ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.88s
+
+   Compiling condukt v0.7.534 (/Users/yuki/src/.harness-worktrees/fix-f7f110f4/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.61s
+     Running tests/backlog_20261212_resolve_merge_integration_lock.rs (target/debug/deps/backlog_20261212_resolve_merge_integration_lock-f2ba93437cebc7e1)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

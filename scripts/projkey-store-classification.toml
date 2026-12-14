@@ -284,10 +284,18 @@ evidence = "The inner half of default_sink_path()'s key derivation (backlog 814c
 [[consumer]]
 file = "crates/overwatch/src/lease.rs"
 symbol = "repo_root"
-count = 1
+count = 2
 scope = "worktree-local"
 kind = "tree-locus"
-evidence = "normalize_scopes() uses repo_root(cwd) only as the prefix to strip from absolute --scope paths so they become repo-relative to the checkout the session edits; the value is never a store key (the lease store is keyed by store::storage_root, main_worktree_root)."
+evidence = "normalize_scopes() uses repo_root(cwd) only as the prefix to strip from absolute --scope paths so they become repo-relative to the checkout the session edits; the value is never a store key (the lease store is keyed by store::storage_root, main_worktree_root). normalize_peer_scopes() uses repo_root(ancestor of a peer's legacy absolute scope) the same way: the sibling worktree's own root, as the strip prefix; never a store key."
+
+[[consumer]]
+file = "crates/overwatch/src/lease.rs"
+symbol = "main_worktree_root"
+count = 2
+scope = "shared"
+kind = "tree-locus"
+evidence = "normalize_peer_scopes() compares main_worktree_root(sibling worktree root) with main_worktree_root(cwd) to prove a peer's legacy absolute scope belongs to the same repo before stripping its root; an identity comparison only, never a store key. Not Known-equal -> peer scope Undetermined (restrictive)."
 
 [[consumer]]
 file = "crates/overwatch/src/store.rs"

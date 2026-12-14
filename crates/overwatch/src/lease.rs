@@ -215,6 +215,56 @@ fn normalize_scopes(scope: &[String], cwd: &std::path::Path) -> Result<Vec<Strin
     Ok(out)
 }
 
+/// Normalize a PEER's stored scope. Absolute entries recorded before
+/// normalization existed (< 0.2.140) can point into a SIBLING worktree of the
+/// same repo; those are made repo-relative against that worktree's own root,
+/// but only when its main-worktree root (git common dir) provably equals this
+/// checkout's. Anything unresolvable is Err (-> undetermined, never disjoint).
+fn normalize_peer_scopes(scope: &[String], cwd: &std::path::Path) -> Result<Vec<String>, String> {
+    use harness_core::verdict::Determination;
+    let mut out = Vec::new();
+    for s in scope {
+        let own = normalize_scopes(std::slice::from_ref(s), cwd);
+        let mut abs_err = match own {
+            Ok(v) => {
+                out.extend(v);
+                continue;
+            }
+            Err(e) => e,
+        };
+        let first = expand_braces(s.trim())
+            .ok()
+            .and_then(|v| v.into_iter().next())
+            .filter(|a| a.starts_with('/'));
+        let Some(first) = first else {
+            return Err(abs_err);
+        };
+        let mut anc = std::path::PathBuf::from(&first);
+        while !anc.is_dir() {
+            if !anc.pop() {
+                return Err(abs_err);
+            }
+        }
+        let peer_root = harness_core::projkey::repo_root(&anc);
+        match (
+            harness_core::projkey::main_worktree_root(&peer_root),
+            harness_core::projkey::main_worktree_root(cwd),
+        ) {
+            (Determination::Known(a), Determination::Known(b)) if a == b => {}
+            _ => {
+                abs_err.push_str("; sibling worktree not provably in this repo");
+                return Err(abs_err);
+            }
+        }
+        let mut roots = vec![peer_root.clone()];
+        if let Ok(c) = peer_root.canonicalize() {
+            roots.push(c);
+        }
+        out.extend(normalize_scope(s, &roots)?);
+    }
+    Ok(out)
+}
+
 /// Path-boundary-aware relation: true when `a` and `b` are the same path, or one
 /// is an ancestor directory of the other. Avoids false matches like `src/foo`
 /// vs `src/foobar` (checks that the boundary is a `/`).
@@ -364,9 +414,15 @@ pub fn begin(
     {
         for l in leases.values().filter(|l| l.key != key) {
             // Peer scopes recorded before normalization existed: normalize
-            // best-effort, else compare the raw text (never drop the peer).
-            let peer_scope = normalize_scopes(&l.scope, &cwd).unwrap_or_else(|_| l.scope.clone());
-            match scopes_overlap(&scope, &peer_scope) {
+            // best-effort (sibling-worktree absolutes are resolved via the git
+            // common dir); unresolvable -> Undetermined -> scope_undeclared.
+            let overlap = match normalize_peer_scopes(&l.scope, &cwd) {
+                Ok(peer_scope) => scopes_overlap(&scope, &peer_scope),
+                Err(why) => harness_core::verdict::Determination::undetermined(format!(
+                    "peer scope not normalizable: {why}"
+                )),
+            };
+            match overlap {
                 harness_core::verdict::Determination::Known(true) => {
                     // Scopes overlap
                     scope_overlap.push(json!({ "key": l.key, "title": l.title, "scope": l.scope }));

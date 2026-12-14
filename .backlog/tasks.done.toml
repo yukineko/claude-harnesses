@@ -110424,3 +110424,174 @@ rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "34bd687e"
+title = "run_lock reap TOCTOU: waiter deletes lock another waiter republished"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "reap arm does remove_file after the liveness probe without re-checking the holder; two holders result. Fix: compare-and-remove."
+created_at = 1797082135
+updated_at = 1797283828
+weight = 0.0
+issue_number = 2107
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2107"
+issue_closed_at = 1797283831
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p harness-core --test backlog_20261212_run_lock_reap_toctou"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082135
+detail = """
+exit 101: ompiling harness-core v0.2.187 (/Users/yuki/src/.harness-worktrees/p2-file/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running tests/backlog_20261212_run_lock_reap_toctou.rs (target/debug/deps/backlog_20261212_run_lock_reap_toctou-8998d6dd59c8d682)
+error: test failed, to rerun pass `-p harness-core --test backlog_20261212_run_lock_reap_toctou`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p harness-core --test backlog_20261212_run_lock_reap_toctou"
+exit = 0
+passed = 1
+rev = "c966c1be091e547fca8301d73b2ebb86eaf40264"
+observed_at = 1797283827
+output_digest = "sha256:161af963c1eba1000dadf29f01d0f995a7565d5072f925c66b8d03818ffd75db"
+excerpt = """
+
+running 1 test
+test reap_must_not_delete_a_lock_republished_by_another_waiter ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+   Compiling harness-core v0.2.192 (/Users/yuki/src/.harness-worktrees/fix-34bd687e/crates/harness-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/backlog_20261212_run_lock_reap_toctou.rs (target/debug/deps/backlog_20261212_run_lock_reap_toctou-484e992ac84eee8b)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f7f110f4"
+title = "condukt resolve_merge does not take the main-tree integration lock"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "resolve_merge takes only acquire_repo_primary; worktree merge uses acquire_merge_locks. Completes a merge onto default branch unserialized with backlog add and merge."
+created_at = 1797082155
+updated_at = 1797283847
+weight = 0.0
+issue_number = 2108
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2108"
+issue_closed_at = 1797283849
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p condukt --test backlog_20261212_resolve_merge_integration_lock"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082155
+detail = """
+exit 101:  v0.7.521 (/Users/yuki/src/.harness-worktrees/p2-file/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.30s
+     Running tests/backlog_20261212_resolve_merge_integration_lock.rs (target/debug/deps/backlog_20261212_resolve_merge_integration_lock-0faf0d4052f8d9b5)
+error: test failed, to rerun pass `-p condukt --test backlog_20261212_resolve_merge_integration_lock`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p condukt --test backlog_20261212_resolve_merge_integration_lock"
+exit = 0
+passed = 1
+rev = "419b6d4b8869d867a7a040dd48c0bb037e24c592"
+observed_at = 1797283843
+output_digest = "sha256:9e94a488c5bc7abb9a6a29b02da129caa000e25e2f3c37acff6ae39d515bb4f1"
+excerpt = """
+
+running 1 test
+test resolve_merge_waits_on_the_main_tree_integration_lock ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.88s
+
+   Compiling condukt v0.7.534 (/Users/yuki/src/.harness-worktrees/fix-f7f110f4/crates/condukt)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.61s
+     Running tests/backlog_20261212_resolve_merge_integration_lock.rs (target/debug/deps/backlog_20261212_resolve_merge_integration_lock-f2ba93437cebc7e1)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "86dcc59a"
+title = "overwatch begin misses overlap with legacy absolute scope into a sibling worktree"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "peer scope normalize failure falls back to raw text so Known(false) overlap; leases from before 0.2.140. Should refuse or report scope_undeclared."
+created_at = 1797082204
+updated_at = 1797283871
+weight = 0.0
+issue_number = 2110
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2110"
+issue_closed_at = 1797283873
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082204
+detail = """
+exit 101: Users/yuki/src/.harness-worktrees/p2-file/crates/overwatch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.02s
+     Running tests/backlog_20261212_legacy_abs_scope_sibling_worktree.rs (target/debug/deps/backlog_20261212_legacy_abs_scope_sibling_worktree-2ea628a74540cd13)
+error: test failed, to rerun pass `-p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree"
+exit = 0
+passed = 1
+rev = "5f9e1b7b1f04b6f7a1a0f08654d1452a726330a2"
+observed_at = 1797283864
+output_digest = "sha256:508e3bde8f2577eb31ab199777f4acbc1c56e125d71aae9cc57199ee785fdc26"
+excerpt = """
+
+running 1 test
+test legacy_absolute_scope_into_sibling_worktree_is_not_silently_disjoint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+   Compiling overwatch v0.2.146 (/Users/yuki/src/.harness-worktrees/fix-86dcc59a/crates/overwatch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.88s
+     Running tests/backlog_20261212_legacy_abs_scope_sibling_worktree.rs (target/debug/deps/backlog_20261212_legacy_abs_scope_sibling_worktree-cf98fb1eeb3b5e08)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

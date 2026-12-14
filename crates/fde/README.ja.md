@@ -459,6 +459,14 @@ allow_delegated   = true            # 人間の許可(下記)
 
 - `extra_write_paths`: Linux は bwrap の書き込み許可に、macOS は sandbox-exec profile に足す(**macOS 側はコンパイルのみで Linux では未検証。Mac のテスト対象**)。
   相対パスは exit 2。存在しないパスは黙って除外。正規化後に state dir・その祖先・その配下・それを指す symlink になるものは exit 2。いずれの違反も CMD を実行せず何も記録しない。
+- **sandbox プロファイル**(`[sandbox] profiles = ["node", "python", "java"]`、fde-t10): evidence の CMD の書き込み許可に言語ごとのキャッシュを足す。
+  使うプロファイルは**批准時に記録した sha のツリー**の root 直下のマーカーで決まる(作業ツリーや現在の HEAD は見ない。CMD が自分でマーカーを作る・commit して次の許可を広げることはできない)。
+  node = `package.json`(`$npm_config_cache` か `~/.npm`、`$YARN_CACHE_FOLDER` か `~/.cache/yarn`、`~/.cache/pnpm`、`~/.local/share/pnpm/store`)、
+  python = `pyproject.toml`・`requirements.txt`・`setup.py`・`setup.cfg`・`Pipfile`(`$PIP_CACHE_DIR` か `~/.cache/pip`、`$UV_CACHE_DIR` か `~/.cache/uv`、`~/.cache/pypoetry`)、
+  java = `pom.xml`・`build.gradle(.kts)`・`settings.gradle(.kts)`(`~/.m2/repository`、`$GRADLE_USER_HOME` か `~/.gradle` の `caches` と `wrapper` だけ。`settings.xml`・`init.d`・`gradle.properties` には書けない)。
+  `profiles` を書くとマーカー検出の代わりにそのリストを使い、`[]` で無効。未知の名前・配列でない値は exit 2。使ったプロファイルは CMD 実行前に stderr へ `fde: sandbox profiles: ...` と出す(台帳には残さない)。
+  基準の HOME は環境変数ではなく**アカウントのホーム**(getpwuid)。sudo やコンテナで env の HOME が違うとツールが別の場所に書いて拒否されうるので、そのときは上の `extra_write_paths` で足す。
+  既定の場所が無ければ fde が CMD の前に作る。env で指定された場所は作らず(無ければ許可から外す)、固定の許可リスト(上のキャッシュ場所)の外・state dir・push-grants・`~/.fde` に触れる場所・symlink で外へ出る場所は exit 2(CMD は実行されず何も記録されない)。
 - `outside_commands` と既定語で **CMD テキスト**の語を検出し、記録に `confinement = "outside"`(検出)か `"undetected"`(未検出)を残す。
   `undetected` は「閉じ込めの内側」とは断言しない。**検出は CMD テキストの語による。間接的な呼び出し(docker を呼ぶスクリプト等)は検出しない。**
   語は英数字・`_`・`-`・`.` の連なりで比較する(`false # docker` も検出、`mydocker` は不検出)。

@@ -107,6 +107,7 @@ mod push_delegate;
 mod ratify;
 mod run_driver;
 mod sandbox_cfg;
+mod sandbox_profiles;
 mod schema_hint;
 mod skew;
 mod stall;

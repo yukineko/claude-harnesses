@@ -6,6 +6,7 @@
 //! extra_write_paths = ["/abs/path"]   # added to the evidence CMD write allow-set
 //! outside_commands  = ["kubectl"]     # extra words that mark a CMD as writing outside
 //! allow_delegated   = true            # a human's permission, see below
+//! profiles          = ["node"]        # fde-t10: replaces marker detection ([] disables)
 //!
 //! [env]
 //! allow_delegated = true              # a human's permission (the other keys: env_run)
@@ -75,6 +76,9 @@ pub struct SandboxConfig {
     /// `outside_commands` key present (even when empty: restrictive).
     outside_commands_set: bool,
     sandbox_allow_delegated: bool,
+    /// `[sandbox].profiles` (fde-t10 R3): `Some` replaces marker detection
+    /// (`Some(vec![])` disables every profile); validated to node/python/java.
+    profiles: Option<Vec<String>>,
     has_env: bool,
     env_allow_delegated: bool,
 }
@@ -140,13 +144,28 @@ pub fn parse(text: &str) -> Result<SandboxConfig, Refusal> {
         None => {}
         Some(toml::Value::Table(t)) => {
             if let Some(k) = t.keys().find(|k| {
-                !["extra_write_paths", "outside_commands", "allow_delegated"].contains(&k.as_str())
+                ![
+                    "extra_write_paths",
+                    "outside_commands",
+                    "allow_delegated",
+                    "profiles",
+                ]
+                .contains(&k.as_str())
             }) {
                 return Err(Refusal(format!("[sandbox] has an unknown key {k:?}")));
             }
             cfg.sandbox_allow_delegated = bool_field(t, "sandbox")?;
             if let Some(p) = string_list(t, "extra_write_paths")? {
                 cfg.extra_write_paths = p;
+            }
+            if let Some(p) = string_list(t, "profiles")? {
+                if let Some(bad) = p.iter().find(|n| !crate::sandbox_profiles::is_known(n)) {
+                    return Err(Refusal(format!(
+                        "[sandbox].profiles entry {bad:?} is not a known profile \
+                         (node, python, java)"
+                    )));
+                }
+                cfg.profiles = Some(p);
             }
             if let Some(w) = string_list(t, "outside_commands")? {
                 if let Some(bad) = w.iter().find(|s| !is_word(s)) {
@@ -205,6 +224,31 @@ impl SandboxConfig {
             ));
         }
         Ok(())
+    }
+
+    /// The extra write paths plus the language-cache profile locations (fde-t10):
+    /// profiles come from `[sandbox].profiles` or from the markers in the tree
+    /// of `ratified_head`. The used profiles are printed to stderr; missing
+    /// default cache directories are created. Any refusal means no CMD runs.
+    pub fn resolve_write_paths(
+        &self,
+        state_dir: &Path,
+        ratified_head: &str,
+        root: &Path,
+    ) -> Result<Vec<PathBuf>, Refusal> {
+        let mut paths = self.resolve_extra_paths(state_dir)?;
+        let r = crate::sandbox_profiles::prepare(self.profiles(), ratified_head, root, state_dir)
+            .map_err(|e| Refusal(format!("sandbox profiles: {e}")))?;
+        if let Some(line) = &r.line {
+            eprintln!("{line}");
+        }
+        paths.extend(r.extra);
+        Ok(paths)
+    }
+
+    /// `[sandbox].profiles`, when the human wrote it (fde-t10 R3).
+    pub fn profiles(&self) -> Option<&[String]> {
+        self.profiles.as_deref()
     }
 
     /// Either section carries a human's `allow_delegated = true`.

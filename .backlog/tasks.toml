@@ -146,33 +146,6 @@ test result: FAILED. 3 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out;
 error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""
 
 [[task]]
-id = "0ca32b01"
-title = "session-master: unparsable UserPromptSubmit payload bypasses master-only relay check"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797171792
-updated_at = 1797171792
-weight = 0.0
-issue_number = 2141
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2141"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p session-master --test backlog_20261213_sm_relay_unparsable"
-rev = "4079cc6c68247b95df93a2857e99e1713d723591"
-observed_at = 1797171792
-detail = """
-exit 101:  session-master v0.1.37 (/Users/yuki/src/.harness-worktrees/sm-relayparse/crates/session-master)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.69s
-     Running tests/backlog_20261213_sm_relay_unparsable.rs (target/debug/deps/backlog_20261213_sm_relay_unparsable-138fff586d3971d6)
-error: test failed, to rerun pass `-p session-master --test backlog_20261213_sm_relay_unparsable`"""
-
-[[task]]
 id = "307fb4d5"
 title = "fde evidence --author: case-only difference still accepted; --author optional; prompt-submit R2 noise"
 project = "/Users/yuki/src/harness"
@@ -213,37 +186,6 @@ failures:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.72s
 
 error: test failed, to rerun pass `-p fde --test backlog_20261214_evidence_author_normalize`"""
-
-[[task]]
-id = "471ea15a"
-title = "check-plugin-rollout: harness-core tests/ or *.md-only change reported as drift for every plugin"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "_git_changed_since (scripts/check-plugin-rollout.py:344) diffs all of crates/harness-core, so tests/** or *.md-only changes (not linked into plugin binaries; CLAUDE.md bump rule excludes them) report ROLLOUT DRIFT for every plugin (49 problems observed 2026-12-14). Fix: exclude harness-core tests/ and *.md from the diff pathspec."
-created_at = 1797181531
-updated_at = 1797181531
-weight = 0.0
-issue_number = 2142
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2142"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_check_plugin_rollout_core_tests_only.py -q"
-rev = "551ba629efe4d2dc42d1e66af6110556ee5a721d"
-observed_at = 1797181531
-detail = """
-exit 1: lout_core_tests_only.py:69: AssertionError
-=========================== short test summary info ============================
-FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_md_only_change_is_not_drift
-FAILED scripts/test_check_plugin_rollout_core_tests_only.py::CoreUnlinkedChangeTest::test_core_tests_only_change_is_not_drift
-2 failed, 1 passed in 0.53s"""
 
 [[task]]
 id = "6cc16356"

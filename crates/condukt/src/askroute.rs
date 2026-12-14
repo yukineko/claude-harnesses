@@ -199,6 +199,15 @@ pub fn evaluate(dec: &Decomposition) -> Agreement {
                 continue;
             }
         }
+        // A Gated task is "never auto-run" (model.rs): even when the classifier
+        // finds nothing, a human must see it (block above still dominates).
+        if t.class == crate::model::Class::Gated {
+            ask.push(format!(
+                "task '{}': class gated requires a human gate",
+                t.id
+            ));
+            continue;
+        }
         let why = match &d {
             Determination::Known(a) => format!("irreversible (risk={:?})", a.risk),
             Determination::Undetermined(u) => format!("risk undetermined: {}", u.as_str()),
@@ -236,6 +245,12 @@ pub fn run_agree(args: &[String], default_dir: &Path) -> ! {
         Agreement::Resolved => {
             const QUESTION: &str = "この schedule で実装に進む?";
             const PROCEED: &str = "この計画で進む";
+            // --dry-run tells the caller to stop, so no approval is acted on:
+            // journaling an auto row would let overwatch count a phantom approval.
+            if a.dry_run {
+                println!("{{\"agreement\":\"resolved\",\"dry_run\":true}}");
+                std::process::exit(0);
+            }
             let before = gatelog::load_decisions(&dir).len();
             gatelog::append_decision(
                 &dir,
@@ -255,22 +270,22 @@ pub fn run_agree(args: &[String], default_dir: &Path) -> ! {
                 println!("{{\"agreement\":\"ask\"}}");
                 std::process::exit(2);
             }
-            if a.dry_run {
-                println!("{{\"agreement\":\"resolved\",\"dry_run\":true}}");
-            } else {
-                println!("{{\"agreement\":\"resolved\"}}");
-            }
+            println!("{{\"agreement\":\"resolved\"}}");
             std::process::exit(0);
         }
         Agreement::Ask(why) => {
             eprintln!("agree: ask: {why}");
-            journal_confirm(&dir, format!("agree: ask ({why})"), "escalate");
+            if !a.dry_run {
+                journal_confirm(&dir, format!("agree: ask ({why})"), "escalate");
+            }
             println!("{{\"agreement\":\"ask\"}}");
             std::process::exit(2);
         }
         Agreement::Block(why) => {
             eprintln!("agree: block: {why}");
-            journal_confirm(&dir, format!("agree: block ({why})"), "block");
+            if !a.dry_run {
+                journal_confirm(&dir, format!("agree: block ({why})"), "block");
+            }
             println!("{{\"agreement\":\"block\"}}");
             std::process::exit(3);
         }

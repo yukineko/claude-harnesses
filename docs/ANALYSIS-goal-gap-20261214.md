@@ -31,7 +31,7 @@ harness を向上させ続け、ほぼ完全に自律して動く coding engine 
 | 済（機構のみ） | B4 | RED d8fefefef → GREEN d2d9501b7 |
 | 済 | A2 | `crates/fde/src/change.rs` |
 | 済 | A4 | `crates/fde/src/deliver.rs` |
-| 一部 | A5 | `sandbox_cfg.rs` のみ |
+| 済 | A5 | fde-t10（`crates/fde/src/sandbox_profiles.rs`、`sandbox_cfg.rs`） |
 | 一部 | W-A〜W-D | — |
 | 未 | C2〜C6、W-E、W-G の検出器、A6（gate 摩擦。下記の実害あり） | — |
 | 不明 | B3、B5、B6、B7、A1、A3、W-F | — |

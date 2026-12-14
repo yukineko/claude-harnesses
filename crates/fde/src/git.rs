@@ -154,6 +154,45 @@ fn git_at(dir: &Path, args: &[&str], mk: GitCmd) -> Result<Command, String> {
     Ok(cmd)
 }
 
+/// The names of the regular files (blobs) directly under the root of
+/// `commit`'s tree (`git ls-tree -z COMMIT`), read from the object database:
+/// neither the work tree nor the current HEAD is consulted. `Known` only when
+/// git exited 0 and every entry parsed; an id that is not a full commit id, a
+/// spawn failure, a timeout, a non-zero exit or an unparsable entry is
+/// `Undetermined` (never an empty list).
+pub fn root_blob_names(dir: &Path, commit: &str) -> Determination<Vec<String>> {
+    if !is_commit_id(commit) {
+        return Determination::undetermined(format!(
+            "{commit:?} is not a 40-digit lowercase hex commit id, so its tree cannot be listed"
+        ));
+    }
+    let mut cmd = match git_at(dir, &["ls-tree", "-z", commit], path_git) {
+        Ok(c) => c,
+        Err(why) => return Determination::undetermined(why),
+    };
+    let out = match boundary::run_with_timeout(&mut cmd, GIT_TIMEOUT) {
+        Determination::Known(out) => out,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let text = match out.stdout_on_success() {
+        Determination::Known(t) => t,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let mut names = Vec::new();
+    for entry in text.split('\0').filter(|e| !e.is_empty()) {
+        // `<mode> SP <type> SP <object> TAB <name>`
+        let Some((meta, name)) = entry.split_once('\t') else {
+            return Determination::undetermined(format!(
+                "`git ls-tree -z {commit}` printed an unparsable entry {entry:?}"
+            ));
+        };
+        if meta.split(' ').nth(1) == Some("blob") {
+            names.push(name.to_owned());
+        }
+    }
+    Determination::known(names)
+}
+
 /// A full commit id as fde records it: exactly 40 lowercase hex digits (a
 /// SHA-1 object name). Anything else — including a SHA-256 repository's
 /// 64-digit ids — is not one.

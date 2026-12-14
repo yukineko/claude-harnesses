@@ -208,6 +208,7 @@ S6 で変わったのは**既定だけ**。ほかの条件(linked worktree・別
 ### target.toml の `[sandbox]`(書き込み許可の追加・閉じ込めの外の検出)
 
 人間が `[sandbox]` に `extra_write_paths`(絶対パス配列。evidence の CMD の書き込み許可に追加)、`outside_commands`(閉じ込めの外で書く語の追加。既定は docker / podman / docker-compose)、`allow_delegated` を書ける。
+言語キャッシュは `profiles`(node / python / java)で足せる。既定では批准した sha の root 直下のマーカー(`package.json` / `pyproject.toml` 等 / `pom.xml`・`build.gradle` 等)で自動に決まり、node は `~/.npm` など、python は `~/.cache/pip` など、java は `~/.m2/repository` と `~/.gradle` の `caches`・`wrapper`。人間は `profiles = [...]` で上書き、`[]` で無効にできる。基準はアカウントのホームなので、sudo やコンテナで HOME が違うときは `extra_write_paths` で足す。既定の場所は fde が作り、env 指定の場所は作らない。許可リスト外・state dir 等に触れる場所は exit 2。
 相対パス・state dir 系のパス・読めない設定は exit 2(CMD は実行されず何も記録されない。「設定無し」には倒れない)。evidence 記録には `confinement`(`outside` / `undetected`)が残り、`fde report` は outside を「閉じ込めの外で書き込む」と表示する。
 **検出は CMD テキストの語による。間接的な呼び出しは検出しない**ので、`undetected` は閉じ込めの内側の保証ではない。`[env]` または `outside_commands` を持つ target は、人間が `allow_delegated = true`(該当セクション。両方あれば両方)を書かない限り `fde ratify --delegated` が拒否され、委任批准後に outside になる CMD の evidence も同じ許可が無ければ exit 2 になる。この許可を model が自分で足してはならない(人間が書く)。
 

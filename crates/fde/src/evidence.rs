@@ -1270,7 +1270,7 @@ pub fn record(
             ))
         }
     };
-    let extra_paths = match sandbox.resolve_extra_paths(state_dir) {
+    let extra_paths = match sandbox.resolve_write_paths(state_dir, &ratified_head, &target.root) {
         Ok(p) => p,
         Err(r) => {
             return Verdict::undetermined(format!(

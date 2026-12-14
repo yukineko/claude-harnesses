@@ -245,6 +245,14 @@ enum Cmd {
         #[command(subcommand)]
         op: EvidenceCmd,
     },
+    /// Record the regression baseline: run CMD (confined like an evidence CMD) on a ratified target at its ratified HEAD with a clean tree and store the passing libtest names; `fde report` then re-runs CMD and flags regressions.
+    Baseline {
+        /// The command whose libtest output (`test <name> ... ok|FAILED`) is the baseline.
+        #[arg(long)]
+        cmd: String,
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
     /// Print the ratification and evidence report for the target.
     Report {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
@@ -721,6 +729,9 @@ fn run(cmd: Cmd) -> i32 {
             }),
         },
         Cmd::Deliver { target, out } => deliver::run(target.as_deref(), out.as_deref()),
+        Cmd::Baseline { cmd, target } => with_target(target.as_deref(), |t, state| {
+            verdict_exit(evidence::record_baseline(&cmd, t, state))
+        }),
         Cmd::Report { target } => with_target(target.as_deref(), report_exit),
     }
 }

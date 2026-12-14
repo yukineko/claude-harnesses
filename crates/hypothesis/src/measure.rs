@@ -180,14 +180,40 @@ fn timeout_secs() -> Result<u64, String> {
 }
 
 /// SIGKILL a whole process group. `ESRCH` (already empty) is success.
+/// Has `pid` (our child) exited? Uses waitid(2) with WNOWAIT so the child is
+/// NOT reaped and its pid/pgid stays reserved until `child.wait()`.
+fn exited_unreaped(pid: i32) -> Result<bool, String> {
+    // SAFETY: waitid(2) with a zeroed siginfo_t we own; WNOWAIT leaves the
+    // child waitable, WNOHANG makes it non-blocking.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let r = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            pid as libc::id_t,
+            &mut info,
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        )
+    };
+    if r != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    Ok(info.si_signo != 0)
+}
+
 fn kill_group(pgid: i32) -> Result<(), String> {
+    kill_group_tolerating(pgid, None)
+}
+
+/// SIGKILL the group; ESRCH (nobody left) is success, and so is `extra`.
+fn kill_group_tolerating(pgid: i32, extra: Option<i32>) -> Result<(), String> {
     // SAFETY: plain syscall with integer arguments; no memory is touched.
     let rc = unsafe { libc::kill(-pgid, libc::SIGKILL) };
     if rc == 0 {
         return Ok(());
     }
     let e = std::io::Error::last_os_error();
-    if e.raw_os_error() == Some(libc::ESRCH) {
+    let errno = e.raw_os_error();
+    if errno == Some(libc::ESRCH) || (extra.is_some() && errno == extra) {
         Ok(())
     } else {
         Err(format!("could not kill process group {pgid}: {e}"))
@@ -227,10 +253,13 @@ fn run_cmd(cmd: &str) -> Result<(String, String, f64), String> {
     });
 
     let deadline = Instant::now() + Duration::from_secs(limit);
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(s)) => break s,
-            Ok(None) => {}
+    // Poll without reaping: while the leader is an unreaped zombie its pid (and
+    // so the group id) cannot be reused, so killing the group below can only
+    // reach processes this command started.
+    loop {
+        match exited_unreaped(pgid) {
+            Ok(true) => break,
+            Ok(false) => {}
             Err(e) => {
                 let _ = kill_group(pgid);
                 let _ = child.wait();
@@ -246,10 +275,18 @@ fn run_cmd(cmd: &str) -> Result<(String, String, f64), String> {
             });
         }
         std::thread::sleep(Duration::from_millis(20));
-    };
+    }
     // Leftover group members would keep the pipe open; kill them so the reader
-    // sees EOF.
-    kill_group(pgid)?;
+    // sees EOF. The leader is still unreaped here, so the group id is ours.
+    // On macOS kill(-pgid) answers EPERM when the only group member left is
+    // the unreaped leader zombie. Tolerate EPERM here only: a live member we
+    // could not signal would keep the pipe open, and the EOF check below then
+    // fails (restrictive), so nothing is silently passed.
+    let killed = kill_group_tolerating(pgid, Some(libc::EPERM));
+    let status = child
+        .wait()
+        .map_err(|e| format!("could not reap the measure-cmd: {e}"))?;
+    killed?;
     let remaining = deadline
         .saturating_duration_since(Instant::now())
         .max(Duration::from_secs(1));

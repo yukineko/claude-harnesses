@@ -81,7 +81,7 @@ fn seed(e: &Engagement, req: &str, kinds: &[(&str, i32)]) {
     let ledger_path = dir.join("evidence.json");
     let mut l: Value = match fs::read(&ledger_path) {
         Ok(b) => serde_json::from_slice(&b).unwrap(),
-        Err(_) => json!({"schema": 3, "records": []}),
+        Err(_) => json!({"schema": 4, "records": []}),
     };
     let rat: Value =
         serde_json::from_slice(&fs::read(dir.join("ratification.json")).unwrap()).unwrap();
@@ -106,6 +106,8 @@ fn seed(e: &Engagement, req: &str, kinds: &[(&str, i32)]) {
             "dirty": dirty,
             "ratified_head": rat["head"].as_str().unwrap(),
             "confinement": "undetected",
+            "os": "macos",
+            "recorded_at": 1_700_000_000u64,
         }));
     }
     fs::create_dir_all(&dir).unwrap();
@@ -285,7 +287,7 @@ fn pass_only_macos_requirement_stays_pass_only_and_incomplete() {
     not(target_os = "linux"),
     ignore = "uses Linux as the native-OS fixture"
 )]
-fn linux_requirement_records_red_green_as_before_and_schema_is_unchanged() {
+fn linux_requirement_records_red_green_as_before_and_schema_is_4() {
     let e = ratified(&[("R1", Some("[\"linux\"]"))]);
     let cmd = "test -f flag-R1";
     assert_eq!(code(&ev(&e, "red", "R1", cmd)), Some(0), "RED R1");
@@ -297,7 +299,7 @@ fn linux_requirement_records_red_green_as_before_and_schema_is_unchanged() {
     assert_eq!(code(&r), Some(0), "report: {}", show(&r));
     let l: Value =
         serde_json::from_slice(&fs::read(target_dir(&e).join("evidence.json")).unwrap()).unwrap();
-    assert_eq!(l["schema"], 3, "evidence.json schema must not change: {l}");
+    assert_eq!(l["schema"], 4, "evidence.json schema is 4 since fde-t22 R1: {l}");
 }
 
 #[test]

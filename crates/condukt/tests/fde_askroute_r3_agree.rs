@@ -1,3 +1,6 @@
+// このファイルは丸ごと integration test なので unwrap/expect/panic を許可する
+// (workspace の [workspace.lints.clippy] は production 向けの deny)。
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! fde askroute R3 — RED tests for `condukt policy agree` (Phase 3 consent
 //! resolution), written by a test author who is NOT the implementer.
 //!

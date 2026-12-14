@@ -2,7 +2,7 @@
 name: loop
 description: **ユーザーが `/fde:loop` と明示的に起動したときだけ走る**（こちらから自分で提案しない）。backlog のキューから課題を claim し、課題ごとに仕様を起こして `fde intake` で登録し、fde の流れ（委任批准 → RED → fix → GREEN → `fde report` 0）で解決して `fde intake done` で閉じる。キューが空になる・指定課題が解決するまで、止まらずに回したいときに使うこと。
 argument-hint: "[任意: 直接の課題文。省略時は backlog のキューが空になるまで回す]"
-allowed-tools: Task, AskUserQuestion, Monitor, TaskStop, Bash(backlog:*), Bash(budgetguard:*), Bash(fde:*), Bash(condukt:*), Bash(overwatch:*), Bash(jq:*), Bash(printf:*), Bash(git:*), Read, Write
+allowed-tools: Task, AskUserQuestion, Monitor, TaskStop, Bash(backlog:*), Bash(hypothesis:*), Bash(compass:*), Bash(budgetguard:*), Bash(fde:*), Bash(condukt:*), Bash(overwatch:*), Bash(jq:*), Bash(printf:*), Bash(git:*), Read, Write
 ---
 
 `/fde:loop` は、旧 `/flow` のループを fde の流れへ載せ替えた、自己完結したループである。
@@ -141,6 +141,20 @@ Monitor: command = ${CLAUDE_PLUGIN_ROOT}/bin/flow-watch --session "$CLAUDE_CODE_
 
 ## Step 3 — ピックして実行する
 
+### 3-0. 計測待ちの仮説を計測する（D-2）
+
+各サイクルの先頭、ピック（3-1）の前に、計測待ちの仮説を計測する。measure は target を変更しないので、fde の target フローの外でここで行う。
+
+```bash
+hypothesis list --status awaiting-measurement
+hypothesis measure <ID>   # 計測待ちの各 ID について 1 件ずつ
+```
+
+- exit 0 は validated または rejected に決着した（`measure` 自身が決める）。exit 1 は unchanged（まだ決められない）。exit 2 は undetermined（測れなかった）。
+- exit 1 と exit 2 は計測待ちのまま据え置き、その事実を報告する。undetermined を既定で validate しない。「たぶん検証済み」と丸めない。
+- validated / rejected への遷移は `hypothesis measure` だけが決める。ここから直接遷移を呼ばない。
+- 計測待ちの件数は継続の条件に数えない。計測待ちが残っていても、キューが空なら Step 4 へ進む。残った計測待ちは Step 4 で「計測待ち」として報告する。
+
 ### 3-1. ピック
 
 各サイクルの先頭で、まず `backlog sync --apply` で GitHub issues と照合し、その後にピックする。
@@ -161,6 +175,21 @@ exit 0 は予算内、exit 1 は予算超過、exit 2 は判定不能で、予�
 ```bash
 budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予算超過 / exit 2 = 判定不能
 ```
+
+### 3-1b. compass の補充（D-4 / D-5）
+
+3-1 で空だったときだけ、1 サイクルに 1 回行う。再ピック（`backlog next --claim` をもう 1 度）しても backlog がまだ空で、かつ `compass evaluate` が charter は clear と言うときに限る。
+
+```bash
+compass evaluate
+compass gap
+compass enqueue --opportunity <id> --repro-test "<RED を再現するコマンド>"
+```
+
+- `compass gap` の結果から機会（opportunity）を 1 つだけ選び、`compass enqueue` に渡す。`--repro-test` は現状で RED になるテストでなければならない。
+- RED を観測できない（再現するテストが書けない）なら enqueue しない。実行もしない。測れない判断として `--untestable` で記録し（D 記録に残る）、報告に載せる。
+- charter が clear でない（`compass evaluate` が not-clear・判定不能）ときは、charter を彫り直す答えを自答しない。charter が要彫り直しであることを報告し、Step 4 へ進む。ゴールは人間のものである。
+- 補充が 0 件なら、ループは終わる（Step 4 へ）。
 
 ### 3-2. 仕様を起こして登録する（D-3）
 
@@ -242,5 +271,13 @@ trip（nonzero）なら Step 4 へ。exit 0 なら 3-1 へ戻る。
 backlog driver unregister --session-id "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
 ```
 
-3. サマリを報告する: 閉じた課題、`backlog fail` にした課題とその理由、未解決・未測定（逐語）、停止した出口。
+3. ゴールのずれを確かめる。
+
+```bash
+compass pivot-check
+```
+
+   pivot と判定されたら、pivot するかどうかはゴールの話なので自答しない。結果を逐語で報告し、人間に返す。
+
+4. サマリを報告する: 計測待ち（`awaiting-measurement` の仮説と据え置いた理由）、閉じた課題、`backlog fail` にした課題とその理由、未解決・未測定（逐語）、停止した出口。
    完了後の流れ（merge・push・納品・事後レビュー）は fde skill の (f) に従う。

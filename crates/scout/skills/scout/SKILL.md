@@ -1,13 +1,13 @@
 ---
 name: scout
-description: プロジェクトを多角的に監査して「施策（タスク）」を生成する SOURCE。現在の課題・セキュリティ・業界/他プロジェクトの標準・不足施策・安全性の5レンズを sub-agent で並列調査し、逐語引用つきの施策候補を統合・重複排除・スコアリングして backlog に積み、/flow に実行を引き渡す。compass が単一ゴールの勾配なら、scout は広域偵察で複数施策を生む相補的 SOURCE。判断（監査・施策の選別）は LLM、保存は backlog、実行は flow/condukt。
+description: プロジェクトを多角的に監査して「施策（タスク）」を生成する SOURCE。現在の課題・セキュリティ・業界/他プロジェクトの標準・不足施策・安全性の5レンズを sub-agent で並列調査し、逐語引用つきの施策候補を統合・重複排除・スコアリングして backlog に積み、/fde:loop に実行を引き渡す。compass が単一ゴールの勾配なら、scout は広域偵察で複数施策を生む相補的 SOURCE。判断（監査・施策の選別）は LLM、保存は backlog、実行は flow/condukt。
 argument-hint: "[任意: 監査対象パスやレンズ絞り込み。例: 'security のみ' / 'crates/condukt'。省略時は repo 全体5レンズ]"
 allowed-tools: Task, AskUserQuestion, WebSearch, WebFetch, Read, Grep, Glob, Bash(git:*), Bash(cargo:*), Bash(cargo-deny:*), Bash(hostaudit:*), Bash(backlog:*), Bash(compass:*), Bash(specguard:*), Bash(condukt:*), Bash(ls:*), Bash(rg:*), Bash(grep:*)
 ---
 
 # /scout — 多角監査による施策生成 SOURCE
 
-`/scout` は **プロジェクトを5つのレンズで偵察 → 施策（タスク）を生成 → backlog に積む → /flow へ引き渡す**。
+`/scout` は **プロジェクトを5つのレンズで偵察 → 施策（タスク）を生成 → backlog に積む → /fde:loop へ引き渡す**。
 
 ```
 REVIEW（決定論的な現状収集）
@@ -17,7 +17,7 @@ REVIEW（決定論的な現状収集）
    ↓
 SYNTHESIZE（統合・重複排除・スコアリング）
    ↓
-backlog add（承認済み施策）── /flow ─▶ condukt（実行）
+backlog add（承認済み施策）── /fde:loop ─▶ condukt（実行）
 ```
 
 **役割分担（外さない）**: 監査と施策の選別（判断）は **この skill（LLM）+ sub-agent**。
@@ -31,13 +31,13 @@ read-only で課題を *発見* するだけ。実装は一切しない。
 - compass（単一ゴールの勾配＝ONE に絞る）では拾えない**複数の独立した施策**が欲しいとき。
 
 > compass は「一手に絞り残りは parked」。scout は逆に「広く挙げて backlog に積む」。
-> 両方とも source であり、最終的に backlog→/flow→condukt の同じ executor に合流する。
+> 両方とも source であり、最終的に backlog→/fde:loop→condukt の同じ executor に合流する。
 
 ## 不変条件（外さない）
 
 1. **監査は read-only** — scout も sub-agent もファイルを編集しない。施策の実行は flow/condukt に委ねる。
 2. **証拠のない施策は採用しない** — 各施策は逐語引用 or `file:line` 参照 or Web ソース URL を必ず持つ（幻覚防止）。
-3. **書き込みは backlog add のみ** — scout はループもロックも持たない。直列化が要る実行は /flow（backlog ロック）に任せる。
+3. **書き込みは backlog add のみ** — scout はループもロックも持たない。直列化が要る実行は /fde:loop（backlog ロック）に任せる。
 4. **起票するかを人に聞かない**（ユーザー裁定 2026-11-13「起票しますか?というのはもう聞かないこと。実証されたら起票、そうでないなら破棄。それは自動で実行していくこと。それを仕組みとしていれて」） — Phase 3 を通った候補は全部、RED（不足を示すテスト）を書いて
    `backlog add --repro-test` に掛ける。再現した＝実証されたものだけが起票され、RED が書けない・`add` が拒否した
    （再現しない・判定不能）ものは**破棄して最終サマリに列挙する**。選別の `AskUserQuestion` は出さない。
@@ -272,20 +272,22 @@ condukt state autonomy-check   # autonomous なら exit 0 + {"autonomous":true}�
 ```
 
 
-- **非 autonomous（既定）→ propose-then-confirm**。`/flow` を**提案**する（即実行はしない＝HOTL）:
+- **非 autonomous（既定）→ propose-then-confirm**。`/fde:loop` を**提案**する（即実行はしない＝HOTL）:
 
-  > 「scout が N 件の施策を backlog に積みました。`/flow` で source→executor を回して順に実装しますか？」
+  > 「scout が N 件の施策を backlog に積みました。`/fde:loop` で source→executor を回して順に実装しますか？」
 
-  ユーザーが承認したら `/flow`（または個別 `/condukt <施策>`）に引き渡す。scout はここで終了する。
+  ユーザーが承認したら `/fde:loop`（または個別 `/condukt <施策>`）に引き渡す。scout はここで終了する。
 
-- **autonomous → auto-handoff**。**積んだものがあれば**（Phase 5 で 1 件以上 backlog add した場合のみ）、
-  提案の `AskUserQuestion` を省き、**そのまま `/flow` を起動**して source→executor ループへ直接引き渡す
+- **autonomous かつ bypassPermissions → auto-handoff**。`/fde:loop` は bypassPermissions を要求する（stage 3 D-4）ので、
+  autonomous でも bypassPermissions でなければ自動起動せず、上の propose-then-confirm（提案）に落とす。
+  **積んだものがあれば**（Phase 5 で 1 件以上 backlog add した場合のみ）、
+  提案の `AskUserQuestion` を省き、**そのまま `/fde:loop` を起動**して source→executor ループへ直接引き渡す
   （scout→flow を人間 0 介入で連結する）。積んだ件数が **0 件なら起動しない**（空ループ防止）。
   安全側の不変: `--dry-run` は autonomy でも起動しない（Phase 4 で既に停止済み）。`flow`/`condukt`
   が無ければ起動できないので、その旨を報告して終了する。
 
 いずれの場合も、実行ループと backlog ロックは **flow の責務**。scout 自身はループもロックも持たず、
-`/flow` を起動したら**終了**する（併走しない）。autonomy の auto-handoff は「scout が flow を起動して
+`/fde:loop` を起動したら**終了**する（併走しない）。autonomy の auto-handoff は「scout が flow を起動して
 バトンを渡す」であって、scout が実行を続けるのではない。
 
 ---
@@ -303,12 +305,12 @@ condukt state autonomy-check   # autonomous なら exit 0 + {"autonomous":true}�
 
 ## ハードルール（再掲）
 
-- **scout は実装しない**。発見した施策の実行は backlog→/flow→condukt に委ねる。「直した方が早い」
+- **scout は実装しない**。発見した施策の実行は backlog→/fde:loop→condukt に委ねる。「直した方が早い」
   1 行の修正も、原因調査への深掘りも含む（不変条件 5）。
 - **気づいたものを黙って落とさない**。落とせるのは Phase 3 のフィルタと Phase 5 で実証できなかったものだけで、
   落とした候補も理由つきでサマリに出す（不変条件 6）。
 - **証拠のない施策は出さない**（逐語引用 / `file:line` / Web URL のいずれか必須）。
-- **/backlog や /flow と併走させない**（scout は書き込むだけでループを持たない）。autonomy の
-  auto-handoff（Phase 6）は「`/flow` を**起動して終了**する」バトン渡しであり、併走ではない。
+- **/backlog や /fde:loop と併走させない**（scout は書き込むだけでループを持たない）。autonomy の
+  auto-handoff（Phase 6）は「`/fde:loop` を**起動して終了**する」バトン渡しであり、併走ではない。
 - **起票するかを人に聞かない** — 実証された（`backlog add --repro-test` が再現を観測した）施策は全部起票され、
   実証されなかった施策は破棄されてサマリに列挙される（不変条件 4）。`--dry-run` では Phase 4 で必ず停止する。

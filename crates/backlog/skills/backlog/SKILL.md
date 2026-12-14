@@ -1,11 +1,11 @@
 ---
 name: backlog
-description: "既定で repo ごとの backlog（`<repo root>/.backlog/tasks.toml`）の queue+state を操作する backlog コマンド群（list / next / done / fail / driver / lock）の使い方。 ループ driver は /flow に統合された。"
+description: "既定で repo ごとの backlog（`<repo root>/.backlog/tasks.toml`）の queue+state を操作する backlog コマンド群（list / next / done / fail / driver / lock）の使い方。 ループ driver は /fde:loop に統合された。"
 argument-hint: [サブコマンド: list / next / done / fail / driver / lock]
 allowed-tools: Bash(backlog:*), Bash(git:*), Read
 ---
 
-> バックログのアイテムを順に実装したい場合は **`/flow`** を使ってください。
+> バックログのアイテムを順に実装したい場合は **`/fde:loop`** を使ってください（`/flow` は `/fde:loop` への shim）。
 
 ```bash
 backlog list --status pending [--project <path>]   # ピックには使用禁止。キュー一覧（純粋な read）
@@ -73,7 +73,7 @@ backlog lock release --project <path> [--session-id <id>]   # 保有セッショ
 - 手動で完了したいときは `backlog done <id> --test "<cmd>" --red-rev <rev>` を使うこと。素の `done` は拒否される。失敗マークしたいときは `backlog fail <id>` を使うこと。
 - やらないと決めて閉じたいときは `backlog cancel <id> --reason "<理由>"` を使うこと（テスト無しで `discard` として記録される）。
 - 「見送り」はもう記録しない（`defer` は廃止）。まだ再現するチケットは open のまま、再現しないものは `backlog recheck --id <id>` で自動 cancel するか、`backlog cancel <id> --reason "<理由>"` で閉じること。
-- キューを自動で全件消化したいときは **`/flow` を使う**こと。
+- キューを自動で全件消化したいときは **`/fde:loop` を使う**こと。
 
 ## 失敗モードの対処に従うこと
 

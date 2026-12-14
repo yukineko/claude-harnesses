@@ -24,8 +24,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 fn bin() -> &'static str {
-    option_env!("CARGO_BIN_EXE_askroute")
-        .expect("askroute binary does not exist yet (F8 gate not implemented)")
+    env!("CARGO_BIN_EXE_askroute")
 }
 
 fn user(text: &str) -> Value {

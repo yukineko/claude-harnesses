@@ -25,8 +25,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 fn bin() -> &'static str {
-    option_env!("CARGO_BIN_EXE_askroute")
-        .expect("askroute binary does not exist yet (R1: askroute stop not implemented)")
+    env!("CARGO_BIN_EXE_askroute")
 }
 
 // ---------------------------------------------------------------- fixtures

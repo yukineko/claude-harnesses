@@ -22,7 +22,6 @@ fn plant(f: &Fixture, rel: &str, attr: &str) {
 }
 
 #[test]
-#[ignore = "RED(df887a62): stale-red scan misses cfg_attr"]
 fn done_refuses_while_cfg_attr_red_ignore_remains() {
     let f = Fixture::new("stale-red-cfgattr-one");
     let (rev, id) = setup(&f);
@@ -35,17 +34,20 @@ fn done_refuses_while_cfg_attr_red_ignore_remains() {
 }
 
 #[test]
-#[ignore = "RED(df887a62): stale-red scan misses cfg_attr"]
 fn done_refuses_while_multiline_cfg_attr_red_ignore_remains() {
     let f = Fixture::new("stale-red-cfgattr-multi");
     let (rev, id) = setup(&f);
-    let attr = format!(
-        "#[cfg_attr(\n    target_os = \"linux\",\n    ignore = \"RED({id}) x\"\n)]"
-    );
+    let attr = format!("#[cfg_attr(\n    target_os = \"linux\",\n    ignore = \"RED({id}) x\"\n)]");
     plant(&f, "crates/demo/tests/repro.rs", &attr);
     let before = f.store_bytes();
     let o = f.run(&["done", &id, "--test", FP, "--red-rev", &rev]);
-    assert_refused_unchanged(&f, &id, "pending", &o, "stale multi-line cfg_attr RED ignore");
+    assert_refused_unchanged(
+        &f,
+        &id,
+        "pending",
+        &o,
+        "stale multi-line cfg_attr RED ignore",
+    );
     assert_eq!(before, f.store_bytes(), "nothing may be written");
 }
 

@@ -3,15 +3,12 @@
 //! Claim-reproduction test for the overwatch hooks.json routing, split out of
 //! `cli_contract.rs` (file-growth cap). Claim "rd": `overwatch status` runs
 //! only at SessionStart; every other route only runs the `presence` recorder
-//! (incl. SubagentStop and PostToolUse `Agent|Task`, backlog afd18dc0), except
-//! Stop, which runs exactly the ask-learn learner (user ruling 2026-11-28,
-//! docs/specs/blastguard-ask-learning.md: "Stop hook in overwatch runs
-//! `ask-learn` (incremental) with a time budget").
+//! (incl. SubagentStop and PostToolUse `Agent|Task`, backlog afd18dc0).
+//! There is no Stop route: the ask-learn Stop hook was retired 2026-12-14
+//! (user ruling) because blastguard no longer emits Ask.
 //!
-//! Re-anchored 2026-11-28 by the independent test author: the named property
-//! (2026-10-27, "`overwatch status` runs only at SessionStart") is unchanged
-//! and still asserted with its original messages. Only the exact event/route
-//! list gained the Stop → `ask-learn --hook --budget-secs 15` (timeout 30) row.
+//! The named property (2026-10-27, "`overwatch status` runs only at
+//! SessionStart") is unchanged and still asserted with its original messages.
 
 use serde_json::{json, Value};
 use std::path::Path;
@@ -32,21 +29,14 @@ fn claim_rd_hooks_json_status_only_at_session_start() {
     names.sort();
     assert_eq!(
         names,
-        [
-            "PostToolUse",
-            "SessionEnd",
-            "SessionStart",
-            "Stop",
-            "SubagentStop"
-        ]
+        ["PostToolUse", "SessionEnd", "SessionStart", "SubagentStop"]
     );
     let status = json!("${CLAUDE_PLUGIN_ROOT}/bin/overwatch status");
     let presence = json!("${CLAUDE_PLUGIN_ROOT}/bin/overwatch presence");
-    let ask_learn = json!("${CLAUDE_PLUGIN_ROOT}/bin/overwatch ask-learn --hook --budget-secs 15");
     // (event, matcher of each group (None = no matcher), expected commands of
     // that group in order). Exact: no extra group, no extra command.
     type Group<'a> = (Option<&'a str>, Vec<&'a Value>);
-    let expected: [(&str, Vec<Group>); 5] = [
+    let expected: [(&str, Vec<Group>); 4] = [
         ("SessionStart", vec![(None, vec![&presence, &status])]),
         (
             "PostToolUse",
@@ -55,7 +45,6 @@ fn claim_rd_hooks_json_status_only_at_session_start() {
                 (Some("Agent|Task"), vec![&presence]),
             ],
         ),
-        ("Stop", vec![(None, vec![&ask_learn])]),
         ("SubagentStop", vec![(None, vec![&presence])]),
         ("SessionEnd", vec![(None, vec![&presence])]),
     ];
@@ -70,10 +59,7 @@ fn claim_rd_hooks_json_status_only_at_session_start() {
             for (h, w) in hs.iter().zip(want) {
                 assert_eq!(h["type"], json!("command"));
                 assert_eq!(&h["command"], w, "{ev}");
-                // ask-learn has a 15 s internal budget, so its hook timeout
-                // is 30; every other route keeps 5.
-                let want_timeout = if h["command"] == ask_learn { 30 } else { 5 };
-                assert_eq!(h["timeout"], json!(want_timeout), "{ev}");
+                assert_eq!(h["timeout"], json!(5), "{ev}");
                 if h["command"] == status {
                     status_events.push(ev);
                 }

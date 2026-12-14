@@ -294,7 +294,7 @@ fn control_traceability_csv_is_pinned_as_literals() {
     let first = d.csv_text().lines().next().unwrap().to_string();
     assert_eq!(
         first,
-        "\"要件ID\",\"試験コマンド\",\"結果\",\"終了コード\",\"コミット\",\"証跡ID\""
+        "\"要件ID\",\"試験コマンド\",\"結果\",\"終了コード\",\"コミット\",\"証跡ID\",\"kind\""
     );
     let rows = d.rows();
     let result_of = |req: &str, cmd: &str, ev: &str| -> String {

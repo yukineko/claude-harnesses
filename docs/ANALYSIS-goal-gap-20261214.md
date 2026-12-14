@@ -121,3 +121,11 @@ harness を向上させ続け、ほぼ完全に自律して動く coding engine 
 - **T3b 追加（ゴールに達しない不足の補い）**: ユーザーのプロンプトを H1〜H7 に帰属させる。直前のツール呼び出し（AskUserQuestion 直後の回答＝H3、block 直後＝H4、push/merge 指示＝H5 など）による決定論の帰属をまず入れ、残りを U に残す。完了条件: 同じ 14 日の再集計で U の割合が下がり、帰属ルールごとの件数が出る。
 - **T3b 済**: RED 1f0388d7a → GREEN 257fb33ae（interventions 0.1.6）。短い出荷指示を H5（rule `ship-*`）、gate block 直後の 1 件を H4（rule `after-gate-block`）に帰属。report `--json` に `u_ratio` と `rules`。過去ログは再帰属しないので、U の割合は今後の記録から下がる。
 - **訂正（ユーザー指摘 2026-12-14）**: 「fde をつくる作業を fde で進めている」が前提。本日の T2・T3b・B2・B4・fde forget 改修・gate 修正は fde（intake → ratify → evidence → report）を経由せず手で回したため、fde の証跡にも DoD 計測にも乗っていない。DoD-C1 の本命の実走は harness 自身であり、tactio（T1）は外部プローブの位置づけに改める。以後のタスクは harness を target に fde で回す。
+- **観測（2026-12-14、T1 実走中）— 待っているだけの親セッションを止める過剰判定（3 件）**:
+  1. fde stop-gate は、subagent が登録した target も親セッションの所有として数えた。subagent が作業している間、親の stop を block し続けた（逐語: `fde stop-gate: this session owns a target that is not complete.`）。親は待つだけで、target に何もできない。
+  2. 未批准 target のパスを文字列で含む、読み取りだけの待機ループ（`until fde status <target> ...; do sleep 60; done`）が fde gate に deny された。単独の `fde status [TARGET]` は許可されるが、ループの中では許可されない。
+  3. heredoc の本文（`cat >> file <<'EOF'` の中身）にある backtick が、「write-capable command の引数の語」として deny された。本文はシェルが展開しない文字列なので、パスの語として解決する必要がない。
+  → 候補 T14 として次を検討する:
+    - stop-gate の対象を、この session が直接登録し、実行中の subagent が持っていない target に限る。または、subagent が実行中の間は advisory に落とす。
+    - 待機用の読み取り形（例 `fde wait [TARGET]`）を、許可される形に加える。
+    - 引用符付きの heredoc の本文は、語の解決から外す。

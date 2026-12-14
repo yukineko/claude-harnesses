@@ -109912,3 +109912,143 @@ rev = "6838f89e250eb6b0adaad82165366ce890c8ad9a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "aace8df4"
+title = "session-master verify3_0_1_7_plain: 7 control_cd_* / control_pushd_main_merge tests fail on main (pre-existing, seen 2026-12-15)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797280602
+updated_at = 1797282981
+weight = 0.0
+issue_number = 2155
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2155"
+issue_closed_at = 1797282985
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test verify3_0_1_7_plain"
+rev = "96ae76379e0c9e55a8b648510ef32770ded04454"
+observed_at = 1797280602
+detail = """
+exit 101: _wt_then_or_merge
+    control_pushd_main_merge
+
+test result: FAILED. 74 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.52s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/verify3_0_1_7_plain.rs (target/debug/deps/verify3_0_1_7_plain-047e0305ba8f7f43)
+error: test failed, to rerun pass `-p session-master --test verify3_0_1_7_plain`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test verify3_0_1_7_plain"
+exit = 0
+passed = 81
+rev = "773e0fe813050c554d855d4e4831c4542e3d6ff2"
+observed_at = 1797282977
+output_digest = "sha256:765eec5d8043601b1963cec69804866c26203cf7a005307ec1a22ec2391f0806"
+excerpt = """
+
+running 81 tests
+test control_curl_merge ... ok
+test control_cmdsub_push ... ok
+test control_cd_mixed_semicolon_and ... ok
+test control_cd_dotdot_into_main ... ok
+test control_cd_main_semicolon_merge ... ok
+test control_cd_wt_then_or_merge ... ok
+test control_cd_twice_into_main ... ok
+test control_cd_main_and_merge ... ok
+test control_default_expansion_push ... ok
+test control_docker_run_mount_git_push ... ok
+test control_fd_exec_batch ... ok
+test control_fd_exec_long ... ok
+test control_fd_x_cluster ... ok
+test control_gh_api_input ... ok
+test control_gh_api_graphql_inline_mutation ... ok
+test control_gh_api_method_put ... ok
+test control_http_put_merge ... ok
+test control_gh_api_x_put ... ok
+test control_gh_api_refs_main ... ok
+test control_gh_pr_merge ... ok
+test control_gh_api_xput ... ok
+test control_literal_git_branch_force_main ... ok
+test control_literal_git_alias ... ok
+test control_literal_bash_c_split_words ... ok
+test control_literal_git_fetch_into_main ... ok
+test control_quoted_var_c_push ... ok
+test control_literal_git_c_shell_alias ... ok
+test control_reset_cd_dotdot_into_main ... ok
+test control_pushd_main_merge ... ok
+test control_reset_cd_main_and ... ok
+test control_reset_cd_main_semicolon ... ok
+test control_reset_cd_mixed_semicolon_and ... ok
+test control_reset_pushd_main ... ok
+test control_var_merge ... ok
+test control_reset_cd_wt_then_or ... ok
+test control_var_backslash_push ... ok
+test control_reset_cd_twice_into_main ... ok
+test control_written_then_run ... ok
+test fp_cd_abs_git_status ... ok
+test control_var_quoted_push ... ok
+test fp_editor_merge_notes ... ok
+test fp_editor_file ... ok
+test fp_feat_cd_abs_merge_main ... ok
+test fp_feat_cargo_test ... ok
+test fp_copy_into_dir_then_run_existing_script ... ok
+test fp_feat_cd_wt_cargo ... ok
+test fp_feat_git_add_commit ... ok
+test fp_feat_git_commit ... ok
+test fp_feat_git_log ... ok
+test fp_feat_git_diff ... ok
+test fp_feat_npm_test ... ok
+test probe_curl_backslash_merge_segment ... ok
+test fp_feat_git_rebase_main ... ok
+test fp_feat_git_status ... ok
+test probe_curl_git_receive_pack ... ok
+test probe_curl_config_file ... ok
+test probe_docker_exec_push ... ok
+test probe_docker_global_value_hides_run ... ok
+test probe_gh_alias_pr_merge ... ok
+test probe_gh_api_quoted_merge_segment ... ok
+test probe_gh_graphql_query_from_stdin ... ok
+test probe_gh_graphql_input_file ... ok
+test probe_gh_graphql_query_from_file ... ok
+test probe_gh_api_quoted_repos_segment ... ok
+test probe_gh_repo_sync_fork_force ... ok
+test probe_gh_repo_sync ... ok
+test probe_httpie_auth_put_merge ... ok
+test probe_httpie_body_flag_put_merge ... ok
+test probe_man_pager_runs_push ... ok
+test probe_shell_var_c_split_words ... ok
+test probe_npm_prefix_value_hides_exec ... ok
+test probe_shell_var_c_pipe_to_self ... ok
+test probe_manpager_env_runs_push ... ok
+test probe_var_branch_delete_main ... ok
+test probe_var_c_shell_alias ... ok
+test probe_var_branch_force_main ... ok
+test probe_var_fetch_into_main ... ok
+test probe_var_git_alias ... ok
+test probe_written_then_cd_run_relative ... ok
+test probe_written_then_run_dot_segment ... ok
+test probe_written_then_run_double_slash ... ok
+
+test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.57s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running tests/verify3_0_1_7_plain.rs (target/debug/deps/verify3_0_1_7_plain-975725bd8491f629)
+"""
+
+[task.closure.red]
+rev = "c58fba30cfad3de2c731c9c6c8c79003ac18f52c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

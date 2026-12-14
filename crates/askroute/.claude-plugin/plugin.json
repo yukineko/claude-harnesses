@@ -1,6 +1,6 @@
 {
   "name": "askroute",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Blocks a Stop whose final answer leaves a question or decision request for the user in prose instead of calling AskUserQuestion.",
   "author": {
     "name": "yukineko"

@@ -587,7 +587,9 @@ fn merge(ctx: &Ctx<'_>, ledger: &Ledger, doc: &ExportDoc) -> Result<(Ledger, usi
                         &ctx.spec.carried,
                     )
                     .is_some()
-                    && x.author.as_deref().map(str::trim) == Some(a)
+                    && x.author
+                        .as_deref()
+                        .is_some_and(|y| y.trim().to_lowercase() == a.to_lowercase())
             });
             if clash {
                 return no(format!(

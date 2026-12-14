@@ -751,6 +751,26 @@ pub fn begin(target: &ResolvedTarget, spec: &Path, state_dir: &Path) -> Verdict 
         return Verdict::undetermined(format!("refused: spec check (kind): {why}"));
     }
     let dir = state::target_dir(state_dir, &target.state_key);
+    // d99cf306: re-registering an ALREADY registered target is an owner-gated
+    // action: another session's begin must not take over owner.json (ownership
+    // moves only through `fde run handover`). A leftover owner.json with no
+    // registration is not guarded (a fresh registration).
+    match std::fs::symlink_metadata(dir.join(REGISTRATION_FILE)) {
+        Ok(_) => {
+            if let Err(why) =
+                crate::owner::authorize(state_dir, &target.state_key, &target.root, "begin")
+            {
+                return Verdict::violation(why);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Verdict::undetermined(format!(
+                "refused: cannot determine whether {} is already registered: {e}",
+                target.root.display()
+            ))
+        }
+    }
     // Unratify first: a failed registration write below then leaves the
     // target unratified, never ratified against a stale record.
     if let Determination::Undetermined(why) = state::remove_if_present(&dir.join(RATIFICATION_FILE))

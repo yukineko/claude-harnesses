@@ -4,8 +4,9 @@
 //!
 //! These call `record` directly instead of spawning `fde evidence`, because
 //! the integration tests in `tests/multisession_evidence.rs` spawn it and
-//! cannot run where sandbox-exec is nested (macOS refuses a sandbox inside a
-//! sandbox). For each `record` call the parent module's
+//! cannot run where sandbox-exec is nested (observed: fde's generated outer
+//! profile is refused there with `sandbox_apply: Operation not permitted`,
+//! preflight exit 71). For each `record` call the parent module's
 //! `seam::SANDBOX_EXEC` (thread-local, `#[cfg(test)]` only) is pointed at a
 //! pass-through script that drops `-p PROFILE` and execs the rest. So the
 //! real `/usr/bin/sandbox-exec` is never spawned (neither the preflight nor

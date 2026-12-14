@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 //! R2 (N5) と R4 (S4 整合) の契約テスト。`<state_dir>/targets/<key>/target.toml` の
 //! `[sandbox]`(`extra_write_paths` / `outside_commands` / `allow_delegated`)と
-//! `[env].allow_delegated`、evidence 記録の `confinement`、ledger schema 3、
+//! `[env].allow_delegated`、evidence 記録の `confinement`、ledger schema 4、
 //! `fde report` の保証範囲表記を検査する。
 //!
 //! 契約の正: `docs/specs/fde-n456.toml` の R2 / R4 と assumption A1 / A6。
@@ -305,13 +305,13 @@ mod linux {
         assert_eq!(confinement_of(&e2, "false # docker"), "outside");
     }
 
-    // ------------------------------------------------ ledger schema 3
+    // ------------------------------------------------ ledger schema 4
 
     #[test]
-    fn new_writes_are_schema_3() {
+    fn new_writes_are_schema_4() {
         let e = ratified();
         assert_code(&red(&e, "false"), 0, "RED");
-        assert_eq!(ledger(&e).unwrap()["schema"], json!(3));
+        assert_eq!(ledger(&e).unwrap()["schema"], json!(4));
     }
 
     /// 実際の RED を書かせ、schema 2・confinement 無しの旧 ledger に書き戻す。
@@ -331,7 +331,7 @@ mod linux {
         assert_code(&red(&e, "touch fixed-not; test -f fixed"), 0, "RED");
         downgrade_to_schema_2(&e);
 
-        // 読める: GREEN は旧 RED を使えて記録でき、ledger は schema 3 に上がる。
+        // 読める: GREEN は旧 RED を使えて記録でき、ledger は schema 4 に上がる。
         fs::write(e.root().join("fixed"), "").unwrap();
         let g = e.fde(&[
             "evidence",
@@ -343,7 +343,7 @@ mod linux {
         ]);
         assert_code(&g, 0, "GREEN over a schema-2 RED");
         let l = ledger(&e).unwrap();
-        assert_eq!(l["schema"], json!(3), "rewritten as schema 3");
+        assert_eq!(l["schema"], json!(4), "rewritten as schema 4");
         let recs = l["records"].as_array().unwrap();
         assert_eq!(recs.len(), 2);
         assert!(

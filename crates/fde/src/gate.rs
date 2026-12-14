@@ -1534,6 +1534,28 @@ fn invokes_fde_verb(command: &str, verb: &str) -> bool {
     })
 }
 
+/// 98431b12: true only when `command` lexes and EVERY simple command in it is
+/// a pure text printer (`echo`, `printf`, `grep`, or `git commit`) whose words
+/// are all statically resolved. Used solely to excuse the text-level
+/// `push-grant` scan for a harmless mention (a commit message, an echo, a
+/// grep). Anything else stays denied: a command that does not lex, a word
+/// with an expansion (`$(...)`, backtick, `$v`: it could execute the verb), a
+/// pipe into any other program (`echo ... | sh`) and a wrapper (`xargs`,
+/// `env`). The word-level check is not affected by this excuse.
+fn only_prints_text(command: &str) -> bool {
+    let Some(cmds) = crate::bashwords::simple_commands(command) else {
+        return false;
+    };
+    !cmds.is_empty()
+        && cmds.iter().all(|words| {
+            let resolved: Option<Vec<&str>> = words.iter().map(|w| w.as_deref()).collect();
+            matches!(
+                resolved.as_deref(),
+                Some(["echo" | "printf" | "grep", ..] | ["git", "commit", ..])
+            )
+        })
+}
+
 fn evaluate_with(req: Request, state: &Path) -> Verdict {
     if let Some(v) = state_dir_guard(&req, state) {
         return v;
@@ -1543,8 +1565,8 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     // denied whether or not a target is registered.
     if let Request::Bash { command, .. } = &req {
         if !is_allowed_push_grant(command)
-            && (invokes_fde_verb(command, "push-grant")
-                || word_invokes_fde_verb(command, "push-grant"))
+            && (word_invokes_fde_verb(command, "push-grant")
+                || (invokes_fde_verb(command, "push-grant") && !only_prints_text(command)))
         {
             return Verdict::violation(
                 "the Bash command names `fde push-grant`; the only form the model may run is \

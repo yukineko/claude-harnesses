@@ -598,6 +598,7 @@ Index of other dated rulings index (moved verbatim from MEMORY.md on 2026-12-13 
 - [macro test file delete ack (2026-12-12)](rulings-blastguard.md#ruling-20261212-macro-file-delete-ack) — check-test-weakening: ack route for whole macro file deletion replaced by a file with all test names; not a safe shape
 - [F8 vocab + A5 consent (2026-12-12)](rulings-blastguard.md#ruling-20261212-f8-vocab-a5-consent) — askroute: minimal data vocabulary OK; non-autonomous Phase 3 consent AI-resolvable, old invariant re-anchored
 - [push + final confirmation delegated to AI (2026-12-13)](#ruling-20261213-push-delegated-to-ai) — no 同意する, no human push Ask; AI decides, human reviews afterwards (O-records); run fde-push-delegate
+- [same project = same repository (2026-12-15)](#ruling-20261215-same-project-same-repo) — fde same_project = same git common dir; multi-repo projects later (intake 0a83bec4); settles 15fb8900
 
 ### scope-and-standing-rulings
 
@@ -639,7 +640,10 @@ Observed on this machine 2026-11-13: LANG=en_US.UTF-8, macOS AppleLanguages ("ja
 - The human-only override moves to `<account home>/.fde/push-human.toml` (`push = "human"`), which the model cannot write (CLAUDE.md §2 keeps the human override as a stop point);
   `push-grants/` and the state dir stay protected. Implemented as fde-t23 (judgment, reversible: the separate protected file was decided by the agent, not specified by the user).
 
-## fde: same project = same git repository (user ruling 2026-12-15)
+### ruling-20261215-same-project-same-repo
+
+fde: same project = same git repository (user ruling 2026-12-15).
+
 
 - User ruling 2026-12-15 (verbatim): 「同じprojectは同じrepositoryでいい。複数のrepositoryのときも対応したいが原則は同じrepository.」
 - Settles backlog 15fb8900 (NEEDS-RULING): Option A — sessions whose cwd resolves to the same git

@@ -76,12 +76,30 @@ fn member_merge_depends_on_checked_out_branch() {
     let wt = sb.worktree("wt-feature", "feature");
     sb.master_and_member();
     let o = sb.gate_bash("B", &sb.repo, "git merge feature", NOW);
-    // Ruling 2026-12-13 ("gate で止める") supersedes 2026-12-12: a member's
-    // merge into main is denied (queued to the master).
-    assert!(is_deny(&o), "merge on main must deny: {}", o.stdout);
+    // test-weakening-justified: crates/session-master/tests/gate_bash.rs:assertion-removed - superseded by user ruling 2026-12-15 「pushはmasterのみ、mergeは各sessionでやる」
+    // Ruling 2026-12-15 supersedes 2026-12-13: an idle-queue member merge into
+    // main is allowed; while a push is in_progress it is denied (queued).
+    assert!(
+        !is_deny(&o),
+        "merge on main must allow (idle): {}",
+        o.stdout
+    );
     let o = sb.gate_bash("B", &wt, "git merge main", NOW);
     assert_eq!(o.code, 0);
     assert!(!is_deny(&o), "merge on feature must allow: {}", o.stdout);
+
+    let sb = Sandbox::new();
+    sb.master_and_member();
+    let p = sb.gate_bash("B", &sb.repo, "git push origin main", NOW);
+    assert!(is_deny(&p), "setup push: {}", p.stdout);
+    let n = sb.sm(&["next"], "A", NOW + 2);
+    assert_eq!(n.code, 0, "setup next: {}", n.stderr);
+    let o = sb.gate_bash("B", &sb.repo, "git merge feature", NOW + 3);
+    assert!(
+        is_deny(&o),
+        "merge on main must deny during push: {}",
+        o.stdout
+    );
 }
 
 #[test]

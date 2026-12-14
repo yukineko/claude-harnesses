@@ -39,18 +39,22 @@ fn merge_items(sb: &Sandbox) -> usize {
 /// Member B enqueues a push, master A takes it: queue has push/in_progress.
 fn push_in_progress(sb: &Sandbox) {
     let o = sb.gate_bash("B", &sb.repo, "git push origin main", NOW);
-    assert!(is_deny(&o), "setup: member push must be queued: {}", o.stdout);
+    assert!(
+        is_deny(&o),
+        "setup: member push must be queued: {}",
+        o.stdout
+    );
     let n = sb.sm(&["next"], "A", NOW + 2);
     assert_eq!(n.code, 0, "setup next: {}", n.stderr);
     let q = queue(sb);
     assert!(
-        q.iter().any(|i| i["kind"] == "push" && i["status"] == "in_progress"),
+        q.iter()
+            .any(|i| i["kind"] == "push" && i["status"] == "in_progress"),
         "setup: no in_progress push: {q:?}"
     );
 }
 
 #[test]
-#[ignore = "RED: member merge 2026-12-15 - member -C <main> merge must be allowed on an idle queue"]
 fn member_dash_c_main_merge_allowed_idle() {
     let sb = Sandbox::new();
     let wt = sb.worktree("wt-feature", "feature");
@@ -58,23 +62,29 @@ fn member_dash_c_main_merge_allowed_idle() {
     let cmd = format!("git -C {} merge --no-ff feature", sb.repo.display());
     let o = sb.gate_bash("B", &wt, &cmd, NOW);
     assert_eq!(o.code, 0, "{}", o.stderr);
-    assert!(!restrictive(&o), "member merge denied on idle queue: {}", o.stdout);
+    assert!(
+        !restrictive(&o),
+        "member merge denied on idle queue: {}",
+        o.stdout
+    );
     assert_eq!(merge_items(&sb), 0, "allowed merge must not be enqueued");
 }
 
 #[test]
-#[ignore = "RED: member merge 2026-12-15 - member merge with cwd=main must be allowed on an idle queue"]
 fn member_cwd_main_merge_allowed_idle() {
     let sb = Sandbox::new();
     sb.master_and_member();
     let o = sb.gate_bash("B", &sb.repo, "git merge --no-ff feature", NOW);
     assert_eq!(o.code, 0, "{}", o.stderr);
-    assert!(!restrictive(&o), "member merge denied on idle queue: {}", o.stdout);
+    assert!(
+        !restrictive(&o),
+        "member merge denied on idle queue: {}",
+        o.stdout
+    );
     assert_eq!(merge_items(&sb), 0);
 }
 
 #[test]
-#[ignore = "RED: member merge 2026-12-15 - member cd <main> && git merge must be allowed on an idle queue"]
 fn member_cd_main_merge_allowed_idle() {
     let sb = Sandbox::new();
     let wt = sb.worktree("wt-feature", "feature");
@@ -82,39 +92,55 @@ fn member_cd_main_merge_allowed_idle() {
     let cmd = format!("cd {} && git merge feature", sb.repo.display());
     let o = sb.gate_bash("B", &wt, &cmd, NOW);
     assert_eq!(o.code, 0, "{}", o.stderr);
-    assert!(!restrictive(&o), "member merge denied on idle queue: {}", o.stdout);
+    assert!(
+        !restrictive(&o),
+        "member merge denied on idle queue: {}",
+        o.stdout
+    );
     assert_eq!(merge_items(&sb), 0);
 }
 
 #[test]
-#[ignore = "RED: member merge 2026-12-15 - main merge while master push is in_progress must be denied and queued as kind=merge"]
 fn member_main_merge_denied_and_queued_while_push_in_progress() {
     let sb = Sandbox::new();
     sb.master_and_member();
     push_in_progress(&sb);
     let o = sb.gate_bash("B", &sb.repo, "git merge --no-ff feature", NOW + 3);
     assert_eq!(o.code, 0, "{}", o.stderr);
-    assert!(is_deny(&o), "merge during push prep must be denied: {}", o.stdout);
-    assert_eq!(merge_items(&sb), 1, "must be enqueued as kind=merge: {:?}", queue(&sb));
+    assert!(
+        is_deny(&o),
+        "merge during push prep must be denied: {}",
+        o.stdout
+    );
+    assert_eq!(
+        merge_items(&sb),
+        1,
+        "must be enqueued as kind=merge: {:?}",
+        queue(&sb)
+    );
 }
 
 #[test]
-#[ignore = "RED: member merge 2026-12-15 - a merely pending push must not block member merges"]
 fn member_main_merge_allowed_while_push_only_pending() {
     let sb = Sandbox::new();
     sb.master_and_member();
     let p = sb.gate_bash("B", &sb.repo, "git push origin main", NOW);
     assert!(is_deny(&p), "setup: {}", p.stdout);
     let q = queue(&sb);
-    assert!(q.iter().any(|i| i["kind"] == "push" && i["status"] == "pending"));
+    assert!(q
+        .iter()
+        .any(|i| i["kind"] == "push" && i["status"] == "pending"));
     let o = sb.gate_bash("B", &sb.repo, "git merge --no-ff feature", NOW + 3);
     assert_eq!(o.code, 0, "{}", o.stderr);
-    assert!(!restrictive(&o), "pending push must not block merge: {}", o.stdout);
+    assert!(
+        !restrictive(&o),
+        "pending push must not block merge: {}",
+        o.stdout
+    );
     assert_eq!(merge_items(&sb), 0);
 }
 
 #[test]
-#[ignore = "RED: member merge 2026-12-15 - unreadable queue: deny and do NOT enqueue"]
 fn member_main_merge_unreadable_queue_denied_not_enqueued() {
     let sb = Sandbox::new();
     sb.master_and_member();
@@ -148,10 +174,7 @@ fn control_member_push_still_denied_and_queued() {
     sb.master_and_member();
     let o = sb.gate_bash("B", &sb.repo, "git push origin main", NOW);
     assert!(is_deny(&o), "{}", o.stdout);
-    assert_eq!(
-        queue(&sb).iter().filter(|i| i["kind"] == "push").count(),
-        1
-    );
+    assert_eq!(queue(&sb).iter().filter(|i| i["kind"] == "push").count(), 1);
 }
 
 #[test]

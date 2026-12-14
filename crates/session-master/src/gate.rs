@@ -97,8 +97,16 @@ fn heartbeat_only(session: Option<&str>, cwd: Option<&Path>) {
 /// What the locked transaction for a master-only Bash call observed.
 enum Role {
     Master,
-    Member { id: String, master: String },
-    MemberControl { master: String, undetermined: bool },
+    Member {
+        id: String,
+        master: String,
+    },
+    MemberControl {
+        master: String,
+        undetermined: bool,
+    },
+    /// Member main merge while no push is in progress (ruling 2026-12-15).
+    MemberMergeAllowed,
 }
 
 fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
@@ -116,12 +124,16 @@ fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
         None => PathBuf::from("/nonexistent-session-master-cwd"),
     };
     let mut undetermined = false;
+    let mut is_git_merge = false;
     let (op_name, kind) = match detect::classify(command, &cwd_for_detect, session).require() {
         Required::Determined(None) => {
             heartbeat_only(session, cwd);
             return GateOut::Allow;
         }
-        Required::Determined(Some(op)) => (op_label(op).to_string(), op.kind().to_string()),
+        Required::Determined(Some(op)) => {
+            is_git_merge = op == Op::GitMerge;
+            (op_label(op).to_string(), op.kind().to_string())
+        }
         Required::Blocked(why) => {
             undetermined = true;
             (
@@ -145,6 +157,8 @@ fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
         st.elect(ctx.now, ctx.ttl);
         if st.is_master(me) {
             Role::Master
+        } else if is_git_merge && !st.push_in_progress() {
+            Role::MemberMergeAllowed
         } else if !enqueue {
             Role::MemberControl {
                 master: st.master_label(),
@@ -159,7 +173,7 @@ fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
         }
     });
     match tx {
-        Ok(Role::Master) => GateOut::Allow,
+        Ok(Role::Master) | Ok(Role::MemberMergeAllowed) => GateOut::Allow,
         Ok(Role::MemberControl {
             master,
             undetermined: true,
@@ -190,6 +204,9 @@ fn op_label(op: Op) -> &'static str {
     match op {
         Op::Push => "push (git push)",
         Op::Rollout => "rollout (scripts/rollout-plugins.sh)",
+        Op::GitMerge => {
+            "push 準備中（master の queue に push が in_progress）の main への git merge"
+        }
         Op::Merge => "main を動かす操作（git merge / pull / reset 等。対象 tree の HEAD が main）",
         Op::Control => "session-master の master 専用 / 他セッション名義の CLI 呼び出し",
     }

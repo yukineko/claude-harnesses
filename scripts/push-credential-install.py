@@ -287,23 +287,33 @@ def run_check(url, repo):
         local = local_config_origin(repo)
         entries = [(("file:" + os.path.realpath(os.path.join(repo, o[5:]))) if o.startswith("file:") else o, k, v)
                    for o, k, v in entries]
-        helpers, use_http, origins = effective(entries, url)
-        if helpers != [h for h in helpers if HELPER_RE.match(h) or RESOLVER_RE.match(h)] or len(helpers) != 1:
-            raise Undetermined("effective helper list for %s is %r, expected exactly "
-                               "[our fde helper] (not installed, extra helper, or "
-                               "reset missing/ordered before a later helper)"
-                               % (url, helpers))
-        if origins[0] != local:
-            raise Undetermined("the effective helper %r comes from %r, not the repo-local "
-                               "config %r (the helper must be configured per repository)"
-                               % (helpers[0], origins[0], local))
-        check_helper(helpers[0])
-        if not use_http:
-            raise Undetermined("credential.useHttpPath does not resolve to true for %s" % url)
+        # git matches URL-scoped sections textually, so the .git and .git-less
+        # spellings are different sections; --print installs both, so --check
+        # must resolve both (any one missing or undeterminable is NOT OK).
+        spellings = [url]
+        if url.endswith(".git"):
+            spellings.append(url[: -len(".git")])
+        oks = []
+        for u in spellings:
+            helpers, use_http, origins = effective(entries, u)
+            if helpers != [h for h in helpers if HELPER_RE.match(h) or RESOLVER_RE.match(h)] or len(helpers) != 1:
+                raise Undetermined("effective helper list for %s is %r, expected exactly "
+                                   "[our fde helper] (not installed, extra helper, or "
+                                   "reset missing/ordered before a later helper)"
+                                   % (u, helpers))
+            if origins[0] != local:
+                raise Undetermined("the effective helper %r comes from %r, not the repo-local "
+                                   "config %r (the helper must be configured per repository)"
+                                   % (helpers[0], origins[0], local))
+            check_helper(helpers[0])
+            if not use_http:
+                raise Undetermined("credential.useHttpPath does not resolve to true for %s" % u)
+            oks.append((u, helpers[0]))
     except (Undetermined, OSError) as e:
         sys.stderr.write("push-credential-install: NOT OK: %s\n" % e)
         return 1
-    print("push-credential-install: OK: %s -> [%s], useHttpPath true" % (url, helpers[0]))
+    for u, h in oks:
+        print("push-credential-install: OK: %s -> [%s], useHttpPath true" % (u, h))
     return 0
 
 

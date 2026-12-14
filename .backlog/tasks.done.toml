@@ -111201,3 +111201,55 @@ rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a7cc5b7d"
+title = "push-credential-install --check only checks the .git URL spelling; missing .git-less block reports OK"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "env-confine follow-up. --print emits the block for both spellings but --check resolves only the .git URL. Filed with --force: the cross-session claim check failed (condukt exit 1); duplicate list checked manually."
+created_at = 1797099174
+updated_at = 1797285433
+weight = 0.0
+issue_number = 2115
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2115"
+issue_closed_at = 1797285435
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_push_credential_install_both_spellings.py -q"
+rev = "a317b64c4677a412c3e023d639e47866f238a295"
+observed_at = 1797099174
+detail = """
+exit 1: eu/fde-cache/plugins/cache/x/fde/9.9.9/bin/fde git-credential -- osxkeychain], useHttpPath true
+
+scripts/test_push_credential_install_both_spellings.py:30: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_push_credential_install_both_spellings.py::OnlyDotGitBlock::test_check_fails_when_dotgit_less_block_is_missing
+1 failed in 0.32s"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_push_credential_install_both_spellings.py -q"
+exit = 0
+passed = 1
+rev = "bb3d537aec26d309674c83532888f679eb24542c"
+observed_at = 1797285432
+output_digest = "sha256:93c97c10af4fc8b54296201243c032c5e8295479ca6b4adc06019033d6f9e282"
+excerpt = """
+.                                                                        [100%]
+1 passed in 0.20s
+"""
+
+[task.closure.red]
+rev = "a317b64c4677a412c3e023d639e47866f238a295"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -404,7 +404,7 @@ const WRITERS: &[&str] = &[
     "chown", "chgrp", "rsync", "scp", "unlink", "shred", "mkfifo", "mknod", "patch", "tar",
     "unzip", "zip", "gzip", "gunzip", "bzip2", "xz", "curl", "wget", "ed", "ex", "vi", "vim",
     "nano", "sh", "bash", "zsh", "dash", "ksh", "eval", "source", ".", "xargs", "find", "python",
-    "python3", "perl", "ruby", "node", "php", "git", "make", "cargo", "npm",
+    "python3", "perl", "ruby", "node", "php", "make", "cargo", "npm",
 ];
 
 /// For each simple command (segment) of `words`: may its arguments be
@@ -444,6 +444,8 @@ fn segment_writes(words: &[Word]) -> std::collections::HashMap<usize, bool> {
             let name = lit.rsplit('/').next().unwrap_or("");
             if WRAPPERS.contains(&name) || WRITERS.contains(&name) {
                 true
+            } else if name == "git" {
+                git_writes(rest.collect())
             } else if name == "sed" || name == "gsed" {
                 rest.any(|w| {
                     let t = literal(w);
@@ -457,6 +459,87 @@ fn segment_writes(words: &[Word]) -> std::collections::HashMap<usize, bool> {
         out.insert(seg, write);
     }
     out
+}
+
+/// Whether a `git` invocation (`args` = the words after `git`) is
+/// write-capable. Only an allowlist of read subcommands is read-only; a
+/// leading option (`-C`, `-c`, `--git-dir`, ...), a subcommand word that
+/// cannot be resolved, a subcommand not listed, and read subcommands given an
+/// output / pager-exec option are all treated as write-capable (restrictive
+/// side: the form cannot be shown read-only).
+fn git_writes(args: Vec<&Word>) -> bool {
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let Some((sub, rest)) = args.split_first() else {
+        return true;
+    };
+    if sub.expansion.is_some() || sub.glob {
+        return true;
+    }
+    let sub = literal(sub);
+    const READ_SUBS: &[&str] = &[
+        "log",
+        "show",
+        "diff",
+        "status",
+        "rev-parse",
+        "rev-list",
+        "blame",
+        "ls-files",
+        "grep",
+        "cat-file",
+        "merge-base",
+    ];
+    let rest: Vec<String> = rest.iter().map(|w| literal(w)).collect();
+    if READ_SUBS.contains(&sub.as_str()) {
+        return rest.iter().any(|t| {
+            t.starts_with("--output")
+                || t.starts_with("--open-files-in-pager")
+                || (t.starts_with("-O") && !t.starts_with("--"))
+        });
+    }
+    if sub == "branch" {
+        const LIST_FLAGS: &[&str] = &[
+            "-l",
+            "--list",
+            "-a",
+            "--all",
+            "-r",
+            "--remotes",
+            "-v",
+            "-vv",
+            "--verbose",
+            "--show-current",
+            "--contains",
+            "--no-contains",
+            "--merged",
+            "--no-merged",
+            "--points-at",
+            "--color",
+            "--no-color",
+            "--column",
+            "--no-column",
+        ];
+        let is_list_flag = |t: &str| {
+            LIST_FLAGS.contains(&t) || t.starts_with("--format=") || t.starts_with("--sort=")
+        };
+        let selects_list = rest.iter().any(|t| {
+            matches!(
+                t.as_str(),
+                "-l" | "--list"
+                    | "--contains"
+                    | "--no-contains"
+                    | "--merged"
+                    | "--no-merged"
+                    | "--points-at"
+            )
+        });
+        if rest.iter().any(|t| t.starts_with('-') && !is_list_flag(t)) {
+            return true;
+        }
+        let has_positional = rest.iter().any(|t| !t.starts_with('-'));
+        return has_positional && !selects_list;
+    }
+    true
 }
 
 /// Commands that only read their file arguments (an allowlist deliberately

@@ -2,7 +2,7 @@
 name: loop
 description: **ユーザーが `/fde:loop` と明示的に起動したときだけ走る**（こちらから自分で提案しない）。backlog のキューから課題を claim し、課題ごとに仕様を起こして `fde intake` で登録し、fde の流れ（委任批准 → RED → fix → GREEN → `fde report` 0）で解決して `fde intake done` で閉じる。キューが空になる・指定課題が解決するまで、止まらずに回したいときに使うこと。
 argument-hint: "[任意: 直接の課題文。省略時は backlog のキューが空になるまで回す]"
-allowed-tools: Task, AskUserQuestion, Monitor, TaskStop, Bash(backlog:*), Bash(budgetguard:*), Bash(fde:*), Bash(condukt:*), Bash(overwatch:*), Bash(jq:*), Bash(printf:*), Bash(git:*), Read, Write
+allowed-tools: Task, AskUserQuestion, Monitor, TaskStop, Bash(backlog:*), Bash(hypothesis:*), Bash(compass:*), Bash(budgetguard:*), Bash(fde:*), Bash(condukt:*), Bash(overwatch:*), Bash(jq:*), Bash(printf:*), Bash(git:*), Read, Write
 ---
 
 `/fde:loop` は、旧 `/flow` のループを fde の流れへ載せ替えた、自己完結したループである。
@@ -141,6 +141,20 @@ Monitor: command = ${CLAUDE_PLUGIN_ROOT}/bin/flow-watch --session "$CLAUDE_CODE_
 
 ## Step 3 — ピックして実行する
 
+### 3-0. 計測待ちの仮説を計測する（D-2）
+
+各サイクルの先頭、ピック（3-1）の前に、計測待ちの仮説を計測する。measure は target を変更しないので、fde の target フローの外でここで行う。
+
+```bash
+hypothesis list --status awaiting-measurement
+hypothesis measure <ID>   # 計測待ちの各 ID について 1 件ずつ
+```
+
+- exit 0 は validated または rejected に決着した（`measure` 自身が決める）。exit 1 は unchanged（まだ決められない）。exit 2 は undetermined（測れなかった）。
+- exit 1 と exit 2 は計測待ちのまま据え置き、その事実を報告する。undetermined を既定で validate しない。「たぶん検証済み」と丸めない。
+- validated / rejected への遷移は `hypothesis measure` だけが決める。ここから直接遷移を呼ばない。
+- 計測待ちの件数は継続の条件に数えない。計測待ちが残っていても、キューが空なら Step 4 へ進む。残った計測待ちは Step 4 で「計測待ち」として報告する。
+
 ### 3-1. ピック
 
 各サイクルの先頭で、まず `backlog sync --apply` で GitHub issues と照合し、その後にピックする。
@@ -162,6 +176,21 @@ exit 0 は予算内、exit 1 は予算超過、exit 2 は判定不能で、予�
 budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予算超過 / exit 2 = 判定不能
 ```
 
+### 3-1b. compass の補充（D-4 / D-5）
+
+3-1 で空だったときだけ、1 サイクルに 1 回行う。再ピック（`backlog next --claim` をもう 1 度）しても backlog がまだ空で、かつ `compass evaluate` が charter は clear と言うときに限る。
+
+```bash
+compass evaluate
+compass gap
+compass enqueue --opportunity <id> --repro-test "<RED を再現するコマンド>"
+```
+
+- `compass gap` の結果から機会（opportunity）を 1 つだけ選び、`compass enqueue` に渡す。`--repro-test` は現状で RED になるテストでなければならない。
+- RED を観測できない（再現するテストが書けない）なら enqueue しない。実行もしない。測れない判断として `--untestable` で記録し（D 記録に残る）、報告に載せる。
+- charter が clear でない（`compass evaluate` が not-clear・判定不能）ときは、charter を彫り直す答えを自答しない。charter が要彫り直しであることを報告し、Step 4 へ進む。ゴールは人間のものである。
+- 補充が 0 件なら、ループは終わる（Step 4 へ）。
+
 ### 3-2. 仕様を起こして登録する（D-3）
 
 1. claim した課題ごとに、`crates/fde/skills/fde/SKILL.md` の (a) に従って仕様を起こす。
@@ -169,7 +198,7 @@ budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予�
    spec には課題の種類を宣言する `[[assumption]]` を**ちょうど 1 つ**入れる。statement は
    `type: existing` / `type: new` / `type: legacy` / `type: web` / `type: harness` のどれか。`legacy` は `blocking = true` にする。
    無い・未知の種類・2 つ以上は `fde intake` が claim の前に exit 1 で拒否する（stage 4 piece 8）。
-   アプリを作る課題(`type: existing|new|legacy|web`)は、起動して確かめる要件を spec に 1 つ以上置く: `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書き、CMD は 1 本のシェルコマンドでサーバを裏で起動し、待ってから `curl` で確かめる。後片付けと上限時間は fde が持つ。smoke の GREEN が無いと `fde report` は 0 にならない(`type: harness` と type 無しは要求しない。人間は target.toml の `[smoke] required = false` で外せる)。GREEN は CMD が 0 で終わったことだけを示す。macOS では `setsid` で抜けたプロセス、docker など外のデーモンは止まらない。
+   アプリを作る課題(`type: existing|new|legacy|web`)は、起動して確かめる要件を spec に 1 つ以上置く: `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書き、CMD は 1 本のシェルコマンドでサーバを裏で起動し、待ってから `curl` で確かめる。後片付けと上限時間は fde が持つ。smoke の GREEN が無いと `fde report` は 0 にならない(`type: harness` と type 無しは要求しない。外せるのは人間だけで、target.toml の `[smoke] required = false` を人間が書く。モデルは target.toml を書かない)。GREEN は CMD が 0 で終わったことだけを示す。macOS では `setsid` で抜けたプロセス、docker など外のデーモンは止まらない。
 2. 次のコマンドで登録する。素の `fde begin` は使わない（claim と結びつかないため）。
 
 ```bash
@@ -209,8 +238,8 @@ fde intake done [TARGET]
 
 - 課題の tag が `hyp:<ID>` なら、`hypothesis await-measurement <ID> --run <spec id>` が呼ばれ、その仮説は「出荷済み・未計測」になる。計測は後で `hypothesis measure <ID>` が行う。
 - tag が `compass` なら、`compass suggest-verdict` の提案を使って `compass outcome` が記録される。
-- 書き込み先を判定できないとき（tags が読めない・`hyp:` の ID が空・実行ファイルや charter が見つからない）は、`backlog done` の前に exit 2 で止まる。
-- `backlog done` の後で書き戻しだけが失敗したときも exit 2 になる。課題は既に done 済みなので、`backlog fail` や再 claim をせず、stderr に出た手動コマンドをそのまま実行して補う。
+- 書き込み先を判定できないとき（tags が読めない・`hyp:` の ID が空・実行ファイルや charter が見つからない）は、閉じる前に `fde intake done` が exit 2 で止まる。
+- 閉じた後で書き戻しだけが失敗したときも `fde intake done` が exit 2 になる。課題は既に done 済みなので、`backlog fail` や再 claim をせず、stderr に出た手動コマンドをそのまま実行して補う。
 
 ### 3-5. 継続の判定 — 止め方は `fde stop-gate` が決める
 
@@ -218,9 +247,10 @@ fde intake done [TARGET]
 
 - `fde report` が 0（仕事が残らない）
 - 人間の批准待ち（stop-gate が systemMessage で待機通知を出す。block はしない）
-- background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 - ユーザーによる明示的な停止の指示
 - condukt の circuit の trip
+
+出口ではない補足: background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではなく出口にしない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 
 circuit は 1 サイクルごとに判定する。trip なら人にも policy にも聞かず Step 4 へ進む。
 compaction は停止理由ではないので `--no-compaction-axis` を必ず付ける。
@@ -242,5 +272,13 @@ trip（nonzero）なら Step 4 へ。exit 0 なら 3-1 へ戻る。
 backlog driver unregister --session-id "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
 ```
 
-3. サマリを報告する: 閉じた課題、`backlog fail` にした課題とその理由、未解決・未測定（逐語）、停止した出口。
+3. ゴールのずれを確かめる。
+
+```bash
+compass pivot-check
+```
+
+   pivot と判定されたら、pivot するかどうかはゴールの話なので自答しない。結果を逐語で報告し、人間に返す。
+
+4. サマリを報告する: 計測待ち（`awaiting-measurement` の仮説と据え置いた理由）、閉じた課題、`backlog fail` にした課題とその理由、未解決・未測定（逐語）、停止した出口。
    完了後の流れ（merge・push・納品・事後レビュー）は fde skill の (f) に従う。

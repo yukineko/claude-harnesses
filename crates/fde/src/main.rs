@@ -332,6 +332,22 @@ enum EvidenceCmd {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
     },
+    /// Write this epoch's evidence records to a new JSON file (to carry to another machine).
+    Export {
+        /// The file to create: it must not exist, and must be outside the target and the state dir.
+        #[arg(long)]
+        out: PathBuf,
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
+    /// Merge another machine's export file (records of requirements that cannot run here; self-declared).
+    Import {
+        /// The export file.
+        #[arg(long)]
+        file: PathBuf,
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+    },
 }
 
 #[derive(clap::Args)]
@@ -726,6 +742,12 @@ fn run(cmd: Cmd) -> i32 {
             EvidenceCmd::Pass(a) => record(evidence::Kind::Pass, a),
             EvidenceCmd::Verify { target } => with_target(target.as_deref(), |t, state| {
                 verdict_exit(evidence::verify(t, state))
+            }),
+            EvidenceCmd::Export { out, target } => with_target(target.as_deref(), |t, state| {
+                verdict_exit(evidence::export(t, state, &out))
+            }),
+            EvidenceCmd::Import { file, target } => with_target(target.as_deref(), |t, state| {
+                verdict_exit(evidence::import(t, state, &file))
             }),
         },
         Cmd::Deliver { target, out } => deliver::run(target.as_deref(), out.as_deref()),

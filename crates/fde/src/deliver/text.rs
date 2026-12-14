@@ -76,6 +76,14 @@ impl Redactor {
     }
 }
 
+/// Secret masking only (A6 formats 1 and 2), no path replacement; the flag
+/// says that a secret value was replaced (fde-t22 export).
+pub fn secrets_only(s: &str) -> (String, bool) {
+    let (a, f1) = shapes(s);
+    let (b, f2) = key_names(&a);
+    (b, f1 || f2)
+}
+
 /// ASCII characters that continue a path component. Kana, kanji and other
 /// text after a path are not part of it.
 fn path_char(c: char) -> bool {

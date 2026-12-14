@@ -1,7 +1,7 @@
 [package]
 rust-version = "1.89"
 name = "fde"
-version = "0.1.244"
+version = "0.1.245"
 edition = "2021"
 description = "Forward Deployed Engineer harness: target resolution, spec ratification store, a PreToolUse gate on unratified registered targets, and an evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report."
 license = "MIT"
@@ -18,6 +18,8 @@ test-grant-dir = []
 test-fault = []
 # テスト専用（fde-t8）: FDE_TEST_NOW（unix 秒）で fde run stall の現在時刻を差し替える。既定では無効。
 test-clock = []
+# テスト専用（fde-t10）: FDE_TEST_HOME でプロファイルの基準ホームを差し替える。既定では無効。
+test-home = []
 
 [dependencies]
 harness-core = { path = "../harness-core" }

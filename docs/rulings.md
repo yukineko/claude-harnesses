@@ -638,3 +638,12 @@ Observed on this machine 2026-11-13: LANG=en_US.UTF-8, macOS AppleLanguages ("ja
   Ask is for what to build and for working uncertainties only.
 - The human-only override moves to `<account home>/.fde/push-human.toml` (`push = "human"`), which the model cannot write (CLAUDE.md §2 keeps the human override as a stop point);
   `push-grants/` and the state dir stay protected. Implemented as fde-t23 (judgment, reversible: the separate protected file was decided by the agent, not specified by the user).
+
+## fde: same project = same git repository (user ruling 2026-12-15)
+
+- User ruling 2026-12-15 (verbatim): 「同じprojectは同じrepositoryでいい。複数のrepositoryのときも対応したいが原則は同じrepository.」
+- Settles backlog 15fb8900 (NEEDS-RULING): Option A — sessions whose cwd resolves to the same git
+  common dir are the same project (fde `same_project` in crates/fde/src/ratify.rs; fde SKILL.md:158). This was
+  already implemented when 15fb8900 was closed (push-review-95991c86f F2 flagged the missing ruling record).
+- Multi-repository projects are wanted but not designed yet; tracked as a separate backlog row. Until then the
+  rule is: one repository = one project, and an undeterminable common dir is a different project (restrictive).

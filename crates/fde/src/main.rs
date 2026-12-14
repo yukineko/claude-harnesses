@@ -518,18 +518,35 @@ fn run(cmd: Cmd) -> i32 {
         }
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
+            // fde-t17 R1: a primary work tree shared with linked worktrees is
+            // never registered.
+            if let Some((code, msg)) = delegate::shared_primary_refusal(&t.root) {
+                let _ = writeln!(std::io::stderr(), "fde: {msg}");
+                return code;
+            }
             // A target taken by `fde intake` holds a backlog claim; re-registering
             // it would silently replace the engagement that claim belongs to.
             // An unreadable answer counts as "linked" (refuse), never as "free".
+            // fde-t17 R2: the one exception is the claiming session replacing the
+            // spec before the engagement started (unratified, zero evidence
+            // records): the link and the owner are kept.
             if state::target_dir(state, &t.state_key)
                 .join(intake::LINK_FILE)
                 .try_exists()
                 .unwrap_or(true)
             {
-                return verdict_exit(Verdict::violation(
-                    "refused: this target is linked to a backlog task by `fde intake`; \
-                     `fde forget` it first to register anew",
-                ));
+                return match intake::begin_may_replace(state, &t.state_key) {
+                    Determination::Known(true) => {
+                        verdict_exit(intake::replace_spec(t, &spec, state))
+                    }
+                    Determination::Known(false) => verdict_exit(Verdict::violation(
+                        "refused: this target is linked to a backlog task by `fde intake`; \
+                         `fde forget` it first to register anew (the spec can only be replaced \
+                         by the intake session while the target is unratified and has no \
+                         evidence records)",
+                    )),
+                    Determination::Undetermined(why) => undetermined(why.as_str()),
+                };
             }
             verdict_exit(ratify::begin(t, &spec, state))
         }),

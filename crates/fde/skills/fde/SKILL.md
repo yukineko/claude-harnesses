@@ -434,8 +434,9 @@ classify は state を書くので、批准前は gate が拒否する。
 
 ## backlog タスクから始める(`fde intake` / `fde intake done`)
 
-- `fde intake --task ID --spec <spec> [TARGET]` は backlog タスク ID を確保(`backlog next --claim`)してから `fde begin --spec` と同じ登録をする。次の pending が ID でない・pending が無いなら exit 1(確保は解放される)、backlog が使えない・出力が読めないなら exit 2。登録に失敗したら claim を解放する。
-- intake した target への `fde begin` は拒否される(やり直しは `fde forget` が先)。
+- `fde intake --task ID --spec <spec> [TARGET]` は backlog タスク ID を確保(`backlog next --claim --id ID`。指定 ID だけを claim し、キュー先頭の別タスクは claim しない)してから `fde begin --spec` と同じ登録をする。ID が claim できない(pending でない・他セッションの lease 中・存在しない)なら exit 1(何も確保されない)、backlog が使えない・出力が読めないなら exit 2。登録に失敗したら claim を解放する。
+- intake した target への `fde begin` は原則拒否される(やり直しは `fde forget` が先)。唯一の例外: intake した本人のセッションが、未批准かつ evidence の records が 0 件の間に `fde begin --spec 新spec` を打つと spec だけが差し替わる(intake.json と owner は変わらない)。批准済み・evidence あり・別セッション・状態が読めない場合は従来どおり(読めないときは exit 2)。
+- linked worktree を 1 つ以上持つ repo の primary 作業ツリーは、`fde begin` / `fde intake` の target にできない(exit 1。何も登録・claim しない)。linked worktree を作ってそれを target にする。判定不能は exit 2。
 - `fde intake done [TARGET]` は `fde report` が 0 のときだけ `backlog done ID --test CMD --red-rev REV` を呼ぶ(CMD/REV は現 epoch の RED 記録)。report が 0 でない・リンクが無いなら exit 1 で backlog に触らない。`backlog done` の失敗は exit 2。
 
 ## 複数セッション(fde-multisession)

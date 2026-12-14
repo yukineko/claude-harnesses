@@ -311,6 +311,86 @@ pub fn validate_verdict(v: &VerdictDoc) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether `root` is a primary work tree that already has linked worktrees
+/// (fde-t17 R1): a work tree shared with sibling worktrees must not be a
+/// target, since concurrent sessions edit it.
+///
+/// * `Known(true)` — `.git` is a directory and `.git/worktrees/` holds at least
+///   one entry (a stale, not-yet-pruned entry counts as one).
+/// * `Known(false)` — `.git` is a directory with no `worktrees` directory or an
+///   empty one, or `.git` is a file (a linked worktree itself).
+/// * `Undetermined` — `.git` cannot be stat'ed, `.git/worktrees` cannot be read,
+///   or it holds something that is not a directory (file, symlink).
+pub fn has_linked_worktrees(root: &Path) -> Determination<bool> {
+    let dot_git = root.join(".git");
+    let meta = match std::fs::symlink_metadata(&dot_git) {
+        Ok(m) => m,
+        Err(e) => {
+            return Determination::undetermined(format!("cannot stat {}: {e}", dot_git.display()))
+        }
+    };
+    if !meta.is_dir() {
+        return Determination::known(false);
+    }
+    let wt = dot_git.join("worktrees");
+    let rd = match std::fs::read_dir(&wt) {
+        Ok(r) => r,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Determination::known(false),
+        Err(e) => return Determination::undetermined(format!("cannot read {}: {e}", wt.display())),
+    };
+    let mut count = 0usize;
+    for entry in rd {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(e) => {
+                return Determination::undetermined(format!("cannot read {}: {e}", wt.display()))
+            }
+        };
+        match entry.file_type() {
+            Ok(t) if t.is_dir() => count += 1,
+            Ok(_) => {
+                return Determination::undetermined(format!(
+                    "{} is not a directory (unexpected entry under .git/worktrees)",
+                    entry.path().display()
+                ))
+            }
+            Err(e) => {
+                return Determination::undetermined(format!(
+                    "cannot stat {}: {e}",
+                    entry.path().display()
+                ))
+            }
+        }
+    }
+    Determination::known(count > 0)
+}
+
+/// The R1 refusal for `fde begin` / `fde intake`: `None` when the target may
+/// be registered, else `(exit code, message)` (1 refused, 2 undetermined).
+pub fn shared_primary_refusal(root: &Path) -> Option<(i32, String)> {
+    match has_linked_worktrees(root) {
+        Determination::Known(false) => None,
+        Determination::Known(true) => Some((
+            1,
+            format!(
+                "refused: the target {} is the primary work tree of a repo that has linked \
+                 worktrees (shared with other sessions); make a linked worktree and use it as \
+                 the target (`git worktree add`); nothing was registered or claimed",
+                root.display()
+            ),
+        )),
+        Determination::Undetermined(why) => Some((
+            2,
+            format!(
+                "cannot determine whether the target {} is a shared primary work tree: {}; \
+                 nothing was registered or claimed",
+                root.display(),
+                why.as_str()
+            ),
+        )),
+    }
+}
+
 /// Whether the target's `.git` marks a linked worktree.
 ///
 /// * `Known(true)` — `.git` is a file `gitdir: <D>` whose `<D>` exists, sits

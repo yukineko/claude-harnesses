@@ -200,6 +200,14 @@ enum Command {
         /// read (no lock, no mutation) that still skips leased tasks.
         #[arg(long)]
         claim: bool,
+
+        /// Judge exactly this task instead of the queue head (fde-t17). With
+        /// `--claim`, claim only it. A task that is not pending, is leased by
+        /// another session, is outside the filters/scope, or does not exist is
+        /// REFUSED non-zero with the id in the reason; nothing is claimed.
+        /// Without `--claim` it only reads.
+        #[arg(long)]
+        id: Option<String>,
     },
 
     /// Release the LIVE `next --claim` lease on a task held by THIS session
@@ -1175,6 +1183,7 @@ fn run(cli: Cli) -> Result<()> {
             project,
             claim,
             all,
+            id,
         } => {
             // `next --claim` does not write tasks.toml: it records its lease
             // under ~/.backlog/claims and never runs the issue sync (measured
@@ -1262,8 +1271,13 @@ fn run(cli: Cli) -> Result<()> {
                     &identity,
                     session_id.as_deref(),
                     location.project_root(), // row identity (claim_recheck::rerun_dir)
+                    id.as_deref(),
                 )?
             } else {
+                let mut excluded = leased.clone();
+                if let Some(id) = id.as_deref() {
+                    excluded.extend(claim_recheck::all_ids_except(&tasks_path, id)?);
+                }
                 // A pure read, but claim-aware: a task holding a live lease in
                 // the project-wide ledger (claimed in this or any other
                 // checkout) is not handed out. An unreadable ledger refused
@@ -1275,10 +1289,17 @@ fn run(cli: Cli) -> Result<()> {
                     &tasks_path,
                     tag.as_deref(),
                     effective_project.as_deref(),
-                    &leased,
+                    &excluded,
                     location.project_root(),
                 )?
             };
+            if let (Some(id), None) = (id.as_deref(), &task) {
+                return Err(anyhow::anyhow!(
+                    "backlog next --id {id} REFUSED (nothing was claimed): task {id} is not \
+                     claimable here: it is not pending, is leased by another session, or is \
+                     outside the --tag / --project scope"
+                ));
+            }
             match task {
                 Some(t) => {
                     // Emit the computed (not stored) `hashkey` alongside the

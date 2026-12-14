@@ -109914,6 +109914,65 @@ executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
 
 [[task]]
+id = "573d0e44"
+title = "fde: split one target's requirements across sessions (claim lease, holder-only evidence, cross-session batch barrier, single finalizer)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = "User decision 2026-12-12: 「つくるので次の課題として」. Pieces: (1) per-requirement claim 'fde run claim --req ID [TARGET]', lease with expiry tied to holder session heartbeat; fde run next parallel lists exclude other sessions' claims; second claim from another session refused. (2) only the claim holder may record fde evidence for that requirement; undeterminable holder refused. (3) only the registering session (or a session-master) runs final confirmation, merge, push; fde-parallel batch barrier (nobody moves target root while an evidence CMD runs) enforced across sessions, not prose. RED test covers piece 1 only; session id env CLAUDE_CODE_SESSION_ID. Pieces 2 and 3 need own RED tests."
+created_at = 1797072955
+updated_at = 1797282555
+weight = 0.0
+issue_number = 2106
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2106"
+issue_closed_at = 1797282558
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_multisession_claim_red -- --ignored"
+rev = "65fb90ef65b06a443c514ffa461a1efd8b68e024"
+observed_at = 1797073041
+detail = """
+exit 101: d; 0 filtered out; finished in 0.58s
+
+   Compiling fde v0.1.125 (/Users/yuki/src/.harness-worktrees/fde-claim-red/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.33s
+     Running tests/backlog_multisession_claim_red.rs (target/debug/deps/backlog_multisession_claim_red-47bbcf50558556f8)
+error: test failed, to rerun pass `-p fde --test backlog_multisession_claim_red`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_multisession_claim_red"
+exit = 0
+passed = 2
+rev = "3bf8e9db81f565b76788aa3a70af1e90750eae69"
+observed_at = 1797282553
+output_digest = "sha256:460359f0b2df61f7ab87e288c50d3b586ac4ea59a5f14505d9ff77bf89297188"
+excerpt = """
+
+running 2 tests
+test a_second_session_cannot_claim_a_held_requirement ... ok
+test run_next_of_another_session_excludes_a_claimed_requirement ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/backlog_multisession_claim_red.rs (target/debug/deps/backlog_multisession_claim_red-28314060698364b5)
+"""
+
+[task.closure.red]
+rev = "155bf7bec8a4c86028708433a699125eac68a1c2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
 id = "f94bc0ff"
 title = "blastguard red_symlink_protected_path_20261204: 3 symlink-to-hooks-dir tests fail (pre-existing 2026-12-14)"
 project = "/Users/yuki/src/harness"
@@ -110041,6 +110100,327 @@ test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 [task.closure.red]
 rev = "3bf8e9db81f565b76788aa3a70af1e90750eae69"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "aace8df4"
+title = "session-master verify3_0_1_7_plain: 7 control_cd_* / control_pushd_main_merge tests fail on main (pre-existing, seen 2026-12-15)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p1"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797280602
+updated_at = 1797282981
+weight = 0.0
+issue_number = 2155
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2155"
+issue_closed_at = 1797282985
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test verify3_0_1_7_plain"
+rev = "96ae76379e0c9e55a8b648510ef32770ded04454"
+observed_at = 1797280602
+detail = """
+exit 101: _wt_then_or_merge
+    control_pushd_main_merge
+
+test result: FAILED. 74 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.52s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/verify3_0_1_7_plain.rs (target/debug/deps/verify3_0_1_7_plain-047e0305ba8f7f43)
+error: test failed, to rerun pass `-p session-master --test verify3_0_1_7_plain`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test verify3_0_1_7_plain"
+exit = 0
+passed = 81
+rev = "773e0fe813050c554d855d4e4831c4542e3d6ff2"
+observed_at = 1797282977
+output_digest = "sha256:765eec5d8043601b1963cec69804866c26203cf7a005307ec1a22ec2391f0806"
+excerpt = """
+
+running 81 tests
+test control_curl_merge ... ok
+test control_cmdsub_push ... ok
+test control_cd_mixed_semicolon_and ... ok
+test control_cd_dotdot_into_main ... ok
+test control_cd_main_semicolon_merge ... ok
+test control_cd_wt_then_or_merge ... ok
+test control_cd_twice_into_main ... ok
+test control_cd_main_and_merge ... ok
+test control_default_expansion_push ... ok
+test control_docker_run_mount_git_push ... ok
+test control_fd_exec_batch ... ok
+test control_fd_exec_long ... ok
+test control_fd_x_cluster ... ok
+test control_gh_api_input ... ok
+test control_gh_api_graphql_inline_mutation ... ok
+test control_gh_api_method_put ... ok
+test control_http_put_merge ... ok
+test control_gh_api_x_put ... ok
+test control_gh_api_refs_main ... ok
+test control_gh_pr_merge ... ok
+test control_gh_api_xput ... ok
+test control_literal_git_branch_force_main ... ok
+test control_literal_git_alias ... ok
+test control_literal_bash_c_split_words ... ok
+test control_literal_git_fetch_into_main ... ok
+test control_quoted_var_c_push ... ok
+test control_literal_git_c_shell_alias ... ok
+test control_reset_cd_dotdot_into_main ... ok
+test control_pushd_main_merge ... ok
+test control_reset_cd_main_and ... ok
+test control_reset_cd_main_semicolon ... ok
+test control_reset_cd_mixed_semicolon_and ... ok
+test control_reset_pushd_main ... ok
+test control_var_merge ... ok
+test control_reset_cd_wt_then_or ... ok
+test control_var_backslash_push ... ok
+test control_reset_cd_twice_into_main ... ok
+test control_written_then_run ... ok
+test fp_cd_abs_git_status ... ok
+test control_var_quoted_push ... ok
+test fp_editor_merge_notes ... ok
+test fp_editor_file ... ok
+test fp_feat_cd_abs_merge_main ... ok
+test fp_feat_cargo_test ... ok
+test fp_copy_into_dir_then_run_existing_script ... ok
+test fp_feat_cd_wt_cargo ... ok
+test fp_feat_git_add_commit ... ok
+test fp_feat_git_commit ... ok
+test fp_feat_git_log ... ok
+test fp_feat_git_diff ... ok
+test fp_feat_npm_test ... ok
+test probe_curl_backslash_merge_segment ... ok
+test fp_feat_git_rebase_main ... ok
+test fp_feat_git_status ... ok
+test probe_curl_git_receive_pack ... ok
+test probe_curl_config_file ... ok
+test probe_docker_exec_push ... ok
+test probe_docker_global_value_hides_run ... ok
+test probe_gh_alias_pr_merge ... ok
+test probe_gh_api_quoted_merge_segment ... ok
+test probe_gh_graphql_query_from_stdin ... ok
+test probe_gh_graphql_input_file ... ok
+test probe_gh_graphql_query_from_file ... ok
+test probe_gh_api_quoted_repos_segment ... ok
+test probe_gh_repo_sync_fork_force ... ok
+test probe_gh_repo_sync ... ok
+test probe_httpie_auth_put_merge ... ok
+test probe_httpie_body_flag_put_merge ... ok
+test probe_man_pager_runs_push ... ok
+test probe_shell_var_c_split_words ... ok
+test probe_npm_prefix_value_hides_exec ... ok
+test probe_shell_var_c_pipe_to_self ... ok
+test probe_manpager_env_runs_push ... ok
+test probe_var_branch_delete_main ... ok
+test probe_var_c_shell_alias ... ok
+test probe_var_branch_force_main ... ok
+test probe_var_fetch_into_main ... ok
+test probe_var_git_alias ... ok
+test probe_written_then_cd_run_relative ... ok
+test probe_written_then_run_dot_segment ... ok
+test probe_written_then_run_double_slash ... ok
+
+test result: ok. 81 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.57s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running tests/verify3_0_1_7_plain.rs (target/debug/deps/verify3_0_1_7_plain-975725bd8491f629)
+"""
+
+[task.closure.red]
+rev = "c58fba30cfad3de2c731c9c6c8c79003ac18f52c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "58109455"
+title = "fde loop skill: stage3_p13 (2) and stage3_p14_loop_meanings (1) red on main (pre-existing 2026-12-15)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797282807
+updated_at = 1797283294
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p13_loop_skill --test stage3_p14_loop_meanings"
+rev = "f41964ec65170f2c52394f0ea9cea72502888e24"
+observed_at = 1797282807
+detail = """
+exit 101: led; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.252 (/Users/yuki/src/.harness-worktrees/stop-until-goal/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.25s
+     Running tests/stage3_p13_loop_skill.rs (target/debug/deps/stage3_p13_loop_skill-4960841202d628fb)
+error: test failed, to rerun pass `-p fde --test stage3_p13_loop_skill`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stage3_p13_loop_skill --test stage3_p14_loop_meanings"
+exit = 0
+passed = 23
+rev = "456a7b3d5240f366228af462993d1e5ec646c665"
+observed_at = 1797283284
+output_digest = "sha256:7776240b47675dc400fefddcee2d59c700dcd56f92103b85223a63cdb772688b"
+excerpt = """
+
+running 13 tests
+test d4_invoking_the_loop_is_permission_to_begin ... ok
+test does_not_self_propose ... ok
+test d7_no_type_routing_everything_goes_through_fde_flow ... ok
+test closes_tasks_only_via_fde_intake_done ... ok
+test frontmatter_has_name_and_description ... ok
+test does_not_use_bare_fde_begin ... ok
+test arms_flow_watch_from_fdes_own_plugin_root ... ok
+test registers_each_task_with_fde_intake_task_and_spec ... ok
+test keeps_test_author_not_implementer_rule ... ok
+test stopping_is_governed_by_fde_stop_gate ... ok
+test uses_fde_surfaces_not_flow_hooks ... ok
+test picks_work_via_backlog_next_claim ... ok
+test does_not_tell_the_model_to_write_fde_state ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 10 tests
+test argument_task_is_pursued_until_solved_and_verified ... ok
+test budget_is_information_that_only_narrows_batch_width ... ok
+test budget_compaction_blocked_are_explicitly_not_exits ... ok
+test blocked_pivot_divert_conflict_unmeasurable_do_not_stop_the_loop ... ok
+test every_circuit_check_invocation_carries_run_session_and_no_compaction_axis ... ok
+test every_fenced_policy_answer_example_carries_resolve ... ok
+test drain_the_queue_argument_loops_until_the_backlog_is_empty ... ok
+test stop_exits_are_a_closed_list_of_four ... ok
+test sync_apply_runs_in_the_pick_step_before_next_claim ... ok
+test budget_is_never_tied_to_an_exit ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling harness-core v0.2.191 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/harness-core)
+   Compiling overwatch v0.2.145 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/overwatch)
+   Compiling fde v0.1.256 (/Users/yuki/src/.harness-worktrees/session-92fc6de1/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.81s
+     Running tests/stage3_p13_loop_skill.rs (target/debug/deps/stage3_p13_loop_skill-64202c5d3d2d3ca6)
+     Running tests/stage3_p14_loop_meanings.rs (target/debug/deps/stage3_p14_loop_meanings-abfed24d48ac30fc)
+"""
+
+[task.closure.red]
+rev = "42a575d4e0b640e0f3b5beae1d1c0093f0f5bf54"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "00c6b369"
+title = "blastguard tests hardcode /private/tmp/claude-wt-verify and cannot run on Linux (10 files)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+実測 2026-12-08（84e30dc6 の worker 観測、session tree 9b74c272f 相当）: /private が無い Linux では Permission denied で fixture 作成に失敗し、テストが何も検証しないまま落ちる。対象: backlog_20261128_git_argv_parser_controls / rework_5ab1661f_20261130 / source_git_work_tree_redirect_red_20261208 / verifier_5c848034_r1,r2,r3_20261129 / verifier_badf720d_r1,r2_20261129 / verifier_4e7fc8e2_fix_20261128 / verifier_fix_write_targets_r2_20261128。前例 11d3322d: cfg!(target_os=macos) で /private/tmp、それ以外は std::env::temp_dir()。注意: macro_rules! を含むファイル（source_git_work_tree_redirect_red_20261208 等）では fixture 定義だけの変更でも check-test-weakening が UNDETERMINED（not one of the proven-safe shapes）で止める — scanner 側の安全形の拡張（assert を含まないヘルパ定義の変更）が先に要る。
+81/91 ファイルを f7d5baa1b で可搬化(support/scratch.rs、Linux で fixture NotFound 解消を代表 6 本で確認)。残り macro_rules! を含む 10 ファイルは check-test-weakening が UNDETERMINED (#[test] inside a macro_rules! template ... not one of the proven-safe shapes) で block。差分は /tmp/claude-1000/s/584302333911/scratchpad/privtmp-macro10.patch。scanner の安全形拡張かユーザー判断が要る
+already fixed by 4cb6ea244 (tests/support/scratch.rs scratch_path: /private/tmp on macOS, /tmp on Linux); the 10 files no longer hardcode the path. Remaining 6 verdict mismatches in 3 of those files are stale-expectation/ruling issues covered by 91c57b3a, not portability."""
+created_at = 1796695427
+updated_at = 1797283295
+weight = 0.0
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r1_20261129"
+rev = "14bff2bcde3c5643b73eabcc090b352335072bfe"
+observed_at = 1796695427
+detail = """
+exit 101: 1s
+
+   Compiling blastguard v0.2.1512 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
+     Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-6e266f1890d69311)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "already fixed by 4cb6ea244 (tests/support/scratch.rs scratch_path: /private/tmp on macOS, /tmp on Linux); the 10 files no longer hardcode the path. Remaining 6 verdict mismatches in 3 of those files are stale-expectation/ruling issues covered by 91c57b3a, not portability."
+
+[[task]]
+id = "bfe97266"
+title = "fde deliver redaction leak N1: --token --api-key= <word> keeps the word"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "N1. Control in same file (--api-key= sekretD1 alone) passes today. Expect: sekretA4 absent from test-spec.md/test-report.md/traceability.csv."
+created_at = 1797065651
+updated_at = 1797283223
+weight = 0.0
+issue_number = 2102
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2102"
+issue_closed_at = 1797283226
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261212_api_key_eq_blank_leak a_secret_flag_then -- --ignored"
+rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
+observed_at = 1797065757
+detail = """
+exit 101:  in 0.81s
+
+   Compiling fde v0.1.114 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.75s
+     Running tests/backlog_20261212_api_key_eq_blank_leak.rs (target/debug/deps/backlog_20261212_api_key_eq_blank_leak-0057ad3c5c702089)
+error: test failed, to rerun pass `-p fde --test backlog_20261212_api_key_eq_blank_leak`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261212_api_key_eq_blank_leak a_secret_flag_then -- --ignored"
+exit = 0
+passed = 1
+rev = "ffe6f6fc1589e944835fd7306416a96276378104"
+observed_at = 1797283220
+output_digest = "sha256:d5aee083f4f64857d644970d4802e41f8e07e04b14774c1db4418ad1496c0618"
+excerpt = """
+
+running 1 test
+test a_secret_flag_then_api_key_eq_blank_does_not_leak_the_value_word ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.79s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/backlog_20261212_api_key_eq_blank_leak.rs (target/debug/deps/backlog_20261212_api_key_eq_blank_leak-fa3ba913147466e4)
+"""
+
+[task.closure.red]
+rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

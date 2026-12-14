@@ -1,36 +1,4 @@
 [[task]]
-id = "00c6b369"
-title = "blastguard tests hardcode /private/tmp/claude-wt-verify and cannot run on Linux (10 files)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-実測 2026-12-08（84e30dc6 の worker 観測、session tree 9b74c272f 相当）: /private が無い Linux では Permission denied で fixture 作成に失敗し、テストが何も検証しないまま落ちる。対象: backlog_20261128_git_argv_parser_controls / rework_5ab1661f_20261130 / source_git_work_tree_redirect_red_20261208 / verifier_5c848034_r1,r2,r3_20261129 / verifier_badf720d_r1,r2_20261129 / verifier_4e7fc8e2_fix_20261128 / verifier_fix_write_targets_r2_20261128。前例 11d3322d: cfg!(target_os=macos) で /private/tmp、それ以外は std::env::temp_dir()。注意: macro_rules! を含むファイル（source_git_work_tree_redirect_red_20261208 等）では fixture 定義だけの変更でも check-test-weakening が UNDETERMINED（not one of the proven-safe shapes）で止める — scanner 側の安全形の拡張（assert を含まないヘルパ定義の変更）が先に要る。
-81/91 ファイルを f7d5baa1b で可搬化(support/scratch.rs、Linux で fixture NotFound 解消を代表 6 本で確認)。残り macro_rules! を含む 10 ファイルは check-test-weakening が UNDETERMINED (#[test] inside a macro_rules! template ... not one of the proven-safe shapes) で block。差分は /tmp/claude-1000/s/584302333911/scratchpad/privtmp-macro10.patch。scanner の安全形拡張かユーザー判断が要る"""
-created_at = 1796695427
-updated_at = 1797005984
-weight = 0.0
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test verifier_badf720d_r1_20261129"
-rev = "14bff2bcde3c5643b73eabcc090b352335072bfe"
-observed_at = 1796695427
-detail = """
-exit 101: 1s
-
-   Compiling blastguard v0.2.1512 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c6019131/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.16s
-     Running tests/verifier_badf720d_r1_20261129.rs (target/debug/deps/verifier_badf720d_r1_20261129-6e266f1890d69311)
-error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r1_20261129`"""
-
-[[task]]
 id = "91c57b3a"
 title = "blastguard: 2026-12-11 の方針と食い違う古いテストを仕分けて片付ける（510959e9 の続き）"
 project = "/Users/yuki/src/harness"
@@ -62,35 +30,6 @@ exit 101: est result: FAILED. 2 passed; 9 failed; 0 ignored; 0 measured; 0 filte
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.59s
      Running tests/heredoc_safe_reader_line_continuation.rs (target/debug/deps/heredoc_safe_reader_line_continuation-2c5241d1c89f29bd)
 error: test failed, to rerun pass `-p blastguard --test heredoc_safe_reader_line_continuation`"""
-
-[[task]]
-id = "bfe97266"
-title = "fde deliver redaction leak N1: --token --api-key= <word> keeps the word"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "N1. Control in same file (--api-key= sekretD1 alone) passes today. Expect: sekretA4 absent from test-spec.md/test-report.md/traceability.csv."
-created_at = 1797065651
-updated_at = 1797065761
-weight = 0.0
-issue_number = 2102
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2102"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261212_api_key_eq_blank_leak a_secret_flag_then -- --ignored"
-rev = "06d706b4ce9151de101cadb2d7030bb4417f9670"
-observed_at = 1797065757
-detail = """
-exit 101:  in 0.81s
-
-   Compiling fde v0.1.114 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.75s
-     Running tests/backlog_20261212_api_key_eq_blank_leak.rs (target/debug/deps/backlog_20261212_api_key_eq_blank_leak-0057ad3c5c702089)
-error: test failed, to rerun pass `-p fde --test backlog_20261212_api_key_eq_blank_leak`"""
 
 [[task]]
 id = "15fb8900"
@@ -146,35 +85,6 @@ exit 101: fde v0.1.114 (/Users/yuki/src/.harness-worktrees/fde-backlog-1212/crat
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.54s
      Running tests/backlog_20261212_gate_forget_worktree_and_text.rs (target/debug/deps/backlog_20261212_gate_forget_worktree_and_text-6b54ae2caa6a69a2)
 error: test failed, to rerun pass `-p fde --test backlog_20261212_gate_forget_worktree_and_text`"""
-
-[[task]]
-id = "573d0e44"
-title = "fde: split one target's requirements across sessions (claim lease, holder-only evidence, cross-session batch barrier, single finalizer)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p1"]
-touched_files = []
-status = "pending"
-notes = "User decision 2026-12-12: 「つくるので次の課題として」. Pieces: (1) per-requirement claim 'fde run claim --req ID [TARGET]', lease with expiry tied to holder session heartbeat; fde run next parallel lists exclude other sessions' claims; second claim from another session refused. (2) only the claim holder may record fde evidence for that requirement; undeterminable holder refused. (3) only the registering session (or a session-master) runs final confirmation, merge, push; fde-parallel batch barrier (nobody moves target root while an evidence CMD runs) enforced across sessions, not prose. RED test covers piece 1 only; session id env CLAUDE_CODE_SESSION_ID. Pieces 2 and 3 need own RED tests."
-created_at = 1797072955
-updated_at = 1797073044
-weight = 0.0
-issue_number = 2106
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2106"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_multisession_claim_red -- --ignored"
-rev = "65fb90ef65b06a443c514ffa461a1efd8b68e024"
-observed_at = 1797073041
-detail = """
-exit 101: d; 0 filtered out; finished in 0.58s
-
-   Compiling fde v0.1.125 (/Users/yuki/src/.harness-worktrees/fde-claim-red/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.33s
-     Running tests/backlog_multisession_claim_red.rs (target/debug/deps/backlog_multisession_claim_red-47bbcf50558556f8)
-error: test failed, to rerun pass `-p fde --test backlog_multisession_claim_red`"""
 
 [[task]]
 id = "34bd687e"
@@ -1012,34 +922,3 @@ exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run �
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running tests/sandbox_scope.rs (target/debug/deps/sandbox_scope-b15d5f466f289be3)
 error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
-
-[[task]]
-id = "aace8df4"
-title = "session-master verify3_0_1_7_plain: 7 control_cd_* / control_pushd_main_merge tests fail on main (pre-existing, seen 2026-12-15)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p1"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797280602
-updated_at = 1797280602
-weight = 0.0
-issue_number = 2155
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2155"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p session-master --test verify3_0_1_7_plain"
-rev = "96ae76379e0c9e55a8b648510ef32770ded04454"
-observed_at = 1797280602
-detail = """
-exit 101: _wt_then_or_merge
-    control_pushd_main_merge
-
-test result: FAILED. 74 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.52s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
-     Running tests/verify3_0_1_7_plain.rs (target/debug/deps/verify3_0_1_7_plain-047e0305ba8f7f43)
-error: test failed, to rerun pass `-p session-master --test verify3_0_1_7_plain`"""

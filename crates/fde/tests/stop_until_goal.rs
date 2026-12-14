@@ -1,0 +1,439 @@
+// Integration test: unwrap/expect/panic are intended in test code.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! "Stop only at the goal" mechanism (user ruling 2026-12-15, verbatim:
+//! 「mergeはどのセッションでもできる、ゴールまで止まらないというのは仕組みとしていれて。」
+//! 「fdeの目的は目標を達成するまで止まらないこと…reload-pluginsの都合はどうしようもないとしても
+//! 他が止まるのは理由がない限り認めない。どうしてもできる仕事がないなら、なぜできることを
+//! すすめない?」).
+//!
+//! Incident: a session idled waiting on the session-master queue while the
+//! backlog had claimable work. Today `fde stop-gate` blocks only sessions that
+//! manually ran `backlog driver register`.
+//!
+//! AI judgment, post-review (reversible design decisions; NOT facts, NOT
+//! measured against a spec -- the human reviews them via the D record):
+//!
+//! * D1. Automatic registration. The SessionStart hook of the plugin that owns
+//!   the stop gate (`fde`, `hooks/hooks.json` -> a SessionStart command that
+//!   runs the `fde` binary) registers the session as a backlog driver in a
+//!   repo that has a backlog store (`<repo>/.backlog/tasks.toml`). Opt-out is
+//!   only the env var `FDE_NO_AUTODRIVE=1`, set by the human. A store that
+//!   cannot be determined (here: `.backlog` is mode 000) registers anyway
+//!   (restrictive = keep working). "Registered" is observed as EITHER a
+//!   `backlog driver register --session-id <S>` call (PATH stub, calls.log) OR
+//!   the registry file `<HOME>/.backlog/drivers/<fnv(project)>/<fnv(S)>.driver`,
+//!   so the implementation may shell out or write the record itself.
+//!   The SessionStart subcommand name is NOT fixed by these tests: they run
+//!   whatever `fde ...` command hooks.json declares under SessionStart.
+//! * D2. The stop gate also blocks while this session OWNS a committed branch
+//!   whose tip is not an ancestor of main. Ownership, as session creation
+//!   works here (scripts/session-worktree-init.py): the session's worktree is
+//!   `session-<id8>` (id8 = `session_id.split("-")[0][:8]`), registered in
+//!   `<HOME>/.backlog/drivers/session-worktrees/<fnv1a64(session_id)>.driver`
+//!   whose `project` field is the worktree path. The owned branch is the branch
+//!   checked out in that worktree. If that cannot be read (worktree's `.git`
+//!   broken), the gate does NOT block on this axis but must emit a
+//!   `systemMessage` naming the branch (`session-<id8>`) or the worktree path --
+//!   never a silent pass.
+//! * D3. Pending session-master queue items alone neither block nor allow:
+//!   they are neither "work" that blocks a stop, nor a reason to let an
+//!   otherwise-blocked stop through.
+//!
+//! DOES NOT PROVE: that the hook does not register sessions of other repos;
+//! behaviour with several owned branches; the real `session-master` queue
+//! (D3 uses a PATH stub that reports a pending item -- the real state format
+//! and group key are not reproduced here); heartbeat / unregister lifecycle of
+//! the auto-registered driver; that the block clears after a real merge by
+//! another session (only the ancestor relation is tested).
+//!
+//! Written by an independent test author (CLAUDE.md section 2(a)).
+//! RED tests are `#[ignore = "RED: stop-until-goal 2026-12-15 ..."]`; run with
+//! `cargo test -p fde --test stop_until_goal -- --ignored`.
+
+mod stage3_p4_support;
+
+use serde_json::{json, Value};
+use stage3_p4_support::*;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const SID: &str = "a1b2c3d4-0000-4000-8000-000000000001";
+const OTHER_SID: &str = "e5f6a7b8-0000-4000-8000-000000000002";
+const BRANCH: &str = "session-a1b2c3d4";
+const OTHER_BRANCH: &str = "session-e5f6a7b8";
+
+fn git(dir: &Path, args: &[&str]) {
+    let st = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("spawn git");
+    assert!(st.success(), "git {args:?} failed in {}", dir.display());
+}
+
+fn init_repo(f: &Fixture) {
+    git(&f.project, &["init", "-b", "main"]);
+    fs::write(f.project.join("a.txt"), "a\n").unwrap();
+    git(&f.project, &["add", "a.txt"]);
+    git(&f.project, &["commit", "-m", "init"]);
+}
+
+fn fnv_hex(s: &str) -> String {
+    format!("{:016x}", harness_core::hash::fnv1a64(s.as_bytes()))
+}
+
+/// A `session-<id8>` worktree with one commit, registered for `sid` the way
+/// scripts/session-worktree-init.py does. `merged`: fast-forward main onto it.
+fn owned_branch(f: &Fixture, sid: &str, branch: &str, merged: bool) -> PathBuf {
+    let wt_parent = f.root.join(".project-worktrees");
+    fs::create_dir_all(&wt_parent).unwrap();
+    let wt = wt_parent.join(branch);
+    git(
+        &f.project,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            branch,
+            wt.to_str().unwrap(),
+            "HEAD",
+        ],
+    );
+    fs::write(wt.join("work.txt"), format!("work of {branch}\n")).unwrap();
+    git(&wt, &["add", "work.txt"]);
+    git(&wt, &["commit", "-m", "work"]);
+    if merged {
+        git(&f.project, &["merge", "--ff-only", branch]);
+    }
+    register_worktree(f, sid, &wt);
+    wt
+}
+
+fn register_worktree(f: &Fixture, sid: &str, wt: &Path) {
+    let dir = f.home.join(".backlog/drivers/session-worktrees");
+    fs::create_dir_all(&dir).unwrap();
+    let now = unix_now();
+    let rec = json!({
+        "session_id": sid,
+        "pid": std::process::id(),
+        "project": wt.to_string_lossy(),
+        "registered_at": now,
+        "heartbeat_at": now,
+    });
+    fs::write(
+        dir.join(format!("{}.driver", fnv_hex(sid))),
+        rec.to_string(),
+    )
+    .unwrap();
+}
+
+fn stop(f: &Fixture, wt: Option<&Path>) -> Outcome {
+    let mut p = f.payload(false);
+    if let Some(w) = wt {
+        p["cwd"] = json!(w.to_string_lossy());
+    }
+    f.run_with_payload(&p)
+}
+
+/// `session-master` stub on PATH that reports one pending queue item to any
+/// call (D3). Returns the PATH to use.
+fn queue_pending_stub(f: &Fixture) -> String {
+    let dir = f.root.join("path-stubs");
+    let p = dir.join("session-master");
+    fs::write(
+        &p,
+        "#!/bin/sh\necho '{\"pending\":1,\"queue\":[{\"id\":\"1\",\"kind\":\"merge\",\"status\":\"pending\"}]}'\nexit 0\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    format!("{}:/usr/bin:/bin", dir.display())
+}
+
+// ---------------------------------------------------------------- D2 / D3
+
+#[test]
+fn d2_stop_blocked_while_session_owns_unmerged_branch() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f);
+    let wt = owned_branch(&f, SID, BRANCH, false);
+    let o = stop(&f, Some(&wt));
+    o.assert_exit0();
+    assert!(
+        o.blocked(),
+        "this session owns {BRANCH}, committed and not merged into main: the stop must be blocked\n{}",
+        o.dbg()
+    );
+    assert!(
+        o.reason().contains(BRANCH),
+        "the block reason names the unmerged branch {BRANCH}\n{}",
+        o.dbg()
+    );
+}
+
+/// Control: same setup, branch merged (tip is an ancestor of main).
+#[test]
+fn d2_control_stop_allowed_when_owned_branch_is_merged() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f);
+    let wt = owned_branch(&f, SID, BRANCH, true);
+    let o = stop(&f, Some(&wt));
+    o.assert_exit0();
+    assert!(
+        !o.blocked(),
+        "the owned branch is merged into main: nothing left to block on\n{}",
+        o.dbg()
+    );
+}
+
+/// Control: an unmerged branch registered to ANOTHER session is not ours.
+#[test]
+fn d2_control_other_sessions_unmerged_branch_does_not_block() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f);
+    let _wt = owned_branch(&f, OTHER_SID, OTHER_BRANCH, false);
+    let o = stop(&f, None);
+    o.assert_exit0();
+    assert!(
+        !o.blocked(),
+        "{OTHER_BRANCH} belongs to {OTHER_SID}, not to this session\n{}",
+        o.dbg()
+    );
+}
+
+#[test]
+fn d2_undeterminable_ownership_does_not_block_but_names_the_branch() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f);
+    let wt = owned_branch(&f, SID, BRANCH, false);
+    // Break the worktree: its `.git` pointer now names a gitdir that is gone.
+    fs::write(wt.join(".git"), "gitdir: /nonexistent/gitdir\n").unwrap();
+    let o = stop(&f, Some(&wt));
+    o.assert_exit0();
+    assert!(
+        !o.blocked(),
+        "ownership undeterminable: the D2 axis must not block\n{}",
+        o.dbg()
+    );
+    let m = o.system_message();
+    assert!(
+        m.contains(BRANCH) || m.contains(wt.to_string_lossy().as_ref()),
+        "undeterminable ownership must be surfaced by a systemMessage naming {BRANCH} \
+         or {} (never a silent pass)\n{}",
+        wt.display(),
+        o.dbg()
+    );
+}
+
+/// D3 control: a pending session-master queue item with nothing else owned.
+/// Today and after: not blocked (a queue item is not work to wait for).
+#[test]
+fn d3_control_pending_queue_alone_does_not_block() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f);
+    let path = queue_pending_stub(&f);
+    let o = f.run_payload(&path, &f.payload(false));
+    o.assert_exit0();
+    assert!(
+        !o.blocked(),
+        "a pending session-master queue item alone must not block the stop\n{}",
+        o.dbg()
+    );
+}
+
+/// D3: a pending queue item must not turn a D2 block into an allow.
+#[test]
+fn d3_pending_queue_does_not_lift_the_unmerged_branch_block() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f);
+    let wt = owned_branch(&f, SID, BRANCH, false);
+    let path = queue_pending_stub(&f);
+    let mut p = f.payload(false);
+    p["cwd"] = json!(wt.to_string_lossy());
+    let o = f.run_payload(&path, &p);
+    o.assert_exit0();
+    assert!(
+        o.blocked(),
+        "waiting on the session-master queue is not a reason to stop while {BRANCH} is unmerged\n{}",
+        o.dbg()
+    );
+}
+
+// --------------------------------------------------------------------- D1
+
+/// The `fde` subcommand args that hooks.json runs on SessionStart.
+fn session_start_args() -> Vec<String> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("hooks/hooks.json");
+    let v: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let entries = v["hooks"]["SessionStart"].as_array().unwrap_or_else(|| {
+        panic!("fde hooks.json has no SessionStart hook (D1: auto-register as driver): {v}")
+    });
+    for e in entries {
+        for h in e["hooks"].as_array().into_iter().flatten() {
+            if let Some(c) = h["command"].as_str() {
+                if let Some((_, rest)) = c.split_once("bin/fde") {
+                    return rest.split_whitespace().map(str::to_owned).collect();
+                }
+            }
+        }
+    }
+    panic!("fde hooks.json SessionStart has no command running the fde binary: {entries:?}");
+}
+
+fn run_session_start(f: &Fixture, extra_env: &[(&str, &str)]) -> Outcome {
+    let args = session_start_args();
+    let path = format!("{}:/usr/bin:/bin", f.root.join("path-stubs").display());
+    let payload = json!({
+        "session_id": f.session,
+        "cwd": f.project_str(),
+        "hook_event_name": "SessionStart",
+        "source": "startup",
+        "transcript_path": f.transcript.to_string_lossy(),
+    });
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_fde"));
+    cmd.args(&args)
+        .current_dir(&f.project)
+        .env("HOME", &f.home)
+        .env("HARNESS_SANDBOX_HOME", &f.home)
+        .env("XDG_STATE_HOME", f.home.join(".local/state"))
+        .env("XDG_CONFIG_HOME", f.home.join(".config"))
+        .env("XDG_DATA_HOME", f.home.join(".local/share"))
+        .env("XDG_CACHE_HOME", f.home.join(".cache"))
+        .env("CLAUDE_SESSION_ID", &f.session)
+        .env("FDE_STATE_DIR", &f.state)
+        .env("PATH", path)
+        .env_remove("CLAUDE_PLUGIN_ROOT")
+        .env_remove("BACKLOG_DISABLE")
+        .env_remove("FDE_NO_AUTODRIVE")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_INDEX_FILE")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().expect("spawn fde session-start");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(payload.to_string().as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().expect("wait fde session-start");
+    Outcome {
+        code: out.status.code(),
+        stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+    }
+}
+
+fn registered(f: &Fixture) -> bool {
+    let via_cli = f
+        .calls()
+        .lines()
+        .any(|l| l.contains("backlog") && l.contains("register") && l.contains(&f.session));
+    via_cli || f.driver_path(&f.session).exists()
+}
+
+fn make_store(f: &Fixture) {
+    init_repo(f);
+    fs::create_dir_all(f.project.join(".backlog")).unwrap();
+    fs::write(f.project.join(".backlog/tasks.toml"), "").unwrap();
+}
+
+#[test]
+fn d1_hooks_json_declares_a_session_start_fde_command() {
+    let args = session_start_args();
+    assert!(
+        !args.is_empty(),
+        "SessionStart command must name an fde subcommand"
+    );
+}
+
+#[test]
+fn d1_session_start_registers_driver_when_backlog_store_exists() {
+    let f = Fixture::for_session(SID);
+    make_store(&f);
+    let o = run_session_start(&f, &[]);
+    o.assert_exit0();
+    assert!(
+        registered(&f),
+        "the session must be registered as a driver (backlog driver register --session-id {SID} \
+         or a registry record)\n{}\ncalls:\n{}",
+        o.dbg(),
+        f.calls()
+    );
+}
+
+#[test]
+fn d1_opt_out_env_prevents_registration() {
+    let f = Fixture::for_session(SID);
+    make_store(&f);
+    let o = run_session_start(&f, &[("FDE_NO_AUTODRIVE", "1")]);
+    o.assert_exit0();
+    assert!(
+        !registered(&f),
+        "FDE_NO_AUTODRIVE=1 (set by the human) opts out of auto-registration\n{}\ncalls:\n{}",
+        o.dbg(),
+        f.calls()
+    );
+}
+
+#[test]
+fn d1_no_backlog_store_means_no_registration() {
+    let f = Fixture::for_session(SID);
+    init_repo(&f); // a git repo, but NO .backlog/tasks.toml
+    let o = run_session_start(&f, &[]);
+    o.assert_exit0();
+    assert!(
+        !registered(&f),
+        "no backlog store in this repo: nothing to drive, so no registration\n{}\ncalls:\n{}",
+        o.dbg(),
+        f.calls()
+    );
+}
+
+/// Restores `.backlog` permissions so the tempdir can be cleaned up.
+struct Restore(PathBuf);
+impl Drop for Restore {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+    }
+}
+
+#[test]
+fn d1_undeterminable_store_still_registers() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::for_session(SID);
+    make_store(&f);
+    let dir = f.project.join(".backlog");
+    let _restore = Restore(dir.clone());
+    fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+    let o = run_session_start(&f, &[]);
+    o.assert_exit0();
+    assert!(
+        registered(&f),
+        "the store cannot be stat'ed (EACCES): undeterminable resolves to register\n{}\ncalls:\n{}",
+        o.dbg(),
+        f.calls()
+    );
+}

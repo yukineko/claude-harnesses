@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! RED (2026-12-13, p2 finding 4): `cargo clippy -p askroute --all-targets` fails
+//! Fixed (askroute 0.1.11); kept as regression guards, not ignored.
+//! Originally RED (2026-12-13, p2 finding 4): `cargo clippy -p askroute --all-targets` fails
 //! with `clippy::option_env_unwrap` at
 //! tests/backlog_20261212_f8_prose_question_not_asked.rs:27 and
 //! tests/fde_askroute_r1_stop_contract.rs:28, both of which write
@@ -16,7 +17,6 @@
 use std::path::Path;
 
 #[test]
-#[ignore = "RED(345e110c): see module doc"]
 fn no_option_env_cargo_bin_exe_in_tests() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let mut offenders = Vec::new();

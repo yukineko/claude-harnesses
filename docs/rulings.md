@@ -585,17 +585,17 @@ Content moved to repo `docs/repo-operations.md:500` (merge 7bc714d04, 2026-12-13
 
 Index of other dated rulings index (moved verbatim from MEMORY.md on 2026-12-13 to keep the loaded index small).
 
-- [rulings 2026-11-30 worktree rm + python -ic](rulings-20261130-worktree-rm-python-ic.md) — other-session worktree rm stays Allow (873651b9); main-tree via symlink/.. still not; python3 -ic Allow
-- [model policy table (2026-12-06)](ruling-20261206-model-policy.md) — one harness_core table; sonnet implementer → opus verifier always; failure → replan → user; fugu clamps to sonnet
-- [test strategy (2026-12-06)](ruling-20261206-test-strategy.md) — tests serve implementation; changed-only; aggregate once at completion; gate stops redundant runs
-- [process gates don't stop (2026-12-06)](ruling-20261206-process-gates-dont-stop.md) — tdd proof rerun, same-run trailer, stale GREEN auto re-run, mid-run main merge allowed (revokes 11-08/11-14)
-- [Ask learning restore (2026-12-06)](ruling-20261206-ask-learning-restore.md) — final overlay starves learner; relayed re-run = real Ask + batch review; undetermined → resolver work, not learned as-is
-- [pytest proofs need -rA (2026-12-06)](ruling-20261206-pytest-proof-ra.md) — per-test nodeid map for merge_proof (f); no -rA = undetermined
-- [weakening: template-named helper edit blocks (2026-12-06)](ruling-20261206-weakening-template-helper-block.md) — F3d wins; 3 old fnbody tests re-anchored to block; real edits via ack
-- [discard unneeded gates (2026-12-08)](ruling-20261208-discard-unneeded-gates.md) — audit-driven: delete 14 gates/rules (dollar ban, relay, former-Ask deny, heredoc text, tdd/donegate/testscope/maintree Stop…); keep cargo-check, answerlang, destructive, system harm
-- [macro test file delete ack (2026-12-12)](ruling-20261212-macro-file-delete-ack.md) — check-test-weakening: ack route for whole macro file deletion replaced by a file with all test names; not a safe shape
-- [F8 vocab + A5 consent (2026-12-12)](ruling-20261212-f8-vocab-a5-consent.md) — askroute: minimal data vocabulary OK; non-autonomous Phase 3 consent AI-resolvable, old invariant re-anchored
-- [push + final confirmation delegated to AI (2026-12-13)](ruling-20261213-push-delegated-to-ai.md) — no 同意する, no human push Ask; AI decides, human reviews afterwards (O-records); run fde-push-delegate
+- [rulings 2026-11-30 worktree rm + python -ic](rulings-blastguard.md#rulings-20261130-worktree-rm-python-ic) — other-session worktree rm stays Allow (873651b9); main-tree via symlink/.. still not; python3 -ic Allow
+- [model policy table (2026-12-06)](#ruling-20261206-model-policy) — one harness_core table; sonnet implementer → opus verifier always; failure → replan → user; fugu clamps to sonnet
+- [test strategy (2026-12-06)](#ruling-20261206-test-strategy) — tests serve implementation; changed-only; aggregate once at completion; gate stops redundant runs
+- [process gates don't stop (2026-12-06)](#ruling-20261206-process-gates-dont-stop) — tdd proof rerun, same-run trailer, stale GREEN auto re-run, mid-run main merge allowed (revokes 11-08/11-14)
+- [Ask learning restore (2026-12-06)](rulings-blastguard.md#ruling-20261206-ask-learning-restore) — final overlay starves learner; relayed re-run = real Ask + batch review; undetermined → resolver work, not learned as-is
+- [pytest proofs need -rA (2026-12-06)](#ruling-20261206-pytest-proof-ra) — per-test nodeid map for merge_proof (f); no -rA = undetermined
+- [weakening: template-named helper edit blocks (2026-12-06)](#ruling-20261206-weakening-template-helper-block) — F3d wins; 3 old fnbody tests re-anchored to block; real edits via ack
+- [discard unneeded gates (2026-12-08)](rulings-blastguard.md#ruling-20261208-discard-unneeded-gates) — audit-driven: delete 14 gates/rules (dollar ban, relay, former-Ask deny, heredoc text, tdd/donegate/testscope/maintree Stop…); keep cargo-check, answerlang, destructive, system harm
+- [macro test file delete ack (2026-12-12)](rulings-blastguard.md#ruling-20261212-macro-file-delete-ack) — check-test-weakening: ack route for whole macro file deletion replaced by a file with all test names; not a safe shape
+- [F8 vocab + A5 consent (2026-12-12)](rulings-blastguard.md#ruling-20261212-f8-vocab-a5-consent) — askroute: minimal data vocabulary OK; non-autonomous Phase 3 consent AI-resolvable, old invariant re-anchored
+- [push + final confirmation delegated to AI (2026-12-13)](#ruling-20261213-push-delegated-to-ai) — no 同意する, no human push Ask; AI decides, human reviews afterwards (O-records); run fde-push-delegate
 
 ### scope-and-standing-rulings
 

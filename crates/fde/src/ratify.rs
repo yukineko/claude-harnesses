@@ -578,6 +578,28 @@ fn reg_name_os() -> std::ffi::OsString {
     std::ffi::OsString::from(REGISTRATION_FILE)
 }
 
+/// The registration time (unix seconds) of `target`, for `fde run stall`
+/// (fde-t8). `Undetermined` when the target is not registered, the
+/// registration cannot be read, or it has no readable `registered_at` (a
+/// missing or non-integer value is not a time, never a default).
+#[track_caller]
+pub fn registered_at_secs(target: &ResolvedTarget, state_dir: &Path) -> Determination<u64> {
+    match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => match r.registered_at {
+            Some(t) => Determination::known(t),
+            None => Determination::undetermined(format!(
+                "the registration of {} has no readable registered_at, so the idle time cannot be counted",
+                target.root.display()
+            )),
+        },
+        Determination::Known(None) => Determination::undetermined(format!(
+            "target {} is not registered (run `fde begin` first)",
+            target.root.display()
+        )),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
 fn read_registration(
     target: &ResolvedTarget,
     state_dir: &Path,

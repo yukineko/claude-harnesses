@@ -26,7 +26,6 @@ fn plant_ignore(f: &Fixture, rel: &str, reason: &str) {
 }
 
 #[test]
-#[ignore = "RED(339488f5): done accepts a stale RED ignore"]
 fn done_refuses_while_red_paren_ignore_remains() {
     let f = Fixture::new("stale-red-paren");
     let (rev, id) = setup(&f);
@@ -47,7 +46,6 @@ fn done_refuses_while_red_paren_ignore_remains() {
 }
 
 #[test]
-#[ignore = "RED(339488f5): done accepts a stale RED ignore"]
 fn done_refuses_while_red_colon_ignore_remains_under_scripts() {
     let f = Fixture::new("stale-red-colon");
     let (rev, id) = setup(&f);

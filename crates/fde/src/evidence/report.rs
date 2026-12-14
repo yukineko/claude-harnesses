@@ -281,6 +281,13 @@ pub fn report_with(
         }
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     }
+    // fde-a3: the regression baseline is judged inside the report, so every
+    // consumer of the verdict (stop gate, push grant, deliver, postreview,
+    // intake done) gets the same answer.
+    let bl = super::baseline::section(target, state_dir, &spec, not_red_green.is_empty(), mk);
+    out.push('\n');
+    out.push_str(&bl.text);
+    let baseline_finding = bl.finding;
     let verdict = if not_red_green.is_empty() {
         Verdict::from_findings(Vec::new())
     } else {
@@ -291,6 +298,15 @@ pub fn report_with(
             ev.states.len(),
             not_red_green.join("; ")
         ))
+    };
+    // Priority (spec A9): undetermined beats everything (exit 2); a regression
+    // turns only a Clean report into Violation; an existing Violation stays.
+    let verdict = match (baseline_finding, verdict) {
+        (super::baseline::Finding::Undetermined(why), _) => {
+            Verdict::undetermined(format!("report: regression baseline undetermined: {why}"))
+        }
+        (super::baseline::Finding::Regression(why), Verdict::Clean(_)) => Verdict::violation(why),
+        (_, v) => v,
     };
     // fde-delegate-all R7: no final confirmation. A finished DELEGATED target
     // is complete; the human reviews afterwards and nothing waits on them.

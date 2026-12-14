@@ -110538,3 +110538,60 @@ rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "86dcc59a"
+title = "overwatch begin misses overlap with legacy absolute scope into a sibling worktree"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "peer scope normalize failure falls back to raw text so Known(false) overlap; leases from before 0.2.140. Should refuse or report scope_undeclared."
+created_at = 1797082204
+updated_at = 1797283871
+weight = 0.0
+issue_number = 2110
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2110"
+issue_closed_at = 1797283873
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree"
+rev = "1a44acec7fe0ac038c2bba134e204f7d8544fc36"
+observed_at = 1797082204
+detail = """
+exit 101: Users/yuki/src/.harness-worktrees/p2-file/crates/overwatch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.02s
+     Running tests/backlog_20261212_legacy_abs_scope_sibling_worktree.rs (target/debug/deps/backlog_20261212_legacy_abs_scope_sibling_worktree-2ea628a74540cd13)
+error: test failed, to rerun pass `-p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p overwatch --test backlog_20261212_legacy_abs_scope_sibling_worktree"
+exit = 0
+passed = 1
+rev = "5f9e1b7b1f04b6f7a1a0f08654d1452a726330a2"
+observed_at = 1797283864
+output_digest = "sha256:508e3bde8f2577eb31ab199777f4acbc1c56e125d71aae9cc57199ee785fdc26"
+excerpt = """
+
+running 1 test
+test legacy_absolute_scope_into_sibling_worktree_is_not_silently_disjoint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+   Compiling overwatch v0.2.146 (/Users/yuki/src/.harness-worktrees/fix-86dcc59a/crates/overwatch)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.88s
+     Running tests/backlog_20261212_legacy_abs_scope_sibling_worktree.rs (target/debug/deps/backlog_20261212_legacy_abs_scope_sibling_worktree-cf98fb1eeb3b5e08)
+"""
+
+[task.closure.red]
+rev = "8f984bd955b8f260a65e354d395052a50f26f0fd"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

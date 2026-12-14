@@ -204,6 +204,13 @@ fde intake done [TARGET]
 `backlog done` を直接使うのではなく、必ず `fde intake done` を使う（report が 0 でなければ fde 側が閉じない）。
 0 にならない課題は理由を書いて `backlog fail` し、次へ進む。
 
+閉じた後の書き戻しも `fde intake done` が受け持つ（自分で呼ばない）:
+
+- 課題の tag が `hyp:<ID>` なら、`hypothesis await-measurement <ID> --run <spec id>` が呼ばれ、その仮説は「出荷済み・未計測」になる。計測は後で `hypothesis measure <ID>` が行う。
+- tag が `compass` なら、`compass suggest-verdict` の提案を使って `compass outcome` が記録される。
+- 書き込み先を判定できないとき（tags が読めない・`hyp:` の ID が空・実行ファイルや charter が見つからない）は、`backlog done` の前に exit 2 で止まる。
+- `backlog done` の後で書き戻しだけが失敗したときも exit 2 になる。課題は既に done 済みなので、`backlog fail` や再 claim をせず、stderr に出た手動コマンドをそのまま実行して補う。
+
 ### 3-5. 継続の判定 — 止め方は `fde stop-gate` が決める
 
 停止は LLM の判断ではなく、Stop hook の `fde stop-gate` が決める。止めてよいのは次の出口だけ:

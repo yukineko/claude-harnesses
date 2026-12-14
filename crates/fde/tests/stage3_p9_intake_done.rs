@@ -62,6 +62,7 @@ fn intaken(reqs: &[(&str, &str)]) -> (Engagement, Stub) {
     let e = typed_engagement(reqs);
     let s = Stub::new();
     s.next_returns(TASK);
+    s.with_empty_tags();
     let out = run(
         &s,
         true,
@@ -179,6 +180,7 @@ fn unratified_target_is_exit_1_backlog_untouched() {
     let e = typed_engagement(&[("R1", "first")]);
     let s = Stub::new();
     s.next_returns(TASK);
+    s.with_empty_tags();
     let out = run(
         &s,
         true,

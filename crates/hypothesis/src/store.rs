@@ -39,6 +39,26 @@ fn artificial_race_delay() {
     }
 }
 
+/// `await-measurement` was asked to move a validated or rejected hypothesis.
+#[derive(Debug)]
+pub struct AlreadyDecided {
+    pub id: String,
+    pub status: Status,
+}
+
+impl std::fmt::Display for AlreadyDecided {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "hypothesis {} is already {:?}; await-measurement refuses to overwrite a decided \
+             hypothesis (state unchanged)",
+            self.id, self.status
+        )
+    }
+}
+
+impl std::error::Error for AlreadyDecided {}
+
 // ── Store ─────────────────────────────────────────────────────────────────────
 
 pub struct Store {
@@ -298,12 +318,22 @@ impl Store {
     /// deliverable has shipped but no measurement has been taken yet. This is
     /// deliberately distinct from validation (build != validation) — a human
     /// still has to run validate/reject with evidence after measuring.
+    ///
+    /// A validated or rejected hypothesis is refused with [`AlreadyDecided`]
+    /// and left untouched: a settled conclusion is never overwritten.
     pub fn mark_awaiting_measurement(&mut self, id: &str, run_id: Option<String>) -> Result<()> {
         let h = self
             .hypotheses
             .iter_mut()
             .find(|h| h.id == id)
             .ok_or_else(|| anyhow::anyhow!("hypothesis not found: {id}"))?;
+        if matches!(h.status, Status::Validated | Status::Rejected) {
+            return Err(AlreadyDecided {
+                id: id.to_string(),
+                status: h.status.clone(),
+            }
+            .into());
+        }
         h.status = Status::AwaitingMeasurement;
         h.condukt_run = run_id;
         let now = now_iso();
@@ -311,6 +341,27 @@ impl Store {
         // about the most recent shipment, not the first.
         h.shipped_at = Some(now.clone());
         h.updated_at = now;
+        self.save()
+    }
+
+    /// A copy of one hypothesis (the measure command reads it, releases the
+    /// lock, runs its command, then re-reads and compares).
+    pub fn get(&self, id: &str) -> Option<Hypothesis> {
+        self.hypotheses.iter().find(|h| h.id == id).cloned()
+    }
+
+    /// Record the outcome of `hypothesis measure`: set `status` (Validated or
+    /// Rejected) and append `evidence`. Unlike `validate`/`reject` this keeps the
+    /// `condukt_run` that `await-measurement --run` stored.
+    pub fn record_measured(&mut self, id: &str, status: Status, evidence: String) -> Result<()> {
+        let h = self
+            .hypotheses
+            .iter_mut()
+            .find(|h| h.id == id)
+            .ok_or_else(|| anyhow::anyhow!("hypothesis not found: {id}"))?;
+        h.status = status;
+        h.evidence.push(evidence);
+        h.updated_at = now_iso();
         self.save()
     }
 

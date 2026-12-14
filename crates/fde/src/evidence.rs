@@ -1606,7 +1606,7 @@ mod ledger_read;
 mod tdd_oracle;
 mod witness;
 use ledger_read::{read_ledger, read_ledger_judging};
-pub use witness::red_witness;
+pub use witness::{green_summary, red_witness};
 mod baseline;
 pub use baseline::record_baseline;
 mod progress;

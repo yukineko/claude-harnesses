@@ -201,6 +201,7 @@ use crate::delegate::{self, RatifyMode};
 use crate::ratify;
 use crate::target::{self, ResolvedTarget};
 
+mod push_toml;
 mod transfer;
 
 /// Tools whose path is in `tool_input.file_path`.
@@ -210,7 +211,12 @@ const FILE_PATH_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit"];
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Request {
     /// A file-editing tool acting on `path` (absolute, not yet canonicalized).
-    Edit { tool: String, path: PathBuf },
+    Edit {
+        tool: String,
+        path: PathBuf,
+        /// The payload spelled the path relative to the cwd (`path` is the cwd-joined form).
+        relative: bool,
+    },
     /// A Bash command run in `cwd` (absolute, not yet canonicalized).
     Bash { cwd: PathBuf, command: String },
     /// A tool this gate does not judge.
@@ -261,6 +267,7 @@ fn parse(payload: &str) -> Determination<Request> {
                 ))
             }
         };
+        let relative = !raw.is_absolute();
         let path = if raw.is_absolute() {
             raw
         } else {
@@ -274,7 +281,11 @@ fn parse(payload: &str) -> Determination<Request> {
                 }
             }
         };
-        return Determination::known(Request::Edit { tool, path });
+        return Determination::known(Request::Edit {
+            tool,
+            path,
+            relative,
+        });
     }
     if tool == "Bash" {
         let command = match input.and_then(|i| i.get("command")).and_then(Value::as_str) {
@@ -1589,7 +1600,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                  it cannot tell whether {tool} edits one"
             ))
         }
-        Request::Edit { tool, path } => match canonical_lenient(&path) {
+        Request::Edit { tool, path, .. } => match canonical_lenient(&path) {
             Determination::Known(p) => Checked::Path {
                 tool,
                 path: p,
@@ -1795,9 +1806,10 @@ fn gone_target_is_foreign(
 ///
 /// `None` means "not a state-dir touch": the ordinary steps run.
 fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
+    let spelled_relative = matches!(req, Request::Edit { relative: true, .. });
     let checked = match req {
         Request::Other { .. } => return None,
-        Request::Edit { tool, path } => match canonical_lenient(path) {
+        Request::Edit { tool, path, .. } => match canonical_lenient(path) {
             Determination::Known(p) => Checked::Path {
                 tool: tool.clone(),
                 path: p,
@@ -1816,21 +1828,32 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
             Determination::Undetermined(why) => return Some(why.into_verdict()),
         },
     };
-    if let Some(v) = guard_area(&checked, state) {
-        return Some(v);
-    }
-    // R4c: the delegated push grants and the human override live under the
-    // account home (getpwuid), not under FDE_STATE_DIR, so they are guarded
-    // even when the state dir points elsewhere. Undeterminable home: deny.
+    // R4c / fde-t23 R1: the delegated push grants and the human override live under the
+    // account home (getpwuid), not under FDE_STATE_DIR, so they are guarded even when the
+    // state dir points elsewhere. Undeterminable home: deny. `<home>/.fde/push.toml` (exactly
+    // that file, see `push_toml`) is the one file the model may write: it is set aside before
+    // the areas are checked, so it is excepted from the state-dir guard too.
+    let mut checked = checked;
     let Some(home) = harness_core::config::account_home() else {
+        if let Some(v) = guard_area(&checked, state) {
+            return Some(v);
+        }
         return Some(Verdict::undetermined(
             "the account home directory cannot be determined, so the push grant directory and \
-             push.toml cannot be shown to be untouched",
+             the human push override cannot be shown to be untouched",
         ));
     };
+    if let Some(ex) = push_toml::exact(&home) {
+        match push_toml::apply(&mut checked, &ex, spelled_relative) {
+            push_toml::Applied::Exempt => return None,
+            push_toml::Applied::Verdict(v) => return Some(v),
+            push_toml::Applied::Scrubbed | push_toml::Applied::Unchanged => {}
+        }
+    }
     let fde_home = home.join(".fde");
-    guard_area(&checked, &fde_home.join("push-grants"))
-        .or_else(|| guard_area(&checked, &fde_home.join("push.toml")))
+    guard_area(&checked, state)
+        .or_else(|| guard_area(&checked, &fde_home.join("push-grants")))
+        .or_else(|| guard_area(&checked, &fde_home.join("push-human.toml")))
 }
 
 /// One protected path of [`state_dir_guard`]: `Some` when `checked` writes

@@ -366,9 +366,16 @@ main への push の判断も AI に委任される。ただし push は元に�
   `decision` が `push` でない・`author` と `verifier` が同じ・未解決の finding がある・引数との不一致は exit 1(何も書かない)。読めない verdict や git が答えられないときは exit 2。
   `--delegated` なしの `fde push-grant` は exit 1。
 - fde 自身が git の事実を確認する: `ref` は `refs/heads/main`、sha は `git rev-parse refs/heads/main` と一致し全ゼロでない(委任での削除は無い)、remote-tracking ref からの fast-forward。
-- **人間は `<pw_dir>/.fde/push.toml` を一度だけ作り、`remotes = ["<repo url>", ...]` を書く**(URL は完全一致。prefix・host・正規化なし)。
-  push.toml が無い・`remotes` が無い・空のとき、委任 push は拒否される。`push = "human"` を書くと委任 push は常に exit 1(人間専用)。
-  キーが無ければ委任。読めない・未知の値は人間(制限側)。モデルは push.toml も `<pw_dir>/.fde/push-grants` も書けない(gate)。
+- **push してよい remote は `<pw_dir>/.fde/push.toml` の `remotes = ["<repo url>", ...]` に書く**(URL は完全一致。prefix・host・正規化なし)。
+  `push.toml` は gate の対象外で、**モデルが書ける**(2026-12-14 ユーザー裁定。モデルが remote を増やせることは承知のうえ)。
+  push.toml が無い・`remotes` が無い・空のとき、委任 push は拒否される。`push.toml` に `push = "human"` と書いても委任 push は exit 1(人間専用)。
+  キーが無ければ委任。読めない・未知の値は人間(制限側)。`push.toml` は通常ファイルで 64 KiB 以下でなければならず、
+  symlink・FIFO などの非通常ファイル・64 KiB 超は判定不能として拒否される。
+- **人間が確実に止めたいときは `<pw_dir>/.fde/push-human.toml` に `push = "human"` と書く**(人間が自分で作る。
+  例: `printf 'push = "human"\n' > ~/.fde/push-human.toml`)。このファイルはモデルが書けない(gate が拒否する)ので、
+  `push.toml` がどう書かれていても委任 push-grant は exit 1 になる。無ければ上書きなし。読めない・壊れている・通常ファイルでない・
+  64 KiB 超は判定不能として拒否される。gate が保護するのは `<pw_dir>/.fde/push-grants` と `push-human.toml`(と state dir)で、
+  `push.toml` だけが例外としてモデルに書ける。`push.toml` が保護領域への symlink・hardlink になっている書き込みは拒否される。
 - grant を書く前に `overwatch record-finding` で review entry(source `fde-push`、verdict `unverified`)を記録する。`recorded == true` でなければ exit 2 で grant は書かれない。
 - 検証者の別個性は **self-declared** で、fde は強制も観測もできない(verdict の形だけを見る)。review entry にもこの一文が載る。
 - 委任 grant が定常的に出ると、60 minutes の A20 の窓が widen する(`docs/specs/push-grant.md`)。

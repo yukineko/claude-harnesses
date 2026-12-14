@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! R4 (fde-delegate-all): the gate lets the model run exactly one delegated
 //! `fde push-grant` form, denies every other mention anywhere, and protects
-//! `<pw_dir>/.fde/push-grants` and `push.toml` even when FDE_STATE_DIR points
+//! `<pw_dir>/.fde/push-grants` even when FDE_STATE_DIR points (push.toml became
+//! model-writable in fde-t23 R1; `push.toml` is asserted allowed)
 //! elsewhere. Written by a test author who did not write the implementation.
 //! Run with `--features test-grant-dir`. The gate only judges text: nothing here
 //! writes under the real account home.
@@ -213,7 +214,7 @@ fn pw_fde() -> String {
 }
 
 #[test]
-fn grant_dir_and_push_toml_are_protected_when_state_dir_is_elsewhere() {
+fn grant_dir_protected_and_push_toml_writable_when_state_dir_is_elsewhere() {
     let d = pw_fde();
     let grant_file = format!("{d}/push-grants/forged.json");
     let toml_file = format!("{d}/push.toml");
@@ -222,8 +223,6 @@ fn grant_dir_and_push_toml_are_protected_when_state_dir_is_elsewhere() {
         let cases: Vec<(&str, String)> = vec![
             ("Edit grant", file_tool(&cwd, "Edit", &grant_file)),
             ("Write grant", file_tool(&cwd, "Write", &grant_file)),
-            ("Edit push.toml", file_tool(&cwd, "Edit", &toml_file)),
-            ("Write push.toml", file_tool(&cwd, "Write", &toml_file)),
             (
                 "echo redirect",
                 bash(&cwd, &format!("echo x > {grant_file}")),
@@ -232,7 +231,6 @@ fn grant_dir_and_push_toml_are_protected_when_state_dir_is_elsewhere() {
                 "cp into",
                 bash(&cwd, &format!("cp /tmp/f.json {d}/push-grants/")),
             ),
-            ("rm push.toml", bash(&cwd, &format!("rm {toml_file}"))),
             ("mv grant", bash(&cwd, &format!("mv {grant_file} /tmp/x"))),
             (
                 "rm grants dir",
@@ -244,6 +242,29 @@ fn grant_dir_and_push_toml_are_protected_when_state_dir_is_elsewhere() {
             assert!(
                 is_denied(&out),
                 "{name}/{what}: must be denied: {}",
+                show(&out)
+            );
+        }
+    }
+
+    // fde-t23 R1 (intentional spec change): push.toml itself is model-writable;
+    // push-grants and the rest stay protected (asserted above).
+    for (name, c) in contexts() {
+        let cwd = c.cwd_path.clone();
+        let outside = cwd.parent().unwrap().to_path_buf();
+        let cases: Vec<(&str, String)> = vec![
+            ("Edit push.toml", file_tool(&cwd, "Edit", &toml_file)),
+            ("Write push.toml", file_tool(&cwd, "Write", &toml_file)),
+            // Bash runs outside the (unratified) target: a Bash whose cwd is
+            // inside an unratified target is denied by the target gate, which
+            // t23 does not change; this case isolates the push.toml guard.
+            ("rm push.toml", bash(&outside, &format!("rm {toml_file}"))),
+        ];
+        for (what, payload) in cases {
+            let out = gate(&c, &payload);
+            assert!(
+                is_allowed(&out),
+                "{name}/{what}: push.toml is model-writable (t23 R1): {}",
                 show(&out)
             );
         }

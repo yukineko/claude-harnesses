@@ -929,36 +929,6 @@ FAILED scripts/test_backlog_abba6f0d.py::RemainingAdHocResolvers::test_no_plugin
 ========================= 2 failed, 5 passed in 22.40s ========================="""
 
 [[task]]
-id = "f94bc0ff"
-title = "blastguard red_symlink_protected_path_20261204: 3 symlink-to-hooks-dir tests fail (pre-existing 2026-12-14)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "p1",
-    "fail-open",
-]
-touched_files = []
-status = "pending"
-notes = "4 passed / 3 failed (cp_, mv_, tee_through_symlink_to_hooks_dir_is_not_allow) on asklearn-retire2 and on its base; not caused by ask-learn retirement. Test names say a write through a symlink into a hooks dir must not be Allow, so tagged fail-open; undiagnosed (could be a stale fixture vs the mission KEEP list)."
-created_at = 1797246618
-updated_at = 1797281853
-weight = 0.0
-issue_number = 2152
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2152"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test red_symlink_protected_path_20261204"
-rev = "cc9029222d692004f38526fd741275568b4e0d37"
-observed_at = 1797246618
-detail = """
-exit 101:  Compiling blastguard v0.2.1648 (/Users/yuki/src/.harness-worktrees/asklearn-retire2/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.67s
-     Running tests/red_symlink_protected_path_20261204.rs (target/debug/deps/red_symlink_protected_path_20261204-c540ae3d7ebe5fda)
-error: test failed, to rerun pass `-p blastguard --test red_symlink_protected_path_20261204`"""
-
-[[task]]
 id = "3c780b92"
 title = "blastguard lib env_arith_opaque: 2 *_is_unsupported tests fail (pre-existing 2026-12-14)"
 project = "/Users/yuki/src/harness"

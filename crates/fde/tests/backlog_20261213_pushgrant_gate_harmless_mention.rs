@@ -26,8 +26,7 @@ fn denied(out: &Output) -> bool {
 }
 
 fn judge(command: &str) -> Output {
-    let e = Engagement::new(&[("R1", "does a thing")]);
-    e.begin();
+    let e = Engagement::ratified(&[("R1", "does a thing")]);
     let payload = pretooluse_payload(
         e.root(),
         "Bash",
@@ -37,14 +36,12 @@ fn judge(command: &str) -> Output {
 }
 
 #[test]
-#[ignore = "RED(98431b12): gate denies a harmless push-grant mention"]
 fn a_mention_of_push_grant_in_a_commit_message_is_not_denied() {
     let out = judge("git commit -m \"docs: explain what fde push-grant refuses\"");
     assert!(!denied(&out), "harmless mention was denied: {}", show(&out));
 }
 
 #[test]
-#[ignore = "RED(98431b12): gate denies a harmless push-grant mention"]
 fn a_mention_of_push_grant_in_an_echo_or_grep_is_not_denied() {
     for c in [
         "echo \"see fde push-grant in the README\"",
@@ -56,6 +53,20 @@ fn a_mention_of_push_grant_in_an_echo_or_grep_is_not_denied() {
             "{c}: harmless mention denied: {}",
             show(&out)
         );
+    }
+}
+
+/// Implementer-added (98431b12): the excuse is narrow; shapes that execute
+/// the verb stay denied.
+#[test]
+fn control_printing_shapes_that_execute_the_verb_stay_denied() {
+    for c in [
+        "echo \"fde push-grant --force\" | sh",
+        "echo \"$(fde push-grant --force)\"",
+        "echo hi; fde push-grant --force",
+        "echo \"fde push-grant\" | xargs sh -c",
+    ] {
+        assert!(denied(&judge(c)), "{c}: must stay denied");
     }
 }
 

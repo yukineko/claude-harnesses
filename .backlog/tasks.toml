@@ -29,91 +29,6 @@ exit 101:  askroute v0.1.7 (/Users/yuki/src/.harness-worktrees/followups-bd19/cr
 error: test failed, to rerun pass `-p askroute --test backlog_20261213_remaining_work_no_heading`"""
 
 [[task]]
-id = "d99cf306"
-title = "fde: begin from another session overwrites a registered target's owner.json (multisession known gap; owner takeover untested)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "fde-multisession leftover. Known gap stated in commit 297de37f9 (R4): 'begin on an already-registered target overwrites owner.json'. RED: tests/backlog_20261213_begin_overwrites_owner.rs begin_from_another_session_does_not_take_over_a_registered_owner (B's begin exits 0 and owner.json no longer names A; control: owner re-begin stays 0). Existing tests only cover begin over a leftover owner.json WITHOUT registration (multisession_final.rs:377), so the refusal of a non-owner begin is untested. Interpreted as the 'no test that the owner is refused' item; its original text was not found. Fix is out of scope here (ownership moves only through fde run handover)."
-created_at = 1797136034
-updated_at = 1797136034
-weight = 0.0
-issue_number = 2132
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2132"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261213_begin_overwrites_owner -- --ignored"
-rev = "e51b723c3a4c37f1c20e76a3c3d2dc21500096da"
-observed_at = 1797136034
-detail = """
-exit 101: inished in 0.66s
-
-   Compiling fde v0.1.155 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.43s
-     Running tests/backlog_20261213_begin_overwrites_owner.rs (target/debug/deps/backlog_20261213_begin_overwrites_owner-0bfab61fa30e5423)
-error: test failed, to rerun pass `-p fde --test backlog_20261213_begin_overwrites_owner`"""
-
-[[task]]
-id = "f3e711a8"
-title = "fde: holder_tests.rs header over-generalizes 'macOS refuses a sandbox inside a sandbox' (multisession M7; M9 spec wording not in repo)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "fde-multisession verdict7 M7 (CONFIRMED): 'A15 over-generalized macOS refuses ... RESOLVED in spec; holder_tests.rs header wording deferred to p2'. crates/fde/src/evidence/holder_tests.rs:7 still reads 'cannot run where sandbox-exec is nested (macOS refuses a sandbox inside a sandbox)'; observed fact per A15 is that fde's GENERATED outer profile refuses ('sandbox_apply: Operation not permitted', preflight exit 71). RED: tests/backlog_20261213_holder_tests_wording.rs (2 tests, wording only). M9 (spec A15 says 'fde profile' but relayed observation used an fde-shaped hand-made profile) is spec text in the scratchpad, not in the repo: not testable here. M6 (in-process seam test for cmd-runs record creation/removal) is missing coverage, not a failing behaviour: no RED possible."
-created_at = 1797136105
-updated_at = 1797136105
-weight = 0.0
-issue_number = 2133
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2133"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261213_holder_tests_wording -- --ignored"
-rev = "faf057c1c2e517c66ce85d33ab311364dfe00a56"
-observed_at = 1797136105
-detail = """
-exit 101: out; finished in 0.00s
-
-   Compiling fde v0.1.156 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
-     Running tests/backlog_20261213_holder_tests_wording.rs (target/debug/deps/backlog_20261213_holder_tests_wording-2b39a64073432657)
-error: test failed, to rerun pass `-p fde --test backlog_20261213_holder_tests_wording`"""
-
-[[task]]
-id = "98431b12"
-title = "fde gate: the push-grant text deny over-blocks harmless mentions in echo and commit messages (delegate-all F21 / A29)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "fde-delegate-all verdict6 F21 (CONFIRMED, 'defer to backlog p2'): spec A29 says the global deny of the push-grant subcommand is implemented like word_invokes_ask_record (a word scan independent of registered targets); it can over-deny a harmless mention (for example inside a commit message), which is accepted and surfaced as a refusal, not hidden. (A29 quoted without the literal command words: this very notes text was first blocked by the gate, which reproduces the finding.) Observed RED: the gate denies an echo that merely mentions the subcommand and a git commit -m that mentions it, reason 'the Bash command names ... the only form the model may run is exactly one --delegated --verdict PATH URL REF SHA'. Control (a real invocation with --force) stays denied. Restrictive side, so p2 (nuisance, not a bypass). Tests: crates/fde/tests/backlog_20261213_pushgrant_gate_harmless_mention.rs."
-created_at = 1797136142
-updated_at = 1797136142
-weight = 0.0
-issue_number = 2134
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2134"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261213_pushgrant_gate_harmless_mention -- --ignored"
-rev = "8dc0c18e83906e08354bc54ca6a10e83143d1eeb"
-observed_at = 1797136142
-detail = """
-exit 101: ing fde v0.1.157 (/Users/yuki/src/.harness-worktrees/fde-p2/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.41s
-     Running tests/backlog_20261213_pushgrant_gate_harmless_mention.rs (target/debug/deps/backlog_20261213_pushgrant_gate_harmless_mention-28831f7b6ebb4a48)
-error: test failed, to rerun pass `-p fde --test backlog_20261213_pushgrant_gate_harmless_mention`"""
-
-[[task]]
 id = "72e50cf1"
 title = "blastguard: git config --unset/--remove-section/--edit of credential helper is not stopped"
 project = "/Users/yuki/src/harness"
@@ -186,44 +101,6 @@ failures:
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.72s
 
 error: test failed, to rerun pass `-p fde --test backlog_20261214_evidence_author_normalize`"""
-
-[[task]]
-id = "6cc16356"
-title = "fde stop_intent: 'まとめて' matches stop pattern 'とめて'"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797182591
-updated_at = 1797182591
-weight = 0.0
-issue_number = 2144
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2144"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -q -p fde --test backlog_20261214_stop_intent_injected typed_matomete_is_not_a_stop"
-rev = "8d587fffb81d2f197e965bf9706f31db1f9f8679"
-observed_at = 1797182591
-detail = """
-exit 101: ed out; finished in 0.83s
-
-warning: function `user_string_line` is never used
-   --> crates/fde/tests/backlog_20261214_stop_intent_injected.rs:101:4
-    |
-101 | fn user_string_line(text: &str) -> String {
-    |    ^^^^^^^^^^^^^^^^
-    |
-    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-error: test failed, to rerun pass `-p fde --test backlog_20261214_stop_intent_injected`"""
 
 [[task]]
 id = "346d0986"

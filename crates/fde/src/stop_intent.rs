@@ -71,6 +71,21 @@ fn stop_pattern() -> Option<&'static regex::Regex> {
 /// separate from [`stop_pattern`] because a bare `"stop"`/`"end"` would be far
 /// too noisy to match as a mid-sentence substring in ordinary prose, but as
 /// the WHOLE content of a deliberately chosen short answer it is unambiguous.
+/// True if the stop pattern matches somewhere other than inside the word
+/// "まとめて"/"まとめる" ("summarize"), whose tail "とめて"/"とめる" is
+/// otherwise a stop form. Only that exact preceding-"ま" shape is excused;
+/// every other match counts.
+fn matches_stop_pattern(s: &str) -> bool {
+    let Some(re) = stop_pattern() else {
+        return false;
+    };
+    re.find_iter(s).any(|m| {
+        let is_to_me = m.as_str().starts_with("とめ");
+        let after_ma = s[..m.start()].ends_with('ま');
+        !(is_to_me && after_ma)
+    })
+}
+
 fn is_exact_stop_answer(s: &str) -> bool {
     matches!(
         s.trim().to_ascii_lowercase().as_str(),
@@ -225,7 +240,7 @@ pub fn user_requested_stop(transcript_path: &str) -> bool {
         Err(_) => return false,
     };
     match last_user_signal(&text) {
-        Some(s) => stop_pattern().is_some_and(|re| re.is_match(&s)) || is_exact_stop_answer(&s),
+        Some(s) => matches_stop_pattern(&s) || is_exact_stop_answer(&s),
         None => false,
     }
 }

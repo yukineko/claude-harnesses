@@ -621,6 +621,8 @@ cost が scored episode の 9.3% にしか載らない、harvest が timeout す
 
 ## S6. 学習ループの復旧と cross-session 採掘（Ask → 人間の yes → learned Allow）
 
+> **廃止済み（ユーザー裁定 2026-12-14 「廃止する (推奨)」）。** Ask 学習そのものを廃止した（overwatch `ask-learn` + Stop hook = phase 1、blastguard `learned_overlay` / `learned.rs` / `askrules/` / `harness_core::asklearn` = phase 2）。使命フィルタ（`mission::apply`）が全 Ask を learned 参照より前に Allow/Deny へ解決するため learned 経路は到達不能だった。以下の S6 の記述は履歴であり現行の挙動ではない。
+
 ### 位置づけ（ユーザー裁定 2026-12-06、memory `ruling-20261206-ask-learning-restore` / `blastguard-ask-learning`）
 
 目的は「Ask されて人間が yes にしたものは、そもそも Deny にすらしない。自律的に学習し・更新し・適用する」こと（原文は memory）。

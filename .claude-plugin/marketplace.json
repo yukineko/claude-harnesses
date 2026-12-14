@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1647",
+      "version": "0.2.1648",
       "category": "security",
       "keywords": [
         "hooks",
@@ -775,7 +775,7 @@
     {
       "name": "overwatch",
       "description": "Lease and event store for condukt task orchestration that manages the claim registry, heartbeat lifecycle and runtime state so parallel sessions do not duplicate work.",
-      "version": "0.2.143",
+      "version": "0.2.145",
       "category": "observability",
       "keywords": [
         "pdo",

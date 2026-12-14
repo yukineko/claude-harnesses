@@ -289,7 +289,7 @@
 
 実装が裁定に届いていない点（この文書は実装を裁定に寄せる途中経過を含む。食い違いを隠さない）:
 
-- `rm` の confined（安全 root 内の再帰 rm）は依然として Ask（`rules/rm.toml` の `rm-confined-ask`）。テストの fixture 較正（`tests/support/neutral_base.rs`）がこの Ask を前提にしているので、Allow への変更は fixture 較正の再設計とセットで行う。
+- `rm` の confined（安全 root 内の再帰 rm）: 検出器（`rules/rm.toml` の `rm-confined-ask`）は今も Ask を出すが、`rm-confined-ask` は `src/mission.rs` の `KEEP` に無い（`KEEP` の rm 系は `rm-system-harm` / `rm-home-asset` / `rm-system-dir-refusal` / `rm-protected-*` / `rm-quoted-glob-protected` / `rm-dotgit-link` / `rm-main-tree`）ので、使命フィルタ（`mission::apply`、「Never returns Ask」）が最終出力で Allow に解決する（2026-12-14 時点で確認。検出器の層だけを見るテスト fixture〈`tests/support/neutral_base.rs`〉は Ask を前提にしたまま）。
 - 追記 redirect（`>>`）の main tree 判定は、この裁定では変えていない。
 - `git push --force` の main 以外の ref は従来の規則のまま（この裁定の対象は main のみ）。
 

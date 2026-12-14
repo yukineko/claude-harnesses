@@ -96,11 +96,6 @@ pub const EXCLUDED: &[Entry] = &[
     ("interventions", "interventions", "hook post-tool-use"),
     ("interventions", "interventions", "hook user-prompt-submit"),
     ("onepass", "onepass", "reset"),
-    (
-        "overwatch",
-        "overwatch",
-        "ask-learn --hook --budget-secs 15",
-    ),
     ("overwatch", "overwatch", "presence"),
     ("overwatch", "overwatch", "status"),
     ("parallelguard", "parallelguard", "post"),

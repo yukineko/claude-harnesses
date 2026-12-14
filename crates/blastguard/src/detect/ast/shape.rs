@@ -17,10 +17,30 @@ use super::{
     StdinSource, Value,
 };
 use crate::shape::{Facts, Target};
+use crate::shape_types::UNRESOLVED_VERB;
 use git::{git_index, git_readonly, parse_git, ShellGit};
-use harness_core::asklearn::UNRESOLVED_VERB;
 use harness_core::verdict::Determination;
 use std::collections::{BTreeSet, HashMap};
+
+/// The tools whose invocation a shape key models completely. A tool outside this list runs
+/// something the key does not pin (verb marked `?`). Frozen so `blastguard shape` keys do not
+/// change: these are the names of the former `askrules::MODELLED_TOOLS` table (ask-learning
+/// retired, user ruling 2026-12-14).
+const MODELLED_TOOLS: &[&str] = &[
+    "git",
+    "rm",
+    "Write",
+    "Edit",
+    "MultiEdit",
+    "NotebookEdit",
+    "python",
+    "python3",
+    "node",
+    "perl",
+    "ruby",
+    "bash",
+    "sh",
+];
 
 fn target_of(v: Value) -> Target {
     match v {
@@ -607,11 +627,10 @@ fn verb_token(
     }
     // A tool the Allow gate does not model (and so every wrapper, a directly
     // executed script `./run.sh`, `fish` / `pwsh` files) runs something this
-    // key does not pin: `?`. The ONE table is `askrules::MODELLED_TOOLS`.
-    if !crate::askrules::MODELLED_TOOLS
-        .iter()
-        .any(|(t, _)| *t == base)
-    {
+    // key does not pin: `?`. The ONE table is [`MODELLED_TOOLS`] below (the names that
+    // were `askrules::MODELLED_TOOLS` before ask-learning was retired, 2026-12-14; the
+    // list is frozen so `blastguard shape` keys do not change).
+    if !MODELLED_TOOLS.contains(&base) {
         unpinned = true;
     }
     // `sh -c ./run.sh`: the body hash is of the text, not of the file it runs.

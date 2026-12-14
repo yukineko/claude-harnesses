@@ -34,7 +34,7 @@ line with `!` in a Claude Code session; after that, the same command is Allow in
 - **Exact:** the command string is byte-identical and the cwd is identical, so the result is Allow.
 - **Generalisation** applies only when the program word's basename is in the data table
   `GENERALISABLE_PROGRAMS` (currently `adb`). The threshold is 1 run in 1 session, reusing
-  `harness_core::asklearn::{MIN_APPROVALS, MIN_SESSIONS}`. When it applies, a command without relative
+  `MIN_APPROVALS` / `MIN_SESSIONS` (constants in `crates/blastguard/src/bang_run.rs`, values unchanged; they were `harness_core::asklearn::{MIN_APPROVALS, MIN_SESSIONS}` until ask-learning was retired, 2026-12-14). When it applies, a command without relative
   paths generalises across cwd, and absolute-path argument slots are masked.
 - Generalisation is also disabled, leaving exact match only, when any word hits `EXACT_ONLY_DELETE_OVERWRITE`,
   `EXACT_ONLY_INTERPRETERS` or `EXACT_ONLY_WRAPPERS`, when any absolute word is a protected path, or when

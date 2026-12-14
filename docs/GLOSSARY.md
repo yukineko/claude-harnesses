@@ -27,7 +27,7 @@
 - **golden eval** — `*.jsonl` の期待値でオフライン回帰検証する仕組み。evalkit が実行、curate（playbook→golden）と replaykit（trace→golden）が供給する。
 - **span / trace** — condukt run の interpreter→worker→verifier を親子リンクした span 木（phase/model/ms/cost/status）。tracekit が記録・描画する。
 - **usage telemetry** — plugin/hook/CLI/skill の利用回数を `~/.harness/usage/` に記録する常設観測（本文は書かない）。記録欠落の日は 0 でなく `unmeasured`。設計は [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) S1。
-- **Ask learning loop（Ask 学習ループ）** — 人間が Ask に yes と答えた shape を learned Allow に昇格させる仕組み（`overwatch ask-learn`）。relay 再実行を main で本物の Ask にし、batch review で過去分を拾う。設計は [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) S6。
+- **Ask learning loop（Ask 学習ループ）** — 人間が Ask に yes と答えた shape を learned Allow に昇格させる仕組み（`overwatch ask-learn`。**2026-12-14 廃止**: blastguard が Ask を出さなくなり入力が無いため overwatch 側のコマンドと Stop hook は撤去済み）。relay 再実行を main で本物の Ask にし、batch review で過去分を拾う。設計は [DESIGN-autonomous-harness.md](DESIGN-autonomous-harness.md) S6。
 - **batch review（バッチレビュー）** — 全 session の `ask-hardened-to-deny` を shape 単位に束ねて人間に聞き、provenance=manual の OutcomeRecord を learned state に書く一括確認。S6-2。
 - **provenance=manual** — 学習記録が対話 Ask ではなく batch review の人間回答由来であることを示す印。S6-2。
 - **rule consolidation（ルール統合）** — 断片化・重複した判定述語を束ねる変更。**verdict 保存**（blocks.jsonl の replay で差分 0）を機械で検査してから merge する。S7。

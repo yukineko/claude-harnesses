@@ -156,7 +156,7 @@ fn run_verdict_guarded<F: FnOnce()>(body: F) -> ! {
     };
     // Usage telemetry (DoD-C3 R1/R2): `invoked` + one scoped verdict line per
     // call. A Deny/Ask is recorded by `print_decision`; every other normal
-    // return of the body (empty stdin, learned allow, plain allow) is an allow.
+    // return of the body (empty stdin, plain allow) is an allow.
     // The records never change the verdict or the exit code.
     begin_entry(Kind::Gate, "blastguard");
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(body));
@@ -319,21 +319,14 @@ fn run() {
     let Some(decision) = blastguard::bang_run::overlay(&input, cmd.as_deref(), decision) else {
         return;
     };
-    // Ask learning (docs/specs/blastguard-ask-learning.md): the detector's
-    // own `Ask` may be answered by the learned table BEFORE any hardening.
+    // The call's shape key is recorded in the block log (a descriptive key only: ask-learning
+    // was retired 2026-12-14, nothing reads a learned table any more).
     let shape = match decision {
         Decision::Allow => None,
         _ => shape_of_call(&input, &decision),
     };
-    let (decision, learned) =
-        match learned_overlay(decision, shape.as_ref(), &input, &raw, subagent, driver) {
-            Some(x) => x,
-            // A learned Allow, recorded in the block log: nothing is printed.
-            None => return,
-        };
     let lc = LearnCtx {
         shape: shape.as_ref().map(|s| s.key()),
-        learned,
     };
 
     emit(decision, Some(&input), &raw, subagent, driver, &lc);
@@ -342,7 +335,7 @@ fn run() {
 /// The learning shape of the call the detector just judged as `decision`
 /// (`None` when it could not be computed: a panic is caught, never
 /// propagated, and means "nothing is learned for this call").
-fn shape_of_call(input: &HookInput, decision: &Decision) -> Option<harness_core::asklearn::Shape> {
+fn shape_of_call(input: &HookInput, decision: &Decision) -> Option<blastguard::shape_types::Shape> {
     let rid = match decision {
         Decision::Allow => "allow",
         Decision::Deny(r) | Decision::Ask(r) => rule_id::rule_id(r),
@@ -380,86 +373,11 @@ fn shape_of_call(input: &HookInput, decision: &Decision) -> Option<harness_core:
         // and the gate's own files (GateSelf, never learned-Allow) keep their
         // own, stricter class.
         if protected && !shape.target_class.never_allowed() {
-            shape.target_class = harness_core::asklearn::TargetClass::ProtectedConfig;
+            shape.target_class = blastguard::shape_types::TargetClass::ProtectedConfig;
         }
         shape
     }))
     .ok()
-}
-
-/// Apply the learned table to an `Ask`. `Some((decision, learned))` continues
-/// to [`emit`]; `None` means a learned Allow was RECORDED and the call is
-/// allowed silently.
-///
-/// Only an `Ask` is touched ([`blastguard::learned::apply`]): a `Deny` is
-/// returned as is. A learned Allow is only honoured once its block-log record
-/// is written — if the record cannot be written the `Ask` stands with the
-/// unrecorded note (an allow nobody can audit is not granted).
-fn learned_overlay(
-    decision: Decision,
-    shape: Option<&harness_core::asklearn::Shape>,
-    input: &HookInput,
-    raw: &str,
-    subagent: bool,
-    driver: bool,
-) -> Option<(Decision, bool)> {
-    let (Some(shape), Decision::Ask(orig_reason)) = (shape, &decision) else {
-        return Some((decision, false));
-    };
-    let orig_reason = orig_reason.clone();
-    let table = harness_core::asklearn::read_table(&harness_core::asklearn::table_path());
-    // The human rules (bundled file, or the test override). Their defects go
-    // to stderr with the reason: a silent skip would read as "no rule".
-    let human = blastguard::askrules::load_human(
-        std::env::var(blastguard::askrules::RULES_VAR)
-            .ok()
-            .as_deref(),
-    );
-    for w in human.warnings() {
-        eprintln!("blastguard: ask-rules: {w}");
-    }
-    // `command_regex` searches the Bash command. A Bash call whose command
-    // cannot be read carries none (counts as matched, the restrictive side);
-    // a file tool has no command text, so the empty text is searched.
-    let command = if input.tool_name == "Bash" {
-        bash_command(input)
-    } else {
-        Some(String::new())
-    };
-    let system_harm = decision.is_system_harm();
-    match blastguard::learned::apply_with(
-        decision,
-        shape,
-        system_harm,
-        command.as_deref(),
-        &table,
-        &[&human],
-    ) {
-        blastguard::learned::Applied::Unchanged(d) => Some((d, false)),
-        blastguard::learned::Applied::Deny(r) => Some((Decision::Deny(r), true)),
-        blastguard::learned::Applied::Allow(reason) => {
-            let actor = if subagent {
-                "subagent"
-            } else if driver || !interactive::ask_available() {
-                "headless"
-            } else {
-                "interactive"
-            };
-            let key = shape.key();
-            let block = blocklog::Block {
-                decision: "allow",
-                kind: blocklog::DecisionKind::Learned,
-                actor,
-                system_harm: false,
-                reason: &reason,
-                rule_id: rule_id::rule_id(&orig_reason),
-                blastguard_version: env!("CARGO_PKG_VERSION"),
-                shape: Some(&key),
-            };
-            record_block(raw, true, &block)
-                .map(|note| (Decision::Ask(format!("{orig_reason}{note}")), false))
-        }
-    }
 }
 
 /// `blastguard shape`: read a PreToolUse payload on stdin and print the
@@ -493,8 +411,8 @@ fn run_shape() -> i32 {
             "system_harm": decision.is_system_harm(),
             "protected_config": matches!(
                 shape.target_class,
-                harness_core::asklearn::TargetClass::ProtectedConfig
-                    | harness_core::asklearn::TargetClass::GateSelf
+                blastguard::shape_types::TargetClass::ProtectedConfig
+                    | blastguard::shape_types::TargetClass::GateSelf
             ),
         })
     );
@@ -738,16 +656,12 @@ struct BlockSource<'a> {
     kind: blocklog::DecisionKind,
     /// The call's learning shape key, recorded as the record's `shape`.
     shape: Option<&'a str>,
-    /// The printed `Deny` came from the learned table.
-    learned: bool,
 }
 
-/// What the learning layer ([`learned_overlay`]) established about the call,
-/// carried to the block record.
+/// The shape key of the call, carried to the block record.
 #[derive(Default)]
 struct LearnCtx {
     shape: Option<String>,
-    learned: bool,
 }
 
 impl LearnCtx {
@@ -756,7 +670,6 @@ impl LearnCtx {
             raw,
             kind,
             shape: self.shape.as_deref(),
-            learned: self.learned,
         }
     }
 }
@@ -804,13 +717,7 @@ fn emit_line_annotated(
         _ => return, // Allow → record nothing, print nothing.
     };
     let rid = rule_id::rule_id(base_reason);
-    // A learned Deny keeps `original_decision: ask` and its own kind; if the
-    // repeat downgrade turned it into an Ask, the downgrade kind stands.
-    let kind = if source.learned && decision_word == "deny" {
-        blocklog::DecisionKind::Learned
-    } else {
-        source.kind
-    };
+    let kind = source.kind;
     let block = blocklog::Block {
         decision: decision_word,
         kind,

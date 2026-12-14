@@ -1,5 +1,7 @@
 # blastguard Ask learning — spec (user ruling 2026-11-28)
 
+> **SUPERSEDED / RETIRED (user ruling 2026-12-14 「廃止する (推奨)」).** Ask learning is retired. Phase 1 removed the `overwatch ask-learn` subcommand and its Stop hook; phase 2 removed the consumer side (`learned_overlay`, `crates/blastguard/src/learned.rs`, `src/askrules/`, `harness_core::asklearn`). Reason (observed by a read-only trace, then by the unchanged Allow/Deny test results): the mission filter (`mission::apply`, `mission.rs` "Never returns Ask") resolves every Ask to Allow/Deny before the learned lookup, so the learned overlay was unreachable. The text below is the historical record and is NOT current behaviour; the protections for `.blastguard/learned/**` and the ask-rules override in `exclude.rs` stay (removing them would turn kept Denies into Allows).
+
 User request (verbatim): 「これをもとにして、AskではなくAllow/Denyに判定していくこと、また継続的にこれをもとにして判定していくこと、その仕組みそのものをいれてほしい」
 
 Rulings (binding, AskUserQuestion 2026-11-28):

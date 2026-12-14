@@ -1263,16 +1263,6 @@ doc = "docs/specs/blastguard-ask-learning.md"
 reason = "section 'Lines an Allow can apply to' items 1, 2 and 6: is_single_static_command decides on the brush AST (and no unquoted `< > ! | & ;` in the raw text) that a line is one simple command, no redirect, only static literal words; anything undeterminable is false so the Ask stands."
 
 [[spec]]
-path = "crates/overwatch/src/ask_learn.rs"
-doc = "docs/specs/blastguard-ask-learning.md"
-reason = "section 'Components' 3 'Learner' (`overwatch ask-learn`): joins block-log Asks to transcript outcomes (decline / approval / hook denial excluded), recomputes shapes via `blastguard shape`, writes the table atomically with a cursor, records promotions, file-reds; failure keeps the old table and writes status.json."
-
-[[spec]]
-path = "crates/overwatch/src/ask_learn_red.tmpl"
-doc = "docs/specs/blastguard-ask-learning.md"
-reason = "section 'Components' 3 bullet `overwatch ask-learn file-reds`: template of the generated `learned_shape_<8hex>.rs` #[ignore = RED(learned ...)] test asserting the sample commands are Allow with an empty learned table."
-
-[[spec]]
 path = "crates/blastguard/src/facts/mod.rs"
 doc = "docs/specs/blastguard-declarative-rules.md"
 reason = "section '10. facts lib の境界(h)' and '4. ルールスキーマ(b)' subsection 'facts 語彙': module root of the facts lib that extracts rule-matchable facts from a command (no I/O, three-valued Determination)."

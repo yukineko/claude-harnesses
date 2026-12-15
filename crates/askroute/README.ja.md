@@ -17,6 +17,15 @@
 - fail-closed: store が読めない・パースできない、cwd が git repo 外、payload に cwd が無い、は Undetermined として block。
 - marker: このルールの block は共有 re-entry marker を記録も消費もしない（再入でも未引き継ぎ項目が残れば再び block）。
 
+### 終端マーカー（0.1.17, backlog 5bb217f9）
+
+見出しの無い「自分の残作業」の記述は構造検出できないため、語彙ヒューリスティックではなく**終端マーカーを必須**にする（ユーザー裁定 2026-12-16）。
+
+- 条件: プロジェクトの backlog store に open（`pending` / `claimed`）な項目があるとき、最終回答の**最後の空でない行**が `data/vocab.toml` の `terminal_markers`（`[stop:done]` / `[stop:handed-off]` / `[stop:asking]`。ASCII・大文字小文字区別・前後の空白は無視）のどれかそのものでなければならない。
+- open な項目が無ければマーカーは不要（従来どおり）。store が読めない / parse できない / payload に cwd が無い / git repo の外、は判定不能として block（マーカーがあれば通る）。store ファイルが存在しない場合は open 無し扱い。
+- マーカー行は他の検査の前に取り除かれる。マーカーは要件を足すだけで、質問検出・残作業ルールは従来どおり働く（`[stop:done]` を付けても未引き継ぎ項目や保留中の質問は block）。`[stop:asking]` 単独では AskUserQuestion の証跡を要求しない。
+- block は他の質問系 block と同じ共有 re-entry marker で bounded（自分の直前 block 直後の再入は `systemMessage` 付き allow）。
+
 ### 既知の制限
 
 見出しを書かずに作業を列挙して止まる形は検出できない（構造検出であり保証ではない）。また pending な id を引用すれば、それが今の自分の作業でも引き継ぎ済みと数える（追跡の有無だけを見る）。

@@ -18,6 +18,7 @@ pub struct Vocab {
     pub remaining_work_terms: Vec<String>,
     pub done_qualifiers: Vec<String>,
     pub negation_markers: Vec<String>,
+    pub terminal_markers: Vec<String>,
 }
 
 impl Vocab {
@@ -34,6 +35,7 @@ impl Vocab {
             || v.negation_markers.is_empty()
             || v.request_markers.is_empty()
             || v.closing_markers.is_empty()
+            || v.terminal_markers.is_empty()
         {
             return Err("vocabulary has an empty signal list (would never fire)".to_string());
         }

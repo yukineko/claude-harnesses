@@ -20,7 +20,7 @@ fn section(item: &str) -> String {
 #[test]
 fn allow_pending_id_in_backticks_handles_item() {
     let fx = Fx::new();
-    let o = fx.stop(&section(&format!("p2 の記録 `{PEND}`")));
+    let o = fx.stop_done(&section(&format!("p2 の記録 `{PEND}`")));
     assert_allow(&o, "pending id in backticks");
 }
 
@@ -91,7 +91,7 @@ fn block_backticked_queue_id_only() {
 fn allow_nested_children_under_handed_parent() {
     let fx = Fx::new();
     let m = format!("## 残課題\n- 親 `{PEND}`\n  - 子 1\n  - 子 2\n    - 孫");
-    assert_allow(&fx.stop(&m), "children are covered");
+    assert_allow(&fx.stop_done(&m), "children are covered");
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn linked_worktree(fx: &Fx) -> std::path::PathBuf {
 fn allow_id_pending_only_in_main_tree_store_from_linked_worktree() {
     let fx = Fx::new();
     let wt = linked_worktree(&fx);
-    let m = section(&format!("記録 `{PEND}`"));
+    let m = done(&section(&format!("記録 `{PEND}`")));
     let o = fx.run(&m, Some(&wt), false, Some(fx.transcript_plain(&m)), None);
     assert_allow(&o, "pending in main working tree store");
 }
@@ -158,7 +158,7 @@ fn allow_id_pending_only_in_pinned_store_dir() {
         format!("store_dir = \"{}\"\n", pinned.display()),
     )
     .unwrap();
-    let m = section(&format!("記録 `{GHOST}`"));
+    let m = done(&section(&format!("記録 `{GHOST}`")));
     let o = fx.run(
         &m,
         Some(fx.repo.path()),
@@ -201,7 +201,7 @@ fn allow_process_cwd_irrelevant_when_payload_cwd_has_the_id() {
     let fx = Fx::new();
     let other = tempfile::tempdir().unwrap();
     git_init(other.path());
-    let m = section(&format!("記録 `{PEND}`"));
+    let m = done(&section(&format!("記録 `{PEND}`")));
     let o = fx.run(
         &m,
         Some(fx.repo.path()),
@@ -221,9 +221,15 @@ fn allow_askuserquestion_is_last_tool_use() {
     let tr = vec![
         user("お願いします"),
         assistant_ask(),
-        assistant_text(UNHANDLED),
+        assistant_text(&done(UNHANDLED)),
     ];
-    let o = fx.run(UNHANDLED, Some(fx.repo.path()), false, Some(tr), None);
+    let o = fx.run(
+        &done(UNHANDLED),
+        Some(fx.repo.path()),
+        false,
+        Some(tr),
+        None,
+    );
     assert_allow(&o, "AskUserQuestion last tool call");
 }
 
@@ -248,15 +254,15 @@ fn allow_heading_inside_fence_quote_or_corner_brackets() {
     // controls: the heading itself is excluded, so no section opens
     let fx = Fx::new();
     assert_allow(
-        &fx.stop("例です。\n\n```\n## 残課題\n- rollout を行う\n```\n"),
+        &fx.stop_done("例です。\n\n```\n## 残課題\n- rollout を行う\n```\n"),
         "fenced",
     );
     assert_allow(
-        &fx.stop("引用です。\n\n> ## 残課題\n> - rollout を行う\n"),
+        &fx.stop_done("引用です。\n\n> ## 残課題\n> - rollout を行う\n"),
         "blockquote",
     );
     assert_allow(
-        &fx.stop("見出しは「## 残課題\n- rollout を行う」のように書きます。"),
+        &fx.stop_done("見出しは「## 残課題\n- rollout を行う」のように書きます。"),
         "corner brackets",
     );
 }

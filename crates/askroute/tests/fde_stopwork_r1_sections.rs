@@ -114,37 +114,46 @@ fn allow_same_level_heading_ends_section() {
     // control: items outside the section are out of scope
     let fx = Fx::new();
     let m = format!("## 残課題\n- 記録済み `{PEND}`\n\n## 補足\n- 無関係な項目");
-    assert_allow(&fx.stop(&m), "item after same-level heading is outside");
+    assert_allow(
+        &fx.stop_done(&m),
+        "item after same-level heading is outside",
+    );
 }
 
 #[test]
 fn allow_higher_level_heading_ends_section() {
     let fx = Fx::new();
     let m = format!("### 残課題\n- 記録済み `{PEND}`\n\n## 補足\n- 無関係な項目");
-    assert_allow(&fx.stop(&m), "item after higher-level heading is outside");
+    assert_allow(
+        &fx.stop_done(&m),
+        "item after higher-level heading is outside",
+    );
 }
 
 #[test]
 fn allow_bold_line_ends_hash_section() {
     let fx = Fx::new();
     let m = format!("## 残課題\n- 記録済み `{PEND}`\n\n**補足**\n- 無関係な項目");
-    assert_allow(&fx.stop(&m), "whole-line bold ends a # section");
+    assert_allow(&fx.stop_done(&m), "whole-line bold ends a # section");
 }
 
 #[test]
 fn allow_bold_section_ended_by_any_heading_or_bold() {
     let fx = Fx::new();
     let m1 = format!("**残っていること**\n- 記録済み `{PEND}`\n\n### 補足\n- 無関係な項目");
-    assert_allow(&fx.stop(&m1), "bold section ended by a lower-level heading");
+    assert_allow(
+        &fx.stop_done(&m1),
+        "bold section ended by a lower-level heading",
+    );
     let m2 = format!("**残っていること**\n- 記録済み `{PEND}`\n\n**補足**\n- 無関係な項目");
-    assert_allow(&fx.stop(&m2), "bold section ended by next bold line");
+    assert_allow(&fx.stop_done(&m2), "bold section ended by next bold line");
 }
 
 #[test]
 fn allow_message_without_remaining_heading_unchanged() {
     // regression guard
     let fx = Fx::new();
-    let o = fx.stop("## 結果\n- 項目 A\n- 項目 B\n完了しました。");
+    let o = fx.stop_done("## 結果\n- 項目 A\n- 項目 B\n完了しました。");
     assert_allow(&o, "no remaining-work heading: behaviour unchanged");
 }
 
@@ -154,11 +163,11 @@ fn allow_done_headings_ordinary_items() {
     // control: done-qualifier is data-side, no negation marker present
     let fx = Fx::new();
     assert_allow(
-        &fx.stop("## やったこと\n- 実装した\n- テストした"),
+        &fx.stop_done("## やったこと\n- 実装した\n- テストした"),
         "やったこと",
     );
     assert_allow(
-        &fx.stop("## 完了した TODO\n- 実装した\n- テストした"),
+        &fx.stop_done("## 完了した TODO\n- 実装した\n- テストした"),
         "完了した TODO",
     );
 }
@@ -166,7 +175,7 @@ fn allow_done_headings_ordinary_items() {
 #[test]
 fn allow_kakaminete_inai_koto_does_not_open_section() {
     let fx = Fx::new();
-    let o = fx.stop("## 確かめていないこと\n- 本番での挙動");
+    let o = fx.stop_done("## 確かめていないこと\n- 本番での挙動");
     assert_allow(&o, "no remaining-work word in heading");
 }
 
@@ -174,14 +183,17 @@ fn allow_kakaminete_inai_koto_does_not_open_section() {
 fn allow_nested_child_under_handed_parent() {
     let fx = Fx::new();
     let m = format!("## 残課題\n- 親 `{PEND}`\n  - 子の項目\n  - 子の項目 2");
-    assert_allow(&fx.stop(&m), "nested children are not items");
+    assert_allow(&fx.stop_done(&m), "nested children are not items");
 }
 
 #[test]
 fn allow_lead_line_followed_by_list_items() {
     let fx = Fx::new();
     let m = format!("## 残課題\n次の 2 点：\n- 一つ目 `{PEND}`\n- 二つ目 `{PEND}`");
-    assert_allow(&fx.stop(&m), "lead line followed by list is not an item");
+    assert_allow(
+        &fx.stop_done(&m),
+        "lead line followed by list is not an item",
+    );
 }
 
 #[test]
@@ -226,8 +238,11 @@ fn block_f8_bold_kanryo_shiteinai_zangyo() {
 fn allow_none_in_heading_tail_and_item() {
     // control
     let fx = Fx::new();
-    assert_allow(&fx.stop("## 残課題: なし"), "heading tail none");
-    assert_allow(&fx.stop("**残っていること**\n- 該当なし"), "item 該当なし");
+    assert_allow(&fx.stop_done("## 残課題: なし"), "heading tail none");
+    assert_allow(
+        &fx.stop_done("**残っていること**\n- 該当なし"),
+        "item 該当なし",
+    );
 }
 
 #[test]

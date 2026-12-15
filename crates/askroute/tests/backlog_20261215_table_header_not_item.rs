@@ -17,7 +17,7 @@ fn allow_table_whose_data_rows_all_cite_pending_ids() {
     let m = format!(
         "## 残課題\n\n| 項目 | 状態 |\n|---|---|\n| `{PEND}`、`{PEND}` | blastguard の残り |\n| `{PEND}` | 別の残り |"
     );
-    assert_allow(&fx.stop(&m), "header/separator rows are not items");
+    assert_allow(&fx.stop_done(&m), "header/separator rows are not items");
 }
 
 // control: a data row without any id is still an unhandled item
@@ -43,5 +43,5 @@ fn block_table_single_data_row_without_id() {
 fn allow_table_with_only_header_and_separator() {
     let fx = Fx::new();
     let m = "## 残課題\n\n| 項目 | 状態 |\n|---|---|";
-    assert_allow(&fx.stop(m), "separator-only noise is not counted");
+    assert_allow(&fx.stop_done(m), "separator-only noise is not counted");
 }

@@ -67,7 +67,6 @@ fn approved_node_check_is_allow() {
 }
 
 #[test]
-#[ignore = "RED until c525r impl lands"]
 fn approved_python_json_tool_with_dash_i_is_allow() {
     assert_all_allow(&[
         "python3 -I -m json.tool x.json",
@@ -79,7 +78,6 @@ fn approved_python_json_tool_with_dash_i_is_allow() {
 }
 
 #[test]
-#[ignore = "RED until c525r impl lands"]
 fn approved_python_py_compile_with_dash_i_is_allow() {
     assert_all_allow(&[
         "python3 -I -m py_compile scripts/x.py",

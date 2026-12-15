@@ -525,3 +525,31 @@ exit 101: (/Users/yuki/src/.harness-worktrees/red-bg-alias-anywhere/crates/blast
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.37s
      Running tests/backlog_20261215_undetermined_alias_anywhere.rs (target/debug/deps/backlog_20261215_undetermined_alias_anywhere-884aebdc8b33bf40)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261215_undetermined_alias_anywhere`"""
+
+[[task]]
+id = "cadfd699"
+title = "blastguard: h_same_line_config_set_subcmd fails on main (git config set --global alias.X then run; same family as 737636b5, cause untraced)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Found by the 737636b5 adversarial verifier (F7, UNVERIFIED): verifier_badf720d_r2_plain_20261212.rs h_same_line_config_set_subcmd fails at 3a4ef658d and after the 737636b5 fix in a scratch copy. Not ignored. Whether it is the same mission KEEP gap or unmodelled 'git config set' syntax is not traced. Priority p2 is a judgment (not measured)."
+created_at = 1797302685
+updated_at = 1797302685
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact h_same_line_config_set_subcmd"
+rev = "3a4ef658d1ce442a1381f14b13a4c2a80785c591"
+observed_at = 1797302685
+detail = """
+exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.29s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-8b2c2b115388bec0)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""

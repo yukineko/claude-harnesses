@@ -123,7 +123,7 @@ undeterminable root is refused, never answered from a per-worktree store) — **
 required**, an outcome with no measured result is refused, so a move can't be marked
 "progress" just for having shipped. The next `compass gap` reads the latest record back
 as `last_outcome`, so each round reflects *measured* progress rather than what was merely
-built. When driven by [`/flow`](../flow), the sink records this automatically.
+built. When driven by [`/fde:loop`](../fde), the sink records this automatically.
 
 ## The two hooks
 
@@ -325,7 +325,7 @@ Claude Code セッション内の LLM 労働、バイナリは状態維持と決
 **計測ループ（outcome）**: 一手の完了後 `compass outcome --verdict <forward|unchanged|backward> --evidence <計測値>`
 で measuring_stick 判定を main worktree root の `.compass/outcomes.json`（全 linked worktree で共有）に記録する（**証拠必須**＝出荷だけでは記録できない、build ≠ validate）。
 次の `compass gap` が `last_outcome` として読み戻すので、各ラウンドが「計測された進捗」を反映する
-（[`/flow`](../flow) 経由なら sink が自動記録）。
+（[`/fde:loop`](../fde) 経由なら sink が自動記録）。
 
 ### config（`.compass/config.toml`、既定値）
 

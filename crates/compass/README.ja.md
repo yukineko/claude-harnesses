@@ -57,7 +57,7 @@ evaluate ─► carve ループ ─► charter ─► gap ─► (condukt 分解
 
 保留は route の JSON に印字されるだけで保存されず、次回 `/compass` の gap 入力にも再浮上しない（2026-10-27 ユーザー裁定）。
 
-**計測ループ（outcome）**: 一手の完了で出荷はされるが、出荷は検証された学習ではない（build ≠ validate）。`compass outcome --verdict <forward|unchanged|backward> --evidence <計測値>` で measuring_stick 判定を project の main worktree root の `.compass/outcomes.json`（全 linked worktree で共有する1本の履歴。root を判定できなければ拒否し、worktree 毎の store には落とさない）に記録する（**証拠必須**で、計測なしの outcome は拒否される）。次の `compass gap` が `last_outcome` として読み戻すので、各ラウンドが「計測された進捗」を反映する。[`/flow`](../flow) 経由なら sink が自動記録する。
+**計測ループ（outcome）**: 一手の完了で出荷はされるが、出荷は検証された学習ではない（build ≠ validate）。`compass outcome --verdict <forward|unchanged|backward> --evidence <計測値>` で measuring_stick 判定を project の main worktree root の `.compass/outcomes.json`（全 linked worktree で共有する1本の履歴。root を判定できなければ拒否し、worktree 毎の store には落とさない）に記録する（**証拠必須**で、計測なしの outcome は拒否される）。次の `compass gap` が `last_outcome` として読み戻すので、各ラウンドが「計測された進捗」を反映する。[`/fde:loop`](../fde) 経由なら sink が自動記録する。
 
 ### 2 つの hook
 

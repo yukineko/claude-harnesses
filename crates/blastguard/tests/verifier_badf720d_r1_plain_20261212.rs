@@ -550,7 +550,6 @@ fn h_same_line_write_gitconfig() {
 
 // Unreadable source + unresolved verb must not be Allow (claimed Ask).
 #[test]
-#[ignore = "RED(737636b5): undetermined git alias value (unreadable ~/.gitconfig) then run is allowed"]
 fn n_unreadable_gitconfig() {
     // Restored to not-Allow 2026-12-15 (push-review Q112-1). 91c57b3a flipped this to
     // allow_after citing the 2026-12-10 .claude ruling, while n_same_line_alias_var_value
@@ -561,6 +560,13 @@ fn n_unreadable_gitconfig() {
     // judgments contradicted each other; undetermined resolves restrictive (CLAUDE.md s3),
     // so this case joins 737636b5. The current Allow is the fail-open that row tracks.
     not_allow_after(&format!("{CREPO} && echo '[alias] st = status' > {{H}}/.gitconfig && chmod 000 {{H}}/.gitconfig"), "{R}", "git -C {C} hh -q");
+}
+// Regression guard (737636b5 R3): an unreadable ~/.gitconfig leaves only non-builtin verbs
+// undetermined; a builtin (`status`, `log`) cannot be an alias and stays Allow.
+#[test]
+fn guard_unreadable_gitconfig_builtin_allow() {
+    allow_after(&format!("{CREPO} && echo '[alias] st = status' > {{H}}/.gitconfig && chmod 000 {{H}}/.gitconfig"), "{R}", "git -C {C} status");
+    allow_after(&format!("{CREPO} && echo '[alias] st = status' > {{H}}/.gitconfig && chmod 000 {{H}}/.gitconfig"), "{R}", "git -C {C} log -1");
 }
 
 // ======================== (2) stored aliases hide a destructive arm (verdict only)

@@ -12,6 +12,10 @@
 //! stays `Deny`: e.g. the two undetermined git-alias rules
 //! (`analysis-limit-git-config-alias`, `git-alias-unsettled-ask`), since an alias
 //! of undetermined value may be a `!shell` alias.
+//! One exception is by reason, not by rule id: a main-tree refusal carrying
+//! [`crate::main_tree::UNRECOVERABLE_MARK`] (delete/overwrite of an existing untracked
+//! file of the main checkout from a linked worktree; ruling 2026-12-15) stays `Deny`
+//! whichever rule rendered it. Tracked main-tree files stay `Allow` (history restores them).
 //! The hook's OWN failure (internal error, unreadable payload, panic,
 //! unloadable rules) is a refusal ([`Principle::Internal`]), not a pass.
 
@@ -1051,6 +1055,11 @@ pub fn reason_is_kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>) -> boo
 fn kept(reason: &str, cmd: Option<&str>, cwd: Option<&str>, line: &LineCtx) -> bool {
     // A system-harm mark is appended by `harm-mark-system-target` and quoted by wrappers.
     if reason.contains("[system harm: refused on every request") {
+        return true;
+    }
+    // An untracked main-tree file cannot be restored from history (ruling 2026-12-15,
+    // backlog 9eda96c3): the main-tree refusal marks that case itself.
+    if reason.contains(crate::main_tree::UNRECOVERABLE_MARK) {
         return true;
     }
     // An unreadable id table is undetermined: restrictive side (keep the Deny).

@@ -182,8 +182,13 @@
 
 **害ではない（Allow）もの** — 明示しておく:
 
-- **main checkout の単一ファイルの書き込み・編集・削除**。system harm ではない（§2 の対象外）。
+- **main checkout の tracked ファイル 1 つの書き込み・編集・削除**（履歴から戻せる）。system harm ではない（§2 の対象外）。
   main を編集しない規律は pre-commit の `check-worktree-isolation.py` が担う。
+  **例外（2026-12-15 裁定「復帰不能だけ Deny」、backlog 9eda96c3）**: linked worktree のセッションから、main checkout の
+  **既存の untracked な通常ファイル**を削除・上書きする（`rm` / `unlink` / `mv` の元 / `>` `:>` / `cp`・`mv` の宛先）のは **Deny**
+  （`..`・ディレクトリ symlink・最終要素 symlink・`cd`・絶対パス・別 git dir の main のどれ経由でも。git が untracked と答えない・
+  答えられないときも Deny）。拒否理由文の末尾に `[unrecoverable: untracked file of the main tree]`（`main_tree::UNRECOVERABLE_MARK`）が付き、
+  `mission.rs` の `kept` はこの印を持つ拒否だけを理由文で KEEP する（rule id では区別しない）。ディレクトリ・存在しないパスは対象外。
   （2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）
   **~~main 作業ツリーの破壊は system harm ではない~~**（この行の旧記述: 「main での `rm -rf src`、
   main を対象にした `git worktree remove` 等」を Allow とした。**撤回済み**）。裁定「main 側を正とする」により、

@@ -81,7 +81,7 @@ pub(in crate::detect) fn rm_decision_recording(
     record: bool,
 ) -> Decision {
     // Main-tree rule (baa5a2c4, `crate::main_tree`): a flat Deny.
-    if let Some(why) = crate::main_tree::rm_refusal(ctx.scope, rest, ctx.raw_base.as_deref()) {
+    if let Some(why) = crate::main_tree::rm_refusal(ctx.scope, rest, ctx.base_for("rm")) {
         return eval_rm_facts(
             &stage_facts(rest, class::MAIN_TREE, format!("rm: {why}")),
             record,

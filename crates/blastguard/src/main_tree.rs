@@ -4,6 +4,10 @@
 //! The own worktree and the other linked worktrees are not the main checkout
 //! (user ruling 2026-11-30: removing another session's worktree stays allowed).
 //!
+//! A refusal for an existing untracked file, or a directory holding one, additionally carries
+//! [`UNRECOVERABLE_MARK`]; only those are kept as Deny by the mission filter
+//! (ruling 2026-12-15: tracked files are recoverable from history, untracked are not).
+//!
 //! The fact about the session (where cwd sits relative to the main checkout)
 //! is supplied only by the hook binary via [`set`], once per process; it
 //! defaults to [`MainTreeFact::NotLinked`] (no rule) for library users.
@@ -110,12 +114,107 @@ pub(crate) fn refusal(
             return None;
         }
     }
-    if inside(main) && !inside(own) && !others.iter().any(|o| inside(o)) {
-        return Some(format!(
+    // A main checkout whose git dir lives elsewhere (`git init --separate-git-dir`) is
+    // listed by `git worktree list` under its GIT DIR, so the files are not under `main`:
+    // recognise the working tree by the `.git` file that points back at that git dir.
+    let sep_root = separate_main_root(main, &real);
+    if (inside(main) || sep_root.is_some()) && !inside(own) && !others.iter().any(|o| inside(o)) {
+        let mut why = format!(
             "{operand} resolves to {real}, inside the main checkout {main}; from a linked worktree the main tree is not yours to delete or write (CLAUDE.md §8)"
-        ));
+        );
+        if unrecoverable_in_main(sep_root.as_deref().unwrap_or(main), &real) {
+            why.push(' ');
+            why.push_str(UNRECOVERABLE_MARK);
+        }
+        return Some(why);
     }
     None
+}
+
+/// The working-tree root above `real` whose `.git` file (`gitdir: P`) names exactly the
+/// git dir `main` (a checkout made with `--separate-git-dir`: `git worktree list` gives
+/// that git dir as the main entry). A linked worktree's `.git` file names
+/// `<gitdir>/worktrees/<name>`, not the git dir itself, so it never matches. `None` when
+/// `main` is an ordinary working tree or nothing matches. A `.git` file that cannot be
+/// read, parsed or resolved is undetermined and resolves to the restrictive side: its
+/// directory is taken to be the main working tree (`Some`).
+fn separate_main_root(main: &str, real: &str) -> Option<String> {
+    use harness_core::verdict::Determination;
+    let mut dir = std::path::Path::new(real).parent();
+    while let Some(d) = dir {
+        let dot_git = d.join(".git");
+        if dot_git.is_file() {
+            let here = Some(d.to_string_lossy().into_owned());
+            let text = match harness_core::boundary::read_to_string(&dot_git) {
+                Determination::Known(Some(t)) => t,
+                _ => return here,
+            };
+            let Some(target) = text.trim().strip_prefix("gitdir:").map(str::trim) else {
+                return here;
+            };
+            let p = std::path::Path::new(target);
+            let abs = if p.is_absolute() {
+                p.to_path_buf()
+            } else {
+                d.join(p)
+            };
+            let Ok(canon) = std::fs::canonicalize(abs) else {
+                return here;
+            };
+            return if canon.to_str() == Some(main) {
+                here
+            } else {
+                None
+            };
+        }
+        if dot_git.exists() {
+            return None;
+        }
+        dir = d.parent();
+    }
+    None
+}
+
+/// Appended to a refusal whose target is an existing file of the main checkout that
+/// git does not track, or a directory holding such a file (or whose tracking cannot be
+/// determined): deleting or overwriting it cannot be undone from history (user
+/// ruling 2026-12-15, backlog 9eda96c3). The mission filter keeps exactly the
+/// refusals that carry this mark; a refusal for a tracked file or a directory of
+/// tracked files only (recoverable from history) or a missing path stays unmarked.
+pub const UNRECOVERABLE_MARK: &str = "[unrecoverable: untracked file of the main tree]";
+
+/// True when deleting or overwriting `real` (canonical, inside `main`) cannot be undone
+/// from history. A non-directory entry: `git ls-files --error-unmatch` exit 0 = tracked
+/// (false), anything else = untracked or undetermined (true). A directory: true when
+/// `git ls-files --others` lists anything under it (ignored files included), or git
+/// does not answer; a directory of tracked files only is false. A missing path is
+/// false. Every undetermined outcome (spawn failure, signal, non-zero exit of
+/// `--others`, unreadable metadata) resolves to the restrictive side (true).
+fn unrecoverable_in_main(main: &str, real: &str) -> bool {
+    use harness_core::verdict::Determination;
+    let is_dir = match std::fs::symlink_metadata(real) {
+        Ok(m) => m.is_dir(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
+        Err(_) => return true,
+    };
+    let mut cmd = std::process::Command::new("git");
+    harness_core::git_env::scrub(&mut cmd)
+        .arg("-C")
+        .arg(main)
+        .arg("ls-files");
+    if is_dir {
+        cmd.args(["--others", "--"]).arg(real);
+    } else {
+        cmd.args(["--error-unmatch", "--"]).arg(real);
+    }
+    match harness_core::boundary::run(&mut cmd) {
+        Determination::Known(o) if is_dir => match o.stdout_on_success() {
+            Determination::Known(listed) => !listed.trim().is_empty(),
+            Determination::Undetermined(_) => true,
+        },
+        Determination::Known(o) => o.code() != 0,
+        Determination::Undetermined(_) => true,
+    }
 }
 
 /// First refusal among the operands of an `rm` word list (options skipped).

@@ -28,9 +28,17 @@ pub(super) fn shape_deny_or_confined_ask<S: AsRef<str>>(
     // Ruling 2026-12-08 (policy section 2: the main checkout stays a harm class):
     // a target physically inside the main checkout, seen from a linked worktree,
     // is a Deny whatever the safe-root placement says.
-    if targets.iter().any(|t| {
-        crate::main_tree::refusal(ctx.scope, t.as_ref(), ctx.base_for(verb), false).is_some()
-    }) {
+    let refusals: Vec<String> = targets
+        .iter()
+        .filter_map(|t| crate::main_tree::refusal(ctx.scope, t.as_ref(), ctx.base_for(verb), false))
+        .collect();
+    if !refusals.is_empty() {
+        // An untracked main-tree file cannot be restored (ruling 2026-12-15): carry the
+        // mark so the mission filter keeps this Deny; tracked files stay recoverable.
+        let mark = crate::main_tree::UNRECOVERABLE_MARK;
+        if refusals.iter().any(|r| r.contains(mark)) {
+            return Decision::deny(format!("{deny_reason} {mark}"));
+        }
         return Decision::deny(deny_reason);
     }
     // A target whose final component is a DANGLING symlink is not "strictly

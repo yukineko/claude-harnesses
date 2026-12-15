@@ -166,6 +166,9 @@ pub(in crate::detect) fn fileops_decision(cmd: &str, rest: &[&str], ctx: &Ctx<'_
     let words = crate::detect::vars::quote_aware_words(&rest.join(" "));
     let rest: Vec<&str> = words.iter().map(String::as_str).collect();
     let rest = rest.as_slice();
+    if let Some(d) = super::main_tree_untracked_deny(cmd, rest, ctx) {
+        return d;
+    }
     let system = Stage::tagged(
         class::SYSTEM_DENY,
         class::SYSTEM_ASK,

@@ -1014,6 +1014,66 @@ path — blastguard cannot tell what it expands to, and mv unlinks it, so it ref
     }
 }
 
+/// Main-tree rule for the verbs that remove or overwrite a named file (`cp`/`mv`
+/// destinations, `mv` sources, `install` destinations, `unlink` operands): Deny only
+/// when a target is an existing UNTRACKED file of the main checkout, seen from a linked
+/// worktree (user ruling 2026-12-15, backlog 9eda96c3: unrecoverable from history).
+/// Tracked files, directories and missing paths are not this function's: `None`.
+pub(super) fn main_tree_untracked_deny(
+    cmd: &str,
+    rest: &[&str],
+    ctx: &Ctx<'_>,
+) -> Option<Decision> {
+    let targets: Vec<&str> = match cmd {
+        "unlink" => positional_operands(rest, &[]),
+        "cp" | "mv" | "install" => {
+            let args = parse_copy_args(cmd, rest).ok()?;
+            let mut t: Vec<&str> = Vec::new();
+            match (&args.target_dir, args.operands.split_last()) {
+                (Some(_), _) => {
+                    // `-t DIR`: each source lands as DIR/basename; only `mv` removes the sources.
+                    if cmd == "mv" {
+                        t.extend(args.operands.iter().copied());
+                    }
+                }
+                (None, Some((last, init))) => {
+                    if cmd == "mv" {
+                        t.extend(init.iter().copied());
+                    }
+                    t.push(last);
+                }
+                (None, None) => {}
+            }
+            t
+        }
+        _ => return None,
+    };
+    let mark = crate::main_tree::UNRECOVERABLE_MARK;
+    // `unlink` and `mv` act on the entry itself: a symlink operand is removed or replaced
+    // without touching what it points at, so it is not judged by where it leads.
+    let acts_on_entry = matches!(cmd, "unlink" | "mv");
+    let base = ctx.base_for(cmd);
+    targets.iter().find_map(|t| {
+        if acts_on_entry {
+            let p = std::path::Path::new(t.trim_end_matches('/'));
+            let abs = match (p.is_absolute(), base) {
+                (true, _) => Some(p.to_path_buf()),
+                (false, Some(b)) => Some(std::path::Path::new(b).join(p)),
+                (false, None) => None,
+            };
+            if abs
+                .and_then(|a| std::fs::symlink_metadata(a).ok())
+                .is_some_and(|m| m.file_type().is_symlink())
+            {
+                return None;
+            }
+        }
+        let why = crate::main_tree::refusal(ctx.scope, t, ctx.base_for(cmd), false)?;
+        why.contains(mark)
+            .then(|| Decision::deny(format!("{cmd}: {why}")))
+    })
+}
+
 /// Whether the destination operand `dest` is, or may be, an existing
 /// directory: it is one, or the file system could not say (any error other
 /// than "does not exist", or a relative path with no known base). Restrictive:

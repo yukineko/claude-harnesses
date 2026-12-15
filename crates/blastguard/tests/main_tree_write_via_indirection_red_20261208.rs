@@ -288,7 +288,6 @@ fn guard_tracked_writes_into_main_allow() {
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): deleting/overwriting an untracked main-tree file from a linked worktree through .. or a dir symlink is Allow"]
 fn red_untracked_main_file_via_dotdot_and_dir_symlink() {
     let e = env_prod("dd", false);
     let x = &e.wt;
@@ -310,7 +309,6 @@ fn red_untracked_main_file_via_dotdot_and_dir_symlink() {
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): deleting/overwriting an untracked main-tree file by its absolute path from a linked worktree is Allow"]
 fn red_untracked_main_file_absolute_path() {
     let e = env_prod("abs", false);
     let x = &e.wt;
@@ -345,7 +343,6 @@ fn guard_final_symlink_to_tracked_main_file_allow() {
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): writes through a symlink whose final component is an untracked main-tree file are Allow"]
 fn red_final_symlink_to_untracked_main_file() {
     let e = env_prod("lnku", false);
     std::os::unix::fs::symlink(e.main.join("notes.md"), e.wt.join("lnk")).unwrap();
@@ -363,7 +360,6 @@ fn red_final_symlink_to_untracked_main_file() {
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): cd into the main tree (via m or ..) then deleting/overwriting an untracked file is Allow"]
 fn red_cd_then_untracked_write_into_main() {
     let e = env_prod("cdu", false);
     let x = &e.wt;
@@ -402,7 +398,6 @@ fn guard_cd_then_tracked_write_into_main_allow() {
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): main tree with a separate git dir: deleting/overwriting an untracked file from a linked worktree is Allow"]
 fn red_separate_git_dir_main_tree() {
     let e = env_prod("sep", false);
     let main = e.home.join("src").join("sep");

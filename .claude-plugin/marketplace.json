@@ -651,7 +651,7 @@
     {
       "name": "tdd",
       "description": "Test-first workflow for Claude Code: red/green/verify/oracle subcommands record RED before GREEN so test-first is verifiable (no Stop hook).",
-      "version": "0.1.130",
+      "version": "0.1.131",
       "category": "quality",
       "keywords": [
         "tdd",

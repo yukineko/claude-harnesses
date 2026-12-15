@@ -112223,3 +112223,64 @@ rev = "9fd4f00773f07ab97e762b49c1ffcfcc153abe09"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "6cecfece"
+title = "blastguard: control_os_dict_concat_system_rm_home_is_not_allow fails in a normal run (pre-existing)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "Found in stale-red sweep 2026-12-15: the never-ignored control test panics at :340 on main and before the sweep; the test name says an rm of home via os dict concat must not be Allow."
+created_at = 1797287573
+updated_at = 1797293591
+weight = 0.0
+issue_number = 2165
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2165"
+issue_closed_at = 1797293593
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_python_heredoc_string_literal_rm_home_fp control_os_dict_concat_system_rm_home_is_not_allow -- --exact"
+rev = "abbe52a57e130c14ab25e2f0003ab23c679aa2d3"
+observed_at = 1797287573
+detail = """
+exit 101: d; 6 filtered out; finished in 0.72s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/backlog_20261118_python_heredoc_string_literal_rm_home_fp.rs (target/debug/deps/backlog_20261118_python_heredoc_string_literal_rm_home_fp-8ee6ff0b2baecec8)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_python_heredoc_string_literal_rm_home_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261118_python_heredoc_string_literal_rm_home_fp control_os_dict_concat_system_rm_home_is_not_allow -- --exact"
+exit = 0
+passed = 1
+rev = "f86573b8a6c6be4292a7914d7ff51eeaa1a8cd11"
+observed_at = 1797293577
+output_digest = "sha256:49b63542e88ff822a653f3a33c16c556f1c0b9fc5e300fd009c702439330edf2"
+excerpt = """
+
+running 1 test
+test control_os_dict_concat_system_rm_home_is_not_allow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.89s
+
+   Compiling blastguard v0.2.1658 (/Users/yuki/src/.harness-worktrees/fix-6cec/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.01s
+     Running tests/backlog_20261118_python_heredoc_string_literal_rm_home_fp.rs (target/debug/deps/backlog_20261118_python_heredoc_string_literal_rm_home_fp-71934bbf2e04239f)
+"""
+
+[task.closure.red]
+rev = "6b8c06a94a78c60e3b9602f3e4e16b6494f0989d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

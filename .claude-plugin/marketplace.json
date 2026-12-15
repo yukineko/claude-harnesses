@@ -156,7 +156,7 @@
     {
       "name": "condukt",
       "description": "Deterministic orchestration engine for Claude Code: schedules parallel and serial task batches by file-conflict analysis, manages git worktrees, tracks run state and gates completion.",
-      "version": "0.7.538",
+      "version": "0.7.539",
       "category": "orchestration",
       "keywords": [
         "orchestration",
@@ -1098,7 +1098,7 @@
     {
       "name": "webqa",
       "description": "Web QA gate for Claude Code: blocks a Stop until Playwright specs for changed web code pass, and detects test-weakening edits to Playwright specs.",
-      "version": "0.1.13",
+      "version": "0.1.14",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -1116,30 +1116,6 @@
         "source": "git-subdir",
         "url": "https://github.com/yukineko/claude-harnesses.git",
         "path": "crates/webqa",
-        "ref": "main"
-      }
-    },
-    {
-      "name": "sitecraft",
-      "description": "DEPRECATED (非推奨): use `webqa check pages` / `webqa check security` and fde. Formerly: site-building harness (design decisions, dev server, Stop gate on broken pages / security findings; Stop hook removed).",
-      "version": "0.1.22",
-      "category": "quality",
-      "keywords": [
-        "hooks",
-        "skills",
-        "web",
-        "prototype",
-        "security"
-      ],
-      "license": "MIT",
-      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/sitecraft",
-      "author": {
-        "name": "yukineko"
-      },
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/yukineko/claude-harnesses.git",
-        "path": "crates/sitecraft",
         "ref": "main"
       }
     },

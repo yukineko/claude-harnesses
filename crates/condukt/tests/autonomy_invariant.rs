@@ -733,8 +733,6 @@ const ASK_ALLOWLIST: &[(&str, usize)] = &[
     // fd2d2362: allowed-tools header only; manual pay-down surface.
     ("refactor/skills/refactor/SKILL.md", 1),
     ("scout/skills/scout/SKILL.md", 4),
-    // 81c41b1b: re-audited 2026-11-04; 12 sites, all HOTL/PROSE/BLOCKED/GATED-style.
-    ("sitecraft/skills/sitecraft/SKILL.md", 12),
     ("tdd/skills/tdd/SKILL.md", 1),
 ];
 

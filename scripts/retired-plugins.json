@@ -39,5 +39,10 @@
     "propagated before this gate existed, so it needs no entry. Deleting this file",
     "entirely is also valid and means the same thing."
   ],
-  "retired": {}
+  "retired": {
+    "sitecraft": {
+      "reason": "Deprecated in favour of `webqa check pages` / `webqa check security` and fde; crate deleted from crates/ on 2026-12-16 (user request: delete unneeded plugins). Its copy still sits in the machine's plugin cache, held by live sessions; the coordinator uninstalls it.",
+      "retired_at": "2026-12-16"
+    }
+  }
 }

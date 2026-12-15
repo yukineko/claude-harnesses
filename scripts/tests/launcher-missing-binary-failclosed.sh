@@ -7,7 +7,7 @@
 # one line to stderr and `exit 0` for EVERY argument vector. For a hook, exit 0
 # with empty stdout is byte-for-byte the plugin's own "examined it, nothing to
 # say" answer; for a CLI verb read by exit code (`fugu-router route > f`,
-# `ship check`, `compass nudge --json`, `gauge report`) exit 0 is the success
+# `compass nudge --json`, `gauge report`) exit 0 is the success
 # code. Either way the consumer cannot tell "checked, fine" from "did not run"
 # (CLAUDE.md §1: whether output carries a verdict is decided by how it is
 # consumed; §3: cannot-determine must resolve to the restrictive side).
@@ -201,6 +201,12 @@ echo "== named verdict-by-exit-code CLI verbs"
 spot() { # <crate> <launcher> <args...>
   local crate="$1" launcher="$2"
   shift 2
+  # A launcher that does not exist exits 127 from sh, which the rc != 0 check
+  # below would count as fail-closed: a vacuous pass. Refuse it instead.
+  if [ ! -f "$REPO/crates/$crate/bin/$launcher" ]; then
+    fail "$crate/bin/$launcher does not exist — this spot-check tests nothing (remove it or fix the path)"
+    return
+  fi
   run "$crate" "$launcher" "" "$@"
   if [ "$rc" -ne 0 ]; then
     pass "$launcher $* -> rc=$rc"
@@ -213,7 +219,6 @@ spot condukt condukt policy answer
 spot compass compass nudge --json
 spot fugu-router fugu-router route --file x.json
 spot gauge gauge report
-spot ship ship check
 spot hypothesis hypothesis list
 spot session-insights session-insights report
 spot specguard specguard pending --json

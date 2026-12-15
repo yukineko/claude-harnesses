@@ -125,6 +125,24 @@ fn opens(text: &str, v: &Vocab) -> bool {
     !hits.iter().any(|end| is_none_fragment(&lower[*end..], v))
 }
 
+/// `|---|:---:|` style separator row: cells of 3+ dashes (optional colons),
+/// separated by pipes, with at least one pipe so a bare `---` rule is not matched.
+fn is_table_separator(line: &str) -> bool {
+    let t = line.trim();
+    if !t.contains('|') {
+        return false;
+    }
+    let t = t.strip_prefix('|').unwrap_or(t);
+    let t = t.strip_suffix('|').unwrap_or(t);
+    if t.trim().is_empty() {
+        return false;
+    }
+    t.split('|').all(|cell| {
+        let c = cell.trim().trim_start_matches(':').trim_end_matches(':');
+        c.len() >= 3 && c.chars().all(|ch| ch == '-')
+    })
+}
+
 fn indent_of(line: &str) -> usize {
     line.chars()
         .take_while(|c| c.is_whitespace())
@@ -164,6 +182,15 @@ fn section_items(cleaned: &[&str], from: usize, end: usize, v: &Vocab) -> Vec<us
     for k in from..end {
         let c = cleaned[k];
         if c.trim().is_empty() || heading(c).is_some() {
+            continue;
+        }
+        // Markdown table scaffolding (separator row, and the header row directly
+        // above it) is not a work item; data rows are still judged below.
+        let next_row = (k + 1..end).find(|j| !cleaned[*j].trim().is_empty());
+        if is_table_separator(c)
+            || (next_row == Some(k + 1) && is_table_separator(cleaned[k + 1]) && c.contains('|'))
+        {
+            content = true;
             continue;
         }
         let list = is_list_item(c);

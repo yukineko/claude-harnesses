@@ -88,21 +88,25 @@ fn collect(dir: &Path, rs_only: bool, out: &mut Vec<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-/// 1-based line of the first `#[ignore` attribute naming `id`, if any.
+/// 1-based line of the first `#[ignore` or `#[cfg_attr(.., ignore ..)]`
+/// attribute naming `id`, if any.
 fn find_stale(text: &str, id: &str) -> Option<usize> {
     let lines: Vec<&str> = text.lines().collect();
     for (i, l) in lines.iter().enumerate() {
-        let Some(at) = l.find("#[ignore") else {
-            continue;
+        let (at, close) = match (l.find("#[ignore"), l.find("#[cfg_attr(")) {
+            (Some(a), _) => (a, "]"),
+            (None, Some(a)) => (a, ")]"),
+            (None, None) => continue,
         };
         let mut attr = String::from(&l[at..]);
         let mut j = i;
-        while !attr.contains(']') && j + 1 < lines.len() && j - i < ATTR_SPAN {
+        while !attr.contains(close) && j + 1 < lines.len() && j - i < ATTR_SPAN {
             j += 1;
             attr.push('\n');
             attr.push_str(lines[j]);
         }
-        if names_id(&attr, id) {
+        let is_ignore = close == "]" || attr.contains("ignore");
+        if is_ignore && names_id(&attr, id) {
             return Some(i + 1);
         }
     }

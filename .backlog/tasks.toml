@@ -252,39 +252,6 @@ exit 101: led; 0 ignored; 0 measured; 0 filtered out; finished in 0.98s
 error: test failed, to rerun pass `-p tdd --test backlog_20261122_pytest_summary_counts_undetermined`"""
 
 [[task]]
-id = "df887a62"
-title = "backlog done stale-RED scan misses cfg_attr(..., ignore = RED(id))"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "process",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797288234
-updated_at = 1797288234
-weight = 0.0
-issue_number = 2168
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2168"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p backlog --test backlog_20261215_stale_red_cfg_attr -- --include-ignored"
-rev = "c02e51730b0c7620b86d0b785ceaa62f1eeace5c"
-observed_at = 1797288234
-detail = """
-exit 101: emains
-
-test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running tests/backlog_20261215_stale_red_cfg_attr.rs (target/debug/deps/backlog_20261215_stale_red_cfg_attr-086a7696aa39f458)
-error: test failed, to rerun pass `-p backlog --test backlog_20261215_stale_red_cfg_attr`"""
-
-[[task]]
 id = "cadfd699"
 title = "blastguard: h_same_line_config_set_subcmd fails on main (git config set --global alias.X then run; same family as 737636b5, cause untraced)"
 project = "/home/hiroyuki_nakayama/src/harness"

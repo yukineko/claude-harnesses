@@ -16,6 +16,7 @@
 //! [`crate::main_tree::UNRECOVERABLE_MARK`] (delete/overwrite of an existing untracked
 //! file of the main checkout from a linked worktree; ruling 2026-12-15) stays `Deny`
 //! whichever rule rendered it. Tracked main-tree files stay `Allow` (history restores them).
+//! The unbounded / untracked-destination unknown writers of `detect::main_writer` (b5cf75f6) carry it too.
 //! The hook's OWN failure (internal error, unreadable payload, panic,
 //! unloadable rules) is a refusal ([`Principle::Internal`]), not a pass.
 

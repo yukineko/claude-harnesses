@@ -279,7 +279,6 @@ fn guard_known_single_tracked_target_writers_allow() {
 }
 
 #[test]
-#[ignore = "RED(b5cf75f6): an unbounded writer (archive extract, vim -c) into the main tree, or a writer onto an untracked main-tree file, is Allow"]
 fn red_unbounded_or_untracked_writers_into_main_tree() {
     let e = env_prod("unkw", false);
     let x = &e.wt;

@@ -326,6 +326,13 @@ pub(super) fn analyze_command_at(
             }
         }
     };
+    // Main-tree writers (b5cf75f6): the arms above allow `sort`/`curl`/`rsync`/... and
+    // every unmodelled program; a Deny here is added on top of whatever they said.
+    if let Some(deny) = acc.record(
+        super::main_writer::main_tree_writer_deny(cmd, rest, ctx).unwrap_or(Decision::Allow),
+    ) {
+        return deny;
+    }
     // A Deny from the rule arms wins outright; otherwise an Ask banked by the
     // shell-evaluation arms above is reported instead of being dropped.
     match acc.record(verdict) {

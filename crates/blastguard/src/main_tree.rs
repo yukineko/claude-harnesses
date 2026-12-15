@@ -7,6 +7,9 @@
 //! A refusal for an existing untracked file, or a directory holding one, additionally carries
 //! [`UNRECOVERABLE_MARK`]; only those are kept as Deny by the mission filter
 //! (ruling 2026-12-15: tracked files are recoverable from history, untracked are not).
+//! Writers the engine does not model (`tar -x` into main, `vim -es -c ...` on a main operand, and
+//! `sort -o`/`patch`/`rsync`/`gcp`/`curl -o` onto an untracked main file; ruling 2026-12-15, backlog
+//! b5cf75f6) are refused the same way by `detect::main_writer`, with the same mark.
 //!
 //! The fact about the session (where cwd sits relative to the main checkout)
 //! is supplied only by the hook binary via [`set`], once per process; it

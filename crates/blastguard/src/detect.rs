@@ -110,6 +110,7 @@ pub mod host_devices;
 mod inert;
 mod interpreter;
 pub mod list_split;
+mod main_writer;
 mod option_words;
 mod payload;
 pub mod physical_dotdot;

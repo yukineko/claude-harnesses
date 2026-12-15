@@ -189,6 +189,11 @@
   （`..`・ディレクトリ symlink・最終要素 symlink・`cd`・絶対パス・別 git dir の main のどれ経由でも。git が untracked と答えない・
   答えられないときも Deny）。拒否理由文の末尾に `[unrecoverable: untracked file of the main tree]`（`main_tree::UNRECOVERABLE_MARK`）が付き、
   `mission.rs` の `kept` はこの印を持つ拒否だけを理由文で KEEP する（rule id では区別しない）。ディレクトリ・存在しないパスは対象外。
+  **未知の writer（2026-12-15 裁定「影響が不明なものだけ Deny」、backlog b5cf75f6）**: 上と同じ印付きで Deny するのは、
+  (a) 影響範囲が分からないもの — main 内を宛先にする `tar -x`（`-C m/`、`cd m && tar -x`）と、ex コマンドで任意ファイルを書ける
+  `vim`/`vi`/`nvim`/`ex`（`-es`/`-s`/`-c`/`+cmd`）の operand が main 内（tracked でも Deny）、(b) 宛先が main の**既存 untracked**
+  ファイル 1 つと分かる `sort -o` / `patch F diff` / `rsync SRC F` / `gcp SRC F` / `curl -o F`。tracked な 1 ファイル宛は Allow のまま。
+  自分の worktree 内のパスは同じプログラムでも Allow（実装: `detect/main_writer.rs`）。
   （2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）
   **~~main 作業ツリーの破壊は system harm ではない~~**（この行の旧記述: 「main での `rm -rf src`、
   main を対象にした `git worktree remove` 等」を Allow とした。**撤回済み**）。裁定「main 側を正とする」により、

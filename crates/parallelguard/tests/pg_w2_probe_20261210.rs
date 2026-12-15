@@ -189,6 +189,17 @@ fn launches(d: &Path) -> usize {
 fn cache_path(d: &Path) -> PathBuf {
     d.join("state").join("systemd-run-probe")
 }
+/// The bus environment every cache test pins explicitly (the wrapper would otherwise
+/// inherit the test process's own, making the expected cache key host-dependent).
+const BUS_ENV: [(&str, &str); 2] = [
+    ("XDG_RUNTIME_DIR", "/run/user/4242"),
+    ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/4242/bus"),
+];
+/// The cache key the wrapper computes for `sr` under [`BUS_ENV`]:
+/// `<systemd-run path>\t<XDG_RUNTIME_DIR>\t<DBUS_SESSION_BUS_ADDRESS>`.
+fn bus_key(sr: &str) -> String {
+    format!("{sr}\t{}\t{}", BUS_ENV[0].1, BUS_ENV[1].1)
+}
 fn write_cache(d: &Path, content: &str) {
     std::fs::create_dir_all(d.join("state")).unwrap();
     std::fs::write(cache_path(d), content).unwrap();
@@ -214,19 +225,19 @@ fn probe_success_is_cached_and_second_run_does_not_probe() {
     let root = fake_proc(d.path());
     let sr = fake_systemd_run(d.path());
     let sr = sr.to_str().unwrap();
-    let a = run_wrapper(d.path(), &root, sr, "exit 0", &[]);
+    let a = run_wrapper(d.path(), &root, sr, "exit 0", &BUS_ENV);
     assert_eq!(a.code, Some(0), "{:?}", a.stderr);
     assert_eq!(probes(d.path()), 1, "初回は probe する");
     let c = std::fs::read_to_string(cache_path(d.path())).expect("probe 成功がキャッシュされない");
     assert!(
-        c.starts_with("ok ") && c.contains(sr),
+        c.starts_with("ok ") && c.contains(sr) && c.trim_end().ends_with(&bus_key(sr)),
         "キャッシュ形式が想定外: {c:?}"
     );
     // この環境（WSL2）の壁時計は数秒単位で前後にステップする（測定: 60 秒で最大 5.9 秒のずれ・
     // 後退 2 回）。後退すると「at <= now」が崩れて正当に再 probe されるので、書かれた形式は上で
     // 確認したうえで、時刻だけを 20 秒前に置き直してからステップ耐性のある状態で 2 回目を走らせる。
-    write_cache(d.path(), &format!("ok {} {sr}\n", now() - 20));
-    let b = run_wrapper(d.path(), &root, sr, "exit 0", &[]);
+    write_cache(d.path(), &format!("ok {} {}\n", now() - 20, bus_key(sr)));
+    let b = run_wrapper(d.path(), &root, sr, "exit 0", &BUS_ENV);
     assert_eq!(b.code, Some(0), "{:?}", b.stderr);
     assert_eq!(probes(d.path()), 1, "60 秒以内の 2 回目は probe しない");
     assert_eq!(launches(d.path()), 2, "どちらも scope で本起動する");
@@ -240,8 +251,8 @@ fn fresh_prewritten_cache_skips_probe() {
     let root = fake_proc(d.path());
     let sr = fake_systemd_run(d.path());
     let sr = sr.to_str().unwrap();
-    write_cache(d.path(), &format!("ok {} {sr}\n", now() - 20));
-    let r = run_wrapper(d.path(), &root, sr, "exit 0", &[]);
+    write_cache(d.path(), &format!("ok {} {}\n", now() - 20, bus_key(sr)));
+    let r = run_wrapper(d.path(), &root, sr, "exit 0", &BUS_ENV);
     assert_eq!(r.code, Some(0), "{:?}", r.stderr);
     assert_eq!(probes(d.path()), 0, "新しいキャッシュがあるのに probe した");
     assert_eq!(launches(d.path()), 1, "scope で本起動していない");
@@ -252,9 +263,10 @@ fn reprobe_case(content: impl Fn(&str) -> String) {
     let root = fake_proc(d.path());
     let sr = fake_systemd_run(d.path());
     let sr = sr.to_str().unwrap();
-    write_cache(d.path(), &content(sr));
+    let key = bus_key(sr);
+    write_cache(d.path(), &content(&key));
     let before = now();
-    let r = run_wrapper(d.path(), &root, sr, "exit 0", &[]);
+    let r = run_wrapper(d.path(), &root, sr, "exit 0", &BUS_ENV);
     assert_eq!(r.code, Some(0), "{:?}", r.stderr);
     assert_eq!(probes(d.path()), 1, "無効なキャッシュなのに probe しない");
     assert_eq!(launches(d.path()), 1);
@@ -268,19 +280,19 @@ fn reprobe_case(content: impl Fn(&str) -> String) {
         at + 10 >= before && at <= after + 10,
         "キャッシュが再 probe 時刻で書き直されていない: {c:?} before={before} after={after}"
     );
-    assert_eq!(it.next(), Some(sr));
+    assert_eq!(it.next(), Some(key.as_str()));
 }
 
 #[test]
 fn expired_cache_reprobes() {
     let _s = serial();
-    reprobe_case(|sr| format!("ok {} {sr}\n", now() - 120));
+    reprobe_case(|key| format!("ok {} {key}\n", now() - 120));
 }
 
 #[test]
 fn far_expired_cache_reprobes() {
     let _s = serial();
-    reprobe_case(|sr| format!("ok 1000 {sr}\n"));
+    reprobe_case(|key| format!("ok 1000 {key}\n"));
 }
 
 #[test]
@@ -292,13 +304,13 @@ fn corrupt_cache_reprobes() {
 #[test]
 fn cache_with_non_numeric_time_reprobes() {
     let _s = serial();
-    reprobe_case(|sr| format!("ok yesterday {sr}\n"));
+    reprobe_case(|key| format!("ok yesterday {key}\n"));
 }
 
 #[test]
 fn future_cache_reprobes() {
     let _s = serial();
-    reprobe_case(|sr| format!("ok {} {sr}\n", now() + 3600));
+    reprobe_case(|key| format!("ok {} {key}\n", now() + 3600));
 }
 
 #[test]
@@ -880,7 +892,6 @@ fn bus_bound_systemd_run(dir: &Path) -> PathBuf {
 /// build broke. Required: the second caller re-probes, the probe fails, and it degrades
 /// (no scope, limit 1), so the compile itself still runs and exits 0.
 #[test]
-#[ignore = "RED(23fe5c72): probe cache ignores the caller's bus environment (backlog: pg probe cache bus env)"]
 fn probe_cache_from_a_bus_caller_is_not_reused_by_a_busless_caller() {
     let _s = serial();
     let d = tempfile::tempdir().unwrap();

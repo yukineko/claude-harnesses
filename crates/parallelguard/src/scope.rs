@@ -84,8 +84,9 @@ pub fn mem_total_kib(proc_root: &Path) -> Determination<u64> {
         )
 }
 
-/// probe キャッシュの中身（`ok <epoch秒> <systemd-run パス>`）が `now` 時点で有効か。
-/// 壊れている・未来の時刻・期限切れ・別パスは無効（= probe し直す）。
+/// probe キャッシュの中身（`ok <epoch秒> <key>`）が `now` 時点で有効か。`systemd_run` には
+/// [`probe_cache_key`] の key（systemd-run パス＋呼び出し元の bus 環境）を渡す。
+/// 壊れている・未来の時刻・期限切れ・別 key は無効（= probe し直す）。
 #[must_use]
 pub fn cache_is_fresh(content: &str, systemd_run: &str, now: u64) -> bool {
     let mut it = content.trim_end().splitn(3, ' ');
@@ -96,6 +97,19 @@ pub fn cache_is_fresh(content: &str, systemd_run: &str, now: u64) -> bool {
         return false;
     };
     path == systemd_run && at <= now && now - at < PROBE_TTL_SECS
+}
+
+/// The probe-cache key for `systemd_run` in this process's bus environment: the path, then
+/// `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS` (an unset or non-UTF-8 variable reads as
+/// empty), tab-separated. A newline in a value would break the one-line cache format, so it is
+/// replaced; the key only has to differ when the environment differs.
+fn probe_cache_key(systemd_run: &str) -> String {
+    let var = |k: &str| std::env::var(k).unwrap_or_default().replace('\n', " ");
+    format!(
+        "{systemd_run}\t{}\t{}",
+        var("XDG_RUNTIME_DIR"),
+        var("DBUS_SESSION_BUS_ADDRESS")
+    )
 }
 
 fn probe_once(systemd_run: &str) -> Result<(), String> {
@@ -145,8 +159,13 @@ pub fn plan(
         };
     };
     let cache = state_dir.join(PROBE_CACHE_FILE);
+    // backlog 23fe5c72: `systemd-run --user` succeeds only for a caller that can reach the
+    // user bus, so a probe result is valid only for the same bus environment. The key is the
+    // systemd-run path plus the caller's XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS (unset and
+    // empty read alike); a caller with a different bus environment re-probes.
+    let key = probe_cache_key(sr);
     if let Determination::Known(Some(c)) = boundary::read_to_string(&cache) {
-        if cache_is_fresh(&c, sr, now) {
+        if cache_is_fresh(&c, &key, now) {
             return ScopePlan::Scope {
                 prefix: scope_prefix(sr, high),
             };
@@ -156,7 +175,7 @@ pub fn plan(
         Ok(()) => {
             // キャッシュは probe を省くだけの最適化。書けなければ次回また probe するだけ。
             if std::fs::create_dir_all(state_dir).is_ok() {
-                let _ = std::fs::write(&cache, format!("ok {now} {sr}\n"));
+                let _ = std::fs::write(&cache, format!("ok {now} {key}\n"));
             }
             ScopePlan::Scope {
                 prefix: scope_prefix(sr, high),

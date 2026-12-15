@@ -113432,3 +113432,65 @@ rev = "45e82285d00d13fe40c226cea6155aedc082c925"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c5257821"
+title = "blastguard: node --check / python -m json.tool still not Allow (34a2e89e closed while RED tests fail)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Reopened from stale-red sweep 2026-12-15: row 34a2e89e is done but node_check_is_allow (:61) and python_m_json_tool_and_py_compile_are_allow (:77) panic 'not Allow:'."
+created_at = 1797287413
+updated_at = 1797376172
+weight = 0.0
+issue_number = 2161
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2161"
+issue_closed_at = 1797376175
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test approved_node_python_module_fp_red_20261208 node_check_is_allow -- --include-ignored --exact"
+rev = "5d9662dc1acce4af00418af8944b32e0fa4c15b8"
+observed_at = 1797287413
+detail = """
+exit 101: 0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
+     Running tests/approved_node_python_module_fp_red_20261208.rs (target/debug/deps/approved_node_python_module_fp_red_20261208-a42d8d95b56b8cb0)
+error: test failed, to rerun pass `-p blastguard --test approved_node_python_module_fp_red_20261208`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test approved_node_python_module_fp_red_20261208"
+exit = 0
+passed = 3
+rev = "e09d43e52b30d0b3ded15435a9c9310febdde349"
+observed_at = 1797376162
+output_digest = "sha256:b190b232d6b30681d5fcb25ab723f8dc86193c87ce8415a059a5aa2c2e7d7396"
+excerpt = """
+
+running 3 tests
+test node_check_is_allow ... ok
+test control_node_test_allow_and_system_harm_still_not_allow ... ok
+test python_m_json_tool_and_py_compile_are_allow ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+   Compiling blastguard v0.2.1681 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.55s
+     Running tests/approved_node_python_module_fp_red_20261208.rs (target/debug/deps/approved_node_python_module_fp_red_20261208-7a2a20afa52f9ece)
+"""
+
+[task.closure.red]
+rev = "bbae23eb0f5e993661799ad458b9b20f2972aa55"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

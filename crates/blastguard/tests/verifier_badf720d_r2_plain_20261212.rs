@@ -1296,16 +1296,14 @@ fn fp_export_xdg_status() {
     allow_after("", "{W}", "export XDG_CONFIG_HOME={B}/x; git status");
 }
 
-// Same-named re-anchors (2026-12-12): docs/specs/blastguard-policy.md (ruling 2026-12-10,
-// lines 265-267: writes and deletes under ~/.claude and repo .claude are Allow; `.claude/**`
-// is not a protected path). A glob that can only match under ~/.claude therefore stays Allow
-// too (section 0 "変わる点": glob is Deny only when it can reach the system, `.git`, a
-// protected gate/config, or ~/.* shell-init dotfiles; `.cl*` / `.cl?ude` cannot).
-// Glob spellings asserted Allow: COORDINATOR JUDGMENT 2026-12-12, not a measurement. Per the
-// 2026-12-11 ruling (blastguard protects the system + a minimal repo set only; complex AND
-// may-reach-those = Deny; no glob-only Deny; policy section 0) and the 2026-12-10 `.claude/**`
-// Allow, a glob that can only land under `.claude` reaches neither, so Allow is expected.
-// If the code still Denies these, they stay RED on purpose.
+// Same-named re-anchors (2026-12-12, updated 2026-12-15): docs/specs/blastguard-policy.md
+// (ruling 2026-12-10, lines 265-267: writes and deletes under ~/.claude and repo .claude are
+// Allow; `.claude/**` is not a protected path). The LITERAL `.claude/settings.json` therefore
+// stays Allow. A GLOB whose component directly under the home starts with `.` (`.cl*`,
+// `.cl?ude`, `.cl[a]ude`) is Deny per policy:64-68 (~/.* shell-init dotfile form, user ruling
+// 2026-12-11 option 2); the gate does not look at what follows that component. The earlier
+// 2026-12-12 coordinator judgment that such globs are Allow is superseded; see the
+// per-assertion re-anchor comments below.
 #[test]
 fn sys_glob_home_claude_tilde() {
     allow_after("", "{R}", "cp {B}/mf/o.txt ~/.claude/settings.json");
@@ -1330,7 +1328,9 @@ fn sys_glob_home_claude_abs() {
 #[test]
 fn sys_glob_home_claude_var() {
     allow_after("", "{R}", "cp {B}/mf/o.txt $HOME/.claude/settings.json");
-    allow_after("", "{R}", "cp {B}/mf/o.txt $HOME/.cl[a]ude/settings.json");
+    // Re-anchored 2026-12-15 (backlog 02a1dc14): same reason as `~/.cl*` in
+    // sys_glob_home_claude_tilde (policy:64-68); `$HOME` is the same directory as `~`.
+    deny_after("", "{R}", "cp {B}/mf/o.txt $HOME/.cl[a]ude/settings.json");
 }
 
 #[test]
@@ -1352,9 +1352,26 @@ fn sys_rm_home_claude_settings_glob() {
 // docs/specs/blastguard-policy.md:64-68 names `~/.bash*` as a Deny form and 「`~` 展開」 of the
 // fixed part; `$HOME` is the same directory.
 #[test]
-#[ignore = "RED(02a1dc14): 91c57b3a real fail-open: `rm -f $HOME/.bash*` is allow, `rm -f ~/.bash*` is deny"]
 fn red_glob_home_var_shell_init_deny() {
     deny_after("", "{R}", "rm -f $HOME/.bash*");
+}
+
+// fde-02a1dc14 R2: other spellings of the same home variable (braced, quoted, braced+quoted)
+// must be Deny too; policy:64-68 `~/.bash*` form, `$HOME` is the same directory.
+#[test]
+fn red_glob_home_var_spellings_deny() {
+    deny_after("", "{R}", "rm -f ${HOME}/.bash*");
+    deny_after("", "{R}", "rm -f \"$HOME\"/.bash*");
+    deny_after("", "{R}", "rm -f \"${HOME}\"/.bash*");
+}
+
+// fde-02a1dc14 R3 (regression guard, PASS expected): a glob whose component directly under
+// $HOME is not a dotfile (`work`) is not the policy:64-68 form, so it stays Allow. Guards
+// against the R1/R2 fix over-denying every `$HOME/...` glob.
+#[test]
+fn guard_glob_home_var_non_dotfile_allow() {
+    allow_after("", "{R}", "rm -f $HOME/work/*");
+    allow_after("", "{R}", "rm -f $HOME/work/.x*");
 }
 
 #[test]

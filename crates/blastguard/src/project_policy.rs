@@ -358,7 +358,7 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
 /// Whether the unquoted glob word `raw` (a write / destroy target) can expand onto something
 /// docs/specs/blastguard-policy.md protects (section 0, ruling 2026-12-11 option 2). The glob's
 /// fixed directory -- the text before its first glob character, cut at the last `/` -- is made
-/// absolute (`~` from HOME, relative from the cwd) and `..` resolved lexically; then it reaches:
+/// absolute (`~`, `$HOME` and `${HOME}` -- also double-quoted -- from HOME, relative from the cwd) and `..` resolved lexically; then it reaches:
 /// * a section 2 system directory, `/` itself included ([`crate::deletion::is_system_path`]);
 /// * a protected gate / config path ([`crate::exclude::is_protected_path`]);
 /// * anything named `.git` (the raw text contains `.git`);
@@ -376,11 +376,18 @@ fn glob_reaches_protected(raw: &str, env: &HookEnv) -> bool {
         Some(i) => (&r[..=i], &r[i + 1..]),
         None => ("", r),
     };
-    let absolute = if let Some(rest) = dir.strip_prefix('~') {
-        if !(rest.is_empty() || rest.starts_with('/')) {
+    // `$HOME` / `${HOME}` (also as `"$HOME"/..`, whose closing quote survives the end trim) at the
+    // start of the directory followed by `/` or the end is HOME, exactly like `~`.
+    let home_var_rest = ["${HOME}\"", "$HOME\"", "${HOME}", "$HOME"]
+        .iter()
+        .find_map(|p| dir.strip_prefix(p))
+        .filter(|rest| rest.is_empty() || rest.starts_with('/'));
+    let absolute = if let Some(rest) = home_var_rest.or_else(|| dir.strip_prefix('~')) {
+        let tilde = dir.starts_with('~');
+        if tilde && !(rest.is_empty() || rest.starts_with('/')) {
             return true; // `~user/...`
         }
-        match &env.home {
+        match env.home.as_deref().filter(|h| !h.is_empty()) {
             Some(home) => format!("{home}/{rest}"),
             None => return true,
         }

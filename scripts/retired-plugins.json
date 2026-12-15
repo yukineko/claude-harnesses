@@ -47,6 +47,10 @@
     "fetchguard": {
       "reason": "Retired 2026-12-16 (user request: remove unneeded plugins). No successor; it was never enabled. Its copy remains in the plugin cache until the coordinator uninstalls it.",
       "retired_at": "2026-12-16"
+    },
+    "sitecraft": {
+      "reason": "Deprecated in favour of `webqa check pages` / `webqa check security` and fde; crate deleted from crates/ on 2026-12-16 (user request: delete unneeded plugins). Its copy still sits in the machine's plugin cache, held by live sessions; the coordinator uninstalls it.",
+      "retired_at": "2026-12-16"
     }
   }
 }

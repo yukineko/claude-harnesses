@@ -66,3 +66,10 @@ done_qualifiers = ["完了した", "完了済", "やったこと", "done", "comp
 # Negation markers: a heading that has a done qualifier AND one of these ("未
 # 完了の TODO", "完了していない残作業") is still a remaining-work heading.
 negation_markers = ["未", "ていない", "ない", "not"]
+
+# --- terminal marker (A5, backlog 5bb217f9) ----------------------------------
+# While the project backlog has an open (pending/claimed) item, the LAST
+# non-empty line of the final answer must be exactly one of these (surrounding
+# whitespace ignored, case-sensitive). The line is removed before the other
+# checks run, so it is never read as prose or as a remaining-work item.
+terminal_markers = ["[stop:done]", "[stop:handed-off]", "[stop:asking]"]

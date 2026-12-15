@@ -244,8 +244,25 @@ fn quoted_ids(raw: &str) -> Vec<String> {
 type View = Result<HashSet<String>, String>;
 
 fn read_pending(path: &Path) -> View {
-    let txt = std::fs::read_to_string(path)
-        .map_err(|e| format!("backlog store {} is unreadable: {e}", path.display()))?;
+    read_ids(path, &["pending"], false)
+}
+
+/// The ids of `path`'s tasks whose status is in `statuses`. `missing_ok`: a
+/// store file that does not exist is an empty store (only the open-item check
+/// asks for this; the hand-off check keeps treating it as unreadable).
+fn read_ids(path: &Path, statuses: &[&str], missing_ok: bool) -> View {
+    let txt = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if missing_ok && e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(HashSet::new())
+        }
+        Err(e) => {
+            return Err(format!(
+                "backlog store {} is unreadable: {e}",
+                path.display()
+            ))
+        }
+    };
     let t: toml::Table = txt
         .parse()
         .map_err(|e| format!("backlog store {} is unparseable: {e}", path.display()))?;
@@ -254,8 +271,10 @@ fn read_pending(path: &Path) -> View {
         for task in tasks {
             let id = task.get("id").and_then(toml::Value::as_str);
             let st = task.get("status").and_then(toml::Value::as_str);
-            if let (Some(id), Some("pending")) = (id, st) {
-                out.insert(id.to_string());
+            if let (Some(id), Some(st)) = (id, st) {
+                if statuses.contains(&st) {
+                    out.insert(id.to_string());
+                }
             }
         }
     }
@@ -311,7 +330,7 @@ fn main_tree(root: &Path) -> Result<PathBuf, String> {
 
 /// The store the backlog CLI would use (pinned `store_dir`, else the repo
 /// root's `.backlog`), then the main working tree's store.
-fn open_stores(cwd: Option<&Path>) -> Vec<View> {
+fn open_stores(cwd: Option<&Path>, read: &dyn Fn(&Path) -> View) -> Vec<View> {
     let Some(cwd) = cwd else {
         return vec![Err("the Stop payload has no cwd".to_string())];
     };
@@ -349,7 +368,7 @@ fn open_stores(cwd: Option<&Path>) -> Vec<View> {
         match p {
             Ok(path) => {
                 if !seen.contains(&path) {
-                    views.push(read_pending(&path));
+                    views.push(read(&path));
                     seen.push(path);
                 }
             }
@@ -456,7 +475,7 @@ pub fn judge(answer: &str, cwd: Option<&Path>, v: &Vocab) -> Outcome {
         let handoff = if ids.is_empty() {
             Handoff::Not(Vec::new())
         } else {
-            let vs = views.get_or_insert_with(|| open_stores(cwd));
+            let vs = views.get_or_insert_with(|| open_stores(cwd, &read_pending));
             resolve(&ids, vs)
         };
         match handoff {
@@ -485,5 +504,54 @@ pub fn judge(answer: &str, cwd: Option<&Path>, v: &Vocab) -> Outcome {
     Outcome::Undetermined {
         why: undetermined.join("; "),
         items,
+    }
+}
+
+// ------------------------------------------------------- terminal marker (A5)
+
+/// Whether the project's backlog has open (`pending` / `claimed`) work.
+pub enum OpenItems {
+    Yes,
+    No,
+    /// Could not tell (no cwd, unparseable / unreadable store, cwd outside a
+    /// git repo). The caller treats this like `Yes`.
+    Undetermined(String),
+}
+
+/// Read the same stores the hand-off check reads. A store file that does not
+/// exist is empty; any other failure is undetermined unless another store
+/// already shows open work.
+pub fn open_items(cwd: Option<&Path>) -> OpenItems {
+    let views = open_stores(cwd, &|p: &Path| read_ids(p, &["pending", "claimed"], true));
+    if views
+        .iter()
+        .any(|v| v.as_ref().is_ok_and(|s| !s.is_empty()))
+    {
+        return OpenItems::Yes;
+    }
+    let errs: Vec<&str> = views
+        .iter()
+        .filter_map(|v| v.as_ref().err().map(String::as_str))
+        .collect();
+    if errs.is_empty() {
+        OpenItems::No
+    } else {
+        OpenItems::Undetermined(errs.join("; "))
+    }
+}
+
+/// Split the terminal marker off `answer`: the last non-empty line, trimmed,
+/// must equal one of `v.terminal_markers` exactly. Returns whether it did and
+/// the text without that line (the other checks must not see the marker).
+pub fn split_terminal_marker<'a>(answer: &'a str, v: &Vocab) -> (bool, &'a str) {
+    let trimmed = answer.trim_end();
+    let (head, last) = match trimmed.rfind('\n') {
+        Some(i) => (&trimmed[..i], &trimmed[i + 1..]),
+        None => ("", trimmed),
+    };
+    if v.terminal_markers.iter().any(|m| m == last.trim()) {
+        (true, head)
+    } else {
+        (false, answer)
     }
 }

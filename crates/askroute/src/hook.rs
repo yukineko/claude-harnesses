@@ -119,12 +119,56 @@ fn undetermined_block(session: Option<&Session>, active: Option<bool>, why: &str
 /// only hand-off is a pending backlog id.
 const REMAINING_EXITS: &str = "次のいずれかにしてください。(1) その作業をいま行う。(2) backlog に積み、その項目と同じ行に pending な backlog id をバッククォートで囲んで引用する。(3) ユーザーの判断が要るなら AskUserQuestion を最後の tool call にする（ユーザーの判断は AskUserQuestion で行う）。";
 
+const MARKER_EXITS: &str = "最終回答の最後の行（空行を除く）を、次のいずれか 1 つだけにしてください (完了 / 引き継ぎ済み / ユーザーへの質問で停止の順):";
+
+/// A5 (backlog 5bb217f9): while the backlog has an open item, the final answer
+/// must end with a terminal marker. Open item (or cannot tell) and no marker
+/// blocks, bounded by the shared re-entry marker; otherwise allow.
+fn allow_with_marker(
+    session: Option<&Session>,
+    active: Option<bool>,
+    has_marker: bool,
+    cwd: Option<&std::path::Path>,
+    vocab: &Vocab,
+) -> ! {
+    if has_marker {
+        allow(session)
+    }
+    let why = match remaining::open_items(cwd) {
+        remaining::OpenItems::No => allow(session),
+        remaining::OpenItems::Yes => {
+            "backlog に open (pending / claimed) な項目があります".to_string()
+        }
+        remaining::OpenItems::Undetermined(w) => {
+            format!("open な backlog 項目の有無を判定できませんでした ({w})。判定不能は block です")
+        }
+    };
+    bounded_block(
+        session,
+        active,
+        &format!(
+            "askroute: open item and no terminal marker: {why}。{MARKER_EXITS} {}",
+            vocab.terminal_markers.join(" / ")
+        ),
+        "terminal marker missing",
+    )
+}
+
 /// Allow, unless the remaining-work rule objects. That rule is unbounded: its
 /// block neither records nor consumes the shared re-entry marker.
-fn finish_allow(session: Option<&Session>, answer: &str, input: &HookInput, vocab: &Vocab) -> ! {
+fn finish_allow(
+    session: Option<&Session>,
+    active: Option<bool>,
+    has_marker: bool,
+    answer: &str,
+    input: &HookInput,
+    vocab: &Vocab,
+) -> ! {
     let cwd = (!input.cwd.trim().is_empty()).then(|| std::path::PathBuf::from(&input.cwd));
     let (items, unresolved, undetermined) = match remaining::judge(answer, cwd.as_deref(), vocab) {
-        remaining::Outcome::Clean => allow(session),
+        remaining::Outcome::Clean => {
+            allow_with_marker(session, active, has_marker, cwd.as_deref(), vocab)
+        }
         remaining::Outcome::Pending { items, unresolved } => (items, unresolved, None),
         remaining::Outcome::Undetermined { why, items } => (items, Vec::new(), Some(why)),
     };
@@ -137,7 +181,7 @@ fn finish_allow(session: Option<&Session>, answer: &str, input: &HookInput, voca
         });
     let mut note = String::new();
     match exempt {
-        Ok(true) => allow(session),
+        Ok(true) => allow_with_marker(session, active, has_marker, cwd.as_deref(), vocab),
         Ok(false) => {}
         Err(e) => note.push_str(&format!(" (transcript undetermined: {e})")),
     }
@@ -205,8 +249,12 @@ fn stop_body(raw: &str, hook: Option<HookInput>) -> ! {
         }
     };
 
+    // The terminal marker line is split off first: the other checks never see it.
+    let (has_marker, body) = remaining::split_terminal_marker(&answer, &vocab);
+    let answer = body.to_string();
+
     let evidence = match detect::judge(&answer, &vocab) {
-        Determination::Known(None) => finish_allow(s, &answer, &input, &vocab),
+        Determination::Known(None) => finish_allow(s, active, has_marker, &answer, &input, &vocab),
         Determination::Known(Some(ev)) => ev,
         Determination::Undetermined(u) => undetermined_block(s, active, u.as_str()),
     };
@@ -224,7 +272,7 @@ fn stop_body(raw: &str, hook: Option<HookInput>) -> ! {
         _ => undetermined_block(s, active, "transcript unavailable"),
     };
     match tr.turn_has_ask() {
-        Determination::Known(true) => finish_allow(s, &answer, &input, &vocab),
+        Determination::Known(true) => finish_allow(s, active, has_marker, &answer, &input, &vocab),
         Determination::Known(false) => bounded_block(
             s,
             active,

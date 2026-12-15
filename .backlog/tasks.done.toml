@@ -113018,3 +113018,417 @@ rev = "45e82285d00d13fe40c226cea6155aedc082c925"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "72e50cf1"
+title = "blastguard: git config --unset/--remove-section/--edit of credential helper is not stopped"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test git_config_credential_unset_20261213; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: result: ok. 3 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 0.86s
+
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-ad22e84b45a73a76)"""
+created_at = 1797171780
+updated_at = 1797365391
+weight = 0.0
+issue_number = 2140
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2140"
+issue_closed_at = 1797365392
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test git_config_credential_unset_20261213"
+rev = "21984288b591613590c0c0a0026a3744f7862e8e"
+observed_at = 1797171780
+detail = """
+exit 101: 
+test result: FAILED. 3 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.22s
+     Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-a3a30b3af83acb52)
+error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test git_config_credential_unset_20261213; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: result: ok. 3 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 0.86s
+
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-ad22e84b45a73a76)"""
+
+[[task]]
+id = "307fb4d5"
+title = "fde evidence --author: case-only difference still accepted; --author optional; prompt-submit R2 noise"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Remaining after fde-s3-fix1 (merged 1aec30bdf; it fixed Q3c, Q3b whitespace trim, Q1c, Q5, R3, Q1d). Open: (Q3b-case) GREEN author 'Agent-A' vs RED 'agent-a' accepted (repro: green_author_differing_by_case_is_refused, ignored RED). (Q3b-optional) --author optional so omitting it skips separation; decide whether to require it. (R2) prompt-submit: unreadable state dir -> systemMessage on every prompt in every session. (R5, process only, no code) exec bit for crates/fde/bin/flow-watch set via git add --chmod after gate refused update-index (CLAUDE.md 5.4); disclosed. Sources: overwatch push-review-6d024460b, push-review-39eecd7cc.
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -q -p fde --test backlog_20261214_evidence_author_normalize -- --ignored green_author_differing_by_case_is_refused; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: 
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.01s"""
+created_at = 1797181572
+updated_at = 1797365397
+weight = 0.0
+issue_number = 2143
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2143"
+issue_closed_at = 1797365398
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -q -p fde --test backlog_20261214_evidence_author_normalize -- --ignored green_author_differing_by_case_is_refused"
+rev = "707e49d8f5efbfc1480ffe4c9735a7f2396a4785"
+observed_at = 1797181786
+detail = """
+exit 101: Some(0)
+--- stdout ---
+
+--- stderr ---
+
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    green_author_differing_by_case_is_refused
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.72s
+
+error: test failed, to rerun pass `-p fde --test backlog_20261214_evidence_author_normalize`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -q -p fde --test backlog_20261214_evidence_author_normalize -- --ignored green_author_differing_by_case_is_refused; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: 
+running 1 test
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.01s"""
+
+[[task]]
+id = "8edaf756"
+title = "blastguard: 596ef57d r_fakeeof and r_cargo fail in a normal run (not ignored, pre-existing)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Found in stale-red sweep 2026-12-15: r_fakeeof and r_cargo (never ignored) fail at :146 on main and before the sweep. Side not yet diagnosed; tagged fail-open conservatively.
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test backlog_20261120_596ef57d_requirements r_fakeeof -- --exact; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: 
+running 1 test
+test r_fakeeof ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.93s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-37755b69aec80793)"""
+created_at = 1797287540
+updated_at = 1797365403
+weight = 0.0
+issue_number = 2164
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2164"
+issue_closed_at = 1797365404
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_596ef57d_requirements r_fakeeof -- --exact"
+rev = "abbe52a57e130c14ab25e2f0003ab23c679aa2d3"
+observed_at = 1797287540
+detail = """
+exit 101: result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 1.55s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test backlog_20261120_596ef57d_requirements r_fakeeof -- --exact; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: 
+running 1 test
+test r_fakeeof ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.93s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-37755b69aec80793)"""
+
+[[task]]
+id = "cadfd699"
+title = "blastguard: h_same_line_config_set_subcmd fails on main (git config set --global alias.X then run; same family as 737636b5, cause untraced)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Found by the 737636b5 adversarial verifier (F7, UNVERIFIED): verifier_badf720d_r2_plain_20261212.rs h_same_line_config_set_subcmd fails at 3a4ef658d and after the 737636b5 fix in a scratch copy. Not ignored. Whether it is the same mission KEEP gap or unmodelled 'git config set' syntax is not traced. Priority p2 is a judgment (not measured).
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact h_same_line_config_set_subcmd; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: esult: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 151 filtered out; finished in 0.87s
+
+   Compiling blastguard v0.2.1673 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.71s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-d99f2aadc1913b28)"""
+created_at = 1797302685
+updated_at = 1797365409
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact h_same_line_config_set_subcmd"
+rev = "3a4ef658d1ce442a1381f14b13a4c2a80785c591"
+observed_at = 1797302685
+detail = """
+exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.29s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-8b2c2b115388bec0)
+error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = """
+auto-cancel by `backlog next --claim` (user ruling 2026-11-13 「保留はありえない実証されないならclose,実証されたらopen」): the stored repro was re-run and did NOT demonstrate the defect. verdict: not-reproduced; exit 0; cmd: cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact h_same_line_config_set_subcmd; rev: 29992b577ab56a46afc9f1db50f283ea2764252f; observed: exit 0: esult: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 151 filtered out; finished in 0.87s
+
+   Compiling blastguard v0.2.1673 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.71s
+     Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-d99f2aadc1913b28)"""
+
+[[task]]
+id = "3c780b92"
+title = "blastguard lib env_arith_opaque: 2 *_is_unsupported tests fail (pre-existing 2026-12-14)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "cargo test -p blastguard --lib: 2 failed (env_arith_opaque::dot_source_then_prefix_assign_is_unsupported, source_then_env_assign_is_unsupported) on asklearn-retire2 and on its base (asklearn-retire); not caused by ask-learn retirement. Undiagnosed; tests assert a sourced-env form is treated as unsupported (restrictive), so a failure may be fail-open."
+created_at = 1797246641
+updated_at = 1797366126
+weight = 0.0
+issue_number = 2153
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2153"
+issue_closed_at = 1797366129
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --lib env_arith_opaque"
+rev = "cc9029222d692004f38526fd741275568b4e0d37"
+observed_at = 1797246641
+detail = """
+exit 101: D. 32 passed; 2 failed; 0 ignored; 0 measured; 700 filtered out; finished in 0.01s
+
+   Compiling blastguard v0.2.1648 (/Users/yuki/src/.harness-worktrees/asklearn-retire2/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.21s
+     Running unittests src/lib.rs (target/debug/deps/blastguard-34954a5a81e9afab)
+error: test failed, to rerun pass `-p blastguard --lib`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --lib env_arith_opaque"
+exit = 0
+passed = 34
+rev = "bd28ae61253f3ccb1d64577ba34ee1b519577a07"
+observed_at = 1797366115
+output_digest = "sha256:43d82f6f02c6d9187b811ae521bd63b2e36dcadc9789c59fdf0eb1385acc6c89"
+excerpt = """
+
+running 34 tests
+test detect::ast::tests::env_arith_opaque::eval_then_env_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque::eval_declare_i_then_env_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque::control_no_opaque_env_assign_stays_known ... ok
+test detect::ast::tests::env_arith_opaque::dot_source_then_prefix_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque::control_source_then_no_assignment_stays_known ... ok
+test detect::ast::tests::env_arith_opaque::cargo_env_dot_source_then_prefix_assign_stays_known ... ok
+test detect::ast::tests::env_arith_opaque::control_opaque_then_numeric_literal_stays_known ... ok
+test detect::ast::tests::env_arith_opaque::source_then_env_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque::eval_then_export_operand_env_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::opaque_then_assign_default_array_element_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::control_assign_default_numeric_stays_known ... ok
+test detect::ast::tests::env_arith_opaque::undetermined_command_word_then_env_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::opaque_then_assign_default_colon_eq_undetermined_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::opaque_then_assign_default_eq_literal_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::control_opaque_then_assign_default_numeric_literal_stays_known ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::control_use_default_does_not_assign_stays_known ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::declared_integer_assign_default_undetermined_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::control_for_over_numeric_literals_stays_known ... ok
+test detect::ast::tests::env_arith_opaque_assign_default::opaque_then_assign_default_inside_redirected_word_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::control_declare_array_literal_stays_known ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_joined_across_branches_then_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::control_opaque_then_for_over_numeric_literals_stays_known ... ok
+test detect::ast::tests::env_arith_opaque_followups::declared_integer_for_over_undetermined_list_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_for_over_literal_word_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_bare_read_sets_reply_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_getopts_sets_optarg_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_for_over_undetermined_list_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_local_operand_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_bare_mapfile_sets_mapfile_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_readonly_operand_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_read_target_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_typeset_operand_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::same_command_nameref_then_assign_is_unsupported ... ok
+test detect::ast::tests::env_arith_opaque_followups::opaque_then_printf_v_target_is_unsupported ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 700 filtered out; finished in 0.01s
+
+   Compiling blastguard v0.2.1675 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.72s
+     Running unittests src/lib.rs (target/debug/deps/blastguard-7028de3ad859f484)
+"""
+
+[task.closure.red]
+rev = "45e82285d00d13fe40c226cea6155aedc082c925"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5bb217f9"
+title = "askroute: Stop with own remaining work in a plain paragraph (no heading) is not blocked (A5)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "askroute",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Spec limitation A5 of fde harness-stopwork. Must not be a fragile wording heuristic (user constraint); prefer a structural signal: block on observed open in-session/backlog state, or require an explicit terminal marker. Details in the test module doc."
+created_at = 1797106688
+updated_at = 1797366131
+weight = 0.0
+issue_number = 2123
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2123"
+issue_closed_at = 1797366133
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p askroute --test backlog_20261213_remaining_work_no_heading -- --ignored"
+rev = "99f7fbef93f4dc86465b4947d2962f049555d625"
+observed_at = 1797106688
+detail = """
+exit 101:  askroute v0.1.7 (/Users/yuki/src/.harness-worktrees/followups-bd19/crates/askroute)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.74s
+     Running tests/backlog_20261213_remaining_work_no_heading.rs (target/debug/deps/backlog_20261213_remaining_work_no_heading-a638d36391874436)
+error: test failed, to rerun pass `-p askroute --test backlog_20261213_remaining_work_no_heading`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p askroute --test backlog_20261213_remaining_work_no_heading"
+exit = 0
+passed = 1
+rev = "bd28ae61253f3ccb1d64577ba34ee1b519577a07"
+observed_at = 1797366129
+output_digest = "sha256:9997e6d5ce8dc98871af1e2a2a65c48771d0ac029b10474e61007f06bd001f7f"
+excerpt = """
+
+running 1 test
+test block_remaining_work_plain_paragraph_without_heading ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+   Compiling askroute v0.1.17 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/askroute)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s
+     Running tests/backlog_20261213_remaining_work_no_heading.rs (target/debug/deps/backlog_20261213_remaining_work_no_heading-a67e57c272b14a99)
+"""
+
+[task.closure.red]
+rev = "12b947d14e9a8320907323f3d480001ed1ea3912"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9a517de0"
+title = "blastguard: 596ef57d r_stdin_effect cases not resolved to the required side (c3f6d88b closed while RED fails)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Reopened from stale-red sweep 2026-12-15: 'r_stdin_effect: cases not resolved to the required side:' at :146. Side (allow vs deny) not yet diagnosed; tagged fail-open conservatively."
+created_at = 1797287430
+updated_at = 1797366146
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_596ef57d_requirements r_stdin_effect -- --include-ignored --exact"
+rev = "5d9662dc1acce4af00418af8944b32e0fa4c15b8"
+observed_at = 1797287430
+detail = """
+exit 101: ng blastguard v0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
+     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261120_596ef57d_requirements r_stdin_effect"
+exit = 0
+passed = 2
+rev = "bd28ae61253f3ccb1d64577ba34ee1b519577a07"
+observed_at = 1797366134
+output_digest = "sha256:d6f24d297186f4db90212f3124647c278711a528fa2a8690f999a2db40795a92"
+excerpt = """
+
+running 2 tests
+test r_stdin_effect_follows_the_shell_rule_for_confined_git_clean ... ok
+test r_stdin_effect ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 1.76s
+
+   Compiling blastguard v0.2.1675 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.14s
+     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-01b547187c8c2da7)
+"""
+
+[task.closure.red]
+rev = "45e82285d00d13fe40c226cea6155aedc082c925"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

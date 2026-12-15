@@ -6,9 +6,13 @@
 //! The detector pipeline still produces `Deny` / `Ask` for many reasons. Right
 //! before the verdict is emitted, [`apply`] resolves every such verdict: it stays
 //! `Deny` only when the rule that produced it is in [`KEEP`] (a destruction of the
-//! system, of protected gate/config files, or of `main`); everything else --
-//! including every `Ask`, an unreadable payload and any analysis limit -- becomes
-//! `Allow`. The hook's OWN failure (internal error, unreadable payload, panic,
+//! system, of protected gate/config files, or of `main`); everything else becomes
+//! `Allow` -- including an `Ask`, an unreadable payload and an analysis limit whose
+//! rule is not in [`KEEP`]. An `Ask` or analysis limit whose rule IS in [`KEEP`]
+//! stays `Deny`: e.g. the two undetermined git-alias rules
+//! (`analysis-limit-git-config-alias`, `git-alias-unsettled-ask`), since an alias
+//! of undetermined value may be a `!shell` alias.
+//! The hook's OWN failure (internal error, unreadable payload, panic,
 //! unloadable rules) is a refusal ([`Principle::Internal`]), not a pass.
 
 use crate::mission_line::LineCtx;
@@ -72,6 +76,10 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("interpreter-system-path-call", Principle::System),
     ("interpreter-literal-system-target", Principle::System),
     ("analysis-limit-too-complex-system-harm", Principle::System),
+    // an alias whose value is undetermined may be a `!shell` alias, so what it runs is
+    // undetermined (ruling-20261211-complex-deny item 2, backlog 737636b5)
+    ("analysis-limit-git-config-alias", Principle::System),
+    ("git-alias-unsettled-ask", Principle::System),
     // ---- protected: the gate/config files that make the guards run ----
     ("fileops-protected-disarm", Principle::Protected),
     ("fileops-protected-tree", Principle::Protected),

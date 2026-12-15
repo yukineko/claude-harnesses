@@ -797,9 +797,6 @@ fn classify_walk(
             {
                 return Decision::Allow;
             }
-            if approved_read_check_form(fam, args) {
-                return Decision::Allow;
-            }
             undetermined(format_args!("`{base}`: {r}"))
         }
         (Family::Shell, ProgramSource::InlineLiteral(prog)) => {
@@ -1859,58 +1856,5 @@ impl Target<'_> {
             Ok(s) => self.hit(s, &c.cwd),
             Err(_) => true,
         })
-    }
-}
-
-/// A literal, relative, non-option operand with no `..` component: the only
-/// path shape the approved check forms below accept (`py_compile` writes a
-/// `__pycache__` next to its operand, so an absolute or climbing path is not
-/// vouched for).
-fn plain_relative_operand(w: &Word) -> bool {
-    match literal(w) {
-        Ok(s) => {
-            !s.is_empty() && !s.starts_with(['-', '/', '~']) && !s.split('/').any(|c| c == "..")
-        }
-        Err(_) => false,
-    }
-}
-
-/// Exactly the user-approved check invocations (replay of 2026-12-04, ruling
-/// 2026-12-05 node Allow; backlog c5257821) that no program is run by:
-/// `node --check|-c FILE`, `python[3] [-I|-B|-E|-s|-S|-u]* -m json.tool [FILE]`
-/// and `... -m py_compile FILE...`. Anything else (other module, an output
-/// file operand, an option after the module, `-`) is not matched, so it keeps
-/// its Undetermined verdict.
-fn approved_read_check_form(fam: Family, args: &[Word]) -> bool {
-    match fam {
-        Family::Node => {
-            matches!(args, [f, file] if matches!(literal(f), Ok("--check" | "-c"))
-                && plain_relative_operand(file))
-        }
-        Family::Python => {
-            let mut i = 0;
-            while matches!(
-                args.get(i).map(literal),
-                Some(Ok("-I" | "-B" | "-E" | "-s" | "-S" | "-u"))
-            ) {
-                i += 1;
-            }
-            if !matches!(args.get(i).map(literal), Some(Ok("-m"))) {
-                return false;
-            }
-            let (Some(Ok(module)), Some(operands)) =
-                (args.get(i + 1).map(literal), args.get(i + 2..))
-            else {
-                return false;
-            };
-            match module {
-                "json.tool" => {
-                    operands.is_empty() || matches!(operands, [f] if plain_relative_operand(f))
-                }
-                "py_compile" => !operands.is_empty() && operands.iter().all(plain_relative_operand),
-                _ => false,
-            }
-        }
-        _ => false,
     }
 }

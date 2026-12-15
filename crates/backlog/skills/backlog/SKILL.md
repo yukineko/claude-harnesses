@@ -5,7 +5,7 @@ argument-hint: [サブコマンド: list / next / done / fail / driver / lock]
 allowed-tools: Bash(backlog:*), Bash(git:*), Read
 ---
 
-> バックログのアイテムを順に実装したい場合は **`/fde:loop`** を使ってください（`/flow` は `/fde:loop` への shim）。
+> バックログのアイテムを順に実装したい場合は **`/fde:loop`** を使ってください。
 
 ```bash
 backlog list --status pending [--project <path>]   # ピックには使用禁止。キュー一覧（純粋な read）

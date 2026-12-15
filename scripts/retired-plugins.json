@@ -39,5 +39,11 @@
     "propagated before this gate existed, so it needs no entry. Deleting this file",
     "entirely is also valid and means the same thing."
   ],
-  "retired": {}
+  "retired": {
+    "flow": {
+      "reason": "Superseded by the fde plugin's /fde:loop skill (stage-3 piece 14 moved the loop and the stop-gate; piece 12 moved bin/flow-watch). /flow was a shim with no hooks; user asked 2026-12-16 to delete unneeded plugins. The copy in the machine's plugin cache is still held by live sessions until they exit.",
+      "retired_at": "2026-12-16",
+      "revisit": "Once no live session holds flow in the plugin cache: uninstall flow@yukineko / drop its enabledPlugins key / delete its cache dir, then delete this entry."
+    }
+  }
 }

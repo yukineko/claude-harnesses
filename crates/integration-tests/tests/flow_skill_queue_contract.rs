@@ -25,7 +25,7 @@
 
 use std::path::PathBuf;
 
-/// `crates/flow/skills/flow/SKILL.md`, resolved from THIS crate's manifest dir.
+/// `crates/fde/skills/loop/SKILL.md` (the loop moved there from `/flow`; flow retired 2026-12-16), resolved from THIS crate manifest dir.
 ///
 /// The test used to live in `crates/flow` and read `skills/flow/SKILL.md`
 /// relative to that package. `flow` is a skills-only plugin since 2026-08-20 (its
@@ -36,9 +36,9 @@ use std::path::PathBuf;
 fn skill() -> String {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
-        .join("flow")
+        .join("fde")
         .join("skills")
-        .join("flow")
+        .join("loop")
         .join("SKILL.md");
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
 }

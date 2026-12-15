@@ -1,6 +1,6 @@
 {
   "name": "evalkit",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "description": "Offline golden-regression eval harness for Claude Code plugins: reads golden JSONL cases and exits non-zero when a prompt edit or CLI contract regresses, with no API key.",
   "author": {
     "name": "yukineko"

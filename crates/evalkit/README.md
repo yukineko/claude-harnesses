@@ -6,8 +6,8 @@ One JSON object per line (`//` lines and blanks are skipped). A case names one
 *subject* — a `file` (its contents) **or** a `cmd` (its stdout) — and assertions:
 
 ```jsonl
-// a prompt invariant: flow must keep its hard rule
-{"id":"flow-keeps-blind-exec","file":"crates/flow/skills/flow/SKILL.md","assert":{"contains":["盲目実行しない"]}}
+// a prompt invariant: the loop skill must keep its hard rule
+{"id":"loop-keeps-driver-unregister","file":"crates/fde/skills/loop/SKILL.md","assert":{"contains":["backlog driver unregister --session-id"]}}
 // a CLI contract: compass nudge emits a machine verdict
 {"id":"compass-nudge-json","cmd":["compass","nudge","--json"],"assert":{"exit":0,"regex":["\"fresh\"\\s*:\\s*(true|false)"]}}
 ```

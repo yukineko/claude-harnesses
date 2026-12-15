@@ -88,42 +88,24 @@ fn git_repo(tag: &str) -> (PathBuf, PathBuf) {
 }
 
 // ---------------------------------------------------------------------------
-// 282fbb8d + 6a963a6a — flow SKILL AskUserQuestion count vs frozen allowlist
+// 282fbb8d + 6a963a6a — flow SKILL AskUserQuestion audit records in the frozen test
 // ---------------------------------------------------------------------------
-
-/// The frozen allowlist entry for flow's SKILL.md, parsed from the frozen test.
-fn flow_allowlist_entry(src: &str) -> usize {
-    let key = "(\"flow/skills/flow/SKILL.md\", ";
-    let at = src.find(key).expect("flow entry present in ASK_ALLOWLIST");
-    let rest = &src[at + key.len()..];
-    let end = rest.find(')').expect("entry closes");
-    rest[..end].trim().parse().expect("entry count is a number")
-}
 
 /// backlog 282fbb8d (allowlist 13 vs 15) and 6a963a6a (allowlist 10 vs 11):
 /// both reported `askuserquestion_sites_match_frozen_allowlist` RED because
 /// flow's SKILL.md grew `AskUserQuestion` lines the allowlist did not record.
-/// Closing them requires (1) live count == allowlist, AND (2) the growth was
+/// (The live-count half of this test read crates/flow/skills/flow/SKILL.md,
+/// deleted with the flow plugin 2026-12-16; the frozen allowlist had already
+/// dropped flow to 0 entries. Only the audit-record half remains.)
+/// Closing them required (1) live count == allowlist, AND (2) the growth was
 /// re-audited, not silently absorbed: the frozen rationale must name the audit
 /// of the 11th (3214f55b) and the human ruling for the 14th/15th (ec878b2a,
 /// arriving with d6ee8110).
 #[test]
-fn backlog_282fbb8d_6a963a6a_flow_ask_count_matches_audited_allowlist() {
+fn backlog_282fbb8d_6a963a6a_flow_ask_audit_records_stay_in_the_frozen_test() {
     let root = repo_root();
     let frozen = std::fs::read_to_string(root.join("crates/condukt/tests/autonomy_invariant.rs"))
         .expect("frozen test readable");
-    let skill = std::fs::read_to_string(root.join("crates/flow/skills/flow/SKILL.md"))
-        .expect("flow SKILL readable");
-    let live = skill
-        .lines()
-        .filter(|l| l.contains("AskUserQuestion"))
-        .count();
-    let allowed = flow_allowlist_entry(&frozen);
-    assert_eq!(
-        live, allowed,
-        "282fbb8d/6a963a6a: flow SKILL.md has {live} AskUserQuestion line(s), the frozen \
-         allowlist records {allowed}"
-    );
     for (needle, why) in [
         (
             "3214f55b",

@@ -10,10 +10,10 @@
 - **SKILL / スキル** — スラッシュコマンド（`/condukt` 等）として起動される LLM 手順。フックを持たず skill だけのプラグインは「manual」。
 - **worktree** — condukt が並列タスクごとに切る git worktree。衝突解析で並列/直列にスケジュールし、実装後にマージする。
 - **gate（ゲート）** — 条件を満たすまで Stop（完了宣言）を阻止する決定論チェック。propguard / reviewgate / precommit-audit など。
-- **source↔executor** — タスクを供給する側（compass の一手・backlog キュー・scout 施策・hypothesis）と実行する側（condukt）を分ける設計軸。flow がこの2層を1ループで束ねる。
-- **driver（ドライバ）** — source→executor を回す統合ループ層。`/fde:loop` が現行のドライバ（`/flow` は shim）。
+- **source↔executor** — タスクを供給する側（compass の一手・backlog キュー・scout 施策・hypothesis）と実行する側（condukt）を分ける設計軸。`/fde:loop` がこの2層を1ループで束ねる（旧 flow plugin は 2026-12-16 に撤去）。
+- **driver（ドライバ）** — source→executor を回す統合ループ層。`/fde:loop` が現行のドライバ（旧 `/flow` shim は flow plugin ごと 2026-12-16 に撤去）。
 - **PDO（Parallel Development Orchestration）** — 仮説駆動で並列に開発施策を回す枠組み。hypothesis がそのライフサイクル（作成・検証・棄却・出荷≠検証の追跡）を担う。
-- **PDO session anchor（セッションアンカー）** — 各セッションが「今どの PDO 単位を担当し（scope＝触るファイル/glob・done_criteria＝完了定義）」を保持する仕組み。overwatch の `Lease` に scope/done_criteria を持たせ、flow が pick 時に `overwatch begin --scope/--done-criteria` で登録（`overwatch status` に可視化）、ctxrot が guard で再注入（記憶喪失対策）、stuckguard が scope 逸脱を検知（drift 対策）＋heartbeat 便乗（誤 reap・奪取防止）、overwatch begin が scope_overlap/possible_duplicate を早期警告、condukt reconcile が二重完了を検知（exit 2）。設計は `docs/DESIGN-pdo-session-anchor.md`。
+- **PDO session anchor（セッションアンカー）** — 各セッションが「今どの PDO 単位を担当し（scope＝触るファイル/glob・done_criteria＝完了定義）」を保持する仕組み。overwatch の `Lease` に scope/done_criteria を持たせ、（旧 flow が pick 時に `overwatch begin --scope/--done-criteria` で登録し `overwatch status` に可視化していた。flow は 2026-12-16 に撤去され、現行 `/fde:loop` の SKILL は `overwatch begin` を呼ばない — 2026-12-16 grep で 0 件）、ctxrot が guard で再注入（記憶喪失対策）、stuckguard が scope 逸脱を検知（drift 対策）＋heartbeat 便乗（誤 reap・奪取防止）、overwatch begin が scope_overlap/possible_duplicate を早期警告、condukt reconcile が二重完了を検知（exit 2）。設計は `docs/DESIGN-pdo-session-anchor.md`。
 - **HOTL（Human On The Loop）** — 人間が随時点検・介入する運用モデル。harness-status がハンドオフを支援する。
 - **autonomy gate / switch** — 自律運転時に人間ゲートを縮退させる仕組み。condukt の `state autonomy-check` / env `CONDUKT_AUTONOMOUS` / config で切替。
 - **fail-closed（フェイルクローズド）** — **判定を持つ全コードに適用する不変条件**として扱い、特定クレートの閾値挙動の名前として扱わないこと。**判定不能（IO 失敗 / ロック取得失敗 / subprocess の異常終了 / パース不能 / panic / 空集合）を clean に写さず、必ず block か ask に解決する**こと。Result・Option を bool へ潰すときは、unwrap_or の既定値を必ず制限側（deny・block・true＝違反あり）にすること。反対の **fail-open**（「わからない」を「大丈夫」と記録してしまう既定バイアス）に倒さないこと。二値の verdict 型そのものが原因になりうる点は `crates/blastguard/src/model.rs:5`（「Three answers, not two.」＝二値型が「解析できない」を `Allow` に強制していた）が名指ししている。だから判定型は三値（`Allow`/`Ask`/`Deny`、`Clean`/`Violation`/`Undetermined` 等）を持つ。適用例: propguard の閾値ゲート、Stop ゲートの panic barrier（`crates/harness-core/src/gate/run.rs:186`「**fail closed**: block the stop and surface the crash」）、blastguard の `Decision::Ask`。
@@ -67,7 +67,6 @@
 | difflog | always-on | SessionStart で HEAD をスナップショット、SessionEnd で git diff サマリを記録する |
 | evalkit | manual | golden `*.jsonl` を実行し契約劣化で非ゼロ終了するオフライン回帰評価ハーネス |
 | fde | always-on | 未知リポから逐語証拠付き spec を推定・批准後 RED→GREEN。PreToolUse fail-closed で批准前編集ブロック |
-| flow | manual | source（compass/backlog）→executor（condukt）を 1 ループで束ねる統合 driver（`/flow` は `/fde:loop` への shim で、Stop hook は fde stop-gate に移行。SessionStart の自動提案は 2026-08-20 に廃止） |
 | fugu-router | always-on | 検証実績から cheap-first でモデル選択する per-model ルーター |
 | gauge | always-on | Stop でトークン/コスト/ツール呼び出し/レイテンシをローカル計測する LLMOps テレメトリ |
 | harness-status | always-on (実質サイレント) | HOTL 手動点検の統合ダッシュボード（CLI 専用）＋hook binary 欠損時のみ警告する軽量 SessionStart hook 1本（健全時は無出力） |
@@ -85,7 +84,7 @@
 | reviewgate | always-on | Stop で diff をレビューするコードレビューゲート（既定 mode=off で何もしない。inject/subprocess は opt-in） |
 | runbook | always-on | UserPromptSubmit で `!name` マクロを repo 手順（`.runbook/<name>.md`）に展開する（plugin 名 runbook） |
 | schemaguard | manual | source→executor 境界で LLM 構造化出力を宣言 schema 検証し 1 回 re-ask するゲート |
-| scout | manual | 5レンズ並列監査で施策を生成し backlog へ積んで /flow へ渡す SOURCE |
+| scout | manual | 5レンズ並列監査で施策を生成し backlog へ積んで /fde:loop へ渡す SOURCE |
 | session-insights | always-on | セッション単位でツール/ターン/ファイル/サイズ・カテゴリを集計、Obsidian 記録も可 |
 | session-master | always-on | 同じ git common dir のセッション群で 1 つを master に選び、push・rollout・main への merge・relay の裁定を master に限る。member の Bash は PreToolUse で Deny して master の queue に積み（直列処理・results で返送）、member 同士の SendMessage は Deny。判定不能は Deny |
 | ship | event-scoped | commit・merge・push・plugin-update の出荷儀式を促す（未出荷状態を検出・subscription-native） |

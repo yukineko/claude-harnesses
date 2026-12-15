@@ -5,8 +5,8 @@
 1 ケースは 1 つの *subject* を指し、subject は `file`（そのファイルの内容）または `cmd`（その標準出力）のどちらか一方であり、それに対してアサーションを並べる。
 
 ```jsonl
-// プロンプト不変条件: flow はハードルールを保持し続けなければならない
-{"id":"flow-keeps-blind-exec","file":"crates/flow/skills/flow/SKILL.md","assert":{"contains":["盲目実行しない"]}}
+// プロンプト不変条件: loop skill はハードルールを保持し続けなければならない
+{"id":"loop-keeps-driver-unregister","file":"crates/fde/skills/loop/SKILL.md","assert":{"contains":["backlog driver unregister --session-id"]}}
 // CLI 契約: compass nudge は機械可読な判定を出す
 {"id":"compass-nudge-json","cmd":["compass","nudge","--json"],"assert":{"exit":0,"regex":["\"fresh\"\\s*:\\s*(true|false)"]}}
 ```

@@ -286,8 +286,8 @@ def _declared_launchers(repo):
        and the stem of each `src/bin/*.rs`.
     2. NON-CARGO launchers: the crate's own `self-contained-bins` manifest
        (one basename per line, `#` comments) names executables under bin/ that
-       are not cargo targets (e.g. crates/flow/bin/flow-watch, a python script
-       the flow SKILL runs directly). Each is still a file under bin/ that must
+       are not cargo targets (e.g. crates/fde/bin/flow-watch, a python script
+       the fde loop SKILL runs directly). Each is still a file under bin/ that must
        carry the exec bit in the git index, so it is expected here too.
 
     Plugins without a Cargo.toml still get source 2 (they may ship only a

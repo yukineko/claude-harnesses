@@ -1,3 +1,5 @@
+> **RETIRED 2026-12-16** — flow plugin は撤去済み。ループ本体は fde plugin の `/fde:loop`、stop-gate は `fde stop-gate`、`flow-watch` は `crates/fde/bin/flow-watch`。この文書は履歴であり現行仕様ではない。
+
 > **REVIEW-NEEDED** — この仕様は実装から逆算生成した draft。人間レビューまで正典として扱わない。
 
 # flow 仕様

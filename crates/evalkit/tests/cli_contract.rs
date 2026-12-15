@@ -581,7 +581,6 @@ fn claim_nothing_runs_it() {
     let needle = "evalkit run";
     let mut hits = Vec::new();
     walk(&root.join(".githooks"), &mut hits, needle);
-    walk(&root.join("crates/flow"), &mut hits, needle);
     walk(&root.join("crates/condukt"), &mut hits, needle);
     for e in std::fs::read_dir(root.join("crates")).unwrap().flatten() {
         walk(&e.path().join("hooks"), &mut hits, needle);

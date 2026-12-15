@@ -7,7 +7,7 @@ the driver must act on.
 
 ## Command
 
-`crates/flow/bin/flow-watch` (executable launcher, git index mode 100755; Python 3 stdlib only, run as
+`crates/fde/bin/flow-watch` (moved from `crates/flow/bin/flow-watch` when the flow plugin was retired, 2026-12-16; executable launcher, git index mode 100755; Python 3 stdlib only, run as
 `python3 -I`-safe code). Usage:
 
 ```

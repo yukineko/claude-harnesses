@@ -145,7 +145,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "backlog"
-version = "0.3.190"
+version = "0.3.191"
 dependencies = [
  "anyhow",
  "clap",
@@ -440,7 +440,7 @@ dependencies = [
 
 [[package]]
 name = "condukt"
-version = "0.7.538"
+version = "0.7.539"
 dependencies = [
  "anyhow",
  "blastguard",
@@ -730,7 +730,7 @@ dependencies = [
 
 [[package]]
 name = "evalkit"
-version = "0.1.14"
+version = "0.1.15"
 dependencies = [
  "anyhow",
  "clap",
@@ -748,7 +748,7 @@ checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 
 [[package]]
 name = "fde"
-version = "0.1.267"
+version = "0.1.268"
 dependencies = [
  "clap",
  "harness-core",
@@ -797,15 +797,6 @@ checksum = "843fba2746e448b37e26a819579957415c8cef339bf08564fe8b7ddbd959573c"
 dependencies = [
  "crc32fast",
  "miniz_oxide",
-]
-
-[[package]]
-name = "flow"
-version = "0.2.61"
-dependencies = [
- "harness-core",
- "serde_json",
- "tempfile",
 ]
 
 [[package]]

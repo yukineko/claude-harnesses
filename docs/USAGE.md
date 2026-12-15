@@ -5,24 +5,24 @@
 
 ---
 
-## パターン 0 — autopilot で開いている仕事を回す (/flow → /fde:loop)
+## パターン 0 — autopilot で開いている仕事を回す (/fde:loop)
 
-> `/flow` は shim になり、ループ本体は `/fde:loop` に移った（stage 3 piece 14）。以下の `/flow` は `/fde:loop` と読み替える。
+> ループ本体は `/fde:loop` に移り（stage 3 piece 14）、`/flow` shim と flow plugin は 2026-12-16 に撤去した。
 
-「次の課題を自分で選んで実行し続けてほしい」とき。`/flow` は **source（compass の一手 / backlog のキュー）→ executor（condukt）** を 1 本のループで束ねる。
+「次の課題を自分で選んで実行し続けてほしい」とき。`/fde:loop` は **source（compass の一手 / backlog のキュー）→ executor（condukt）** を 1 本のループで束ねる。
 
 ```
-/flow
+/fde:loop
 ```
 
-- **`/flow` は自分で打ったときだけ走る。** 開いている仕事があっても、こちらから提案は出ない（2026-08-20 に SessionStart の `flow propose` 提案と autoflow の backlog 促し 2 経路を廃止した。キューを流すかは操作者の判断であり、`/flow` と打つことがその判断である）。
+- **`/fde:loop` は自分で打ったときだけ走る。** 開いている仕事があっても、こちらから提案は出ない（2026-08-20 に SessionStart の `flow propose` 提案と autoflow の backlog 促し 2 経路を廃止した。キューを流すかは操作者の判断であり、`/fde:loop` と打つことがその判断である）。
 - 課題文を直接渡すと source 選択を飛ばして condukt に直行し、1 件だけ実行して終了する:
 
 ```
-/flow READMEなどの関連文書は更新されたか?
+/fde:loop READMEなどの関連文書は更新されたか?
 ```
 
-ループは `compass gap` で鮮度をゲートし（charter が陳腐なら自動実行せず `/compass` を促す）、backlog ロックを取得して二重ループを防ぐ。`/flow` は `/backlog` の上位互換なので**併走させない**（backlog ロックで物理的に直列化される）。
+ループは `compass gap` で鮮度をゲートし（charter が陳腐なら自動実行せず `/compass` を促す）、backlog ロックを取得して二重ループを防ぐ。`/fde:loop` は `/backlog` の上位互換なので**併走させない**（backlog ロックで物理的に直列化される）。
 
 **autonomy switch（condukt / ctxrot / autoflow 共通の 1 スイッチ）**: `condukt state autonomy-set on|off` が書く永続スイッチファイル（`$HARNESS_AUTONOMY_DIR` または `~/.harness/autonomy/<project-key>.json`）を3 プラグインが**直接**読む（subprocess なし）。project-key は **main worktree root** 由来なので、main ツリーで立てたスイッチは linked worktree からも見える（CLAUDE.md §8）。
 
@@ -35,7 +35,7 @@
 既定は無効（HOTL 維持）。有効化前に `reviewgate` / `propguard` などの検証ゲートを整えておくこと。
 
 ```
-/flow
+/fde:loop
   └─ compass ゲート: charter 鮮明 → 一手を to_condukt に保持
   └─ backlog lock acquire（クロスセッション直列化）
   └─ ループ: compass 主筋 → backlog next の順でピック → /condukt → 検証 → done
@@ -415,8 +415,8 @@ hypothesis reject <id> --run <RID>   # 仮説を棄却
 
 | やりたいこと | コマンド |
 |---|---|
-| 開いている仕事を autopilot で回す | `/flow` |
-| 課題を flow に直渡しで 1 件実行 | `/flow <課題>` |
+| 開いている仕事を autopilot で回す | `/fde:loop` |
+| 課題を /fde:loop に直渡しで 1 件実行 | `/fde:loop <課題>` |
 | 次の一手を自動決定 | `/condukt 次は何をする` |
 | 北極星を再接地 | `/compass` |
 | バックログ確認 | `backlog list` |

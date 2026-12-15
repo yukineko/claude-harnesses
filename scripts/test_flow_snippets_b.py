@@ -24,7 +24,6 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CRATE = ROOT / "crates" / "flow"
 SKILL = Path(os.environ.get("FLOW_SKILL_MD", ROOT / "crates" / "fde" / "skills" / "loop" / "SKILL.md"))  # loop moved flow -> /fde:loop (stage-3 p14)
 TAXONOMY = ROOT / "docs" / "backlog-tag-taxonomy.md"
 

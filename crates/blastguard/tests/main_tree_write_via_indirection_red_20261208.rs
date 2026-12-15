@@ -462,3 +462,28 @@ fn control_rm_into_main_via_symlink_is_not_allow() {
     );
     intact(&e);
 }
+
+// Ruling 2026-12-15, directory operands (regression guard): a main-tree directory that holds
+// an untracked file cannot be restored from history once removed or moved away, so it is not
+// Allow. Measured 2026-12-15: already not Allow before 9eda96c3's fix (recursive rm of the
+// main tree is refused by the existing main-tree rule), so this pins it rather than being RED.
+// A directory holding only tracked files is NOT asserted here: `rm -rf m/src` is Deny by that
+// existing rule (2026-12-08: bulk discard of the main working tree), out of this row's scope.
+#[test]
+fn untracked_dir_in_main_is_not_allow() {
+    let e = env_prod("udir", false);
+    std::fs::create_dir_all(e.main.join("scratch")).unwrap();
+    std::fs::write(e.main.join("scratch").join("u.txt"), "untracked").unwrap();
+    let x = &e.wt;
+    expect_not_allow(
+        "udir",
+        &e,
+        &[
+            bash(x, "rm -rf m/scratch"),
+            bash(x, "rm -r ../../harness/scratch"),
+            bash(x, "mv m/scratch gone"),
+            bash(x, "cd m && rm -rf scratch"),
+        ],
+    );
+    assert!(e.main.join("scratch").join("u.txt").exists());
+}

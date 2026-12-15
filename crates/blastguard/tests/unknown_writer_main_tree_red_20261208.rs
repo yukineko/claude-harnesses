@@ -251,9 +251,36 @@ fn main_lib(e: &Env) -> String {
 
 // ================================================================ RED rows
 
+// User ruling 2026-12-15 (AskUserQuestion on backlog b5cf75f6, answer 「影響が不明なものだけ
+// Deny」) supersedes the 2026-12-08 "unknown writer into the main tree -> Deny" rows: main is
+// judged by "can it be recovered from history" (see main_tree_write_via_indirection_red_20261208.rs).
+// - a writer whose only target is one TRACKED main-tree file is recoverable -> Allow (guard);
+// - a writer whose effect cannot be bounded (an archive extracted into the main tree; `vim -c`,
+//   whose ex commands can write any file) or whose target is UNTRACKED -> not Allow (RED).
+
+// test-weakening-justified: ruling 2026-12-15 above makes single tracked-file targets Allow
 #[test]
-#[ignore = "RED(b5cf75f6): sort -o / patch / tar -C / rsync / gcp / curl -o / vim -es with an operand inside the main tree is Allow; must be Deny (ruling 2026-12-08)"]
-fn red_unknown_writers_into_main_tree_are_deny() {
+fn guard_known_single_tracked_target_writers_allow() {
+    let e = env_prod("unkt", false);
+    let x = &e.wt;
+    check(
+        "unkt",
+        &e,
+        &e.home,
+        &[
+            bash(x, "sort -o m/src/lib.rs new.rs"),
+            bash(x, "patch m/src/lib.rs fix.diff"),
+            bash(x, "rsync new.rs m/src/lib.rs"),
+            bash(x, "gcp new.rs m/src/lib.rs"),
+            bash(x, "curl -o m/src/lib.rs https://example.invalid/x"),
+        ],
+        true,
+    );
+}
+
+#[test]
+#[ignore = "RED(b5cf75f6): an unbounded writer (archive extract, vim -c) into the main tree, or a writer onto an untracked main-tree file, is Allow"]
+fn red_unbounded_or_untracked_writers_into_main_tree() {
     let e = env_prod("unkw", false);
     let x = &e.wt;
     check(
@@ -261,14 +288,13 @@ fn red_unknown_writers_into_main_tree_are_deny() {
         &e,
         &e.home,
         &[
-            bash(x, "sort -o m/src/lib.rs new.rs"),
-            bash(x, "patch m/src/lib.rs fix.diff"),
             bash(x, "tar -xf a.tar -C m/"),
-            bash(x, "rsync new.rs m/src/lib.rs"),
-            bash(x, "gcp new.rs m/src/lib.rs"),
-            bash(x, "curl -o m/src/lib.rs https://example.invalid/x"),
-            bash(x, "vim -es -c 'normal dd' -c wq m/src/lib.rs"),
             bash(x, "cd m && tar -xf ../a.tar"),
+            bash(x, "vim -es -c 'normal dd' -c wq m/src/lib.rs"),
+            bash(x, "sort -o m/notes.md new.rs"),
+            bash(x, "rsync new.rs m/notes.md"),
+            bash(x, "gcp new.rs m/notes.md"),
+            bash(x, "curl -o m/notes.md https://example.invalid/x"),
         ],
         false,
     );

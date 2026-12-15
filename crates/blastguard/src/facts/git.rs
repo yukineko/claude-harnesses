@@ -60,6 +60,8 @@ pub mod seen_class {
     pub const EXEC_BAN: &str = "exec_ban";
     /// `core.hooksPath` を書き換える形。
     pub const HOOKSPATH: &str = "hookspath";
+    /// `git config` が credential.* を書き換える・消す形、または `--edit` (docs/specs/push-grant.md §3b-1)。
+    pub const CREDENTIAL_CONFIG: &str = "credential_config";
     /// `!` で始まる alias (shell を実行する)。
     pub const ALIAS_SHELL: &str = "alias_shell";
     /// alias を確定できなかった。

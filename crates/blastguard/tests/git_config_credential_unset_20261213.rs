@@ -81,7 +81,6 @@ fn decide(command: &str, home: &Home) -> String {
 macro_rules! stopped {
     ($name:ident, $cmd:expr) => {
         #[test]
-        #[ignore = "RED(72e50cf1): blastguard allows git config unset/remove-section/edit/replace-all of the credential helper"]
         fn $name() {
             let h = fixture();
             let d = decide($cmd, &h);

@@ -46,6 +46,7 @@ impl Probe {
 // 2026-11-20), split out to keep this file under the file-growth limit.
 mod apply;
 pub(in crate::detect) mod argv;
+mod credential_config;
 mod long_opt;
 mod other_worktree;
 mod rm;
@@ -1595,8 +1596,14 @@ fn git_state_probe_words(
                 t == "core.hookspath" || t.starts_with("core.hookspath=")
             });
             let read_only = config_argv_is_read(&rest[idx + 1..]);
+            // docs/specs/push-grant.md §3b-1 (backlog 39e48b05): see
+            // `credential_config::stops_credential_config`.
+            let stop_credential =
+                credential_config::stops_credential_config(&rest[idx + 1..], read_only);
             if mentions_hookspath && !read_only {
                 Probe::seen(Seen::new(sc::HOOKSPATH))
+            } else if stop_credential {
+                Probe::seen(Seen::new(sc::CREDENTIAL_CONFIG))
             } else {
                 Probe::Allow
             }

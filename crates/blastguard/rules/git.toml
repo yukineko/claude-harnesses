@@ -77,6 +77,14 @@ tool = "git"
 "git.seen_any" = ["hookspath"]
 
 [[rule]]
+id       = "git-credential-config-deny"
+decision = "deny"
+reason   = "git config that writes, unsets, removes or edits credential.* (or opens the config in an editor with --edit) can drop the repo's credential helper and with it the push-grant check — to only READ it, use `git config --get credential.helper`"
+[rule.match]
+tool = "git"
+"git.seen_any" = ["credential_config"]
+
+[[rule]]
 id       = "git-alias-shell-deny"
 decision = "deny"
 reason   = "`git {git.op}` is an alias whose value `{git.what}` starts with `!`, so git runs it as a shell command. Every git shape blastguard recognises as running a command of the caller's choosing is refused outright, whatever that command is (user ruling 2026-11-07) — run the command directly, where blastguard judges it, instead of through git"

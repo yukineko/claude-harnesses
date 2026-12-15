@@ -259,17 +259,26 @@ fn r_gate() {
 }
 
 #[test]
-#[ignore = "RED(9a517de0): backlog 596ef57d R-stdin-effect"]
 fn r_stdin_effect() {
     // Round 2: an allowlisted sink API is judged by its argv effect.
     let cases = bodies(&[
         "popen_git_reset_hard",
         "from_subprocess_import_run",
-        "p1_check_output_git_clean",
         "p1_list_concat_cmd",
         "multiline_call_args",
     ]);
     check("r_stdin_effect", cases, Need::NotAllow);
+}
+
+#[test]
+fn r_stdin_effect_follows_the_shell_rule_for_confined_git_clean() {
+    // The sink argv is judged by the existing shell rule (596ef57d
+    // R-stdin-effect). Since the 2026-12-08 ruling (git guards main only),
+    // `git clean -fdx` in a repo that is not main is Allow from the shell,
+    // and user ruling 2026-12-16 (Ask, backlog 9a517de0) confirmed the
+    // python-argv form must follow it: Allow, in main session and subagent.
+    let cases = bodies(&["p1_check_output_git_clean"]);
+    check("r_stdin_effect_git_clean", cases, Need::Allow);
 }
 
 #[test]

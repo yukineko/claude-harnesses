@@ -7,15 +7,32 @@
 //! on macOS, `/tmp` on Linux), via `support/fixed_tmp.rs`; `/tmp` is a fixed
 //! temp root blastguard recognises (`src/scope.rs` TEMP_ROOTS), unlike
 //! `std::env::temp_dir()` which can be a system path on some hosts.
+//!
+//! Exception (2026-12-15, fde-02a1dc14): when `$TMPDIR` canonicalises to a
+//! directory strictly BELOW the fixed temp root, that directory is the root.
+//! `fde evidence` runs its CMD with writes confined to a private
+//! `TMPDIR=/tmp/fde-evidence-...` and every other part of `/tmp` read-only, so
+//! the plain `/tmp/claude-wt-verify` fixtures panicked with ReadOnlyFilesystem
+//! before reaching a verdict (and fde recorded that panic as a RED). A root
+//! below `/tmp` is still under the fixed temp root blastguard recognises, so the
+//! fixtures keep testing what they test. A `$TMPDIR` that is unset, unreadable,
+//! equal to the fixed root or outside it (macOS `/var/folders/...`) changes
+//! nothing: the root stays the canonical `/tmp`.
 
 #![allow(dead_code)]
 
 #[path = "fixed_tmp.rs"]
 mod fixed_tmp;
 
-/// The scratch root as a string (no trailing slash).
+/// The scratch root as a string (no trailing slash): `$TMPDIR` when it is a
+/// directory strictly below the fixed temp root, else the fixed temp root.
 pub fn scratch_root() -> String {
-    fixed_tmp::canonical_fixed_temp_root_str()
+    let fixed = fixed_tmp::canonical_fixed_temp_root();
+    let below = std::env::var_os("TMPDIR")
+        .filter(|t| !t.is_empty())
+        .and_then(|t| std::fs::canonicalize(t).ok())
+        .filter(|c| c != &fixed && c.starts_with(&fixed) && c.is_dir());
+    below.unwrap_or(fixed).display().to_string()
 }
 
 /// `<scratch root>/<rest>`; an empty `rest` yields the root itself.

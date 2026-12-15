@@ -33,11 +33,12 @@
     "dir, and THEN deleting the entry -- in that order (the a6f165cd lesson, one",
     "file over).",
     "",
-    "The file is empty on purpose. Measured 2026-09-10 on this machine: 41",
-    "@yukineko registry entries, 39 enabledPlugins keys and 41 cache dirs, and every",
-    "one of them maps to a crate under crates/ -- taintguard's removal was fully",
-    "propagated before this gate existed, so it needs no entry. Deleting this file",
-    "entirely is also valid and means the same thing."
+    "History: the file was empty from 2026-09-10 (taintguard's removal was fully",
+    "propagated before this gate existed, so it needed no entry). On 2026-12-16",
+    "sitecraft, flow, ship and fetchguard were deleted from crates/ by user request;",
+    "their cache copies were still held by live sessions, hence the entries below.",
+    "Remove each entry once its leftovers are gone; an empty map, or deleting this",
+    "file entirely, means no retirement is pending."
   ],
   "retired": {
     "ship": {

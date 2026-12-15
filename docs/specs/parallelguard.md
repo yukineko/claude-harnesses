@@ -24,6 +24,11 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 - `load`: `/proc/pressure/{cpu,memory,io}` と `/proc/meminfo` を `harness_core::boundary` 経由で読み
   `LoadSample` を作る。`admission_limit` は低負荷（cpu/memory/io の PSI some avg10 がすべて 20 未満かつ MemAvailable >= 4GiB、全項目測定済み。ユーザー裁定 2026-12-10「負荷が低ければ上限無視でいい」、閾値は試行値）なら `u32::MAX`（上限なし）、それ以外は floor(min(cores/4, MemAvailable/2GiB) × (1 − max_psi/100))、
   最小 1、測定不能なら 1。
+- `config`: 9 閾値（`psi_deny_at` ほか）を `$HOME/.parallelguard/config.toml`（絶対パスの
+  `PARALLELGUARD_CONFIG` で上書き）から毎回読み直す。範囲外・nan/inf・未知キー・型違い・関係違反は `Err`
+  （clamp も既定値への黙った退避もしない）。gate は壊れた config で即 `config: ERROR` deny（Bash の
+  「この binary の `config ...` 単純コマンド 1 つ」だけが修復用の例外）。`set` / `get` / `reset` / `show` CLI、
+  `config-history.jsonl` への追記（追記不能なら `set` は失敗）、既定より緩いキーの `LOOSENED` 表示。
 - `tool_gate`: `overload_reason`（過負荷判定）、`gate_decision`（ツールを問わず deny、理由に「再試行」）、
   `wait_for_headroom`（予算と hook timeout − 余裕の小さい方まで poll して待ち、下がらなければ deny）。
 - `queue`: セッション横断 FIFO 待ち行列（state dir 配下 `queue/`、flock 排他）。過負荷 deny 時に

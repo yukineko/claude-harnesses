@@ -8,6 +8,7 @@
 //! パースできない値・NaN・負値・無限大も「測れなかった」として `None` に倒す
 //! （0 や満タンへ潰さない）。
 
+use crate::config::Thresholds;
 use std::path::Path;
 
 /// マシン全体の負荷サンプル。`None` は「測れなかった」（0 ではない）。
@@ -138,14 +139,14 @@ pub fn sample_host(cores: Option<u32>) -> LoadSample {
 }
 
 /// subagent 1 本あたりに見込むコア数（この crate の経験的な設計値。裁定に具体値は無い）。
-const CORES_PER_AGENT: u32 = 4;
+pub(crate) const CORES_PER_AGENT: u32 = 4;
 /// subagent 1 本あたりに見込む MemAvailable（KiB）。2 GiB。
-const KIB_PER_AGENT: u64 = 2 * 1024 * 1024;
+pub(crate) const KIB_PER_AGENT: u64 = 2 * 1024 * 1024;
 
 /// 低負荷とみなす PSI `some avg10` の上限（未満）。試行値（ユーザー裁定 2026-12-10）。
-const LOW_LOAD_PSI_BELOW: f64 = 20.0;
+pub(crate) const LOW_LOAD_PSI_BELOW: f64 = 20.0;
 /// 低負荷とみなす MemAvailable の下限（KiB、以上）。4 GiB。試行値。
-const LOW_LOAD_MEM_AVAILABLE_MIN_KIB: u64 = 4 * 1024 * 1024;
+pub(crate) const LOW_LOAD_MEM_AVAILABLE_MIN_KIB: u64 = 4 * 1024 * 1024;
 
 /// 低負荷か。cpu / memory / io の PSI `some avg10` がすべて 20 未満で、かつ
 /// MemAvailable が 4 GiB 以上のときだけ true（ユーザー裁定 2026-12-10
@@ -155,11 +156,17 @@ const LOW_LOAD_MEM_AVAILABLE_MIN_KIB: u64 = 4 * 1024 * 1024;
 /// `cores` の値そのものは判定に使わない。
 #[must_use]
 pub fn is_low_load(sample: &LoadSample) -> bool {
+    is_low_load_with(sample, &Thresholds::default())
+}
+
+/// [`is_low_load`] を実効閾値（`low_load_psi_below` / `low_load_mem_available_min_kib`）で。
+#[must_use]
+pub fn is_low_load_with(sample: &LoadSample, t: &Thresholds) -> bool {
     sample.fully_measured()
-        && sample.max_psi().is_some_and(|p| p < LOW_LOAD_PSI_BELOW)
+        && sample.max_psi().is_some_and(|p| p < t.low_load_psi_below)
         && sample
             .mem_available_kib
-            .is_some_and(|m| m >= LOW_LOAD_MEM_AVAILABLE_MIN_KIB)
+            .is_some_and(|m| m >= t.low_load_mem_available_min_kib)
 }
 
 /// 負荷から subagent 新規起動の同時上限を決める純関数。
@@ -172,7 +179,14 @@ pub fn is_low_load(sample: &LoadSample) -> bool {
 /// （低負荷の内側と外側で単調性は成り立つが、境界をまたぐと非単調に見える点に注意）。
 #[must_use]
 pub fn admission_limit(sample: &LoadSample) -> u32 {
-    if is_low_load(sample) {
+    admission_limit_with(sample, &Thresholds::default())
+}
+
+/// [`admission_limit`] を実効閾値で。`cores_per_agent` / `kib_per_agent` が 0（呼び出し側が
+/// 範囲検証をしていない）なら割れないので上限 1（判定不能は制限側）。
+#[must_use]
+pub fn admission_limit_with(sample: &LoadSample, t: &Thresholds) -> u32 {
+    if is_low_load_with(sample, t) {
         return u32::MAX;
     }
     let (Some(psi), Some(avail), Some(cores)) =
@@ -180,8 +194,12 @@ pub fn admission_limit(sample: &LoadSample) -> u32 {
     else {
         return 1;
     };
-    let by_cores = u64::from(cores / CORES_PER_AGENT);
-    let by_mem = avail / KIB_PER_AGENT;
+    let (Some(by_cores), Some(by_mem)) = (
+        cores.checked_div(t.cores_per_agent).map(u64::from),
+        avail.checked_div(t.kib_per_agent),
+    ) else {
+        return 1;
+    };
     let cap = by_cores.min(by_mem);
     let headroom = (1.0 - psi.min(100.0) / 100.0).clamp(0.0, 1.0);
     // 切り捨て（cap は u32 に収まる: by_cores <= u32::MAX）。

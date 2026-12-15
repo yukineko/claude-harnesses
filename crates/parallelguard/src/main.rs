@@ -37,6 +37,7 @@ use std::time::Duration;
 
 use harness_core::hook;
 use harness_core::verdict::Determination;
+use parallelguard::config::{self, Thresholds};
 use parallelguard::ledger::{self, Acquire, Admit, Ledger};
 use parallelguard::load::{self, LoadSample};
 use parallelguard::queue::{self, Queue};
@@ -44,11 +45,6 @@ use parallelguard::tool_gate::{self, Overload, ToolDecision};
 
 /// Max bytes of the diagnostics log before it is rotated away.
 const MAX_EVENT_LOG_BYTES: u64 = 256 * 1024;
-/// Overload thresholds fixed by the 2026-12-10 ruling.
-const OVERLOAD: Overload = Overload {
-    psi_deny_at: 60.0,
-    mem_available_min_kib: 1_048_576,
-};
 const DEFAULT_WAIT_BUDGET_MS: u64 = 5000;
 const POLL: Duration = Duration::from_millis(250);
 /// Must match `timeout` of the `gate` entry in hooks/hooks.json.
@@ -79,6 +75,11 @@ fn main() {
             }
             std::process::exit(0);
         }
+        // 閾値の設定 CLI（set / get / reset / show）。gate とは独立に動く（壊れた config の修復口）。
+        "config" => {
+            let rest: Vec<String> = std::env::args().skip(2).collect();
+            std::process::exit(parallelguard::config::run_cli(&rest));
+        }
         "status" => {
             print!("{}", render_status());
             std::process::exit(0);
@@ -95,7 +96,7 @@ fn main() {
         other => {
             eprintln!(
                 "parallelguard: unknown command {other:?}\n\
-                 usage: parallelguard <gate|post|subagent-stop|boundary|status|rustc-wrapper|--protects>\n\
+                 usage: parallelguard <gate|post|subagent-stop|boundary|status|config|rustc-wrapper|--protects>\n\
                  gate/post/subagent-stop/boundary read a Claude Code hook payload on stdin."
             );
             std::process::exit(1);
@@ -435,6 +436,16 @@ fn decide() -> ToolDecision {
                 .to_string(),
         );
     }
+    // 閾値は呼び出しごとに読み直す。壊れていれば即 deny（待たない。既定値へ黙って戻さない）。
+    // 修復用の狭い例外だけが通る。overload / queue / ledger より前に判定する。
+    let thr = match config::load() {
+        Ok(l) => l.thresholds,
+        Err(cause) => return broken_config_decision(&payload, tool_name, &cause),
+    };
+    let overload = Overload {
+        psi_deny_at: thr.psi_deny_at,
+        mem_available_min_kib: thr.mem_available_min_kib,
+    };
     let session = field(&payload, "session_id");
     if session.is_empty() {
         return ToolDecision::Deny(
@@ -447,7 +458,7 @@ fn decide() -> ToolDecision {
     let owner = owner_pid();
     let mut sampler = sample;
     if let ToolDecision::Deny(r) =
-        tool_gate::wait_for_headroom(&mut sampler, &OVERLOAD, wait_budget(), POLL, HOOK_TIMEOUT)
+        tool_gate::wait_for_headroom(&mut sampler, &overload, wait_budget(), POLL, HOOK_TIMEOUT)
     {
         return match queue.enqueue(session, owner, now_secs()) {
             Ok(pos) => ToolDecision::Deny(format!(
@@ -489,7 +500,7 @@ fn decide() -> ToolDecision {
     };
     // A head that was removed but then denied below must keep its turn: put it
     // back at the FRONT (not the tail) so a full ledger never costs the place.
-    let decision = admit_after_queue(&payload, tool_name, session, owner);
+    let decision = admit_after_queue(&payload, tool_name, session, owner, &thr);
     if held_head {
         if let ToolDecision::Deny(r) = &decision {
             return match queue.enqueue_front(session, owner, now_secs()) {
@@ -505,12 +516,71 @@ fn decide() -> ToolDecision {
     decision
 }
 
+/// 壊れた config 下の gate 判定。deny が既定。例外は Bash の「この gate バイナリの
+/// `config ...` 単純コマンド 1 つ」だけ（`repair_exception`）。deny の reason には
+/// 修復コマンド（`<exe> config reset --all`）を逐語で入れる。
+fn broken_config_decision(
+    payload: &serde_json::Value,
+    tool_name: &str,
+    cause: &str,
+) -> ToolDecision {
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| std::fs::canonicalize(p).ok());
+    if let Some(exe) = &exe {
+        if repair_exception(payload, tool_name, exe) {
+            return ToolDecision::Allow;
+        }
+    }
+    let how = match &exe {
+        Some(e) => format!(
+            "修復するには Bash でそのまま `{} config reset --all` を実行してください（`config show` で原因を確認できます）。",
+            e.display()
+        ),
+        None => "gate バイナリのパスを取得できないため自動修復の例外も使えません。\
+                 人間が config を直してください。"
+            .to_string(),
+    };
+    ToolDecision::Deny(format!(
+        "parallelguard: config: ERROR {cause} — 閾値の設定が壊れているため、判定不能として{tool_name}を保留しました（既定値へは戻しません）。{how}"
+    ))
+}
+
+/// 例外: Bash で、command が単純コマンド 1 つ（全文字が `[A-Za-z0-9_./:=+-]` か単一の空白/タブ区切り）、
+/// 第 1 語が絶対パスで canonicalize すると実行中の gate バイナリと同一、第 2 語が `config`。
+/// それ以外（quote・glob・`;&|<>$` `` ` `` ・改行・重複区切り・相対/別パス）は全て例外ではない。
+fn repair_exception(payload: &serde_json::Value, tool_name: &str, exe: &Path) -> bool {
+    if tool_name != "Bash" {
+        return false;
+    }
+    let Some(cmd) = payload
+        .get("tool_input")
+        .and_then(|i| i.get("command"))
+        .and_then(|c| c.as_str())
+    else {
+        return false;
+    };
+    let word_ok = |c: char| c.is_ascii_alphanumeric() || "_./:=+-".contains(c);
+    if !cmd.chars().all(|c| word_ok(c) || c == ' ' || c == '\t') {
+        return false;
+    }
+    let words: Vec<&str> = cmd.split([' ', '\t']).collect();
+    if words.len() < 2 || words.iter().any(|w| w.is_empty()) || words[1] != "config" {
+        return false;
+    }
+    if !words[0].starts_with('/') {
+        return false;
+    }
+    std::fs::canonicalize(words[0]).is_ok_and(|p| p == exe)
+}
+
 /// Ledger step after the queue let this session through.
 fn admit_after_queue(
     payload: &serde_json::Value,
     tool_name: &str,
     session: &str,
     owner: u32,
+    thr: &Thresholds,
 ) -> ToolDecision {
     if !ledger::consumes_slot(tool_name) {
         return ToolDecision::Allow;
@@ -524,7 +594,7 @@ fn admit_after_queue(
         );
     }
     // Re-sample for the limit: the headroom check above may have waited.
-    let limit = load::admission_limit(&sample());
+    let limit = load::admission_limit_with(&sample(), thr);
     let req = Acquire {
         session_id: session,
         tool_name,
@@ -692,10 +762,27 @@ fn render_status() -> String {
 fn render_status_at(root: &Path, s: &LoadSample) -> String {
     let mut out = String::new();
     out.push_str(&format!("state dir: {}\n", root.display()));
-    out.push_str(&format!(
-        "overload at: PSI some avg10 >= {:.1} or MemAvailable < {} KiB\n",
-        OVERLOAD.psi_deny_at, OVERLOAD.mem_available_min_kib
-    ));
+    let loaded = config::load();
+    match &loaded {
+        Ok(l) => {
+            out.push_str(&format!(
+                "config: {} ({} key(s) set)\n",
+                l.path.display(),
+                l.explicit.iter().filter(|e| **e).count()
+            ));
+            out.push_str(&format!(
+                "overload at: PSI some avg10 >= {:.1} or MemAvailable < {} KiB\n",
+                l.thresholds.psi_deny_at, l.thresholds.mem_available_min_kib
+            ));
+            for k in config::loosened_keys(&l.thresholds) {
+                out.push_str(&format!("LOOSENED {k} (looser than the default)\n"));
+            }
+        }
+        Err(e) => {
+            out.push_str(&format!("config: ERROR {e}\n"));
+            out.push_str("overload at: UNKNOWN (config: ERROR — the gate denies every call)\n");
+        }
+    }
     out.push_str(&format!(
         "load: cpu={} memory={} io={} MemAvailable(KiB)={} cores={}\n",
         fmt_opt(s.cpu_some_avg10),
@@ -704,13 +791,16 @@ fn render_status_at(root: &Path, s: &LoadSample) -> String {
         fmt_opt(s.mem_available_kib),
         fmt_opt(s.cores),
     ));
-    if load::is_low_load(s) {
-        out.push_str("subagent admission limit: 上限なし（低負荷）\n");
-    } else {
-        out.push_str(&format!(
+    match &loaded {
+        // 壊れた config: 上限 1（判定不能は制限側。低負荷でも上限なしにしない）。
+        Err(_) => out.push_str("subagent admission limit: 1\n"),
+        Ok(l) if load::is_low_load_with(s, &l.thresholds) => {
+            out.push_str("subagent admission limit: 上限なし（低負荷）\n");
+        }
+        Ok(l) => out.push_str(&format!(
             "subagent admission limit: {}\n",
-            load::admission_limit(s)
-        ));
+            load::admission_limit_with(s, &l.thresholds)
+        )),
     }
     match ledger_at(root).live_count(now_secs()) {
         Ok(n) => out.push_str(&format!("subagents live: {n}\n")),

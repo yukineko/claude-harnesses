@@ -1517,6 +1517,11 @@ doc = "docs/specs/parallelguard.md"
 reason = "'module 責務' escalation: sustained-overload detection, kill target selection, rescue note before kill (no note -> no kill)."
 
 [[spec]]
+path = "crates/parallelguard/src/config.rs"
+doc = "docs/specs/parallelguard.md"
+reason = "'module 責務' config: 9 thresholds from config.toml (re-read every call), strict validation with no clamp or silent default, set/get/reset/show CLI with config-history.jsonl and LOOSENED marks."
+
+[[spec]]
 path = "crates/parallelguard/src/protection.rs"
 doc = "docs/specs/parallelguard.md"
 reason = "'module 責務' protection: --protects declaration text."

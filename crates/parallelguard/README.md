@@ -58,3 +58,50 @@ are not counted. See `README.ja.md` for the full description.
   `$PARALLELGUARD_SHIM_DIR/rustc-wrapper` (default `~/.parallelguard/bin`); `parallelguard
   cargo-setup` sets `[build] rustc-wrapper` in `$CARGO_HOME/config.toml` to it (other content
   kept, idempotent, refuses a foreign wrapper or broken TOML).
+
+## Thresholds config (`config.toml`)
+
+The 9 thresholds can be changed without a rebuild or a restart. The file is
+`$HOME/.parallelguard/config.toml` (a non-empty absolute `PARALLELGUARD_CONFIG`
+overrides it). Flat TOML keys. It is re-read on every hook call and on every
+monitor tick. With no file, every key keeps its default (the previous constants).
+
+| key | unit | min | max | default |
+|---|---|---|---|---|
+| `psi_deny_at` | % | 25.0 | 80.0 | 60.0 |
+| `mem_available_min_kib` | KiB | 524288 | 16777216 | 1048576 |
+| `cores_per_agent` | cores | 2 | 16 | 4 |
+| `kib_per_agent` | KiB | 1048576 | 16777216 | 2097152 |
+| `low_load_psi_below` | % | 1.0 | 50.0 | 20.0 |
+| `low_load_mem_available_min_kib` | KiB | 2097152 | 67108864 | 4194304 |
+| `trigger_io` | % | 25.0 | 80.0 | 60.0 |
+| `calm_below` | % | 1.0 | 50.0 | 20.0 |
+| `consecutive` | samples | 1 | 20 | 3 |
+
+Relations: `low_load_psi_below` < `psi_deny_at`, and `calm_below` < `trigger_io`.
+Values outside a range are rejected (never clamped). The kill thresholds, `memory.high`,
+the freeze thresholds and the existing environment variables are not configurable here.
+
+CLI (a model changes a threshold by running one command):
+
+```
+parallelguard config set <key> <value>
+parallelguard config get <key>
+parallelguard config reset <key>|--all
+parallelguard config show
+parallelguard config --help
+```
+
+* `config show` lists every key with its effective value and source (`default` or `config`).
+  Keys looser than the default are marked `LOOSENED <key>` in `config show` and in `status`.
+* History: every `config set` / `config reset` appends one JSON line (`time`, `key`, `old`,
+  `new`, `session_id`) to `config-history.jsonl` next to the config file. If the line cannot
+  be appended, `config set` fails and leaves the file unchanged. `config reset` still restores
+  the default and reports the history failure on stderr.
+* Fail closed: an unreadable or unparseable config, an unknown key, a wrong type or an invalid
+  value makes `gate` deny every call at once with `config: ERROR <cause>` (it does not fall
+  back to defaults). `status` and `config show` print `config: ERROR <cause>` and the admission
+  limit is 1. The only Bash call still allowed is one simple command that runs this very binary
+  by its absolute path with `config` as the second word (for example
+  `<gate binary> config reset --all`); the deny message prints the exact repair command.
+  The monitor and the rustc wrapper keep using the defaults while the config is broken.

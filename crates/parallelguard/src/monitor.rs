@@ -7,6 +7,7 @@
 //!
 //! 判定不能（IO 失敗・パース不能・測れない値）は制限側に倒す。各関数の doc に方向を書く。
 
+use crate::config::Thresholds;
 use harness_core::verdict::Determination;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
@@ -66,9 +67,9 @@ pub enum DiskEvent {
     Resume,
 }
 
-const TRIGGER_IO: f64 = 60.0;
-const CALM_BELOW: f64 = 20.0;
-const CONSECUTIVE: u32 = 3;
+pub(crate) const TRIGGER_IO: f64 = 60.0;
+pub(crate) const CALM_BELOW: f64 = 20.0;
+pub(crate) const CONSECUTIVE: u32 = 3;
 
 /// ディスク起因の発火/再開を追跡する状態機械。
 ///
@@ -101,14 +102,20 @@ impl DiskTracker {
         }
     }
 
+    /// 既定閾値での [`DiskTracker::observe_with`]。
     pub fn observe(&mut self, s: &PsiTriple) -> DiskEvent {
+        self.observe_with(s, &Thresholds::default())
+    }
+
+    /// `trigger_io` / `calm_below` / `consecutive` を実効値（`t`）で使う。
+    pub fn observe_with(&mut self, s: &PsiTriple, t: &Thresholds) -> DiskEvent {
         if self.stopped {
-            if below(s.io, CALM_BELOW) {
+            if below(s.io, t.calm_below) {
                 self.calm += 1;
             } else {
                 self.calm = 0;
             }
-            if self.calm >= CONSECUTIVE {
+            if self.calm >= t.consecutive {
                 self.stopped = false;
                 self.calm = 0;
                 self.hot = 0;
@@ -117,15 +124,15 @@ impl DiskTracker {
             return DiskEvent::None;
         }
         let io_hot = match s.io {
-            Some(x) if x.is_finite() => x >= TRIGGER_IO,
+            Some(x) if x.is_finite() => x >= t.trigger_io,
             _ => true,
         };
-        if io_hot && below(s.cpu, CALM_BELOW) && below(s.memory, CALM_BELOW) {
+        if io_hot && below(s.cpu, t.calm_below) && below(s.memory, t.calm_below) {
             self.hot += 1;
         } else {
             self.hot = 0;
         }
-        if self.hot >= CONSECUTIVE {
+        if self.hot >= t.consecutive {
             self.stopped = true;
             self.hot = 0;
             self.calm = 0;
@@ -712,7 +719,13 @@ impl Monitor {
     /// memory フロー。停止記録にある scope（disk フローが止めた）は触らない。
     /// 解凍は IO が逼迫していない（測れて 60 未満）ときだけ（IO 逼迫中の解凍は
     /// disk を悪化させる。測れないは逼迫側）。
-    fn memory_flow(&self, mem: Option<f64>, io: Option<f64>, rep: &mut TickReport) {
+    fn memory_flow(
+        &self,
+        mem: Option<f64>,
+        io: Option<f64>,
+        trigger_io: f64,
+        rep: &mut TickReport,
+    ) {
         let scopes = match self.list_scopes() {
             Ok(v) => v,
             Err(e) => {
@@ -720,7 +733,7 @@ impl Monitor {
                 return;
             }
         };
-        let io_hot = !below(io, TRIGGER_IO);
+        let io_hot = !below(io, trigger_io);
         for sc in scopes {
             if self.recorded(&sc) {
                 continue;
@@ -950,8 +963,8 @@ impl Monitor {
         now: u64,
         act: &mut dyn Actuator,
         psi: &PsiTriple,
-        diag_before: DiagSample,
-        diag_after: DiagSample,
+        diag: (DiagSample, DiagSample),
+        thr: &Thresholds,
         rep: &mut TickReport,
     ) {
         if !self.set.is_empty() {
@@ -970,17 +983,27 @@ impl Monitor {
         if self.retry_resume {
             self.do_resume(act, rep);
         }
-        let event = self.tracker.observe(psi);
+        let event = self.tracker.observe_with(psi, thr);
         rep.disk_event = event;
         match event {
             DiskEvent::None => {}
             DiskEvent::Resume => self.do_resume(act, rep),
-            DiskEvent::Trigger => self.on_trigger(now, act, psi, diag_before, diag_after, rep),
+            DiskEvent::Trigger => self.on_trigger(now, act, psi, diag.0, diag.1, rep),
         }
     }
 
     pub fn tick(&mut self, now_secs: u64, act: &mut dyn Actuator) -> TickReport {
         let mut rep = TickReport::empty();
+        // 毎 tick 読み直す（再起動不要）。壊れていれば既定値で測定・減速を続け、
+        // `config: ERROR` を errors に残す（kill / freeze の閾値は設定対象外）。
+        let thr = match crate::config::load() {
+            Ok(l) => l.thresholds,
+            Err(e) => {
+                rep.errors
+                    .push(format!("config: ERROR {e}（monitor は既定閾値で継続）"));
+                Thresholds::default()
+            }
+        };
         let s = load::sample_from_proc(&self.cfg.proc_root, None);
         let psi = PsiTriple {
             cpu: s.cpu_some_avg10,
@@ -1002,17 +1025,17 @@ impl Monitor {
             self.diag.pop_front();
         }
 
-        self.memory_flow(psi.memory, psi.io, &mut rep);
+        self.memory_flow(psi.memory, psi.io, thr.trigger_io, &mut rep);
 
         let calm_for_scan =
             self.set.is_empty() && !self.cooldown_until.is_some_and(|t| now_secs < t);
-        if calm_for_scan && !below(psi.io, TRIGGER_IO) {
+        if calm_for_scan && !below(psi.io, thr.trigger_io) {
             self.scan_procs(&mut rep);
         } else {
             self.procs.clear();
             self.prev_io.clear();
         }
-        self.disk_flow(now_secs, act, &psi, before, after, &mut rep);
+        self.disk_flow(now_secs, act, &psi, (before, after), &thr, &mut rep);
         self.escalation_flow(now_secs, &psi, act, &mut rep);
         rep
     }

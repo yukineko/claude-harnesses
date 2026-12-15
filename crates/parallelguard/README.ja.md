@@ -107,3 +107,48 @@ SessionStart の `boundary` は安定パスの shim `$PARALLELGUARD_SHIM_DIR/rus
 
 enablement は `scripts/parked-plugins.json` の裁定により parked のまま（配線を入れても、
 `~/.claude/settings.json` で有効化されるまで hook は発火しない）。
+
+## 閾値の設定ファイル（`config.toml`）
+
+9 つの閾値は、rebuild も再起動もなしに変えられる。ファイルは
+`$HOME/.parallelguard/config.toml`（空でない絶対パスの `PARALLELGUARD_CONFIG` で上書き）。
+平坦な TOML キー。hook 呼び出しごと・monitor の tick ごとに読み直す。ファイルが無ければ
+全キー既定値（従来の定数）。
+
+| キー | 単位 | 最小 | 最大 | 既定 |
+|---|---|---|---|---|
+| `psi_deny_at` | % | 25.0 | 80.0 | 60.0 |
+| `mem_available_min_kib` | KiB | 524288 | 16777216 | 1048576 |
+| `cores_per_agent` | cores | 2 | 16 | 4 |
+| `kib_per_agent` | KiB | 1048576 | 16777216 | 2097152 |
+| `low_load_psi_below` | % | 1.0 | 50.0 | 20.0 |
+| `low_load_mem_available_min_kib` | KiB | 2097152 | 67108864 | 4194304 |
+| `trigger_io` | % | 25.0 | 80.0 | 60.0 |
+| `calm_below` | % | 1.0 | 50.0 | 20.0 |
+| `consecutive` | samples | 1 | 20 | 3 |
+
+関係: `low_load_psi_below` < `psi_deny_at`、`calm_below` < `trigger_io`。範囲外は拒否する
+（clamp しない）。kill の閾値・`memory.high`・freeze の閾値・既存の環境変数は対象外。
+
+CLI（モデルは 1 コマンドで閾値を変える）:
+
+```
+parallelguard config set <key> <value>
+parallelguard config get <key>
+parallelguard config reset <key>|--all
+parallelguard config show
+parallelguard config --help
+```
+
+* `config show` は全キーの実効値と出所（`default` / `config`）を出す。既定より緩いキーは
+  `config show` と `status` に `LOOSENED <key>` と出る。
+* 履歴: `config set` / `config reset` のたびに 1 行の JSON（`time`・`key`・`old`・`new`・
+  `session_id`）を config と同じディレクトリの `config-history.jsonl` へ追記する。追記できなければ
+  `config set` は失敗し、ファイルは変わらない。`config reset` は復元を実行し、history の失敗を
+  stderr に報告する。
+* fail-closed: config が読めない・parse できない・未知のキー・型違い・不正な値のとき、`gate` は
+  既定値へ戻さず、全ての呼び出しを即 `config: ERROR <原因>` で deny する。`status` と `config show`
+  も `config: ERROR <原因>` を出し、admission の上限は 1。通る Bash は、この binary を絶対パスで
+  実行し第 2 語が `config` の単純コマンド 1 つだけ（例 `<gate binary> config reset --all`）。
+  deny の文言に修復コマンドが逐語で出る。monitor と rustc wrapper は config が壊れている間
+  既定値で動く。

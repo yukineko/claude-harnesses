@@ -112903,3 +112903,61 @@ rev = "22ffa1f059dce211c5e3a0bc3155496504c54abb"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "23fe5c72"
+title = "parallelguard: systemd-run probe cache is reused by a caller without a user bus, so the rustc-wrapper fails builds (backlog done first-build failures)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "parallelguard",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-15 four times: backlog done (env_clear, INHERITED_ENV has no XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS) failed the first build after a version bump with rustc-wrapper exit 1 ('Failed to connect to bus: No medium found'), while a normal-env build (another session or agent) had just cached probe ok. scope.rs caches 'ok <epoch> <path>' keyed only by the systemd-run path. Fix direction: key the cache by the bus env too (or re-probe when it differs). p1: it breaks backlog done and any reduced-env cargo run."
+created_at = 1797309902
+updated_at = 1797361226
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p parallelguard --test pg_w2_probe_20261210 probe_cache_from_a_bus -- --ignored"
+rev = "e26f00aab90bbab1581d3ff79e35fc88794af141"
+observed_at = 1797309902
+detail = """
+exit 101: c 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.77s
+     Running tests/pg_w2_probe_20261210.rs (target/debug/deps/pg_w2_probe_20261210-1eea1bb434bbb620)
+error: test failed, to rerun pass `-p parallelguard --test pg_w2_probe_20261210`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p parallelguard --test pg_w2_probe_20261210 probe_cache_from_a_bus_caller_is_not_reused_by_a_busless_caller -- --exact"
+exit = 0
+passed = 1
+rev = "517df7e1d8ea6c50075ac947e8690fd42de98b11"
+observed_at = 1797361224
+output_digest = "sha256:da1acb9946321d9208553e21d358db50314f3c77d95a654eabd0e776de5f64e4"
+excerpt = """
+
+running 1 test
+test probe_cache_from_a_bus_caller_is_not_reused_by_a_busless_caller ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out; finished in 0.42s
+
+   Compiling parallelguard v0.1.61 (/Users/yuki/src/.harness-worktrees/fix-23fe/crates/parallelguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.14s
+     Running tests/pg_w2_probe_20261210.rs (target/debug/deps/pg_w2_probe_20261210-f7b6930740fb9f41)
+"""
+
+[task.closure.red]
+rev = "71b349952a0da4dedacee58968c6446615f88e58"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

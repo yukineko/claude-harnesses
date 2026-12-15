@@ -280,35 +280,6 @@ exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed t
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""
 
 [[task]]
-id = "23fe5c72"
-title = "parallelguard: systemd-run probe cache is reused by a caller without a user bus, so the rustc-wrapper fails builds (backlog done first-build failures)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "parallelguard",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Observed 2026-12-15 four times: backlog done (env_clear, INHERITED_ENV has no XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS) failed the first build after a version bump with rustc-wrapper exit 1 ('Failed to connect to bus: No medium found'), while a normal-env build (another session or agent) had just cached probe ok. scope.rs caches 'ok <epoch> <path>' keyed only by the systemd-run path. Fix direction: key the cache by the bus env too (or re-probe when it differs). p1: it breaks backlog done and any reduced-env cargo run."
-created_at = 1797309902
-updated_at = 1797309902
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p parallelguard --test pg_w2_probe_20261210 probe_cache_from_a_bus -- --ignored"
-rev = "e26f00aab90bbab1581d3ff79e35fc88794af141"
-observed_at = 1797309902
-detail = """
-exit 101: c 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.77s
-     Running tests/pg_w2_probe_20261210.rs (target/debug/deps/pg_w2_probe_20261210-1eea1bb434bbb620)
-error: test failed, to rerun pass `-p parallelguard --test pg_w2_probe_20261210`"""
-
-[[task]]
 id = "5e4c12cc"
 title = "blastguard: triage 112 pre-existing related-test failures on main (stale expectation vs fail-open)"
 project = "/Users/yuki/src/harness"

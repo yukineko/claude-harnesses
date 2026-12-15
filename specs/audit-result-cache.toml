@@ -24,7 +24,6 @@ acceptance = [
 ]
 canon = [
     "要望 R2 / E1 / E2 / D5 / F1",
-    "crates/sitecraft/Cargo.toml:21",
     "CLAUDE.md §3（三値で『判定できなかった』を表現可能にする）",
 ]
 falsifiable = true
@@ -70,13 +69,11 @@ statement = "監査ごとのルール指紋は E5 の入力に加え、R4 / D6 �
 acceptance = [
     "check-fail-open.py の指紋は、スクリプトの内容ハッシュ・check-fail-open.baseline の内容ハッシュ・python の major.minor から作られ、どれか 1 つを変えるとすべてのファイルが監査される",
     "check-raw-io-ratchet.py の指紋は、スクリプトの内容ハッシュ・check-raw-io-ratchet.baseline の内容ハッシュ・python の major.minor から作られ、どれか 1 つを変えるとすべてのファイルが監査される",
-    "sitecraft の指紋は、crate バージョン・シンクパターン集合のハッシュ・sitecraft.toml の web_globs・実行中バイナリの内容ハッシュから作られ、どれか 1 つを変えると（バージョンは同じでもバイナリが違う場合を含めて）すべてのソースが監査される",
     "指紋の入力のうち 1 つでも読めない（baseline が無い、実行中バイナリが読めない、など）ときは Undetermined として全件を監査し、その実行では何も記録しない",
 ]
 canon = [
     "要望 R4 / D6 / E5",
     "scripts/check-fail-open.py:98 / scripts/check-raw-io-ratchet.py:105（GATE_CRATES はスクリプト内にあるので、スクリプトのハッシュで覆われる）",
-    "crates/sitecraft/src/check/security.rs:591-617（sinks）",
 ]
 falsifiable = true
 
@@ -86,13 +83,12 @@ statement = "複数ファイルにまたがる判定（ratchet の合計と base
 acceptance = [
     "全ファイルが台帳にヒットする状態で baseline だけを書き換えると、raw-io-ratchet が drift として exit 1 になる",
     "台帳には合計値のエントリが存在しない（台帳の全キーがファイルパスを含む）",
-    "全ファイルがキャッシュ済みでも、探索で対象が 0 件になるとき check-fail-open.py は exit 1、raw-io-ratchet は exit 2、sitecraft は Undetermined を返す",
+    "全ファイルがキャッシュ済みでも、探索で対象が 0 件になるとき check-fail-open.py は exit 1、raw-io-ratchet は exit 2 になる",
 ]
 canon = [
     "要望 R5 / D2",
     "scripts/check-raw-io-ratchet.py:263",
     "scripts/check-fail-open.py:806",
-    "crates/sitecraft/src/check/security.rs:708",
 ]
 falsifiable = true
 
@@ -125,23 +121,6 @@ canon = [
     "要望 E4(2) / E1",
     ".githooks/pre-commit:231",
     "scripts/check-raw-io-ratchet.py:245, 263",
-]
-falsifiable = true
-
-[[requirement]]
-id = "R8"
-statement = "sitecraft check security のシンク検出（判定型）は、harness-core の台帳 API を使う。対象ディレクトリが属する git repo で管理されていて作業ツリー＝index のソースだけをキャッシュ対象にし、git 外のソースは毎回監査する。"
-acceptance = [
-    "git repo の外にある対象ディレクトリでは、すべてのソースを毎回監査し、何も記録しない",
-    "untracked なソースは毎回監査され、記録されない",
-    "tracked で変更の無い Clean のソースは、2 回目の実行で読まれない（read_lossy の呼び出しが 0 回）",
-    "キャッシュ済みのソースに検出対象のシンク（例: innerHTML に非定数を代入）を書き足すと、次回の実行で finding として報告される",
-    "台帳のキーのパスは、対象ディレクトリが属する git repo のトップレベルからの相対パスになる",
-]
-canon = [
-    "要望 E4(4) / F1",
-    "crates/sitecraft/src/check/security.rs:681-725",
-    "crates/sitecraft/Cargo.toml:21",
 ]
 falsifiable = true
 

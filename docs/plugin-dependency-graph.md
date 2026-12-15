@@ -1,5 +1,7 @@
 # Plugin dependency graph + per-plugin reachability
 
+> **2026-12-16**: the `flow` plugin was retired; its loop is the fde plugin's `/fde:loop`. This snapshot predates that (and the fde plugin) and was NOT regenerated: read every `flow` node / row below as `/fde:loop` (ex-flow).
+
 This monorepo ships ~35 plugins. A few of them (`flow`, `condukt`, `scout`,
 `compass`) orchestrate the others, invoking sibling plugins across their skill
 phases. There was no single view of **who calls whom** or **how each plugin is

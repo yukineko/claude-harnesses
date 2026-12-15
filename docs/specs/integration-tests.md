@@ -14,7 +14,7 @@ mock を一切使わずに flow パイプラインの「integration contract（�
 合意**（どのフィールドを渡すか・どのバケットに何を置くか・exit code の意味）を守る。
 
 もう 1 ファイル `tests/flow_skill_queue_contract.rs` は毛色が違う: バイナリを起動せず
-`crates/flow/skills/flow/SKILL.md` をテキストとして読み、`/flow` ループが排他 project ロックを
+`crates/fde/skills/loop/SKILL.md`（旧 `crates/flow/skills/flow/SKILL.md`。flow は 2026-12-16 撤去）をテキストとして読み、ループが排他 project ロックを
 取らないこと・ピックが読むだけでなく予約することを pin する。flow が skills-only plugin になって
 Cargo パッケージを失った 0.2.7 で、`crates/flow/tests/` から**削除せずここへ移設した**もの
 （テストを package ごと消すのは、契約ごと消すことになる）。
@@ -77,5 +77,5 @@ bins 未ビルド時は冒頭で skip する。
   — B/C は絶対パスでバイナリを起動する。テスト: `contract_b_route_preserves_ids_and_models`,
   `contract_b_schedule_routes_classes`, `contract_b_state_roundtrip_gate_passes_when_all_verified`,
   `contract_c_connected_chain_route_schedule_state_gate`。
-- `tests/flow_skill_queue_contract.rs` — `crates/flow/skills/flow/SKILL.md` をテキストとして読む
+- `tests/flow_skill_queue_contract.rs` — `crates/fde/skills/loop/SKILL.md`（旧 flow SKILL）をテキストとして読む
   skill 契約（`crates/flow/tests/` から移設）。バイナリを一切起動しないので skip 経路も持たない。

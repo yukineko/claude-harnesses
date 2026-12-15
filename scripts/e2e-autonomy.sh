@@ -154,24 +154,26 @@ say "-- step 3: gate contracts (no human Ask remains on the happy path) --"
 # Resolve the installed SKILL specs (the actually-running contract). The path
 # shape is  <cache>/<owner>/<plugin>/<version>/skills/<plugin>/SKILL.md .
 find_skill() {
-  # $1 = plugin name; prints newest matching SKILL.md path or empty
-  local plugin="$1" f
-  for f in "$HOME"/.claude/plugins/cache/*/"$plugin"/*/skills/"$plugin"/SKILL.md; do
+  # $1 = plugin name, $2 = skill dir (default: same as plugin); prints newest
+  # matching SKILL.md path or empty
+  local plugin="$1" skill="${2:-$1}" f
+  for f in "$HOME"/.claude/plugins/cache/*/"$plugin"/*/skills/"$skill"/SKILL.md; do
     [ -f "$f" ] && printf '%s\n' "$f"
   done | sort | tail -n1
 }
 
 SCOUT_SKILL="$(find_skill scout || true)"
-FLOW_SKILL="$(find_skill flow || true)"
+# The /flow loop moved to the fde plugin (/fde:loop); flow was retired 2026-12-16.
+FLOW_SKILL="$(find_skill fde loop || true)"
 CONDUKT_SKILL="$(find_skill condukt || true)"
 
-for pair in "scout:$SCOUT_SKILL" "flow:$FLOW_SKILL" "condukt:$CONDUKT_SKILL"; do
+for pair in "scout:$SCOUT_SKILL" "fde-loop:$FLOW_SKILL" "condukt:$CONDUKT_SKILL"; do
   name="${pair%%:*}"; path="${pair#*:}"
   [ -n "$path" ] && [ -f "$path" ] \
     || die "could not locate installed SKILL.md for '$name'"
 done
 info "scout   SKILL = $SCOUT_SKILL"
-info "flow    SKILL = $FLOW_SKILL"
+info "fde:loop SKILL = $FLOW_SKILL"
 info "condukt SKILL = $CONDUKT_SKILL"
 
 # assert_contract <label> <file> <regex...> : every regex must match in file.
@@ -191,11 +193,11 @@ assert_contract "scout Phase 4: selection AskUserQuestion skipped under autonomy
   'condukt state autonomy-check' \
   '(省略|skip)'
 
-# 3b. scout Phase 6 — auto-handoff into /flow (no hand-off Ask).
-assert_contract "scout Phase 6: auto-handoff into /flow (no hand-off Ask)" \
+# 3b. scout Phase 6 — auto-handoff into /fde:loop (no hand-off Ask).
+assert_contract "scout Phase 6: auto-handoff into /fde:loop (no hand-off Ask)" \
   "$SCOUT_SKILL" \
   'auto-handoff' \
-  '/flow'
+  '/fde:loop'
 
 # 3c. condukt Phase 3 — agreement Ask skipped, schedule adopted as-is.
 assert_contract "condukt Phase 3: agreement AskUserQuestion skipped, schedule adopted" \
@@ -203,8 +205,8 @@ assert_contract "condukt Phase 3: agreement AskUserQuestion skipped, schedule ad
   'condukt state autonomy-check' \
   '(省略|schedule)'
 
-# 3d. flow Step 0.5 — human gates degrade to deterministic defaults.
-assert_contract "flow Step 0.5: human gates degrade to deterministic defaults" \
+# 3d. /fde:loop Step 0.5 — human gates degrade to deterministic defaults.
+assert_contract "/fde:loop Step 0.5: human gates degrade to deterministic defaults" \
   "$FLOW_SKILL" \
   'condukt state autonomy-check' \
   '(human gate.*縮退|縮退|決定論的.*既定)'

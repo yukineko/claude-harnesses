@@ -82,7 +82,7 @@
     {
       "name": "backlog",
       "description": "Cross-project task queue for Claude Code with cycle-type tags, a SessionStart hook that injects pending work, and subcommands to add, list, claim and finish tasks.",
-      "version": "0.3.190",
+      "version": "0.3.191",
       "category": "workflow",
       "keywords": [
         "backlog",
@@ -156,7 +156,7 @@
     {
       "name": "condukt",
       "description": "Deterministic orchestration engine for Claude Code: schedules parallel and serial task batches by file-conflict analysis, manages git worktrees, tracks run state and gates completion.",
-      "version": "0.7.539",
+      "version": "0.7.540",
       "category": "orchestration",
       "keywords": [
         "orchestration",
@@ -306,7 +306,7 @@
     {
       "name": "evalkit",
       "description": "Offline golden-regression eval harness for Claude Code plugins: reads golden JSONL cases and exits non-zero when a prompt edit or CLI contract regresses, with no API key.",
-      "version": "0.1.14",
+      "version": "0.1.15",
       "category": "quality",
       "keywords": [
         "eval",
@@ -350,33 +350,6 @@
         "source": "git-subdir",
         "url": "https://github.com/yukineko/claude-harnesses.git",
         "path": "crates/benchkit",
-        "ref": "main"
-      }
-    },
-    {
-      "name": "flow",
-      "description": "Superseded by /fde:loop: /flow is now a shim skill that points to the fde plugin's loop. No hooks; the flow binary keeps its stop-gate subcommand (unwired) until the shim is removed.",
-      "version": "0.2.61",
-      "category": "orchestration",
-      "keywords": [
-        "flow",
-        "autopilot",
-        "orchestration",
-        "condukt",
-        "compass",
-        "backlog",
-        "hooks",
-        "rust"
-      ],
-      "license": "MIT",
-      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/flow",
-      "author": {
-        "name": "yukineko"
-      },
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/yukineko/claude-harnesses.git",
-        "path": "crates/flow",
         "ref": "main"
       }
     },
@@ -932,7 +905,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.267",
+      "version": "0.1.268",
       "category": "quality",
       "keywords": [
         "hooks",

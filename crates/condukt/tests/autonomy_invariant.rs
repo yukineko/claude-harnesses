@@ -4,7 +4,7 @@
 //! Autonomy stop-invariant machine checks (backlog task a66e4adb, DoD#5).
 //!
 //! Ground truth (established in the condukt SKILL Phase 3 work and restated
-//! verbatim in `crates/flow/skills/flow/SKILL.md`):
+//! verbatim in `crates/fde/skills/loop/SKILL.md`, formerly `crates/flow/skills/flow/SKILL.md`):
 //!
 //!   When autonomy is ON, self-driving proceeds WITHOUT confirmation. Per the
 //!   2026-11-21 flow ruling (re-anchored by user ruling 2026-12-12) the ONLY
@@ -713,8 +713,8 @@ const ASK_ALLOWLIST: &[(&str, usize)] = &[
     // 15 -> 14: re-counted 2026-12-12 with count_asks. Remaining lines: HDR (L5), prose/fallback
     // mentions, the lock gate (L179), the non-autonomous pivot ask (L591). The removed line was
     // NOT individually identified (flow 2026-11-21 circuit-breaker-only ruling).
-    // flow: 14 -> 0 (stage-3 piece 14, re-audited 2026-12-14): crates/flow/skills/flow/SKILL.md
-    // is a 20-line shim naming no AskUserQuestion; the loop moved to fde/skills/loop.
+    // flow: 14 -> 0 (stage-3 piece 14, re-audited 2026-12-14): the former crates/flow/skills/flow/SKILL.md (deleted 2026-12-16)
+    // was a 20-line shim naming no AskUserQuestion; the loop moved to fde/skills/loop.
     // fde loop (/fde:loop): 0 -> 7, audited 2026-12-14 with count_asks (lines containing the
     // tool name), per line of crates/fde/skills/loop/SKILL.md:
     //   L5   HDR      `allowed-tools:` declares the tool, not a prompt.

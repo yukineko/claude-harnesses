@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for `crates/flow/bin/flow-watch` (spec: crates/flow/WATCH-SPEC.md,
+"""Tests for `crates/fde/bin/flow-watch` (spec: crates/fde/WATCH-SPEC.md,
 including "Run tracking (v2, 2026-11-21)").
 
 Written by an independent test author (not the implementer), RED first.
@@ -46,7 +46,7 @@ import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FLOW_WATCH = os.path.join(ROOT, "crates", "flow", "bin", "flow-watch")
+FLOW_WATCH = os.path.join(ROOT, "crates", "fde", "bin", "flow-watch")
 SESSION = "sess-test"
 OTHER_SESSION = "sess-other"
 OMIT = object()  # set_list: leave owner_session out of the row entirely
@@ -711,7 +711,7 @@ class TestLifecycle(Base):
         self.assertEqual(p.stdout.strip(), "", "no event lines on stdout for the removed option")
 
     def test_launcher_exists_and_executable(self):
-        self.assertTrue(os.path.isfile(FLOW_WATCH), "crates/flow/bin/flow-watch must exist")
+        self.assertTrue(os.path.isfile(FLOW_WATCH), "crates/fde/bin/flow-watch must exist")
         self.assertTrue(os.stat(FLOW_WATCH).st_mode & stat.S_IXUSR, "launcher must be executable")
 
 

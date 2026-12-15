@@ -1,13 +1,13 @@
-"""Claim-reproduction tests for crates/flow (skills-only plugin), part A.
+"""Claim-reproduction tests for the /fde:loop skill (ex-flow; crate retired 2026-12-16), part A.
 
 Every test pins what is OBSERVED today about a prose claim in
-crates/flow/{README.md,README.ja.md,skills/flow/SKILL.md}. Commands are
+crates/fde/skills/loop/SKILL.md. Commands are
 extracted from SKILL.md fenced blocks (so prose drift breaks the test) and run
 against real binaries (condukt, fugu-router, fde, hypothesis) with a
 throw-away HOME; the real ~/.claude and $HOME are never touched.
 
-Redirect the prose for RED checks with FLOW_SKILL_MD / FLOW_README_MD /
-FLOW_README_JA_MD (and CONDUKT_SKILL_MD for the condukt skill).
+Redirect the prose for RED checks with FLOW_SKILL_MD
+(and CONDUKT_SKILL_MD for the condukt skill).
 Run: python3 -m pytest -q scripts/test_flow_snippets_a.py
 """
 import json
@@ -21,14 +21,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CRATE = Path(os.environ.get("FLOW_CRATE_DIR", ROOT / "crates" / "flow"))
 SKILL = Path(os.environ.get("FLOW_SKILL_MD", ROOT / "crates" / "fde" / "skills" / "loop" / "SKILL.md"))  # loop moved flow -> /fde:loop (stage-3 p14)
-README = Path(os.environ.get("FLOW_README_MD", CRATE / "README.md"))
-README_JA = Path(os.environ.get("FLOW_README_JA_MD", CRATE / "README.ja.md"))
 CONDUKT_SKILL = Path(os.environ.get("CONDUKT_SKILL_MD", ROOT / "crates" / "condukt" / "skills" / "condukt" / "SKILL.md"))
 CONDUKT_AGENTS = Path(os.environ.get("CONDUKT_AGENTS_DIR", ROOT / "crates" / "condukt" / "agents"))
-MARKETPLACE = Path(os.environ.get("FLOW_MARKETPLACE_JSON", ROOT / ".claude-plugin" / "marketplace.json"))
-ROOT_CARGO = Path(os.environ.get("FLOW_ROOT_CARGO_TOML", ROOT / "Cargo.toml"))
 CRATES_ROOT = Path(os.environ.get("FLOW_CRATES_ROOT", ROOT / "crates"))
 
 DEBUG = ROOT / "target" / "debug"
@@ -179,77 +174,6 @@ class T(unittest.TestCase):
     def setUp(self):
         self.sb = Sandbox()
         self.addCleanup(self.sb.cleanup)
-
-    # ------------------------------------------------------------------ layout
-    def test_claim_layout_crate_with_cargo_bin_hooks(self):
-        # re-anchored 2026-11-21 (tC): skill-only plugin (no Cargo.toml/src/bin/hooks) ->
-        # flow is a Rust crate shipping the `flow stop-gate` Stop hook (bin/flow + hooks/hooks.json)
-        # that keeps a live /flow driver running while work remains (ruling 2026-11-21).
-        names = {p.name for p in CRATE.iterdir()}
-        for required in ("Cargo.toml", "src", "bin", "hooks", ".claude-plugin", "skills"):
-            self.assertIn(required, names, f"crates/flow must contain {required}")
-        for forbidden in ("Cargo.lock", "target"):  # workspace member: lock/target live at the root
-            self.assertNotIn(forbidden, names, f"crates/flow must not contain {forbidden}")
-        tracked = set(subprocess.run(["git", "ls-files", "crates/flow"], cwd=ROOT, capture_output=True,
-                                     text=True, check=True).stdout.split())
-        required_tracked = {
-            "crates/flow/.claude-plugin/plugin.json", "crates/flow/Cargo.toml",
-            "crates/flow/README.ja.md", "crates/flow/README.md", "crates/flow/skills/flow/SKILL.md",
-            "crates/flow/hooks/hooks.json", "crates/flow/bin/flow", "crates/flow/src/main.rs"}
-        self.assertEqual(required_tracked - tracked, set(), f"untracked layout files; tracked={sorted(tracked)}")
-        self.assertFalse([t for t in tracked if t.endswith("Cargo.lock") or "/target/" in t], tracked)
-
-    def test_claim_layout_plugin_json_valid_name_flow_and_stop_gate_hook(self):
-        # re-anchored 2026-11-21 (tC): plugin ships no hooks -> plugin ships exactly the
-        # `${CLAUDE_PLUGIN_ROOT}/bin/flow stop-gate` Stop hook (and no SessionStart: still no proposing).
-        pj = json.loads((CRATE / ".claude-plugin" / "plugin.json").read_text())
-        self.assertEqual(pj["name"], "flow")
-        hj = json.loads((CRATE / "hooks" / "hooks.json").read_text())
-        self.assertNotIn("SessionStart", hj.get("hooks", {}))
-        # stage-3 p14 removed flow's Stop hook on purpose (the loop's stop is `fde stop-gate`).
-        # Stronger than before: flow now ships NO hook at all.
-        self.assertEqual(hj.get("hooks"), {})
-        launcher = CRATE / "bin" / "flow"
-        self.assertTrue(launcher.is_file())
-        mode = subprocess.run(["git", "ls-files", "-s", "crates/flow/bin/flow"], cwd=ROOT,
-                              capture_output=True, text=True, check=True).stdout.split()[0]
-        self.assertEqual(mode, "100755", "bin/flow launcher must be executable in the git index")
-
-    def test_claim_layout_only_skill_is_flow(self):
-        skills = sorted(p.name for p in (CRATE / "skills").iterdir())
-        self.assertEqual(skills, ["flow"])
-        self.assertEqual(sorted(p.name for p in (CRATE / "skills" / "flow").iterdir()), ["SKILL.md"])
-        self.assertEqual(frontmatter(CRATE / "skills" / "flow" / "SKILL.md")["name"], "flow")
-        # no agents/commands bundled either: "the /flow skill and nothing else"
-        self.assertFalse((CRATE / "agents").exists())
-        self.assertFalse((CRATE / "commands").exists())
-
-    def test_claim_layout_is_a_workspace_member(self):
-        # re-anchored 2026-11-21 (tC): crates/flow excluded from the workspace (not a crate) ->
-        # crates/flow is a workspace member package named "flow" (it builds the stop-gate binary).
-        root_toml = ROOT_CARGO.read_text()
-        m = re.search(r"^exclude\s*=\s*\[(.*?)\]", root_toml, re.S | re.M)
-        if m:
-            self.assertNotIn('"crates/flow"', m.group(1))
-        r = subprocess.run([_cargo(), "metadata", "--format-version", "1", "--no-deps"], cwd=ROOT,
-                           capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        pkgs = {p["name"]: p["manifest_path"] for p in json.loads(r.stdout)["packages"]}
-        self.assertIn("flow", pkgs)
-        self.assertTrue(pkgs["flow"].endswith("/crates/flow/Cargo.toml"), pkgs["flow"])
-
-    # ----------------------------------------------------------------- license
-    def test_claim_license_mit(self):
-        m = json.loads(MARKETPLACE.read_text())
-        entry = [p for p in m["plugins"] if p["name"] == "flow"]
-        self.assertEqual(len(entry), 1)
-        self.assertEqual(entry[0].get("license"), "MIT")
-        pj = json.loads((CRATE / ".claude-plugin" / "plugin.json").read_text())
-        # plugin.json declares no license of its own; if it ever does it must agree
-        self.assertIn(pj.get("license", "MIT"), ("MIT",))
-        for path in (README, README_JA):
-            last = [l for l in prose(path).splitlines() if l.strip()][-1]
-            self.assertEqual(last.strip(), "MIT")
 
     # -------------------------------------------------------------- no_propose
     def test_claim_no_propose_no_hook_runs_flow(self):

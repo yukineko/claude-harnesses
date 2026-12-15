@@ -39,7 +39,6 @@ Cargo ワークスペース・モノレポ。`yukineko` の Claude Code ハー�
 | deepwiki | リポジトリ構造マップから `.deepwiki/*.md` アーキテクチャ wiki を自動生成する |
 | difflog | SessionStart でスナップショットを取り SessionEnd で git diff サマリを記録する |
 | evalkit | golden `*.jsonl`（ファイル内容 / CLI 出力アサーション）を実行し、プロンプト改変や CLI 契約の劣化で非ゼロ終了するオフライン回帰評価ハーネス。condukt のオンライン verifier のオフライン姉妹で、CI ゲート（`eval.yml`）として動く |
-| flow | source（compass の一手 / backlog キュー / hypothesis の計測待ち仮説）→ executor（condukt）を 1 本のループで束ねる統合 driver。出荷済み仮説を計測して validate/reject する measure step を含む。SessionStart で開いている仕事があれば `/flow` を提案する |
 | fugu-router | 過去タスクの検証実績から cheap-first（最安 Claude ティア優先）でルーティングし、cascade を安全網に据える per-model ルーター |
 | gauge | Stop フックでトークン使用・コスト・ツール呼び出し数をローカルに計測する |
 | harness-status | HOTL 手動点検ダッシュボード（CLI 専用・hook なし）。`budget` / `sessions` / `hooks`（Stop ゲート遅延）/ `inject`（UserPromptSubmit 注入予算）/ `plugins`（activation-scope 分類）のサブコマンドを持つ |
@@ -51,7 +50,7 @@ Cargo ワークスペース・モノレポ。`yukineko` の Claude Code ハー�
 | reviewgate | Stop フックで diff をセルフレビュー/独立レビューし合格まで完了を阻止する |
 | runbook | UserPromptSubmit フックでプロンプト中の `!name` マクロを手順に展開する |
 | schemaguard | source→executor 境界で LLM の構造化出力（condukt 分解 / fugu episode・playbook / scout 施策）を宣言 schema で検証し、違反時は構造化エラーで 1 回 re-ask、reject 件数をメトリクス計上して silent drop を観測可能にするゲート |
-| scout | プロジェクトを5レンズ（課題/セキュリティ/業界標準/不足施策/安全性）で並列監査し施策を生成、backlog に積んで /flow へ引き渡す SOURCE |
+| scout | プロジェクトを5レンズ（課題/セキュリティ/業界標準/不足施策/安全性）で並列監査し施策を生成、backlog に積んで /fde:loop へ引き渡す SOURCE |
 | session-insights | ツール呼び出し・ターン数・ファイル数を集計し Obsidian vault に記録。クロスセッション backlog 管理も担う |
 | specguard | 仕様と実装の整合を監査する read-only ハーネス |
 | stuckguard | PostToolUse フックで繰り返し操作・編集スラッシュを検知しエスカレーションする |

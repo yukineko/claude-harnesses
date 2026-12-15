@@ -43,10 +43,6 @@ pub const IN_SCOPE_B: &[(Entry, &str)] = &[
         ("propguard", "propguard", "stop"),
         "propguard/hooks/hooks.json is `{ \"hooks\": {} }`; plugin.json says the Stop hook is not wired by default, but main.rs runs it under run_guarded",
     ),
-    (
-        ("flow", "flow", "stop-gate"),
-        "flow/hooks/hooks.json is `{ \"hooks\": {} }` since stage-3 piece 14 (the Stop gate moved to fde stop-gate P-driver); the flow binary keeps an unwired stop-gate subcommand that still runs under run_guarded",
-    ),
 ];
 
 /// Observability / injection hooks with no allow/deny decision of their own.

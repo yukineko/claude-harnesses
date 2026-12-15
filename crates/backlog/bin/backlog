@@ -26,9 +26,10 @@
 # consumer is a CLI/skill caller that reads stdout as DATA, and for all of them
 # an empty result reads as "no work":
 #
-#   * crates/flow/src/main.rs `query_backlog_pending`  — `list --json`; gates on
-#     `status.success()`, so a non-zero exit correctly reaches the "binary not
-#     available" fallback instead of the "0 pending" directive.
+#   * crates/fde/src/p_driver/probes.rs               — `driver status` / `next`
+#     (the `fde stop-gate` P-driver predicate, ported from the retired flow
+#     plugin's `query_backlog_pending`); it gates on the exit status, so a
+#     non-zero exit is an undetermined answer, not "0 pending".
 #   * crates/overwatch/src/aggregate.rs `build` step 2 — `list --json` via
 #     `shell_soft`, which gates on `status.success()`; this is the measured
 #     "Backlog pending: 0" above.
@@ -40,7 +41,7 @@
 #     driver-liveness probe.
 #   * crates/specguard/src/forge/queue.rs              — `add` via boundary::run.
 #   * crates/condukt/src/claim.rs `backlog_pending`    — `list --json`.
-#   * skills/commands: crates/backlog/skills/backlog, crates/flow/skills/flow
+#   * skills/commands: crates/backlog/skills/backlog, crates/fde/skills/loop
 #     (Step 3-1's stop predicate reads "no pending tasks" as an empty queue and
 #     ends the autonomous loop), crates/condukt/skills/condukt,
 #     crates/overwatch/skills/continuous-audit.

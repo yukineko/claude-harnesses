@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""flow-watch: deterministic anti-stall watcher for /flow (spec: crates/flow/WATCH-SPEC.md).
+"""flow-watch: deterministic anti-stall watcher for /flow (spec: crates/fde/WATCH-SPEC.md).
 
 Every stdout line is an event the driver must act on. Silence means "nothing to do";
 anything unreadable/unparsable is reported as WATCH-ERROR, never skipped (fail-closed).

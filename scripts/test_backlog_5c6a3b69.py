@@ -2,7 +2,7 @@
 """Closure regression for backlog 5c6a3b69.
 
 5c6a3b69: `autonomy_invariant::askuserquestion_sites_match_frozen_allowlist`
-was red because crates/flow/skills/flow/SKILL.md carried 11 `AskUserQuestion`
+was red because the (since deleted) flow SKILL.md carried 11 `AskUserQuestion`
 lines against an allowlist of 10. The ticket required the NEW site to be
 re-audited against the two-stop invariant BEFORE the allowlist moved (raising
 the number to silence the test was forbidden).
@@ -21,7 +21,6 @@ import re
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SKILL = os.path.join(REPO, "crates", "flow", "skills", "flow", "SKILL.md")
 INVARIANT = os.path.join(REPO, "crates", "condukt", "tests", "autonomy_invariant.rs")
 
 

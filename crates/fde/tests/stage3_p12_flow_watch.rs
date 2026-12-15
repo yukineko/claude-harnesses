@@ -1,21 +1,21 @@
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Stage 3 piece 12 (DESIGN-fde-stage3-flow-integration, D-5): `flow-watch`
-//! moves from `crates/flow/bin/` to `crates/fde/bin/` (name kept). The flow
-//! copy stays until piece 14, so both exist after this piece.
+//! moved from `crates/flow/bin/` to `crates/fde/bin/` (name kept). The flow
+//! plugin was retired 2026-12-16, so the flow copy is gone and only the fde
+//! copy is exercised here.
 //!
 //! Observable claims:
 //!   1. `crates/fde/bin/flow-watch` exists and is 100755 in the git index
 //!      (a 100644 launcher is Permission denied in the shipped plugin).
-//!   2. For argument-error smoke cases both copies exit identically
+//!   2. For argument-error smoke cases the fde copy exits as specified
 //!      (deprecated `--condukt-state` -> 2, missing required args -> 2,
 //!      `--poll-secs 0` -> 2, `--help` -> 0). The cases are chosen so that
 //!      no condukt/backlog is needed: they die in argument parsing.
 //!   3. fde's README / skill mention flow-watch's new location.
 //!
 //! NOT proven: the watch loop itself (scripts/test_flow_watch.py exercises
-//! the flow copy against fake condukt; it is not ported here), byte equality
-//! of the two scripts beyond these exit codes, or that rollout ships the file.
+//! the fde copy against fake condukt), or that rollout ships the file.
 //!
 //! Written by an independent test author (CLAUDE.md §2(a)).
 //! Run: `cargo test -p fde --test stage3_p12_flow_watch`.
@@ -34,10 +34,6 @@ fn repo_root() -> PathBuf {
 
 fn fde_copy() -> PathBuf {
     repo_root().join("crates/fde/bin/flow-watch")
-}
-
-fn flow_copy() -> PathBuf {
-    repo_root().join("crates/flow/bin/flow-watch")
 }
 
 fn run(bin: &Path, args: &[&str]) -> Output {
@@ -73,8 +69,9 @@ fn fde_flow_watch_is_100755_in_git_index() {
 }
 
 #[test]
-fn condukt_state_flag_exits_2_on_both_copies() {
-    for bin in [flow_copy(), fde_copy()] {
+fn condukt_state_flag_exits_2() {
+    {
+        let bin = fde_copy();
         assert!(bin.exists(), "{} must exist", bin.display());
         let o = run(
             &bin,
@@ -92,16 +89,15 @@ fn condukt_state_flag_exits_2_on_both_copies() {
 }
 
 #[test]
-fn missing_required_args_exit_identically() {
-    let a = run(&flow_copy(), &[]);
-    assert_eq!(a.status.code(), Some(2), "flow copy: {}", show(&a));
+fn missing_required_args_exit_2() {
     let b = run(&fde_copy(), &[]);
-    assert_eq!(b.status.code(), a.status.code(), "fde copy: {}", show(&b));
+    assert_eq!(b.status.code(), Some(2), "fde copy: {}", show(&b));
 }
 
 #[test]
-fn non_positive_interval_exits_2_on_both_copies() {
-    for bin in [flow_copy(), fde_copy()] {
+fn non_positive_interval_exits_2() {
+    {
+        let bin = fde_copy();
         assert!(bin.exists(), "{} must exist", bin.display());
         let o = run(
             &bin,
@@ -119,9 +115,7 @@ fn non_positive_interval_exits_2_on_both_copies() {
 }
 
 #[test]
-fn help_exits_identically() {
-    let a = run(&flow_copy(), &["--help"]);
-    assert_eq!(a.status.code(), Some(0), "flow copy: {}", show(&a));
+fn help_exits_0() {
     let b = run(&fde_copy(), &["--help"]);
     assert_eq!(b.status.code(), Some(0), "fde copy: {}", show(&b));
 }

@@ -6,7 +6,7 @@
 //! golden case is readable in a diff and authorable by hand.
 //!
 //! ```jsonl
-//! {"id":"flow-keeps-blind-exec","file":"crates/flow/skills/flow/SKILL.md","assert":{"contains":["盲目実行しない"]}}
+//! {"id":"loop-keeps-driver-unregister","file":"crates/fde/skills/loop/SKILL.md","assert":{"contains":["backlog driver unregister --session-id"]}}
 //! {"id":"evalkit-version","cmd":["evalkit","--version"],"assert":{"exit":0,"regex":["evalkit \\d+\\.\\d+"]}}
 //! ```
 

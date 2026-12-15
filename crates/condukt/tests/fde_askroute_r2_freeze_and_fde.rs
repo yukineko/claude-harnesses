@@ -44,30 +44,6 @@ const FROZEN: &[Row] = &[
         reason: "Phase 3 agreement moves to `condukt policy agree` (A5 ruling + R3); the fixed claim must disappear",
     },
     Row {
-        path: "crates/flow/skills/flow/SKILL.md",
-        line: 176,
-        state: State::Intentional,
-        reason: "Step 0.5 policy-answer routing for an explicit exclusive lock: the --approval framing is deliberately fixed",
-    },
-    Row {
-        path: "crates/flow/skills/flow/SKILL.md",
-        line: 304,
-        state: State::Intentional,
-        reason: "Step 0.5 divert (--resolve): fixed on purpose so the answer routes through the approval framing",
-    },
-    Row {
-        path: "crates/flow/skills/flow/SKILL.md",
-        line: 406,
-        state: State::Intentional,
-        reason: "Step 0.5 policy-answer routing: --approval framing is intentionally pinned",
-    },
-    Row {
-        path: "crates/flow/skills/flow/SKILL.md",
-        line: 586,
-        state: State::Intentional,
-        reason: "Step 0.5 divert (--resolve): fixed on purpose, same routing as the other Step 0.5 sites",
-    },
-    Row {
         path: "crates/condukt/tests/backlog_f8240219.rs",
         line: 4,
         state: State::Intentional,

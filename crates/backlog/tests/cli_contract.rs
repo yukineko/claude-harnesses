@@ -2295,34 +2295,34 @@ fn claim_r_only_the_bin_backlog_launcher_is_tracked() {
     assert_eq!(tracked, vec!["bin/backlog".to_string()]);
 }
 
-fn flow_dir() -> PathBuf {
-    manifest_dir().join("../flow")
+fn fde_dir() -> PathBuf {
+    manifest_dir().join("../fde")
 }
 
 fn assert_flow_skill_exists() {
-    let skill = std::fs::read_to_string(flow_dir().join("skills/flow/SKILL.md"))
-        .expect("crates/flow/skills/flow/SKILL.md exists");
+    let skill = std::fs::read_to_string(fde_dir().join("skills/loop/SKILL.md"))
+        .expect("crates/fde/skills/loop/SKILL.md exists");
     let mut lines = skill.lines();
     assert_eq!(lines.next(), Some("---"), "front matter opens");
     let fm: Vec<&str> = lines.by_ref().take_while(|l| *l != "---").collect();
     assert!(
-        fm.iter().any(|l| l.trim() == "name: flow"),
-        "front matter has `name: flow`: {fm:?}"
+        fm.iter().any(|l| l.trim() == "name: loop"),
+        "front matter has `name: loop`: {fm:?}"
     );
     let plugin: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(flow_dir().join(".claude-plugin/plugin.json")).unwrap(),
+        &std::fs::read_to_string(fde_dir().join(".claude-plugin/plugin.json")).unwrap(),
     )
     .unwrap();
-    assert_eq!(plugin["name"], "flow");
+    assert_eq!(plugin["name"], "fde");
 }
 
-/// SKILL.md:8 -- the `/flow` skill the backlog skill points at exists.
+/// SKILL.md:8 -- the `/fde:loop` skill the backlog skill points at exists (the `/flow` shim was retired 2026-12-16).
 #[test]
 fn claim_s_flow() {
     assert_flow_skill_exists();
 }
 
-/// SKILL.md:69 -- same: `/flow` is the auto-drain skill.
+/// SKILL.md:69 -- same: `/fde:loop` is the auto-drain skill.
 #[test]
 fn claim_s_flow_1() {
     assert_flow_skill_exists();

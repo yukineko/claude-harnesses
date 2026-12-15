@@ -120,18 +120,18 @@ fn backlog_9eeffa69_flow_circuit_check_with_session_and_no_run_state_continues()
     assert_eq!(out.status.code(), Some(0), "{v}");
 }
 
-/// The other half of 9eeffa69: the flow SKILL must actually pass `--session`
+/// The other half of 9eeffa69: the loop SKILL (/fde:loop, ex-/flow) must actually pass `--session`
 /// on every `condukt circuit check --run "flow-..."` invocation; without it the
 /// binary fix is unreachable from /flow.
 #[test]
 fn backlog_9eeffa69_flow_skill_passes_session_to_circuit_check() {
     let skill = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
-        .join("flow")
+        .join("fde")
         .join("skills")
-        .join("flow")
+        .join("loop")
         .join("SKILL.md");
-    let body = std::fs::read_to_string(&skill).expect("read flow SKILL.md");
+    let body = std::fs::read_to_string(&skill).expect("read fde loop SKILL.md");
     let calls: Vec<&str> = body
         .lines()
         .filter(|l| l.contains("condukt circuit check --run \"flow-"))

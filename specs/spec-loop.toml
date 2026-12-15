@@ -26,7 +26,7 @@ canon = [
   "CLAUDE.md#8",
   "crates/specguard/src/forge/main.rs",
   "crates/specguard/src/forge/ir.rs",
-  "crates/flow/skills/flow/SKILL.md",
+  "crates/fde/skills/loop/SKILL.md",
 ]
 
 # ---------------------------------------------------------------------------
@@ -93,7 +93,7 @@ acceptance = [
 ]
 canon = [
   "crates/specguard/src/forge/ir.rs#Requirement",
-  "crates/flow/skills/flow/SKILL.md",
+  "crates/fde/skills/loop/SKILL.md",
 ]
 falsifiable = true
 
@@ -140,7 +140,7 @@ acceptance = [
   "divert 後に ratify が通れば、その spec 由来の項目が backlog に現れ、flow が次の周回でそれを拾う（R0 の停止基準がここで効く）",
 ]
 canon = [
-  "crates/flow/skills/flow/SKILL.md",
+  "crates/fde/skills/loop/SKILL.md",
   "crates/specguard/src/forge/main.rs",
   "CLAUDE.md#6",
 ]

@@ -215,16 +215,16 @@ class SelfContainedBins(unittest.TestCase):
 
 class RealRepo(unittest.TestCase):
     # 8
-    def test_flow_declares_flow_watch_only(self):
-        f = REPO / "crates" / "flow" / "self-contained-bins"
+    def test_fde_declares_flow_watch_as_self_contained(self):
+        f = REPO / "crates" / "fde" / "self-contained-bins"
         self.assertTrue(f.is_file(), f"{f} missing")
         names = [l.strip() for l in f.read_text().splitlines()
                  if l.strip() and not l.strip().startswith("#")]
         self.assertIn("flow-watch", names)
-        self.assertNotIn("flow", names)
+        self.assertNotIn("fde", names)
 
-    def test_flow_watch_tracked_executable(self):
-        out = subprocess.run(["git", "ls-files", "-s", "crates/flow/bin/flow-watch"],
+    def test_fde_flow_watch_tracked_executable(self):
+        out = subprocess.run(["git", "ls-files", "-s", "crates/fde/bin/flow-watch"],
                              cwd=REPO, capture_output=True, text=True, check=True).stdout
         self.assertTrue(out.startswith("100755 "), f"git index entry: {out!r}")
 

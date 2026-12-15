@@ -1408,6 +1408,24 @@ fn interpreter_program_verdict(
                 }
             }
             match verdict {
+                // Backlog 6cecfece: a Python program read AS SHELL can earn a
+                // Deny the mission filter drops (`os.__dict__['system']('rm -rf ~')`
+                // reads as a zsh glob qualifier), and returning it here skipped
+                // the literal descent, so the `rm -rf ~` literal was never judged
+                // and the line ended Allow. Prefer a system-harm Deny of one of
+                // the program's own literals (always kept by the mission filter);
+                // otherwise the original Deny stands.
+                Decision::Deny(reason) if depth_of_layer == 0 && python_reader => {
+                    for lit in quoted_string_literals(payload) {
+                        if let Decision::Deny(r) = super::detect_bash(&lit, depth + 1, program_ctx)
+                        {
+                            if r.contains("[system harm: refused on every request") {
+                                return Decision::Deny(r);
+                            }
+                        }
+                    }
+                    return Decision::Deny(reason);
+                }
                 Decision::Deny(reason) => return Decision::Deny(reason),
                 // The "command word is an expansion" Ask (detect.rs
                 // `EXPANSION_HEAD_TAIL`) is NOT kept: a literal like `"$HOME"`

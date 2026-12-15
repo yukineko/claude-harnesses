@@ -38,10 +38,9 @@ pub const PROTECTION: Protection = Protection {
         direct caller may branch on, none wired to a block: run/ingest 3 (no \
         marker), 4 (agent failed), 5 (prompt unratified); ack 6 (no fix \
         commit since the sentinel) and 9; testaudit 7 and 8; brief 10 \
-        (undetermined; /flow's preflight prose in \
-        crates/flow/skills/flow/SKILL.md treats not-covered as a divert \
-        candidate put to `condukt policy answer` and undetermined as no \
-        divert); `map gate-check` 1 (a changed gate-crate entry with neither \
+        (undetermined; its only skill caller was the /flow preflight, retired \
+        into /fde:loop on 2026-12-16, and no skill calls `specguard brief` \
+        now);`map gate-check` 1 (a changed gate-crate entry with neither \
         spec_doc nor ack) and 2, documented as a 'Push-time spec-doc gate' \
         (src/main.rs GateCheck) but invoked by neither .githooks/pre-push nor \
         any script. It never stops a tool call, a turn, a stop, a commit or a \

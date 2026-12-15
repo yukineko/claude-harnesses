@@ -45,12 +45,11 @@ pub const PROTECTION: Protection = Protection {
         Nothing enforces that exit: no code, hook or script in this repo \
         calls `begin` (a grep finds only a comment in crates/backlog/src/main.rs, \
         a blastguard test string and stuckguard's src/anchor.rs advice text); \
-        its callers are prose read by an agent, and they disagree - \
-        crates/overwatch/skills/overwatch/SKILL.md says 'exit 1 なら決して先に進んではならない', \
-        while crates/flow/skills/flow/SKILL.md step 7 says only that a missing \
-        binary or failed call is skipped ('呼び出し失敗時は skip して続行する') \
-        and does not mention exit 1 (crates/flow/README.md also lists the \
-        step). flow's own dedup is `condukt state claim-task`. It does not detect prompt injection, spec drift or weak \
+        its only caller is prose read by an agent: \
+        crates/overwatch/skills/overwatch/SKILL.md says 'exit 1 なら決して先に進んではならない'. \
+        (The flow skill, which skipped a failed call instead, was retired into \
+        /fde:loop on 2026-12-16; no other skill calls `overwatch begin`.) \
+        The loop's own dedup is `condukt state claim-task`. It does not detect prompt injection, spec drift or weak \
         tests (crates/harness-core/src/fleet.rs: 'it is not itself a \
         prompt-injection/spec/mutation defense gate').",
     grounds: "Recorded incidents: (1) scripts/rollout-plugins.sh health-gate \

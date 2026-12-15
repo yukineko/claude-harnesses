@@ -132,7 +132,7 @@
     {
       "name": "compass",
       "description": "Goal re-grounding and next-move derivation for Claude Code, sitting upstream of condukt to decide what to work on.",
-      "version": "0.1.60",
+      "version": "0.1.61",
       "category": "planning",
       "keywords": [
         "compass",
@@ -601,7 +601,7 @@
     {
       "name": "specguard",
       "description": "Project-agnostic spec and implementation drift audit harness that drives a read-only LLM agent to check an implementation against its canonical specs and the specs against each other.",
-      "version": "0.2.119",
+      "version": "0.2.120",
       "category": "quality",
       "keywords": [
         "spec",
@@ -723,7 +723,7 @@
     {
       "name": "overwatch",
       "description": "Lease and event store for condukt task orchestration that manages the claim registry, heartbeat lifecycle and runtime state so parallel sessions do not duplicate work.",
-      "version": "0.2.146",
+      "version": "0.2.147",
       "category": "observability",
       "keywords": [
         "pdo",
@@ -777,7 +777,7 @@
     {
       "name": "scout",
       "description": "Multi-lens project audit skill that fans out read-only sub-agents across five lenses, scores the findings into prioritized tasks, writes them to the backlog and hands execution to /flow.",
-      "version": "0.1.20",
+      "version": "0.1.21",
       "category": "planning",
       "keywords": [
         "scout",

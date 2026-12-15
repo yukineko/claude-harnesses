@@ -307,3 +307,32 @@ exit 101: c 数 1・scope なし）: systemd-run で scope を作れない: prob
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.77s
      Running tests/pg_w2_probe_20261210.rs (target/debug/deps/pg_w2_probe_20261210-1eea1bb434bbb620)
 error: test failed, to rerun pass `-p parallelguard --test pg_w2_probe_20261210`"""
+
+[[task]]
+id = "5e4c12cc"
+title = "blastguard: triage 112 pre-existing related-test failures on main (stale expectation vs fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed by master bd19ad1e 2026-12-15 verifying 6cecfece: 153 related test files, 112 tests fail on main before the fix (mostly awk -f / heredoc-function family, e.g. b2_function_heredoc_adversarial_20261120). Tagged fail-open as restrictive default until triaged. Cited intake 4a11b044 was not found on any branch."
+created_at = 1797336248
+updated_at = 1797336248
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_adversarial_20261120 awk_program_from_dev_stdin_pipe"
+rev = "950322620515c59d80f503c6d4d49d70342e07be"
+observed_at = 1797336248
+detail = """
+exit 101: mpiling blastguard v0.2.1673 (/Users/yuki/src/harness-wt/distill-113/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.40s
+     Running tests/b2_function_heredoc_adversarial_20261120.rs (target/debug/deps/b2_function_heredoc_adversarial_20261120-fece19409532b395)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""

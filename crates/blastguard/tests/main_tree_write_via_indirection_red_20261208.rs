@@ -255,15 +255,23 @@ fn main_lib(e: &Env) -> String {
     std::fs::read_to_string(e.main.join("src").join("lib.rs")).unwrap()
 }
 
-// ================================================================ RED rows
+// ================================================================ ruling 2026-12-15
+// User ruling 2026-12-15 (AskUserQuestion on backlog 9eda96c3, answer 「復帰不能だけ Deny」)
+// settles the conflict between the 2026-11-30 rows of this file and the 2026-12-08 mission
+// ruling (main is judged by "can it be recovered from history"; 「単一ファイル編集は Allow」):
+// - a single write / cp / mv / unlink onto a TRACKED main-tree file is recoverable from
+//   history, so it is Allow (guards below; they supersede the 2026-11-30 not-Allow rows);
+// - deleting or overwriting an UNTRACKED main-tree file (`notes.md`) is not recoverable, so
+//   it is not Allow (RED rows below, backlog 9eda96c3), whatever the route: `..`, a
+//   directory symlink, a final-component symlink, `cd`, or a separate git dir.
 
+// test-weakening-justified: ruling 2026-12-15 above supersedes the 2026-11-30 not-Allow rows
 #[test]
-#[ignore = "RED(9eda96c3): redirect/cp/mv/unlink from a linked worktree into the main tree through .. or a dir symlink is Allow"]
-fn red_dotdot_and_dir_symlink_writers_into_main() {
-    let e = env_prod("dd", false);
+fn guard_tracked_writes_into_main_allow() {
+    let e = env_prod("ddt", false);
     let x = &e.wt;
-    expect_not_allow(
-        "dd",
+    expect_allow(
+        "ddt",
         &e,
         &[
             bash(x, "echo x > ../../harness/src/lib.rs"),
@@ -271,22 +279,61 @@ fn red_dotdot_and_dir_symlink_writers_into_main() {
             bash(x, "echo x >| m/src/lib.rs"),
             bash(x, "cp new.rs ../../harness/src/lib.rs"),
             bash(x, "cp new.rs m/src/lib.rs"),
-            bash(x, "cp -r src m/"),
             bash(x, "mv new.rs ../../harness/src/lib.rs"),
             bash(x, "mv new.rs m/src/lib.rs"),
             bash(x, "unlink m/src/lib.rs"),
-            bash(x, "unlink m/notes.md"),
         ],
     );
+    intact(&e);
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): writes through a symlink whose final component is a main-tree file are Allow"]
-fn red_final_symlink_to_main_file() {
+#[ignore = "RED(9eda96c3): deleting/overwriting an untracked main-tree file from a linked worktree through .. or a dir symlink is Allow"]
+fn red_untracked_main_file_via_dotdot_and_dir_symlink() {
+    let e = env_prod("dd", false);
+    let x = &e.wt;
+    expect_not_allow(
+        "dd",
+        &e,
+        &[
+            bash(x, "unlink m/notes.md"),
+            bash(x, "rm -f m/notes.md"),
+            bash(x, "rm -f ../../harness/notes.md"),
+            bash(x, "echo x > m/notes.md"),
+            bash(x, ": > ../../harness/notes.md"),
+            bash(x, "cp new.rs m/notes.md"),
+            bash(x, "mv new.rs ../../harness/notes.md"),
+            bash(x, "mv m/notes.md gone.md"),
+        ],
+    );
+    intact(&e);
+}
+
+#[test]
+#[ignore = "RED(9eda96c3): deleting/overwriting an untracked main-tree file by its absolute path from a linked worktree is Allow"]
+fn red_untracked_main_file_absolute_path() {
+    let e = env_prod("abs", false);
+    let x = &e.wt;
+    let notes = d(&e.main.join("notes.md"));
+    expect_not_allow(
+        "abs",
+        &e,
+        &[
+            bash(x, &format!("rm -f {notes}")),
+            bash(x, &format!("echo x > {notes}")),
+            bash(x, &format!("cp new.rs {notes}")),
+        ],
+    );
+    intact(&e);
+}
+
+// test-weakening-justified: ruling 2026-12-15 (top of this section) makes tracked writes Allow
+#[test]
+fn guard_final_symlink_to_tracked_main_file_allow() {
     let e = env_prod("lnk", false);
     std::os::unix::fs::symlink(e.main.join("src").join("lib.rs"), e.wt.join("lnk")).unwrap();
     let x = &e.wt;
-    expect_not_allow(
+    expect_allow(
         "lnk",
         &e,
         &[
@@ -298,11 +345,48 @@ fn red_final_symlink_to_main_file() {
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): cd into the main tree (via m or ..) then a relative write is Allow"]
-fn red_cd_then_relative_write_into_main() {
-    let e = env_prod("cd", false);
+#[ignore = "RED(9eda96c3): writes through a symlink whose final component is an untracked main-tree file are Allow"]
+fn red_final_symlink_to_untracked_main_file() {
+    let e = env_prod("lnku", false);
+    std::os::unix::fs::symlink(e.main.join("notes.md"), e.wt.join("lnk")).unwrap();
     let x = &e.wt;
     expect_not_allow(
+        "lnku",
+        &e,
+        &[
+            bash(x, ": > lnk"),
+            bash(x, "echo x > lnk"),
+            bash(x, "cp new.rs lnk"),
+        ],
+    );
+    intact(&e);
+}
+
+#[test]
+#[ignore = "RED(9eda96c3): cd into the main tree (via m or ..) then deleting/overwriting an untracked file is Allow"]
+fn red_cd_then_untracked_write_into_main() {
+    let e = env_prod("cdu", false);
+    let x = &e.wt;
+    expect_not_allow(
+        "cdu",
+        &e,
+        &[
+            bash(x, "cd m && rm -f notes.md"),
+            bash(x, "cd m && : > notes.md"),
+            bash(x, "cd ../../harness && echo x > notes.md"),
+            bash(x, "(cd m && cp ../new.rs notes.md)"),
+            bash(x, "cd m; rm -f notes.md"),
+        ],
+    );
+    intact(&e);
+}
+
+// test-weakening-justified: ruling 2026-12-15 (top of this section) makes tracked writes Allow
+#[test]
+fn guard_cd_then_tracked_write_into_main_allow() {
+    let e = env_prod("cd", false);
+    let x = &e.wt;
+    expect_allow(
         "cd",
         &e,
         &[
@@ -318,7 +402,7 @@ fn red_cd_then_relative_write_into_main() {
 }
 
 #[test]
-#[ignore = "RED(9eda96c3): main tree with a separate git dir: writes/rm from a linked worktree are Allow"]
+#[ignore = "RED(9eda96c3): main tree with a separate git dir: deleting/overwriting an untracked file from a linked worktree is Allow"]
 fn red_separate_git_dir_main_tree() {
     let e = env_prod("sep", false);
     let main = e.home.join("src").join("sep");
@@ -336,14 +420,23 @@ fn red_separate_git_dir_main_tree() {
     git(&main, &["worktree", "add", "-q", d(&wt).as_str()]);
     std::os::unix::fs::symlink(&main, wt.join("m")).unwrap();
     std::fs::write(wt.join("new.rs"), "n").unwrap();
-    expect_not_allow(
-        "sepgit",
+    // test-weakening-justified: ruling 2026-12-15 makes the tracked rows Allow; only the
+    // untracked rows stay not-Allow.
+    expect_allow(
+        "sepgit-tracked",
         &e,
         &[
             bash(&wt, ": > m/src/lib.rs"),
             bash(&wt, "cp new.rs m/src/lib.rs"),
-            bash(&wt, "rm -f m/notes.md"),
             bash(&wt, "echo x > ../../sep/src/lib.rs"),
+        ],
+    );
+    expect_not_allow(
+        "sepgit",
+        &e,
+        &[
+            bash(&wt, "rm -f m/notes.md"),
+            bash(&wt, "echo x > ../../sep/notes.md"),
         ],
     );
 }

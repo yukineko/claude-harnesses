@@ -63,7 +63,6 @@ ALWAYS-ON (28)
   ctxrot  —  PostToolUse, PreCompact, PreToolUse, SessionStart, Stop, UserPromptSubmit
   daily  —  SessionStart
   difflog  —  SessionEnd, SessionStart
-  fetchguard  —  PostToolUse
   fugu-router  —  PreToolUse, SessionEnd, SubagentStop, UserPromptSubmit
   gauge  —  Stop
   harness-status  —  SessionStart

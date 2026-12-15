@@ -39,5 +39,10 @@
     "propagated before this gate existed, so it needs no entry. Deleting this file",
     "entirely is also valid and means the same thing."
   ],
-  "retired": {}
+  "retired": {
+    "fetchguard": {
+      "reason": "Retired 2026-12-16 (user request: remove unneeded plugins). No successor; it was never enabled. Its copy remains in the plugin cache until the coordinator uninstalls it.",
+      "retired_at": "2026-12-16"
+    }
+  }
 }

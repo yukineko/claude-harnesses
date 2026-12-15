@@ -772,18 +772,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fetchguard"
-version = "0.1.13"
-dependencies = [
- "clap",
- "harness-core",
- "regex",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
 name = "find-msvc-tools"
 version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"

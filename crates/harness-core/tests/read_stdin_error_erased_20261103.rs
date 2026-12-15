@@ -10,7 +10,7 @@
 //!
 //! * a reader that fails before yielding any byte returns `""` — the exact
 //!   value a hook gets when nothing was piped at all. Verdict-bearing callers
-//!   read `""` as "no payload": e.g. `fetchguard scan` does
+//!   read `""` as "no payload": e.g. the (since retired) `fetchguard scan` did
 //!   `if raw.trim().is_empty() { return; }` (silence = no warning), and
 //!   `stuckguard watch` returns early on an unparseable payload.
 //! * a reader that fails part way returns the prefix it got, indistinguishable

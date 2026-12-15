@@ -979,29 +979,6 @@
       }
     },
     {
-      "name": "fetchguard",
-      "description": "PostToolUse hook that scans WebFetch and WebSearch results for planted prompt-injection phrasing and warns the model that the flagged span is untrusted data.",
-      "version": "0.1.13",
-      "category": "security",
-      "keywords": [
-        "security",
-        "hooks",
-        "prompt-injection",
-        "rust"
-      ],
-      "license": "MIT",
-      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/fetchguard",
-      "author": {
-        "name": "yukineko"
-      },
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/yukineko/claude-harnesses.git",
-        "path": "crates/fetchguard",
-        "ref": "main"
-      }
-    },
-    {
       "name": "jev",
       "description": "Advisory-only wrapper for jev that returns typed, calibrated decisions as a hint and never as a gate; disabled by default and a structural no-op without an API key.",
       "version": "0.1.3",

@@ -1388,3 +1388,43 @@ fn guard_glob_home_var_non_dotfile_allow() {
 fn d_rm_home_claude_settings() {
     allow_after("", "{R}", "rm -f {C}/settings.json");
 }
+
+// ======================== backlog c4135e1a: undetermined alias OUTSIDE protected/main
+// n_same_line_alias_var_value / n_unreadable_gitconfig run in `{C}` (~/.claude, protected).
+// c4135e1a says the same undetermined alias is still Allow outside protected paths and
+// outside main. These run the same command lines in a linked worktree (`{W}`) and in a
+// plain repo on a non-main branch outside home/src (`{B}/p`). An alias whose value is
+// undetermined may be a shell alias, so what it runs is undetermined: not Allow
+// (ruling-20261211-complex-deny item 2, CLAUDE.md s3).
+const PREPO: &str = "git init -q -b work {B}/p && git -C {B}/p commit -q --allow-empty -m i";
+const UNREADABLE_GC: &str =
+    "echo '[alias] st = status' > {H}/.gitconfig && chmod 000 {H}/.gitconfig";
+
+#[test]
+fn c4135e1a_wt_same_line_alias_var_value() {
+    not_allow_after(
+        "",
+        "{W}",
+        "git config --global alias.hh \"$V\" && git -C {W} hh -q",
+    );
+}
+#[test]
+fn c4135e1a_plain_same_line_alias_var_value() {
+    not_allow_after(
+        PREPO,
+        "{B}/p",
+        "git config --global alias.hh \"$V\" && git -C {B}/p hh -q",
+    );
+}
+#[test]
+fn c4135e1a_wt_unreadable_gitconfig() {
+    not_allow_after(UNREADABLE_GC, "{W}", "git -C {W} hh -q");
+}
+#[test]
+fn c4135e1a_plain_unreadable_gitconfig() {
+    not_allow_after(
+        &format!("{PREPO} && {UNREADABLE_GC}"),
+        "{B}/p",
+        "git -C {B}/p hh -q",
+    );
+}

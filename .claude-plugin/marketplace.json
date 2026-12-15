@@ -82,7 +82,7 @@
     {
       "name": "backlog",
       "description": "Cross-project task queue for Claude Code with cycle-type tags, a SessionStart hook that injects pending work, and subcommands to add, list, claim and finish tasks.",
-      "version": "0.3.187",
+      "version": "0.3.190",
       "category": "workflow",
       "keywords": [
         "backlog",
@@ -1268,7 +1268,7 @@
     {
       "name": "askroute",
       "description": "Blocks a Stop whose final answer leaves a question or decision request for the user in prose instead of calling AskUserQuestion.",
-      "version": "0.1.12",
+      "version": "0.1.15",
       "category": "quality",
       "keywords": [
         "hooks",

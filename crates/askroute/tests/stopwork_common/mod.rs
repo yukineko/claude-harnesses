@@ -22,6 +22,17 @@ pub const GHOST: &str = "1234abcd";
 
 pub const SID: &str = "s-stopwork";
 
+/// A5 terminal marker. The last non-empty line of a final message must be one of
+/// these when the project has an open backlog item.
+pub const MARKER_DONE: &str = "[stop:done]";
+pub const MARKER_HANDED_OFF: &str = "[stop:handed-off]";
+pub const MARKER_ASKING: &str = "[stop:asking]";
+
+/// `message` + a blank line + `[stop:done]`.
+pub fn done(message: &str) -> String {
+    format!("{message}\n\n{MARKER_DONE}")
+}
+
 pub struct Out {
     pub code: i32,
     pub stdout: String,
@@ -234,6 +245,11 @@ impl Fx {
             code: o.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&o.stdout).into_owned(),
         }
+    }
+
+    /// `stop` for a message that ends with the `[stop:done]` terminal marker.
+    pub fn stop_done(&self, message: &str) -> Out {
+        self.stop(&done(message))
     }
 
     /// The common case: payload cwd = the fixture repo, first stop, readable transcript.

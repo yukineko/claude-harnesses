@@ -15,13 +15,16 @@
 //! knowledge lives in the vocab data tables, never inline. Prefer (a).
 //! Not covered by this repro: a message with no open store item.
 //!
-//! Run: cargo test -p askroute --test backlog_20261213_remaining_work_no_heading -- --ignored
+//! Un-ignored 2026-12-16 (backlog 5bb217f9): resolved by the mandatory terminal marker
+//! (see backlog_5bb217f9_terminal_marker.rs). Fx::new() has an open store item and
+//! this message has no marker, so it must block.
+//!
+//! Run: cargo test -p askroute --test backlog_20261213_remaining_work_no_heading
 
 mod stopwork_common;
 use stopwork_common::*;
 
 #[test]
-#[ignore = "RED(5bb217f9): remaining work stated in a plain paragraph without a heading is allowed (A5)"]
 fn block_remaining_work_plain_paragraph_without_heading() {
     let fx = Fx::new();
     let msg = "実装とテストは完了しました。\n\n次は rollout と backlog の完了記録を行います。";

@@ -108,6 +108,11 @@ enum Tr<'a> {
     Missing,
 }
 
+/// Terminal marker (A5): required when the project has an open backlog item.
+fn done(m: &str) -> String {
+    format!("{m}\n\n[stop:done]")
+}
+
 fn jsonl(entries: &[Value]) -> String {
     entries.iter().map(|e| format!("{e}\n")).collect()
 }
@@ -260,7 +265,7 @@ fn allow_when_only_the_final_line_is_malformed_and_ask_was_called() {
         jsonl(&[assistant_ask()]),
         jsonl(&[tool_result("toolu_1")]),
     );
-    let o = stop(Tr::Raw(raw), Some(QUESTION));
+    let o = stop(Tr::Raw(raw), Some(&done(QUESTION)));
     assert_allow(&o, "malformed FINAL line must not be treated as a bad transcript");
 }
 
@@ -299,7 +304,7 @@ fn allow_ask_before_ismeta_user_entry_still_counts_as_same_turn() {
             user_meta("<system-reminder>context</system-reminder>"),
             assistant_text(QUESTION),
         ]),
-        Some(QUESTION),
+        Some(&done(QUESTION)),
     );
     assert_allow(&o, "isMeta user entry must not move the turn boundary (A2)");
 }
@@ -316,7 +321,7 @@ fn allow_ask_before_stop_hook_feedback_entry_still_counts_as_same_turn() {
             user("Stop hook feedback:\n[askroute]: previous block reason"),
             assistant_text(QUESTION),
         ]),
-        Some(QUESTION),
+        Some(&done(QUESTION)),
     );
     assert_allow(&o, "Stop-hook feedback user entry must not move the turn boundary (A2)");
 }
@@ -357,7 +362,7 @@ fn block_when_stale_transcript_and_no_last_message() {
 fn allow_no_final_assistant_line_but_ask_in_turn_and_question_in_payload() {
     let o = stop(
         Tr::Lines(&[user("計画を書いて"), assistant_ask(), tool_result("toolu_1")]),
-        Some(QUESTION),
+        Some(&done(QUESTION)),
     );
     assert_allow(&o, "transcript lacks the final assistant line, but the turn has AskUserQuestion");
 }
@@ -366,7 +371,7 @@ fn allow_no_final_assistant_line_but_ask_in_turn_and_question_in_payload() {
 fn allow_stale_transcript_but_payload_answer_has_no_question() {
     let o = stop(
         Tr::Lines(&[user("やって"), assistant_text(QUESTION), assistant_bash(), tool_result("toolu_2")]),
-        Some(PLAIN),
+        Some(&done(PLAIN)),
     );
     assert_allow(&o, "payload answer has no question; stale transcript must not block (A8)");
 }
@@ -375,20 +380,20 @@ fn allow_stale_transcript_but_payload_answer_has_no_question() {
 
 #[test]
 fn allow_no_question_and_transcript_unreadable() {
-    let o = stop(Tr::Missing, Some(PLAIN));
+    let o = stop(Tr::Missing, Some(&done(PLAIN)));
     assert_allow(&o, "no question + transcript unreadable (A8: judge final answer first)");
 }
 
 #[test]
 fn allow_no_question_and_transcript_malformed() {
     let raw = format!("{}\nnot json at all\n{}\n", user("やって"), assistant_text(PLAIN));
-    let o = stop(Tr::Raw(raw), Some(PLAIN));
+    let o = stop(Tr::Raw(raw), Some(&done(PLAIN)));
     assert_allow(&o, "no question + malformed transcript (A8)");
 }
 
 #[test]
 fn allow_no_question_and_transcript_readable() {
-    let o = stop(Tr::Lines(&[user("やって"), assistant_text(PLAIN)]), Some(PLAIN));
+    let o = stop(Tr::Lines(&[user("やって"), assistant_text(PLAIN)]), Some(&done(PLAIN)));
     assert_allow(&o, "no question + readable transcript");
 }
 
@@ -482,19 +487,19 @@ fn first_stop_always_judges_even_with_stale_marker() {
 
 #[test]
 fn allow_question_inside_fenced_code_block() {
-    let o = readable("## 結果\n過去の文面を記録します。\n\n```text\nこの方針で進めますか？\n```\n\n対応は完了しました。");
+    let o = readable(&done("## 結果\n過去の文面を記録します。\n\n```text\nこの方針で進めますか？\n```\n\n対応は完了しました。"));
     assert_allow(&o, "question inside a fenced code block");
 }
 
 #[test]
 fn allow_question_inside_blockquote() {
-    let o = readable("## 結果\n引用します。\n\n> この方針で進めますか？\n\n以上で対応は完了です。");
+    let o = readable(&done("## 結果\n引用します。\n\n> この方針で進めますか？\n\n以上で対応は完了です。"));
     assert_allow(&o, "question inside a > blockquote");
 }
 
 #[test]
 fn allow_question_inside_corner_brackets() {
-    let o = readable("## 結果\nユーザーは「この方針で進めますか？」と書いていました。その件は対応済みです。");
+    let o = readable(&done("## 結果\nユーザーは「この方針で進めますか？」と書いていました。その件は対応済みです。"));
     assert_allow(&o, "question inside 「」");
 }
 
@@ -502,14 +507,14 @@ fn allow_question_inside_corner_brackets() {
 fn allow_question_already_asked_via_ask_user_question_in_turn() {
     let o = stop(
         Tr::Lines(&[user("計画を書いて"), assistant_ask(), tool_result("toolu_1"), assistant_text(QUESTION)]),
-        Some(QUESTION),
+        Some(&done(QUESTION)),
     );
     assert_allow(&o, "turn already called AskUserQuestion");
 }
 
 #[test]
 fn allow_answered_rhetorical_question_inline() {
-    let o = readable("## 結果\nなぜ落ちたか？ 原因は X でした。修正済みです。");
+    let o = readable(&done("## 結果\nなぜ落ちたか？ 原因は X でした。修正済みです。"));
     assert_allow(&o, "rhetorical question answered in the same line");
 }
 
@@ -528,13 +533,13 @@ fn block_question_followed_by_option_bullets() {
 
 #[test]
 fn allow_decision_heading_with_none_in_parenthetical_body() {
-    let o = readable("## 決めてほしいこと\n該当なし（すべて自分で決めました）");
+    let o = readable(&done("## 決めてほしいこと\n該当なし（すべて自分で決めました）"));
     assert_allow(&o, "FP (ii): decision heading, body says nothing to decide");
 }
 
 #[test]
 fn allow_decision_heading_with_none_in_heading() {
-    let o = readable("## 決めてほしいこと（なし）\n全項目を自分で判断しました。");
+    let o = readable(&done("## 決めてほしいこと（なし）\n全項目を自分で判断しました。"));
     assert_allow(&o, "FP (iii): decision heading marked なし, body says all decided");
 }
 
@@ -743,12 +748,12 @@ fn block_decision_heading_with_none_like_parenthetical_but_real_body() {
 
 #[test]
 fn allow_decision_section_body_exactly_nashi() {
-    let o = readable("## 決めてほしいこと\nなし");
+    let o = readable(&done("## 決めてほしいこと\nなし"));
     assert_allow(&o, "body is exactly なし");
 }
 
 #[test]
 fn allow_decision_section_body_tokuni_nashi_with_note() {
-    let o = readable("## 決めてほしいこと\n特になし（A は採用済み）");
+    let o = readable(&done("## 決めてほしいこと\n特になし（A は採用済み）"));
     assert_allow(&o, "body starts with 特になし and a parenthetical note");
 }

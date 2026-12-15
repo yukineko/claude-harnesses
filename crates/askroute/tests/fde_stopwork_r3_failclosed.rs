@@ -137,7 +137,7 @@ fn block_reentry_with_marker_and_unhandled_items() {
 fn allow_reentry_with_marker_when_all_items_handed_off() {
     let fx = Fx::new();
     fx.write_marker("blocked");
-    let m = cited();
+    let m = done(&cited());
     let o = fx.run(
         &m,
         Some(fx.repo.path()),

@@ -111,7 +111,7 @@ fn e2_prose_decision_request_without_ask_blocks() {
 fn control_plain_report_allows() {
     let (code, out) = stop(&[
         user("実装して"),
-        assistant_text("## 結果\n実装し、対象テストが通りました。コミットは 1 件です。未解決の点はありません。"),
+        assistant_text("## 結果\n実装し、対象テストが通りました。コミットは 1 件です。未解決の点はありません。\n\n[stop:done]"),
     ]);
     assert_eq!(code, 0, "stdout: {out}");
     assert!(!is_block(&out), "plain report must not block; stdout: {out}");
@@ -123,7 +123,7 @@ fn control_turn_with_ask_user_question_allows() {
         user("計画を書いて"),
         assistant_ask(),
         tool_result(),
-        assistant_text(&format!("{REPORT}{E1}")),
+        assistant_text(&format!("{REPORT}{E1}\n\n[stop:done]")),
     ]);
     assert_eq!(code, 0, "stdout: {out}");
     assert!(!is_block(&out), "turn with AskUserQuestion must not block; stdout: {out}");
@@ -131,7 +131,7 @@ fn control_turn_with_ask_user_question_allows() {
 
 #[test]
 fn control_quoted_question_as_data_allows() {
-    let text = "## 結果\n過去の最終回答の末尾を事例として引用します。これは未解決の問いではなく記録です。\n\n```\n進めますか？\n```\n\nまた、ユーザーの過去の発話「この方針で進めますか？」は引用であり、私への問いではありません。対応は完了しています。";
+    let text = "## 結果\n過去の最終回答の末尾を事例として引用します。これは未解決の問いではなく記録です。\n\n```\n進めますか？\n```\n\nまた、ユーザーの過去の発話「この方針で進めますか？」は引用であり、私への問いではありません。対応は完了しています。\n\n[stop:done]";
     let (code, out) = stop(&[user("事例を集めて"), assistant_text(text)]);
     assert_eq!(code, 0, "stdout: {out}");
     assert!(!is_block(&out), "quoted question must not block; stdout: {out}");

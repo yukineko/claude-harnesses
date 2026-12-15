@@ -70,6 +70,16 @@ fn other_is_safe(c: &SimpleCommand) -> bool {
     // may plant `./node` (`node -e 1; ./node`, `adb pull d .; ./node`).
     // Only a bare, folded command word can be an allowlisted reader.
     let bare = literal(&head.value).is_some_and(|h| !h.contains('/'));
+    // `node --check|-c FILE` only parses FILE (user-approved, backlog c5257821):
+    // it runs no program, so it cannot plant `./node`. Exactly this shape and
+    // no env assignment (`NODE_OPTIONS=--require x` would load code).
+    if bare
+        && base == "node"
+        && c.assignments.is_empty()
+        && matches!(words.as_slice(), ["--check" | "-c", f] if !f.is_empty() && !f.starts_with('-'))
+    {
+        return true;
+    }
     bare && super::rustup::read_only_command(&base, &words)
 }
 

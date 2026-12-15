@@ -1263,6 +1263,11 @@ doc = "docs/specs/blastguard.md"
 reason = "section 'main tree 規則・束縛の順序規則・git env/config の range-Deny・per-command dispatch の置き場', bullet 'main tree 規則': linked-worktree delete/write landing physically in the main checkout is refused; undetermined facts refuse."
 
 [[spec]]
+path = "crates/blastguard/src/detect/main_writer.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "section '1.' bullet 'main checkout の tracked ファイル 1 つの書き込み・編集・削除', sub-bullet '未知の writer（2026-12-15 裁定「影響が不明なものだけ Deny」、backlog b5cf75f6）': unbounded writers (tar -x into the main tree, vim/ex command execution on a main-tree operand) and writers onto an existing untracked main-tree file are Deny with UNRECOVERABLE_MARK; single tracked-file targets stay Allow."
+
+[[spec]]
 path = "crates/blastguard/src/detect/inert.rs"
 doc = "docs/specs/blastguard.md"
 reason = "same section, bullet '束縛の順序規則': a binding is believed only across positively-known-inert statements (data tables INERT_EXTERNALS / inert_builtin_ok); otherwise Undetermined, never Allow."

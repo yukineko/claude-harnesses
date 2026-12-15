@@ -369,7 +369,12 @@ impl Env {
     /// name the attribute; user ruling 2026-11-16, reading A). The paths
     /// that go through here are listed in the module doc.
     fn int_assign(&self, name: &str, v: &Value) -> Result<(), Cause> {
-        self.int_assign_if(self.may_be_integer(), name, v)
+        // A state opaque only through a sourced file keeps trusting a word the text
+        // determines ([`Env::bind`]), but a sourced file may `declare -i`, so a value the
+        // text does not determine (`n=$X`, `X=$Y cmd`) is checked as arithmetic exactly as
+        // after `eval` (reading A; dd201b0c6 had dropped this check for source-only opacity).
+        let undetermined_after_source = self.opaque && !matches!(v, Value::Literal(_));
+        self.int_assign_if(self.may_be_integer() || undetermined_after_source, name, v)
     }
 
     /// [`Env::int_assign`] with the "any name may be integer" flag given by

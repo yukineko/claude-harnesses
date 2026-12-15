@@ -880,7 +880,7 @@ fn bus_bound_systemd_run(dir: &Path) -> PathBuf {
 /// build broke. Required: the second caller re-probes, the probe fails, and it degrades
 /// (no scope, limit 1), so the compile itself still runs and exits 0.
 #[test]
-#[ignore = "RED: probe cache ignores the caller's bus environment (backlog: pg probe cache bus env)"]
+#[ignore = "RED(23fe5c72): probe cache ignores the caller's bus environment (backlog: pg probe cache bus env)"]
 fn probe_cache_from_a_bus_caller_is_not_reused_by_a_busless_caller() {
     let _s = serial();
     let d = tempfile::tempdir().unwrap();

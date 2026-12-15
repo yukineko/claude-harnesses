@@ -324,6 +324,8 @@ notes = "Observed by master bd19ad1e 2026-12-15 verifying 6cecfece: 153 related 
 created_at = 1797336248
 updated_at = 1797336248
 weight = 0.0
+issue_number = 2170
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2170"
 rev = 0
 
 [task.repro]

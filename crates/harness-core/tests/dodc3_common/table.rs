@@ -76,6 +76,7 @@ pub const EXCLUDED: &[Entry] = &[
     ("difflog", "difflog", "session-start"),
     ("fde", "fde", "ask-record"),
     ("fde", "fde", "pre-compact"),
+    ("fde", "fde", "session-start"),
     ("fugu-router", "fugu-router", "agent-model"),
     ("fugu-router", "fugu-router", "agent-record"),
     ("fugu-router", "fugu-router", "prompt"),

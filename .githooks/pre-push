@@ -24,7 +24,7 @@
 #      specguard/stuckguard/mutategate/overwatch (the fleet defense gates),
 #      suggest a Continuous-Audit round (`scripts/continuous-audit.sh --dry-run`).
 #   2. Autonomy chain (advisory) — when the push touches the crates whose SKILL
-#      specs the human-0 chain depends on (condukt/scout/flow/backlog), suggest
+#      specs the human-0 chain depends on (condukt/scout/fde/backlog), suggest
 #      re-running `scripts/e2e-autonomy.sh`, which asserts the gate contracts
 #      that remove every AskUserQuestion stop. Also machine-local (needs
 #      installed binaries).
@@ -329,10 +329,10 @@ phase_begin nudges
 GATE_PATTERN='^crates/(blastguard|propguard|specguard|stuckguard|mutategate|overwatch|parallelguard)/'
 
 # Crates whose SKILL specs carry the autonomy gate contracts asserted by
-# scripts/e2e-autonomy.sh (scout selection/hand-off, condukt agreement, flow
-# human gates). Deliberately NOT parsed by check-gate-crates-sync.py — this is
+# scripts/e2e-autonomy.sh (scout selection/hand-off, condukt agreement, fde
+# loop human gates; flow was retired into /fde:loop on 2026-12-16). Deliberately NOT parsed by check-gate-crates-sync.py — this is
 # the autonomy chain, a different set from the defense-gate GATE_CRATES above.
-AUTONOMY_PATTERN='^crates/(condukt|scout|flow|backlog)/'
+AUTONOMY_PATTERN='^crates/(condukt|scout|fde|backlog)/'
 
 # git invokes pre-push with zero-or-more "<local-ref> <local-sha> <remote-ref> <remote-sha>"
 # lines on stdin, one per updated ref. Collect the set of changed files across
@@ -416,7 +416,7 @@ if printf '%s\n' "$changed" | grep -Eq "$AUTONOMY_PATTERN"; then
     cat >&2 <<'EOF'
 
 e2e-autonomy: changes detected under a crate the human-0 chain depends on
-(condukt/scout/flow/backlog). The autonomy gate contracts are asserted by:
+(condukt/scout/fde/backlog). The autonomy gate contracts are asserted by:
 
     scripts/e2e-autonomy.sh
 

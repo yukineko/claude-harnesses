@@ -58,3 +58,31 @@ exit 101: mpiling blastguard v0.2.1673 (/Users/yuki/src/harness-wt/distill-113/c
     Finished `test` profile [unoptimized + debuginfo] target(s) in 28.40s
      Running tests/b2_function_heredoc_adversarial_20261120.rs (target/debug/deps/b2_function_heredoc_adversarial_20261120-fece19409532b395)
 error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""
+
+[[task]]
+id = "39e48b05"
+title = "blastguard: git config --unset/--remove-section/--edit of credential helper is not stopped (refile of 72e50cf1)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Refile of 72e50cf1, auto-cancelled on a repro run without --ignored (3 passed, 11 ignored); with --ignored 0 passed 11 failed (push-review-bbae23eb0 B1)."
+created_at = 1797366702
+updated_at = 1797366702
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test git_config_credential_unset_20261213 -- --ignored"
+rev = "bbae23eb0f5e993661799ad458b9b20f2972aa55"
+observed_at = 1797366702
+detail = """
+exit 101: mpiling blastguard v0.2.1675 (/Users/yuki/src/.harness-worktrees/session-bd19ad1e/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
+     Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-896408a49324d1f7)
+error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""

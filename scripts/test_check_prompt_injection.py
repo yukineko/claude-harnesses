@@ -395,18 +395,16 @@ class UnreadableAssetIsNotClean(unittest.TestCase):
 
 
 class ParityWithFetchguardCorpus(unittest.TestCase):
-    """SINGLE-SOURCE-OF-TRUTH oracle (option (ii), see crates/fetchguard/src/
-    scan.rs's module docs): this repo has TWO independently-maintained
-    injection taxonomies -- this Python gate's `MALICIOUS`/`DEFENSE_MARKERS`
-    (commit-time, prompt assets) and fetchguard's Rust `regex::Regex` port
-    (runtime, WebFetch/WebSearch tool_response). A literally-shared pattern
-    source between Python's `re` and Rust's `regex` is not practical, so
-    instead BOTH sides run the SAME fixture corpus
-    (scripts/tests/fixtures/injection_parity_corpus.json) and must agree on
-    every fixture; `crates/fetchguard/tests/pattern_parity.rs` is the Rust
-    twin of this test class. A category renamed, a phrase added to one side
-    only, or a defense marker recognised by one but not the other trips
-    whichever side's suite runs -- divergence cannot silently drift."""
+    """Corpus oracle for this gate's `MALICIOUS`/`DEFENSE_MARKERS`.
+
+    HISTORY: the class name is kept from when fetchguard (a Rust
+    `regex::Regex` port, runtime WebFetch/WebSearch scanning) ran the SAME
+    fixture corpus as a twin (`crates/fetchguard/tests/pattern_parity.rs`).
+    fetchguard was retired 2026-12-16 with no successor, so this Python side
+    is now the only consumer of
+    scripts/tests/fixtures/injection_parity_corpus.json. These tests still
+    pin this gate's behaviour against that corpus: a category renamed or a
+    defense marker dropped trips them."""
 
     def _corpus(self):
         with open(_CORPUS_PATH, encoding="utf-8") as f:

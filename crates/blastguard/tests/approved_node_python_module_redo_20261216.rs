@@ -180,11 +180,20 @@ fn other_modules_and_flags_with_dash_i_are_not_allow() {
 // of `node_alone_base_probe` below (observation, not an assertion).
 
 #[test]
-fn node_check_chained_with_other_node_is_not_allow() {
-    assert_none_allow(&[
+fn node_check_chained_with_non_node_is_not_allow() {
+    assert_none_allow(&["node -c x.js && python3 evil.py"]);
+}
+
+#[test]
+fn node_check_chained_with_other_node_follows_node_always_allow() {
+    // `node evil.js` alone is Allow at base (ruling 2026-12-05, node always
+    // Allow), and a bare `node --check FILE` cannot plant `./node`, so the
+    // chain adds no capability. Coordinator decision 2026-12-16 (D record),
+    // consistent with the user-approved `node --check A && node --test B`.
+    assert_all_allow(&[
         "node --check x.js && node evil.js",
         "node --check x.js; node evil.js",
-        "node -c x.js && python3 evil.py",
+        "node --check src/main.js && node --test src/platform-mlkit.test.js",
     ]);
 }
 

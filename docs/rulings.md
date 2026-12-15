@@ -599,6 +599,11 @@ Index of other dated rulings index (moved verbatim from MEMORY.md on 2026-12-13 
 - [F8 vocab + A5 consent (2026-12-12)](rulings-blastguard.md#ruling-20261212-f8-vocab-a5-consent) — askroute: minimal data vocabulary OK; non-autonomous Phase 3 consent AI-resolvable, old invariant re-anchored
 - [push + final confirmation delegated to AI (2026-12-13)](#ruling-20261213-push-delegated-to-ai) — no 同意する, no human push Ask; AI decides, human reviews afterwards (O-records); run fde-push-delegate
 - [same project = same repository (2026-12-15)](#ruling-20261215-same-project-same-repo) — fde same_project = same git common dir; multi-repo projects later (intake 0a83bec4); settles 15fb8900
+- [retire unneeded plugins (2026-12-16)](#ruling-20261216-retire-plugins) — sitecraft/flow/ship/fetchguard deleted; superseded cache dirs pruned when not held
+- [spec / gate follow-ups of the retirement (2026-12-16)](#ruling-20261216-retire-followups) — audit-result-cache sitecraft clauses removed; pre-push flow->fde
+- [askroute terminal marker (2026-12-16)](#ruling-20261216-askroute-terminal-marker) — A5: [stop:done|handed-off|asking] required while backlog has open items
+- [blastguard: confined git clean via python argv Allow (2026-12-16)](#ruling-20261216-git-clean-python-allow) — follows the shell rule (git guards main only)
+- [blastguard: approved python read forms need -I (2026-12-16)](#ruling-20261216-python-dash-i) — json.tool / py_compile Allow only with -I
 
 ### scope-and-standing-rulings
 
@@ -651,3 +656,42 @@ fde: same project = same git repository (user ruling 2026-12-15).
   already implemented when 15fb8900 was closed (push-review-95991c86f F2 flagged the missing ruling record).
 - Multi-repository projects are wanted but not designed yet; tracked as a separate backlog row. Until then the
   rule is: one repository = one project, and an undeterminable common dir is a different project (restrictive).
+
+
+### ruling-20261216-retire-plugins
+
+Retire unneeded plugins (user rulings 2026-12-16, AskUserQuestion).
+
+- Request (verbatim): 「不要になったpluginとか削除して」.
+- Selection (AskUserQuestion multiSelect answer): 「sitecraft (推奨), flow (推奨), ship / fetchguard」 — crates deleted,
+  marketplace entries removed, scripts/retired-plugins.json entries added, plugins uninstalled from this machine.
+- Old cache dirs (answer): 「消す (推奨)」 — superseded version dirs are pruned by rollout when no live session holds them.
+- Blocked recursive rm of a linked worktree (answer): 「両方」 — the user ran the deletions with `!` and the
+  blastguard false positive is fixed separately (intake 2ba4e908).
+
+### ruling-20261216-retire-followups
+
+- specs/audit-result-cache.toml (answer): 「条項を削除 (推奨)」 — R8 and the sitecraft clauses of R1/R4/R5 removed
+  (webqa has no audit cache).
+- .githooks/pre-push (verbatim): 「flowはfdeに書きかえて。」 — AUTONOMY_PATTERN names fde instead of flow.
+
+### ruling-20261216-askroute-terminal-marker
+
+askroute A5 (backlog 5bb217f9). Answer: 「終端マーカーを必須にする」 (a wording heuristic stays forbidden).
+Details decided by the coordinator (interventions D record): while the project's backlog has a pending/claimed item,
+the last non-empty line of the final message must be `[stop:done]`, `[stop:handed-off]` or `[stop:asking]`;
+missing/unknown marker, unparseable store, no cwd or cwd outside git block; the marker never relaxes an existing block.
+
+### ruling-20261216-git-clean-python-allow
+
+blastguard 9a517de0. Answer: 「Allow が正しい (推奨)」 — `subprocess.check_output(["git","clean","-fdx"])` via
+`python3 -` in a non-main repo is Allow in main session and subagent, the same as the shell `git clean -fdx`
+(ruling 2026-12-08: git guards main only). Pinned by r_stdin_effect_follows_the_shell_rule_for_confined_git_clean.
+
+### ruling-20261216-python-dash-i
+
+blastguard c5257821 redo. Answer: 「-I を必須にする (推奨)」 — the approved forms `python3 -m json.tool [REL]` and
+`python3 -m py_compile REL...` are Allow only with `-I` (no cwd / PYTHONPATH on sys.path), no env-assignment prefix,
+no earlier cd/pushd or file-planting command on the line. `node --check REL` stays Allow; node-node chains
+(`node --check x && node y.js`) are Allow because `node y.js` alone is Allow (ruling 2026-12-05) — a coordinator
+D decision, not a user ruling.

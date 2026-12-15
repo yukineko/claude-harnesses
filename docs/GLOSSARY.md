@@ -22,7 +22,7 @@
 - **`.githooks/`** — `git config core.hooksPath .githooks` で有効化する versioned な git hooks。`pre-commit` は stdlib-only python3 のブロッキングゲート群（injectguard / fail-open-guard / doc-claims / test-weakening / version-lockstep / bump-on-change / secret-guard / raw-io-ratchet）を commit 時に走らせ、非0終了は commit を止める（fail-closed。`.githooks/pre-commit` 冒頭コメント参照）。`pre-push` は GATE_CRATES（blastguard/propguard/specguard/stuckguard/mutategate/overwatch/parallelguard の 7 crate。`.githooks/pre-push` の GATE_PATTERN が正典のコピーで、`scripts/rollout-plugins.sh` の GATE_CRATES 行と `scripts/check-gate-crates-sync.py` が機械照合する。2026-08-24 にユーザー裁定で撤去された taintguard はこの集合に含まれない）への変更を検知して Continuous-Audit ラウンド実行（`scripts/continuous-audit.sh --dry-run`）を勧める、advisory な fail-soft（常に exit 0、push を止めない）。両者を混同しない: pre-commit はブロッキング、pre-push はアドバイザリ。
 - **jev / System One** — TypeSafe AI のモデル。テキストを生成せず**型付き・較正済みの判定**（Noul=確率 / Choice=選択+分布 / Score=ルーブリック）を返す。この repo では `jev` crate を通じて**advisory としてのみ**使う — CLAUDE.md 第7節により block/allow の権限を外部サービスに預けないため、ランキング・重複検出・注記までに限る。その制約は散文ではなく型で強制されている（`Advice` に clean 相当の variant が無いので「jev が承認した」と「jev が走らなかった」が区別不能＝キー不在が**構造的に** no-op）。配線してよいシーンと恒久的な除外リストは`docs/jev-integration-scenes.md` が正典。
 - **F→P オラクル（再現性オラクル）** — condukt の完了ゲートが要求する有効な Fail→Pass 遷移（`condukt state check-oracle`）。これを伴わない fix/feature の verified 昇格を拒否する。
-- **subscription-native** — API キー不要で Claude Code サブスクリプション内で完結する設計（compass / ship / ctxrot / tdd 等）。
+- **subscription-native** — API キー不要で Claude Code サブスクリプション内で完結する設計（compass / ctxrot / tdd 等）。
 - **activation scope（発火スコープ）** — プラグインをフック頻度で分類する軸。**always-on**（毎ターン級のイベントを持つ）/ **event-scoped**（低頻度イベントのみ）/ **manual**（フックなし・skill か CLI 起動）。`harness-status plugins` が自動分類する。
 - **golden eval** — `*.jsonl` の期待値でオフライン回帰検証する仕組み。evalkit が実行、curate（playbook→golden）と replaykit（trace→golden）が供給する。
 - **span / trace** — condukt run の interpreter→worker→verifier を親子リンクした span 木（phase/model/ms/cost/status）。tracekit が記録・描画する。
@@ -88,7 +88,6 @@
 | scout | manual | 5レンズ並列監査で施策を生成し backlog へ積んで /flow へ渡す SOURCE |
 | session-insights | always-on | セッション単位でツール/ターン/ファイル/サイズ・カテゴリを集計、Obsidian 記録も可 |
 | session-master | always-on | 同じ git common dir のセッション群で 1 つを master に選び、push・rollout・main への merge・relay の裁定を master に限る。member の Bash は PreToolUse で Deny して master の queue に積み（直列処理・results で返送）、member 同士の SendMessage は Deny。判定不能は Deny |
-| ship | event-scoped | commit・merge・push・plugin-update の出荷儀式を促す（未出荷状態を検出・subscription-native） |
 | sitecraft | always-on | **非推奨（stage-2 降格・Stop hook 撤去。`webqa check pages` と `webqa check security` と fde を使う）**。旧: サイト試作ハーネス。目的から設計判断を全部ユーザーに決めさせて記録し（decide）、dev server 管理・壊れたページ／セキュリティ検査と Stop gate で完成を止める |
 | specguard | always-on | 仕様↔実装の整合を監査する read-only ハーネス（subscription-native）＋ polarity synonym guard の段階的 ratification ＋ spec-map ストア |
 | stuckguard | always-on | PostToolUse で反復操作・編集スラッシュを検知しエスカレーションする（Jaccard near-repeat ＋ progress-score 3信号 stall advisory ＋ escalation 時の lesson write/retrieve） |

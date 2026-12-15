@@ -304,31 +304,6 @@
       }
     },
     {
-      "name": "ship",
-      "description": "Nudges the commit, merge, push and plugin-update shipping ritual and detects unshipped state using read-only git checks, never auto-running a mutating command.",
-      "version": "0.1.30",
-      "category": "workflow",
-      "keywords": [
-        "hooks",
-        "git",
-        "shipping",
-        "session",
-        "plugins",
-        "rust"
-      ],
-      "license": "MIT",
-      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/ship",
-      "author": {
-        "name": "yukineko"
-      },
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/yukineko/claude-harnesses.git",
-        "path": "crates/ship",
-        "ref": "main"
-      }
-    },
-    {
       "name": "evalkit",
       "description": "Offline golden-regression eval harness for Claude Code plugins: reads golden JSONL cases and exits non-zero when a prompt edit or CLI contract regresses, with no API key.",
       "version": "0.1.14",

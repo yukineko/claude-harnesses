@@ -46,7 +46,6 @@ fn scoped(cmd: &str, project: &str) -> Decision {
 }
 
 #[test]
-#[ignore = "RED(c5257821): node --check <file> && node --test <file> is Ask although node is always Allow (ruling 2026-12-05) and the user approved it"]
 fn node_check_is_allow() {
     let mut bad = Vec::new();
     for c in [
@@ -62,11 +61,14 @@ fn node_check_is_allow() {
 }
 
 #[test]
-#[ignore = "RED(c5257821): python3 -m json.tool and -m py_compile are Ask although the user approved them (replay 2026-12-04)"]
 fn python_m_json_tool_and_py_compile_are_allow() {
+    // User ruling 2026-12-16 (Ask, c5257821 redo): 「-I を必須にする」 — the
+    // approved python forms are Allow only with -I (no cwd on sys.path); the
+    // same forms without -I are pinned not-Allow in
+    // approved_node_python_module_redo_20261216.rs.
     let mut bad = Vec::new();
     for c in [
-        r#"echo '{"a":1}' | python3 -m json.tool"#,
+        r#"echo '{"a":1}' | python3 -I -m json.tool"#,
         "python3 -I -m py_compile scripts/deny-no-verify.py",
     ] {
         let d = scoped(c, HARNESS);

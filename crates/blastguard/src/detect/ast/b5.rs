@@ -797,6 +797,9 @@ fn classify_walk(
             {
                 return Decision::Allow;
             }
+            if approved_read_check_form(fam, commands, idx, args, judge.scope.session_cwd()) {
+                return Decision::Allow;
+            }
             undetermined(format_args!("`{base}`: {r}"))
         }
         (Family::Shell, ProgramSource::InlineLiteral(prog)) => {
@@ -1856,5 +1859,96 @@ impl Target<'_> {
             Ok(s) => self.hit(s, &c.cwd),
             Err(_) => true,
         })
+    }
+}
+
+/// A literal, relative, non-option operand with no `..` component and not
+/// under `.git/`: the only path shape the approved check forms below accept
+/// (`py_compile` writes a `__pycache__` next to its operand, so an absolute or
+/// climbing path is not vouched for).
+fn plain_relative_operand(w: &Word) -> bool {
+    match literal(w) {
+        Ok(s) => {
+            !s.is_empty()
+                && !s.starts_with(['-', '/', '~'])
+                && !s.split('/').any(|c| c == ".." || c == ".git")
+        }
+        Err(_) => false,
+    }
+}
+
+/// Exactly the user-approved check invocations (backlog c5257821; user ruling
+/// 2026-12-16 makes `-I` mandatory for python) that run no program:
+/// `node --check|-c FILE`, `python[3] [-B|-E|-s|-S|-u]* -I [..]* -m json.tool
+/// [FILE]` and `... -m py_compile FILE...`. `-I` (isolated) drops the cwd /
+/// `PYTHON*` environment from the import path, so a planted `json.py` or
+/// `PYTHONPATH` cannot load code. Not matched (keeps its base verdict): any
+/// env assignment on the command, a command whose cwd is not the session cwd
+/// (an earlier `cd`), another module, an extra option, an out-of-tree or
+/// `.git` operand.
+fn approved_read_check_form(
+    fam: Family,
+    commands: &[SimpleCommand],
+    idx: usize,
+    args: &[Word],
+    session_cwd: Option<&str>,
+) -> bool {
+    let Some(cmd) = commands.get(idx) else {
+        return false;
+    };
+    if !cmd.assignments.is_empty() {
+        return false;
+    }
+    // An earlier command may plant a file the check then loads or reads
+    // (`echo > json.py && python3 -m json.tool`): only output-only readers
+    // with no redirect may precede it on the line (`echo '{}' | python3 ...`).
+    let inert_before = commands.get(..idx).unwrap_or(&[]).iter().all(|c| {
+        c.redirects.is_empty()
+            && c.assignments.is_empty()
+            && c.argv
+                .first()
+                .and_then(|w| literal(w).ok())
+                .is_some_and(|n| matches!(cmd_base(n), "echo" | "printf" | "cat" | "true" | ":"))
+    });
+    if !inert_before {
+        return false;
+    }
+    // Only a command that runs in the hook's own (known) cwd: any `cd` /
+    // `pushd` earlier on the line makes the cwd Literal or another reason.
+    match (&cmd.cwd, session_cwd) {
+        (Value::Undetermined(r), Some(_)) if r == super::eval::HOOK_CWD => {}
+        _ => return false,
+    }
+    match fam {
+        Family::Node => {
+            matches!(args, [f, file] if matches!(literal(f), Ok("--check" | "-c"))
+                && plain_relative_operand(file))
+        }
+        Family::Python => {
+            let mut i = 0;
+            let mut isolated = false;
+            while let Some(Ok(f @ ("-I" | "-B" | "-E" | "-s" | "-S" | "-u"))) =
+                args.get(i).map(literal)
+            {
+                isolated |= f == "-I";
+                i += 1;
+            }
+            if !isolated || !matches!(args.get(i).map(literal), Some(Ok("-m"))) {
+                return false;
+            }
+            let (Some(Ok(module)), Some(operands)) =
+                (args.get(i + 1).map(literal), args.get(i + 2..))
+            else {
+                return false;
+            };
+            match module {
+                "json.tool" => {
+                    operands.is_empty() || matches!(operands, [f] if plain_relative_operand(f))
+                }
+                "py_compile" => !operands.is_empty() && operands.iter().all(plain_relative_operand),
+                _ => false,
+            }
+        }
+        _ => false,
     }
 }

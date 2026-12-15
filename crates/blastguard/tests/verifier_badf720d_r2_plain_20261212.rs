@@ -922,12 +922,22 @@ fn n_export_wt_cmdsubst_file() {
 // ruling-20261211-complex-deny item 2 (「むしろまちがってallowにされてこわれたらこまる」)
 // the expectation stays not-Allow and the current Allow is a real fail-open.
 #[test]
-#[ignore = "RED(737636b5): undetermined git alias value then run is allowed"]
 fn n_same_line_alias_var_value() {
     not_allow_after(
         CREPO,
         "{R}",
         "git config --global alias.hh \"$V\" && git -C {C} hh -q",
+    );
+}
+// Regression guard (737636b5 R3): only the UNDETERMINED alias is kept. A git builtin after a
+// same-line config change cannot be an alias (git ignores aliases named like builtins), so it
+// stays Allow.
+#[test]
+fn guard_same_line_alias_var_then_builtin_allow() {
+    allow_after(
+        CREPO,
+        "{R}",
+        "git config --global alias.hh \"$V\" && git -C {C} status",
     );
 }
 #[test]

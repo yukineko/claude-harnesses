@@ -79,8 +79,7 @@ ALWAYS-ON (28)
   specguard  —  SessionStart
   stuckguard  —  PostToolUse
 
-EVENT-SCOPED (1)
-  ship  —  SessionEnd
+EVENT-SCOPED (0)
 
 MANUAL (14)
   benchkit  —  CLI only
@@ -99,7 +98,7 @@ MANUAL (14)
   trajectoryeval  —  CLI only
 ```
 
-Counts: **always-on 28 · event-scoped 1 · manual 14 · total 43** (2026-12-11: `cmdstyle` row added by hand, counts bumped by one; 2026-12-08: donegate removed; tdd lost its Stop hook and moved to manual; block above edited by hand, not regenerated) (the two
+Counts: **always-on 28 · event-scoped 0 · manual 14 · total 42** (2026-12-16: `ship` removed, block above edited by hand, not regenerated; 2026-12-11: `cmdstyle` row added by hand, counts bumped by one; 2026-12-08: donegate removed; tdd lost its Stop hook and moved to manual; block above edited by hand, not regenerated) (the two
 library crates `harness-core` and `mutategate` are excluded — they have no plugin
 surface). 2026-11-13: the `answerlang` row was added by hand (always-on: SessionStart, Stop,
 UserPromptSubmit) and the always-on/total counts bumped by one; the block was NOT regenerated at

@@ -39,5 +39,10 @@
     "propagated before this gate existed, so it needs no entry. Deleting this file",
     "entirely is also valid and means the same thing."
   ],
-  "retired": {}
+  "retired": {
+    "ship": {
+      "reason": "Retired 2026-12-16 at user request (no successor; it was never enabled). Its copy remains in the plugin cache, held by live sessions, until the coordinator uninstalls it.",
+      "retired_at": "2026-12-16"
+    }
+  }
 }

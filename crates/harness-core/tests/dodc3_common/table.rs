@@ -110,7 +110,6 @@ pub const EXCLUDED: &[Entry] = &[
     ("session-master", "session-master", "hook session-end"),
     ("session-master", "session-master", "hook session-start"),
     ("session-master", "session-master", "hook stop"),
-    ("ship", "ship", "session-end"),
     ("specguard", "specguard", "pending"),
     ("stuckguard", "stuckguard", "watch"),
 ];

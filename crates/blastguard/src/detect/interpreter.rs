@@ -1417,11 +1417,9 @@ fn interpreter_program_verdict(
                 // otherwise the original Deny stands.
                 Decision::Deny(reason) if depth_of_layer == 0 && python_reader => {
                     for lit in quoted_string_literals(payload) {
-                        if let Decision::Deny(r) = super::detect_bash(&lit, depth + 1, program_ctx)
-                        {
-                            if r.contains("[system harm: refused on every request") {
-                                return Decision::Deny(r);
-                            }
+                        let d = super::detect_bash(&lit, depth + 1, program_ctx);
+                        if d.is_system_harm() {
+                            return d;
                         }
                     }
                     return Decision::Deny(reason);

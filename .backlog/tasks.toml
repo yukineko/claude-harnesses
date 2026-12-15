@@ -163,36 +163,6 @@ exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run �
 error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
 
 [[task]]
-id = "b5cf75f6"
-title = "blastguard: unknown writers into the main tree still Allowed (0fa8d4dd closed while RED test fails)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Reopened from stale-red sweep 2026-12-15: row 0fa8d4dd is done but the test panics at unknown_writer_main_tree_red_20261208.rs:217 'unkw fail-open:'."
-created_at = 1797287394
-updated_at = 1797287394
-weight = 0.0
-issue_number = 2160
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2160"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test unknown_writer_main_tree_red_20261208 red_unknown_writers_into_main_tree_are_deny -- --include-ignored --exact"
-rev = "5d9662dc1acce4af00418af8944b32e0fa4c15b8"
-observed_at = 1797287394
-detail = """
-exit 101: iling blastguard v0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
-     Running tests/unknown_writer_main_tree_red_20261208.rs (target/debug/deps/unknown_writer_main_tree_red_20261208-7931ad5f4b6fc014)
-error: test failed, to rerun pass `-p blastguard --test unknown_writer_main_tree_red_20261208`"""
-
-[[task]]
 id = "c5257821"
 title = "blastguard: node --check / python -m json.tool still not Allow (34a2e89e closed while RED tests fail)"
 project = "/Users/yuki/src/harness"

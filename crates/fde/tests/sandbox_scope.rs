@@ -319,8 +319,14 @@ mod linux {
         let path = key_dir(e).join("evidence.json");
         let mut l: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         l["schema"] = json!(2);
+        // A real schema-2 record has none of the later fields: `confinement` (schema 3) and
+        // `os` / `recorded_at` / `imported_from` (schema 4, fde-t22). Leaving one in makes a
+        // ledger the reader rightly refuses as corrupt (backlog 03bf1d20).
         for r in l["records"].as_array_mut().unwrap() {
-            r.as_object_mut().unwrap().remove("confinement");
+            let r = r.as_object_mut().unwrap();
+            for later in ["confinement", "os", "recorded_at", "imported_from"] {
+                r.remove(later);
+            }
         }
         fs::write(&path, serde_json::to_vec(&l).unwrap()).unwrap();
     }

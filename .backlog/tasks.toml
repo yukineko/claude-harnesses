@@ -135,34 +135,6 @@ exit 101: D. 32 passed; 2 failed; 0 ignored; 0 measured; 700 filtered out; finis
 error: test failed, to rerun pass `-p blastguard --lib`"""
 
 [[task]]
-id = "03bf1d20"
-title = "fde: sandbox_scope tests still expect ledger schema 3 after T22 moved it to 4 (2 tests red on main)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "stale-test",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "Found 2026-12-14 during fde-t8. linux::new_writes_are_schema_3 (sandbox_scope.rs:314) and linux::schema_2_ledger_is_readable_and_legacy_record_reports_unknown (:56) fail on main 8fe6a7491; T22 (export/import) bumped the evidence ledger schema to 4. Update the expectations, do not weaken them."
-created_at = 1797235852
-updated_at = 1797235852
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test sandbox_scope"
-rev = "8fe6a749100a779d1cbad69d4afc25fb373de9e1"
-observed_at = 1797235852
-detail = """
-exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
-     Running tests/sandbox_scope.rs (target/debug/deps/sandbox_scope-b15d5f466f289be3)
-error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
-
-[[task]]
 id = "c5257821"
 title = "blastguard: node --check / python -m json.tool still not Allow (34a2e89e closed while RED tests fail)"
 project = "/Users/yuki/src/harness"
@@ -217,38 +189,6 @@ observed_at = 1797287430
 detail = """
 exit 101: ng blastguard v0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.56s
-     Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""
-
-[[task]]
-id = "c10c0b63"
-title = "blastguard: r_fakeeof and r_cargo fail on main although eaf0b2a4/73655802 are closed:green"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "regression",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Found by stale-red-sweep 2026-12-15. r_cargo: h_rs_build_rs, h_rs_cargo_script need Allow, get deny/deny (FP). r_fakeeof failure kind not yet read; reclassify if it is a fail-open."
-created_at = 1797287533
-updated_at = 1797287533
-weight = 0.0
-issue_number = 2163
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2163"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261120_596ef57d_requirements"
-rev = "58d1b457af8e675c590059704919246898361e03"
-observed_at = 1797287533
-detail = """
-exit 101:  result: FAILED. 8 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.40s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running tests/backlog_20261120_596ef57d_requirements.rs (target/debug/deps/backlog_20261120_596ef57d_requirements-561b5420bbc1f8b0)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261120_596ef57d_requirements`"""
 
@@ -401,3 +341,32 @@ exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed t
     Finished `test` profile [unoptimized + debuginfo] target(s) in 4.29s
      Running tests/verifier_badf720d_r2_plain_20261212.rs (target/debug/deps/verifier_badf720d_r2_plain_20261212-8b2c2b115388bec0)
 error: test failed, to rerun pass `-p blastguard --test verifier_badf720d_r2_plain_20261212`"""
+
+[[task]]
+id = "23fe5c72"
+title = "parallelguard: systemd-run probe cache is reused by a caller without a user bus, so the rustc-wrapper fails builds (backlog done first-build failures)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "parallelguard",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-15 four times: backlog done (env_clear, INHERITED_ENV has no XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS) failed the first build after a version bump with rustc-wrapper exit 1 ('Failed to connect to bus: No medium found'), while a normal-env build (another session or agent) had just cached probe ok. scope.rs caches 'ok <epoch> <path>' keyed only by the systemd-run path. Fix direction: key the cache by the bus env too (or re-probe when it differs). p1: it breaks backlog done and any reduced-env cargo run."
+created_at = 1797309902
+updated_at = 1797309902
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p parallelguard --test pg_w2_probe_20261210 probe_cache_from_a_bus -- --ignored"
+rev = "e26f00aab90bbab1581d3ff79e35fc88794af141"
+observed_at = 1797309902
+detail = """
+exit 101: c 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.77s
+     Running tests/pg_w2_probe_20261210.rs (target/debug/deps/pg_w2_probe_20261210-1eea1bb434bbb620)
+error: test failed, to rerun pass `-p parallelguard --test pg_w2_probe_20261210`"""

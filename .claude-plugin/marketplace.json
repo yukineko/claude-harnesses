@@ -9,7 +9,7 @@
     {
       "name": "parallelguard",
       "description": "Machine-load gate for Claude Code: a PreToolUse hook that holds every tool call while PSI/MemAvailable show overload, plus a global subagent ledger sized from the measured load.",
-      "version": "0.1.59",
+      "version": "0.1.60",
       "category": "quality",
       "keywords": [
         "hooks",
@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1672",
+      "version": "0.2.1673",
       "category": "security",
       "keywords": [
         "hooks",
@@ -957,7 +957,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.266",
+      "version": "0.1.267",
       "category": "quality",
       "keywords": [
         "hooks",

@@ -854,3 +854,67 @@ fn cargo_setup_write_failure_leaves_no_tmp_and_nonzero() {
         "tmp または config.toml が残った: {names:?}"
     );
 }
+
+// ---------- probe cache vs the caller's bus environment (2026-12-15) ----------
+
+/// systemd-run --user needs the caller's user bus (XDG_RUNTIME_DIR / DBUS_SESSION_BUS_ADDRESS).
+/// This fake fails every call, probe and launch alike, when XDG_RUNTIME_DIR is empty or unset,
+/// the way the real one prints "Failed to connect to bus: No medium found".
+fn bus_bound_systemd_run(dir: &Path) -> PathBuf {
+    let p = dir.join("bus-bound-systemd-run");
+    std::fs::write(
+        &p,
+        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$PG_TEST_REC\"\n\
+         [ -n \"$XDG_RUNTIME_DIR\" ] || { echo 'Failed to connect to bus: No medium found' >&2; exit 1; }\n\
+         while [ \"$1\" != \"--\" ]; do shift; done\nshift\nexec \"$@\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    p
+}
+
+/// A probe success cached by a caller WITH a user bus must not be reused by a caller
+/// WITHOUT one (e.g. `backlog done`, which runs the test under a cleared environment).
+/// Observed 2026-12-15: the second caller hit the cache, launched systemd-run, got
+/// "Failed to connect to bus" and the wrapper returned 1 as if rustc had failed, so the
+/// build broke. Required: the second caller re-probes, the probe fails, and it degrades
+/// (no scope, limit 1), so the compile itself still runs and exits 0.
+#[test]
+#[ignore = "RED: probe cache ignores the caller's bus environment (backlog: pg probe cache bus env)"]
+fn probe_cache_from_a_bus_caller_is_not_reused_by_a_busless_caller() {
+    let _s = serial();
+    let d = tempfile::tempdir().unwrap();
+    let root = fake_proc(d.path());
+    let sr = bus_bound_systemd_run(d.path());
+    let sr = sr.to_str().unwrap();
+    let with_bus = [
+        ("XDG_RUNTIME_DIR", "/run/user/4242"),
+        ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/4242/bus"),
+    ];
+    let a = run_wrapper(d.path(), &root, sr, "exit 0", &with_bus);
+    assert_eq!(
+        a.code,
+        Some(0),
+        "control: with a bus the scoped run succeeds: {:?}",
+        a.stderr
+    );
+    assert!(
+        cache_path(d.path()).exists(),
+        "control: the probe success was cached"
+    );
+    assert_eq!(
+        launches(d.path()),
+        1,
+        "control: the first run went through systemd-run"
+    );
+
+    let busless = [("XDG_RUNTIME_DIR", ""), ("DBUS_SESSION_BUS_ADDRESS", "")];
+    let b = run_wrapper(d.path(), &root, sr, "exit 0", &busless);
+    assert_eq!(
+        b.code,
+        Some(0),
+        "a busless caller must not inherit the bus caller's probe result: {:?}",
+        b.stderr
+    );
+    assert_degraded(&b);
+}

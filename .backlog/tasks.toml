@@ -74,6 +74,8 @@ notes = "Refile of 72e50cf1, auto-cancelled on a repro run without --ignored (3 
 created_at = 1797366702
 updated_at = 1797366702
 weight = 0.0
+issue_number = 2171
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2171"
 rev = 0
 
 [task.repro]

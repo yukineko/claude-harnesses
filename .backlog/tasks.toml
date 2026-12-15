@@ -1,34 +1,4 @@
 [[task]]
-id = "c5257821"
-title = "blastguard: node --check / python -m json.tool still not Allow (34a2e89e closed while RED tests fail)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "Reopened from stale-red sweep 2026-12-15: row 34a2e89e is done but node_check_is_allow (:61) and python_m_json_tool_and_py_compile_are_allow (:77) panic 'not Allow:'."
-created_at = 1797287413
-updated_at = 1797287413
-weight = 0.0
-issue_number = 2161
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2161"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test approved_node_python_module_fp_red_20261208 node_check_is_allow -- --include-ignored --exact"
-rev = "5d9662dc1acce4af00418af8944b32e0fa4c15b8"
-observed_at = 1797287413
-detail = """
-exit 101: 0.2.1656 (/Users/yuki/src/.harness-worktrees/stale-red-sweep/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
-     Running tests/approved_node_python_module_fp_red_20261208.rs (target/debug/deps/approved_node_python_module_fp_red_20261208-a42d8d95b56b8cb0)
-error: test failed, to rerun pass `-p blastguard --test approved_node_python_module_fp_red_20261208`"""
-
-[[task]]
 id = "5e4c12cc"
 title = "blastguard: triage 112 pre-existing related-test failures on main (stale expectation vs fail-open)"
 project = "/Users/yuki/src/harness"

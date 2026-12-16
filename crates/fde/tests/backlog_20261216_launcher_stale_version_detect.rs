@@ -71,7 +71,7 @@ fn run(launcher: &Path) -> (Option<i32>, String, String) {
 }
 
 #[test]
-#[ignore = "RED: backlog 2026-12-16 S2, launcher cannot detect that a newer plugin version dir exists"]
+#[ignore = "RED(0e4309c8): backlog 2026-12-16 S2, launcher cannot detect that a newer plugin version dir exists"]
 fn launcher_reports_a_newer_sibling_version_dir() {
     let base = std::env::temp_dir().join(format!("fde-stale-{}", std::process::id()));
     let _ = fs::remove_dir_all(&base);

@@ -145,3 +145,32 @@ exit 101: be が終了コード 1 で失敗: Failed to connect to bus: No medium
     Finished `test` profile [unoptimized + debuginfo] target(s) in 13.80s
      Running tests/backlog_20261216_gate_heredoc_body_fde_word_fp.rs (target/debug/deps/backlog_20261216_gate_heredoc_body_fde_word_fp-b1266b609c139ec5)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp`"""
+
+[[task]]
+id = "0ede7bde"
+title = "fde gate: git のグローバルオプション(-C/--no-pager)の後ろに $ 語があると読み取り専用 git grep/log/show を undetermined で Deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "ST"
+created_at = 1797383656
+updated_at = 1797383656
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_git_global_opt_dollar_fp -- --ignored"
+rev = "9102b0b91019ff9664318b59ba026ce6575f3c96"
+observed_at = 1797383656
+detail = """
+exit 101:  (test "backlog_20261216_gate_git_global_opt_dollar_fp") generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261216_gate_git_global_opt_dollar_fp.rs (target/debug/deps/backlog_20261216_gate_git_global_opt_dollar_fp-1ad915103d363e4c)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_git_global_opt_dollar_fp`"""

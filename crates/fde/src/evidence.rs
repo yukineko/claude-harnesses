@@ -1593,7 +1593,7 @@ pub use smokegate::{review_line, smoke_gap};
 mod view;
 pub(crate) use view::{delivery_view, delivery_view_with, View, ViewRecord};
 mod carry;
-pub(crate) use carry::carry_select;
+pub(crate) use carry::{carry_select, epoch_record_count};
 mod forward;
 mod privtmp;
 use privtmp::{make_private_tmp, remove_private_tmp, warn};

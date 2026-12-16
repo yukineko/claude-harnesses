@@ -428,6 +428,12 @@ fn canonical_lenient_depth(p: &Path, depth: usize) -> Determination<PathBuf> {
 struct Area {
     canonical: Vec<PathBuf>,
     spelled: Vec<PathBuf>,
+    /// The area's path may appear as quoted text in an argument of a
+    /// text-only program (`echo`, `printf`, `backlog`, `git commit`) without
+    /// that alone being a [`Touch::Hit`] (R4 of fde-gate-fp; see
+    /// [`crate::textwords::names_area_only_as_text`]). Set for the state dir only; the target
+    /// root keeps the plain substring rule.
+    text_mention_ok: bool,
 }
 
 /// The registered root of `t`; see the module doc, step 6. No git probe.
@@ -435,6 +441,7 @@ fn area(t: &ResolvedTarget) -> Area {
     Area {
         canonical: vec![t.root.clone()],
         spelled: vec![t.root.clone()],
+        text_mention_ok: false,
     }
 }
 
@@ -654,7 +661,12 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
                 .filter_map(|a| a.to_str())
                 .find(|a| command.contains(a))
             {
-                return Touch::Hit(format!("the Bash command names {a}"));
+                // The path text alone is not a write target. When the area allows it and
+                // every command is a text-only program, the word checks below still judge
+                // every word that is itself a path (so `echo x > <area>/f` stays a Hit).
+                if !(area.text_mention_ok && crate::textwords::names_area_only_as_text(command)) {
+                    return Touch::Hit(format!("the Bash command names {a}"));
+                }
             }
             // N10: from here the cwd is canonical and OUTSIDE the area. An
             // unresolvable word keeps the area guarded only when
@@ -1049,7 +1061,9 @@ pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
 /// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
 /// true for the target it names (same project, and zero evidence or delivered
 /// with the review entry recorded; a plain `fde forget` is for after merge,
-/// push and `fde deliver`).
+/// push and `fde deliver`). The session that owns the target (payload
+/// `session_id` == owner.json `owner`) is allowed on that delivered route from
+/// any cwd; an unowned / corrupt owner or a missing / empty session_id is not.
 /// `Some(verdict)` = deny, with the Ask-approval guidance; every undetermined
 /// part (unresolvable target, unregistered root, unreadable state, a
 /// registration lacking `registered_from`) denies.
@@ -1058,6 +1072,7 @@ fn self_forget_verdict(
     cwd: &Path,
     targets: &[ResolvedTarget],
     state: &Path,
+    session: Option<&str>,
 ) -> Option<Verdict> {
     // User ruling 2026-12-11: the exact `fde forget --by-ask [TARGET]` is
     // always the model's (it removes only on a recorded human Ask approval).
@@ -1097,7 +1112,7 @@ fn self_forget_verdict(
             resolved.root.display()
         )));
     }
-    match ratify::self_forget_allowed(&resolved, state, &canon_cwd) {
+    match ratify::self_forget_allowed(&resolved, state, &canon_cwd, session) {
         Determination::Known(ratify::SelfForget::Allow) => None,
         Determination::Known(ratify::SelfForget::OtherProject) => Some(human_only_key(
             "the call is from another project than the one the registration was made from".into(),
@@ -1358,7 +1373,7 @@ pub fn evaluate(payload: &str) -> Verdict {
             };
             Some(crate::barrier::check(
                 &crate::barrier::Op::Edit(&canon),
-                payload_sid,
+                payload_sid.clone(),
                 &state,
             ))
         }
@@ -1372,7 +1387,7 @@ pub fn evaluate(payload: &str) -> Verdict {
                     cwd: &canon,
                     command,
                 },
-                payload_sid,
+                payload_sid.clone(),
                 &state,
             ))
         }
@@ -1383,7 +1398,7 @@ pub fn evaluate(payload: &str) -> Verdict {
             return b;
         }
     }
-    evaluate_with(req, &state)
+    evaluate_with(req, &state, payload_sid.as_deref())
 }
 
 /// R4: the word check. True when a simple command of `command` runs `fde`
@@ -1491,7 +1506,21 @@ fn fde_subcommand(words: &[Option<String>]) -> Option<FdeSub> {
 /// before or as the subcommand, no subcommand word, or a command that does not
 /// lex (unterminated quote) yet names an `fde` word. Denied for every verb: a
 /// hidden verb could be `push-grant` or `ask-record`.
+///
+/// A here-document body is data when its consumer does not interpret it, so a
+/// body line like `fde $x` is not an invocation (R2 of fde-gate-fp). The
+/// bodies that [`crate::heredoc::strip_inert_bodies`] removes (every quoted
+/// body, and an unquoted body with no `$(` / backtick) are dropped from this
+/// check only if the remaining command is fully resolved and names no
+/// shell-like consumer ([`SHELL_CONSUMERS`]: `bash <<'EOF'` runs its body).
+/// Otherwise the whole text is judged as before, bodies included.
 fn fde_subcommand_unresolved(command: &str) -> bool {
+    let inert = crate::heredoc::strip_inert_bodies(command);
+    let command = if inert != command && crate::textwords::bodies_are_data(&inert) {
+        inert.as_str()
+    } else {
+        command
+    };
     match crate::bashwords::simple_commands(command) {
         Some(cmds) => cmds
             .iter()
@@ -1556,7 +1585,7 @@ fn only_prints_text(command: &str) -> bool {
         })
 }
 
-fn evaluate_with(req: Request, state: &Path) -> Verdict {
+fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdict {
     if let Some(v) = state_dir_guard(&req, state) {
         return v;
     }
@@ -1614,7 +1643,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     }
     if let Request::Bash { command, cwd } = &req {
         if invokes_fde_forget(command) {
-            match self_forget_verdict(command, cwd, &targets, state) {
+            match self_forget_verdict(command, cwd, &targets, state, payload_sid) {
                 Some(v) => return v,
                 // Determined self-forget (zero evidence, or the final
                 // confirmation 済 for a plain `fde forget`, or the exact
@@ -1757,19 +1786,35 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
                 continue;
             }
         };
+        // S8 (determined-unratified only): see `read_only_for_unratified`.
+        if let (Ok(_), Checked::Bash { command, .. }) = (&unratified_reason, &checked) {
+            if crate::bashwords::read_only_for_unratified(command) {
+                continue;
+            }
+        }
         let delegated_ok = delegated_form
             && delegate::mode(state, &t.state_key) == RatifyMode::DelegatedReversible;
         if (fde_allowance || delegated_ok) && unratified_reason.is_ok() {
             continue;
         }
         verdicts.push(match unratified_reason {
-            Ok(reason) => Verdict::violation(format!(
-                "{hit}: registered target {} is not ratified ({reason}); \
-                 its spec must be ratified first: ask the human with AskUserQuestion \
-                 (question carrying `[fde-ratify <state_key> <spec sha256>]`, option `批准する`) \
-                 and then run `fde ratify --by-ask` alone (plain `fde ratify` is denied to the model)",
-                t.root.display()
-            )),
+            Ok(reason) => {
+                // R4: guide by the target's ratify setting (`delegate::mode`:
+                // no target.toml / no key = delegated; `ratify = "human"`,
+                // unreadable or malformed = human, the restrictive side).
+                let how = match delegate::mode(state, &t.state_key) {
+                    RatifyMode::DelegatedReversible => "its spec must be ratified first: \
+                         ratify it by delegation with `fde ratify --delegated --verdict <file>` \
+                         (the adversarial verdict file; plain `fde ratify` is denied to the model)",
+                    _ => "its spec must be ratified first: ask the human with AskUserQuestion \
+                         (question carrying `[fde-ratify <state_key> <spec sha256>]`, option `批准する`) \
+                         and then run `fde ratify --by-ask` alone (plain `fde ratify` is denied to the model)",
+                };
+                Verdict::violation(format!(
+                    "{hit}: registered target {} is not ratified ({reason}); {how}",
+                    t.root.display()
+                ))
+            }
             Err(why) => Verdict::undetermined(format!(
                 "{hit}: the ratification of registered target {} cannot be determined: {why}",
                 t.root.display()
@@ -1905,6 +1950,7 @@ fn guard_area(checked: &Checked, state: &Path) -> Option<Verdict> {
     let area = Area {
         canonical: vec![canonical],
         spelled: vec![state.to_path_buf()],
+        text_mention_ok: true,
     };
     match touches(checked, &area, &LinkScan::default()) {
         // Reading the state dir is allowed (user ruling 2026-12-11): a Bash command shown

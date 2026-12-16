@@ -13,18 +13,25 @@
 //! AI judgment, post-review (reversible design decisions; NOT facts, NOT
 //! measured against a spec -- the human reviews them via the D record):
 //!
-//! * D1. Automatic registration. The SessionStart hook of the plugin that owns
-//!   the stop gate (`fde`, `hooks/hooks.json` -> a SessionStart command that
-//!   runs the `fde` binary) registers the session as a backlog driver in a
-//!   repo that has a backlog store (`<repo>/.backlog/tasks.toml`). Opt-out is
-//!   only the env var `FDE_NO_AUTODRIVE=1`, set by the human. A store that
-//!   cannot be determined (here: `.backlog` is mode 000) registers anyway
-//!   (restrictive = keep working). "Registered" is observed as EITHER a
-//!   `backlog driver register --session-id <S>` call (PATH stub, calls.log) OR
-//!   the registry file `<HOME>/.backlog/drivers/<fnv(project)>/<fnv(S)>.driver`,
-//!   so the implementation may shell out or write the record itself.
-//!   The SessionStart subcommand name is NOT fixed by these tests: they run
-//!   whatever `fde ...` command hooks.json declares under SessionStart.
+//! * D1 (REVERSED by the 2026-12-16 user ruling, verbatim:
+//!   「無限loopは論外なので、そこはなおす」). The earlier D1 (2026-12-15) made the
+//!   SessionStart hook register EVERY session of a repo with a backlog store
+//!   as a backlog driver; the stop gate's P-driver check then blocked every
+//!   stop of an ordinary session (one that never ran /fde:loop) while the
+//!   backlog had pending items: an endless loop. New contract: there is NO
+//!   automatic registration. Driver registration happens only on the explicit
+//!   /fde:loop start (crates/fde/skills/loop/SKILL.md `backlog driver
+//!   register`). Observable form, in a fixture repo that HAS a backlog store
+//!   (`<repo>/.backlog/tasks.toml`), including when the store cannot be
+//!   determined (`.backlog` is mode 000):
+//!   (a) every fde command hooks.json declares under SessionStart (zero or
+//!   more; none declared satisfies this vacuously) produces neither a
+//!   `backlog driver register` call (PATH stub, calls.log) nor the registry
+//!   file `<HOME>/.backlog/drivers/<fnv(project)>/<fnv(S)>.driver`;
+//!   (b) running `session-start` directly (whether the subcommand still
+//!   exists or was removed; a non-zero exit is acceptable if removed) also
+//!   produces neither. The old `FDE_NO_AUTODRIVE` opt-out is no longer needed
+//!   and is not tested.
 //! * D2. The stop gate also blocks while this session OWNS a committed branch
 //!   whose tip is not an ancestor of main. Ownership, as session creation
 //!   works here (scripts/session-worktree-init.py): the session's worktree is
@@ -42,11 +49,19 @@
 //!   they are neither "work" that blocks a stop, nor a reason to let an
 //!   otherwise-blocked stop through.
 //!
-//! DOES NOT PROVE: that the hook does not register sessions of other repos;
-//! behaviour with several owned branches; the real `session-master` queue
-//! (D3 uses a PATH stub that reports a pending item -- the real state format
-//! and group key are not reproduced here); heartbeat / unregister lifecycle of
-//! the auto-registered driver; that the block clears after a real merge by
+//! DOES NOT PROVE: that /fde:loop's explicit `backlog driver register` still
+//! works (SKILL.md text is not executed here); that no OTHER code path (a
+//! different hook event, another plugin's SessionStart, a later subcommand)
+//! registers a driver -- only the SessionStart commands declared in this
+//! crate's hooks.json plus the literal `session-start` subcommand are run;
+//! that the registration observers see every possible mechanism (only a
+//! `backlog ... register ... <session>` line in the PATH stub and the one
+//! registry file path are watched; a differently named/located record is not
+//! seen); that the stop gate no longer loops for a session that DID run
+//! /fde:loop (D2/D3 cover only branch ownership and the queue); behaviour
+//! with several owned branches; the real `session-master` queue (D3 uses a
+//! PATH stub that reports a pending item -- the real state format and group
+//! key are not reproduced here); that the block clears after a real merge by
 //! another session (only the ancestor relation is tested).
 //!
 //! Written by an independent test author (CLAUDE.md section 2(a)).
@@ -326,27 +341,26 @@ fn d3_pending_queue_does_not_lift_the_unmerged_branch_block() {
 
 // --------------------------------------------------------------------- D1
 
-/// The `fde` subcommand args that hooks.json runs on SessionStart.
-fn session_start_args() -> Vec<String> {
+/// The `fde` subcommand args of EVERY command hooks.json declares under
+/// SessionStart. Empty when none is declared (D1 is then vacuously met for
+/// the declared-command test).
+fn declared_session_start_commands() -> Vec<Vec<String>> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("hooks/hooks.json");
     let v: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    let entries = v["hooks"]["SessionStart"].as_array().unwrap_or_else(|| {
-        panic!("fde hooks.json has no SessionStart hook (D1: auto-register as driver): {v}")
-    });
-    for e in entries {
+    let mut out = Vec::new();
+    for e in v["hooks"]["SessionStart"].as_array().into_iter().flatten() {
         for h in e["hooks"].as_array().into_iter().flatten() {
             if let Some(c) = h["command"].as_str() {
                 if let Some((_, rest)) = c.split_once("bin/fde") {
-                    return rest.split_whitespace().map(str::to_owned).collect();
+                    out.push(rest.split_whitespace().map(str::to_owned).collect());
                 }
             }
         }
     }
-    panic!("fde hooks.json SessionStart has no command running the fde binary: {entries:?}");
+    out
 }
 
-fn run_session_start(f: &Fixture, extra_env: &[(&str, &str)]) -> Outcome {
-    let args = session_start_args();
+fn run_session_start(f: &Fixture, args: &[String]) -> Outcome {
     let path = format!("{}:/usr/bin:/bin", f.root.join("path-stubs").display());
     let payload = json!({
         "session_id": f.session,
@@ -356,7 +370,7 @@ fn run_session_start(f: &Fixture, extra_env: &[(&str, &str)]) -> Outcome {
         "transcript_path": f.transcript.to_string_lossy(),
     });
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_fde"));
-    cmd.args(&args)
+    cmd.args(args)
         .current_dir(&f.project)
         .env("HOME", &f.home)
         .env("HARNESS_SANDBOX_HOME", &f.home)
@@ -376,9 +390,6 @@ fn run_session_start(f: &Fixture, extra_env: &[(&str, &str)]) -> Outcome {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    for (k, v) in extra_env {
-        cmd.env(k, v);
-    }
     let mut child = cmd.spawn().expect("spawn fde session-start");
     child
         .stdin
@@ -408,58 +419,6 @@ fn make_store(f: &Fixture) {
     fs::write(f.project.join(".backlog/tasks.toml"), "").unwrap();
 }
 
-#[test]
-fn d1_hooks_json_declares_a_session_start_fde_command() {
-    let args = session_start_args();
-    assert!(
-        !args.is_empty(),
-        "SessionStart command must name an fde subcommand"
-    );
-}
-
-#[test]
-fn d1_session_start_registers_driver_when_backlog_store_exists() {
-    let f = Fixture::for_session(SID);
-    make_store(&f);
-    let o = run_session_start(&f, &[]);
-    o.assert_exit0();
-    assert!(
-        registered(&f),
-        "the session must be registered as a driver (backlog driver register --session-id {SID} \
-         or a registry record)\n{}\ncalls:\n{}",
-        o.dbg(),
-        f.calls()
-    );
-}
-
-#[test]
-fn d1_opt_out_env_prevents_registration() {
-    let f = Fixture::for_session(SID);
-    make_store(&f);
-    let o = run_session_start(&f, &[("FDE_NO_AUTODRIVE", "1")]);
-    o.assert_exit0();
-    assert!(
-        !registered(&f),
-        "FDE_NO_AUTODRIVE=1 (set by the human) opts out of auto-registration\n{}\ncalls:\n{}",
-        o.dbg(),
-        f.calls()
-    );
-}
-
-#[test]
-fn d1_no_backlog_store_means_no_registration() {
-    let f = Fixture::for_session(SID);
-    init_repo(&f); // a git repo, but NO .backlog/tasks.toml
-    let o = run_session_start(&f, &[]);
-    o.assert_exit0();
-    assert!(
-        !registered(&f),
-        "no backlog store in this repo: nothing to drive, so no registration\n{}\ncalls:\n{}",
-        o.dbg(),
-        f.calls()
-    );
-}
-
 /// Restores `.backlog` permissions so the tempdir can be cleaned up.
 struct Restore(PathBuf);
 impl Drop for Restore {
@@ -469,20 +428,56 @@ impl Drop for Restore {
     }
 }
 
-#[test]
-fn d1_undeterminable_store_still_registers() {
+/// Runs each of `cmds` in a fixture repo with a backlog store (optionally
+/// made undeterminable with mode 000) and asserts nothing registers a driver.
+fn assert_no_registration(cmds: &[Vec<String>], undeterminable: bool, why: &str) {
     use std::os::unix::fs::PermissionsExt;
-    let f = Fixture::for_session(SID);
-    make_store(&f);
-    let dir = f.project.join(".backlog");
-    let _restore = Restore(dir.clone());
-    fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
-    let o = run_session_start(&f, &[]);
-    o.assert_exit0();
-    assert!(
-        registered(&f),
-        "the store cannot be stat'ed (EACCES): undeterminable resolves to register\n{}\ncalls:\n{}",
-        o.dbg(),
-        f.calls()
+    for args in cmds {
+        let f = Fixture::for_session(SID);
+        make_store(&f);
+        let dir = f.project.join(".backlog");
+        let _restore = Restore(dir.clone());
+        if undeterminable {
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        let o = run_session_start(&f, args);
+        assert!(
+            !registered(&f),
+            "{why}: `fde {}` must not register a driver (ruling 2026-12-16: no auto-registration; \
+             only an explicit /fde:loop does)\n{}\ncalls:\n{}",
+            args.join(" "),
+            o.dbg(),
+            f.calls()
+        );
+    }
+}
+
+#[test]
+fn d1_declared_session_start_commands_do_not_register_driver() {
+    assert_no_registration(
+        &declared_session_start_commands(),
+        false,
+        "backlog store present",
     );
+}
+
+#[test]
+fn d1_declared_session_start_commands_do_not_register_when_store_undeterminable() {
+    assert_no_registration(
+        &declared_session_start_commands(),
+        true,
+        "backlog store undeterminable (mode 000)",
+    );
+}
+
+#[test]
+fn d1_direct_session_start_subcommand_does_not_register_driver() {
+    let cmd = vec![vec!["session-start".to_owned()]];
+    assert_no_registration(&cmd, false, "direct session-start, store present");
+}
+
+#[test]
+fn d1_direct_session_start_subcommand_does_not_register_when_store_undeterminable() {
+    let cmd = vec![vec!["session-start".to_owned()]];
+    assert_no_registration(&cmd, true, "direct session-start, store undeterminable");
 }

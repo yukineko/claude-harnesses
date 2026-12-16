@@ -119,6 +119,7 @@ pub(in crate::detect) fn python_file_body_verdict(
             argv.as_ref(),
             depth,
             placed.as_ref().unwrap_or(ctx),
+            literal_scan::Expansion::Unknown,
         ),
         also_shell,
     })
@@ -190,6 +191,7 @@ pub(in crate::detect) fn python_stdin_body_reading(
         None,
         depth,
         placed.as_ref().unwrap_or(ctx),
+        literal_scan::heredoc_text_is_unexpanded(&parts.without_body, &parts.after, depth),
     );
     Some(PythonStdinReading {
         verdict,
@@ -214,7 +216,14 @@ pub(in crate::detect) fn python_written_program_verdict(
     ctx: &Ctx<'_>,
 ) -> Decision {
     let placed = placed_ctx(&[], later_lines_change_dir(cmd), ctx);
-    python_program_verdict(shape, body, None, depth, placed.as_ref().unwrap_or(ctx))
+    python_program_verdict(
+        shape,
+        body,
+        None,
+        depth,
+        placed.as_ref().unwrap_or(ctx),
+        literal_scan::Expansion::Unknown,
+    )
 }
 
 /// The `cd` the Python judge puts before its derived commands when the
@@ -275,6 +284,7 @@ fn python_program_verdict(
     argv: Option<&sem::Argv>,
     depth: usize,
     ctx: &Ctx<'_>,
+    expansion: literal_scan::Expansion,
 ) -> Decision {
     let body = &*python_newlines(body);
     let refuse = || {
@@ -359,7 +369,7 @@ fn python_program_verdict(
     let unreadable_names =
         NAME_WALKS.iter().any(|w| body.contains(w)) || crate::detect::has_mixed_script_word(body);
     if pending.is_some() || unreadable_names {
-        if let Some(d) = literal_scan::judge_program("python", body) {
+        if let Some(d) = literal_scan::judge_program_in("python", body, expansion) {
             return d;
         }
     }

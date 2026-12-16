@@ -123,14 +123,56 @@ pub struct Plan {
     pub carried: Vec<CarriedRec>,
     pub note: Option<ChangeNote>,
     lines: Vec<String>,
+    /// Per-requirement lines of an all-unchanged re-ratification (only the
+    /// bytes changed). Stated only for `--by-ask` / `--delegated`
+    /// ([`Plan::announce`] with `explicit`).
+    same_lines: Vec<String>,
+    /// How many records the previous ratification's epoch held.
+    prior: Prior,
+}
+
+/// What the previous ratification's evidence epoch held.
+#[derive(Debug, Default)]
+pub enum Prior {
+    /// There was no previous ratification.
+    #[default]
+    None,
+    Count(usize),
+    /// Cannot be counted (reason). Never read as "nothing to lose".
+    Unknown(String),
 }
 
 impl Plan {
     /// State the classification on stdout. Call only after the ratification
-    /// that holds `carried` was written.
-    pub fn announce(&self) {
+    /// that holds `carried` was written. With `explicit` (`fde ratify
+    /// --by-ask` / `--delegated`) a re-ratification that changes no
+    /// requirement also states each requirement, and one that leaves no record
+    /// of the previous epoch counting prints a `fde: warning:` line with the
+    /// count and the reason. Plain `fde ratify` keeps its older output.
+    pub fn announce(&self, explicit: bool) {
         for l in &self.lines {
             println!("{l}");
+        }
+        if !explicit {
+            return;
+        }
+        for l in &self.same_lines {
+            println!("{l}");
+        }
+        if !self.carried.is_empty() {
+            return;
+        }
+        match &self.prior {
+            Prior::None | Prior::Count(0) => {}
+            Prior::Count(n) => println!(
+                "fde: warning: all {n} evidence record(s) of the previous ratification no longer \
+                 count and none is carried over (only RED records of unchanged requirements \
+                 are, and only when a requirement changed); record the evidence again"
+            ),
+            Prior::Unknown(why) => println!(
+                "fde: warning: whether evidence of the previous ratification is lost cannot be \
+                 determined ({why}); none is carried over"
+            ),
         }
     }
 }
@@ -309,6 +351,31 @@ pub fn plan(
     ledger: &Path,
     root: &Path,
 ) -> Plan {
+    let mut p = plan_inner(old, bytes, new_fp, new_head, ledger, root);
+    p.prior = match old {
+        Old::Absent => Prior::None,
+        Old::Unreadable(why) => Prior::Unknown(why.clone()),
+        Old::Present(o) => match &o.head {
+            None => Prior::Unknown("the previous ratification has no recorded HEAD".to_string()),
+            Some(h) => {
+                match crate::evidence::epoch_record_count(ledger, &o.fingerprint, h, &o.carried) {
+                    Ok(n) => Prior::Count(n),
+                    Err(why) => Prior::Unknown(why),
+                }
+            }
+        },
+    };
+    p
+}
+
+fn plan_inner(
+    old: &Old,
+    bytes: &[u8],
+    new_fp: &str,
+    new_head: &str,
+    ledger: &Path,
+    root: &Path,
+) -> Plan {
     let new = fingerprints(bytes);
     let requirements = new.as_ref().ok().map(|f| {
         f.iter()
@@ -380,6 +447,17 @@ pub fn plan(
     let all_same = removed.is_empty() && classes.iter().all(|(_, c)| matches!(c, Class::Same));
     if all_same {
         // Only comments, blank lines or order changed: the same spec again.
+        // Nothing is carried (the evidence is discarded as for the same spec);
+        // `--by-ask` / `--delegated` still state each requirement.
+        plan.same_lines = classes
+            .iter()
+            .map(|(id, _)| {
+                format!(
+                    "{id}: unchanged (carried over): 0 RED record(s); an all-unchanged \
+                     re-ratification carries no record"
+                )
+            })
+            .collect();
         return plan;
     }
     let same: BTreeSet<String> = classes

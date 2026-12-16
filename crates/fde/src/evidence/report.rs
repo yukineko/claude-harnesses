@@ -160,8 +160,8 @@ pub fn report_with(
         Determination::Known(m) => m,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    let smoke_ids = match crate::kind::kinds_of(&spec.path, &spec.bytes) {
-        Determination::Known(k) => k.smokes,
+    let (smoke_ids, overrides) = match crate::kind::kinds_of(&spec.path, &spec.bytes) {
+        Determination::Known(k) => (k.smokes, k.overrides),
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
     for ((id, st), recs) in ev.states.iter().zip(&ev.records) {
@@ -221,12 +221,28 @@ pub fn report_with(
         if smoke_ids.contains_key(id) {
             line.push_str(" [smoke]");
         }
+        if let Some(o) = overrides.get(id) {
+            line.push_str(&format!(
+                "\n    guard {id} is intentionally changed by {} (overridden_by); override_note: {}",
+                o.by.join(", "),
+                o.note
+            ));
+        }
         out.push_str(&line);
         out.push('\n');
     }
     if let Some(l) = smoke_policy.line {
         out.push_str(l);
         out.push('\n');
+    }
+    // A required smoke that is held (same judgment as `smokegate::missing`,
+    // same current-epoch states) names the first GREEN smoke requirement in spec order.
+    if smoke_policy.required && smoke_missing.is_none() {
+        if let Some((id, _)) = ev.states.iter().find(|(id, st)| {
+            smoke_ids.contains_key(id) && matches!(st, ReqState::GreenAfterRed { .. })
+        }) {
+            out.push_str(&format!("起動確認: 満たした ({id} の GREEN)\n"));
+        }
     }
     let (not_red_green, env_line) = match super::envnote::missing_reasons(&spec, &ev) {
         Determination::Known(x) => x,

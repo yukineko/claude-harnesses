@@ -97,6 +97,7 @@ mod git_credential;
 mod git_credential_tests;
 mod globexp;
 mod heredoc;
+mod ingest;
 mod intake;
 mod kind;
 mod owner;
@@ -111,7 +112,6 @@ mod run_driver;
 mod sandbox_cfg;
 mod sandbox_profiles;
 mod schema_hint;
-mod session_start;
 mod skew;
 mod smoke;
 mod stall;
@@ -119,6 +119,7 @@ mod state;
 mod stop_gate;
 mod stop_intent;
 mod target;
+mod textwords;
 mod wait;
 
 use std::io::Write;
@@ -159,6 +160,11 @@ enum Cmd {
         /// The draft spec file; must exist and live outside the target.
         #[arg(long)]
         spec: PathBuf,
+    },
+    /// Check that every quote in req.md / questions.md exists verbatim at the cited lines of the customer source documents (exit 0 consistent and prints `ok`, 1 inconsistent, 2 undetermined; reads no target or state).
+    Ingest {
+        #[command(subcommand)]
+        sub: IngestSub,
     },
     /// Claim backlog task ID and register the target like `fde begin --spec` (exit 0 ok, 1 refused, 2 undetermined; nothing claimed or registered otherwise). `fde intake done [TARGET]` marks the task done once `fde report` is 0.
     #[command(args_conflicts_with_subcommands = true)]
@@ -248,8 +254,6 @@ enum Cmd {
     PromptSubmit,
     /// PreCompact hook entry: writes a per-session resume marker when this session owns an fde target. Never blocks compaction.
     PreCompact,
-    /// SessionStart hook entry: registers this session as a backlog driver when the repo has `.backlog/tasks.toml` (opt-out only `FDE_NO_AUTODRIVE=1`), so the Stop gate holds it to the backlog. A failed registration prints a systemMessage. Always exit 0.
-    SessionStart,
     /// Evidence ledger operations.
     Evidence {
         #[command(subcommand)]
@@ -414,9 +418,6 @@ fn main() {
     if let Cmd::PreCompact = cli.cmd {
         flow_hooks::run_pre_compact();
     }
-    if let Cmd::SessionStart = cli.cmd {
-        session_start::run();
-    }
     std::process::exit(run(cli.cmd));
 }
 
@@ -517,6 +518,23 @@ fn verdict_exit(v: Verdict) -> i32 {
 }
 
 #[derive(Subcommand, Debug)]
+enum IngestSub {
+    /// Verify quotes against sources (exit 0 ok, 1 inconsistent: one finding per stderr line, 2 undetermined).
+    /// A quote line must sit directly under (直下) its question / heading line and start at column 0 (行頭, no indentation); an indented or detached line is not read as a quote.
+    Check {
+        /// Customer source document; repeat for several (at least one).
+        #[arg(long = "source", required = true)]
+        source: Vec<PathBuf>,
+        /// Candidate requirements markdown (`## ` heading + `> [src: FILE:N] quote` lines).
+        #[arg(long)]
+        req: PathBuf,
+        /// Questions markdown (`- ` questions each followed by quote lines, or a `質問なし` line).
+        #[arg(long)]
+        questions: PathBuf,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum IntakeSub {
     /// Mark the linked backlog task done: only when `fde report` is 0 (exit 1 otherwise; 2 undetermined).
     Done {
@@ -578,6 +596,16 @@ fn run(cmd: Cmd) -> i32 {
                 let _ = writeln!(std::io::stderr(), "fde: {msg}");
                 return code;
             }
+            // backlog S5: an ambiguous / prose / unknown `type:` assumption is
+            // undetermined (exit 2); nothing is registered. An unreadable spec
+            // falls through: `ratify::begin` reads the same bytes and refuses.
+            if let Ok(bytes) = std::fs::read(&spec) {
+                if let Determination::Known(a) = delegate::read_assumptions(&spec, &bytes) {
+                    if let Some(why) = intake::begin_type_refusal(&a) {
+                        return undetermined(format!("{why}; nothing was registered"));
+                    }
+                }
+            }
             // A target taken by `fde intake` holds a backlog claim; re-registering
             // it would silently replace the engagement that claim belongs to.
             // An unreadable answer counts as "linked" (refuse), never as "free".
@@ -621,6 +649,27 @@ fn run(cmd: Cmd) -> i32 {
                 intake::run(&task, &spec, t, state)
             }),
             _ => undetermined("fde intake: --task <ID> and --spec <SPEC> are both required"),
+        },
+        Cmd::Ingest {
+            sub:
+                IngestSub::Check {
+                    source,
+                    req,
+                    questions,
+                },
+        } => match ingest::check(&source, &req, &questions) {
+            ingest::Outcome::Consistent => {
+                let _ = writeln!(std::io::stdout(), "ok");
+                0
+            }
+            ingest::Outcome::Violations(v) => {
+                let mut e = std::io::stderr();
+                for line in v {
+                    let _ = writeln!(e, "fde ingest: {line}");
+                }
+                EXIT_NEGATIVE
+            }
+            ingest::Outcome::Undetermined(why) => undetermined(why),
         },
         Cmd::Ratify {
             target,
@@ -755,7 +804,6 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::StopGate => undetermined("stop-gate must run through the Stop guard"),
         Cmd::PromptSubmit => undetermined("prompt-submit must run through its guard"),
         Cmd::PreCompact => undetermined("pre-compact must run through its hook entry"),
-        Cmd::SessionStart => undetermined("session-start must run through its hook entry"),
         Cmd::Evidence { op } => match op {
             EvidenceCmd::Red(a) => record(evidence::Kind::Red, a),
             EvidenceCmd::Green(a) => record(evidence::Kind::Green, a),

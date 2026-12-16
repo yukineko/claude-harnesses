@@ -136,12 +136,37 @@ fn paths_of(ch: &Ch) -> Vec<String> {
     v
 }
 
+/// A `fde: warning:` line (R3 of spec fde-dodc1-fix). It is not a requirement
+/// line: `entries` leaves it out and `warnings` collects it, so neither check
+/// can absorb the other's lines.
+fn is_warning(l: &str) -> bool {
+    l.starts_with("fde: warning:")
+}
+
+fn warnings(out: &str) -> Vec<String> {
+    out.lines()
+        .filter(|l| is_warning(l))
+        .map(str::to_string)
+        .collect()
+}
+
+/// stdout without the warning lines (what the base commit printed).
+fn without_warnings(out: &str) -> String {
+    out.lines()
+        .filter(|l| !is_warning(l))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Whole entries of stdout: an entry starts at a line that starts with a
 /// requirement id (`R<digits>:`) or `all requirements:` and runs up to the next
 /// such line (a reason may span lines, e.g. a TOML parse error).
 fn entries(out: &str) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for l in out.lines() {
+        if is_warning(l) {
+            continue; // R3 of fde-dodc1-fix: bound separately by `warnings`
+        }
         let starts = l.starts_with("all requirements:")
             || (l.starts_with('R')
                 && l[1..]
@@ -224,6 +249,43 @@ fn every_requirement_line_is_one_of_the_closed_forms() {
             for e in entries(&text) {
                 if let Err(why) = form_of(&e, &ids) {
                     problems.push(format!("[{mode:?} {st:?}] {why}"));
+                }
+            }
+        }
+    }
+    assert_no_problems(problems);
+}
+
+/// R3 of fde-dodc1-fix: the `fde: warning:` line appears only on the explicit
+/// paths (--by-ask / --delegated, exit 0) and only when no previous evidence is
+/// carried over: exactly one line, with the count (S4: the RED and GREEN records of
+/// R1 and R2, 4 in all, are lost) or the undecidable reason (S5). Every other fixture,
+/// and the plain path, prints none.
+#[test]
+fn the_all_evidence_lost_warning_appears_only_where_nothing_is_carried_over() {
+    let mut problems = Vec::new();
+    for mode in MODES {
+        for st in STATES {
+            let r = run(st, mode);
+            let ws = warnings(&stdout(&r.out));
+            let explicit = mode != Mode::Plain && code(&r.out) == Some(0);
+            let want: Option<&str> = match (explicit, st) {
+                (true, St::S4) => Some("all 4 evidence record(s) of the previous ratification"),
+                (true, St::S5) => Some("cannot be determined"),
+                _ => None,
+            };
+            match want {
+                Some(needle) => {
+                    if ws.len() != 1 || !ws[0].contains(needle) {
+                        problems.push(format!(
+                            "[{mode:?} {st:?}] want exactly one warning containing {needle:?}, got {ws:?}"
+                        ));
+                    }
+                }
+                None => {
+                    if !ws.is_empty() {
+                        problems.push(format!("[{mode:?} {st:?}] unexpected warning(s): {ws:?}"));
+                    }
                 }
             }
         }
@@ -479,7 +541,7 @@ fn exit_codes_stdout_and_carried_records_equal_those_of_the_base_commit() {
                 ));
             }
             if let Some(w) = want_lines {
-                let got = normalize(stdout(&r.out).trim_end(), &ps);
+                let got = normalize(without_warnings(&stdout(&r.out)).trim_end(), &ps);
                 if got != w {
                     problems.push(format!("[{mode:?} {st:?}] lines {got:?}, base {w:?}"));
                 }

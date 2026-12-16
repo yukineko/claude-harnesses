@@ -58,3 +58,259 @@ exit 101: mpiling blastguard v0.2.1675 (/Users/yuki/src/.harness-worktrees/sessi
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
      Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-896408a49324d1f7)
 error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""
+
+[[task]]
+id = "a3dc4646"
+title = 'blastguard F9: python literal scan misses ${X:-/bin}/x (slash after path char "-")'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測(2026-12-16): literal_scan.rs の is_path_char が `-` を path char とみなし、starts_token が chars[i]==/ && (i==0 || !is_path_char(chars[i-1])) のため `${X:-/bin}/x` の /bin が token 開始にならず検出されない。非 stdlib import 付き python3 heredoc に埋めて書き込みを伴うと、期待 Deny のところ実際は Ask(shell expansion 理由)。plain /bin/x は Deny(control)。blastguard 0.2.1685 (d52903bd0) の R1 除外作業中に発見。再現テスト: crates/blastguard/tests/backlog_20261216_dash_slash_bin_hole.rs (commit df2abc9a8, session-9a6ef2a4 ブランチ上。ignore 付き RED)。p2: 例外ケースのため本筋の後で。"
+created_at = 1797390045
+updated_at = 1797390045
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261216_dash_slash_bin_hole -- --ignored"
+rev = "df2abc9a8c2aefbda082411e6177b6df7e950c37"
+observed_at = 1797390045
+detail = """
+exit 101: pe を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.99s
+     Running tests/backlog_20261216_dash_slash_bin_hole.rs (target/debug/deps/backlog_20261216_dash_slash_bin_hole-330a93d0ba1782a1)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261216_dash_slash_bin_hole`"""
+
+[[task]]
+id = "b2216560"
+title = "fde gate: 未知ラッパー + 書き込みコマンド + $ 語 (wrapper-x rm $x) が Allow になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '観測(2026-12-16): unratified target 登録中に fde gate へ `wrapper-x rm $x` / `wrapper-x rm -rf $x` / `wrapper-x cp a $x` / `wrapper-x mv a $x` を与えると permissionDecision=allow ("fde: the call touches no unratified registered target")。対照の `rm $x` は非 Allow。原因: crates/fde/src/bashwords.rs の「WRITERS 外のコマンドは read-only 扱い」(WRITERS 定義 :467 付近、判定 :713 付近、:891 付近コメント)。fde-gate-fp spec R5 は Deny と定めていたが実装時にガードから外された。判定不能は制限側 (CLAUDE.md §3) に反する fail-open。期待: Allow でない (Deny または Ask)。直近の関連: c1c882786 / 5a56c017f (fde-gate-fp の fail-closed guard_* テスト群)。再現テスト: crates/fde/tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (commit df2abc9a8、session-9a6ef2a4 ブランチ。ignore 付き RED)。注意: 未知コマンド全般の扱いの設計判断(ラッパー allowlist vs 未知+$ を拒否)は本起票の範囲外。p2。'
+created_at = 1797390095
+updated_at = 1797390095
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed -- --ignored"
+rev = "165b54b6f58e8a62ddcbe9f656357d7fcefd74eb"
+observed_at = 1797390095
+detail = """
+exit 101: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.76s
+     Running tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (target/debug/deps/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed-65944bdd0dcde1df)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed`"""
+
+[[task]]
+id = "17f7a4db"
+title = "fde intake done が backlog done を intake 時 cwd で spawn し、linked worktree 運用で REFUSED になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "backlog-integration",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """観測(2026-12-16): target worktree /home/hiroyuki_nakayama/src/.harness-worktrees/fde-bg-b0828560 を引数に、cwd が主作業ツリー側で `fde intake done <TARGET>` を実行すると `backlog done ... exited 1: Error: backlog done REFUSED: .../.backlog/tasks.toml is inside the primary working tree of a git repository. main's working tree only receives merges...` で exit 2。同 target の worktree を cwd にして backlog done を直接実行すると成功。原因(コード確認済み): crates/fde/src/intake.rs が intake 時の current_dir を backlog_dir として link に保存し、intake done は run_backlog(&link.backlog_dir, ["done", ...]) で current_dir にそれを使う (target root ではない)。期待: backlog done の cwd は target root。再現テスト: crates/fde/tests/backlog_20261216_intake_done_cwd_is_target.rs (stub backlog が pwd を記録。ignore 付き RED。実 backlog の REFUSED は stub では再現しない=cwd のみ検証)。設計注意: backlog_dir の doc は「intake done も intake と同じ dir で走る」意図で、claim(next --claim) の cwd 方針との整合は修正時に要判断。p2。"""
+created_at = 1797390124
+updated_at = 1797390124
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_intake_done_cwd_is_target -- --ignored"
+rev = "bbea692e01ae1f1f0ae4cc63da576922d8d04570"
+observed_at = 1797390124
+detail = """
+exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.04s
+     Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-c5d3b9a33e4ac52a)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_intake_done_cwd_is_target`"""
+
+[[task]]
+id = "e6d01a9f"
+title = "blastguard: python exec/eval path of literal scan gets no expansion context, so b0828560 condition (2a) is never judged"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。literal_scan.rs の b0828560 修正 (${CLAUDE_PLUGIN_ROOT} 除外: (1) python (2a) 展開されない引用文脈 (2b) 最上位 (3) シェル起動・展開呼び出しなし (4) .. なし、判定不能は除外しない) について、python stdin の exec/eval 経路 (payload.rs:625 付近、has_dynamic_code_execution 真で literal scan) は Expansion を受け取らず Unknown 固定のため (2a) が判定されない。bg-b0828560 spec R2 の (2a) 落ちる確認が観測できなかった (未解決事項)。RED: 引用符付き heredoc python3 - で import yaml + exec(open(CLAUDE_PLUGIN_ROOT/bin/x ...)) は R1 の意味では除外のはずが Deny (実測済み)。回帰ガード: 引用符なし heredoc は Deny/Ask。修正方向: payload.rs:625 経路に Expansion を渡す。"
+created_at = 1797390978
+updated_at = 1797390978
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx -- --ignored"
+rev = "fd59ce45b59feed8045d8a22135e1fa97763a424"
+observed_at = 1797390978
+detail = """
+exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.41s
+     Running tests/backlog_20261216_exec_path_lacks_expansion_ctx.rs (target/debug/deps/backlog_20261216_exec_path_lacks_expansion_ctx-87850f3c4ef9494a)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx`"""
+
+[[task]]
+id = "37783a4e"
+title = "fde SKILL.md が 68KB で Read が中間を省略する (S1)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16、DoD-C1 run-log 詰まり S1。SKILL.md 0.1.288 は 538 行 / 68KB で 1 回の Read で全文を取れず（中間が elided）、全文厳守の運用と読込み手段が噛み合わない。sed -n の小刻み読み約 15 回で補った。構造分割（本体＋参照ファイル）が候補。repro: crates/fde/tests/backlog_20261216_skill_md_shape.rs の skill_md_fits_one_read（閾値 40KB は repro 用）"
+created_at = 1797397141
+updated_at = 1797397141
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_skill_md_shape skill_md_fits_one_read -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397141
+detail = """
+exit 101: : systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.22s
+     Running tests/backlog_20261216_skill_md_shape.rs (target/debug/deps/backlog_20261216_skill_md_shape-da69790b9634d39d)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_skill_md_shape`"""
+
+[[task]]
+id = "a507efeb"
+title = "fde: webqa の無い環境の web 要件の代替 CMD の標準形が無い・描画実測を表現できない (S3/S4)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16、DoD-C1 run-log 詰まり S3/S4。webqa が PATH に無い環境で web type の spec に代替 CMD（node スクリプト・curl）の標準形が SKILL に無い。また幅 360px の scrollWidth のような描画実測は headless browser が無いと GREEN が取れず、静的検査へ縮小して未計測と書くしかない。期待: 代替 CMD の標準形と、実測できない項目を未計測として表現する形を SKILL に定める。repro: crates/fde/tests/backlog_20261216_skill_md_shape.rs の skill_md_has_web_without_webqa_form"
+created_at = 1797397152
+updated_at = 1797397152
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_skill_md_shape skill_md_has_web_without_webqa_form -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397152
+detail = """
+exit 101: : systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261216_skill_md_shape.rs (target/debug/deps/backlog_20261216_skill_md_shape-da69790b9634d39d)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_skill_md_shape`"""
+
+[[task]]
+id = "ff353353"
+title = "fde: t11_r2_completion の 2 テスト(two_type_assumptions_are_undetermined / unknown_type_value_is_undetermined)が begin exit 2 の前提で落ちる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。S8/S9 修正の実装 agent と統合後の関連テスト実行で観測。2 テストとも crates/fde/tests/change_support/mod.rs:335 の前提(begin が exit 0)で panic。実装 agent は自分の変更を外しても同じ 2 件が落ちると報告(main の先行修正で begin が type 不正を exit 2 にした影響と推測するが未検証)。期待: 現行の begin の仕様に合わせてテストを直すか、report 側の判定不能の表示を突く別の経路に直す。"
+created_at = 1797401269
+updated_at = 1797401269
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test t11_r2_completion"
+rev = "852e2a53fa523cb07daac08668cdeb2e084620b6"
+observed_at = 1797401269
+detail = """
+exit 101: 退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.82s
+     Running tests/t11_r2_completion.rs (target/debug/deps/t11_r2_completion-91a5dd56004ebc19)
+error: test failed, to rerun pass `-p fde --test t11_r2_completion`"""
+
+[[task]]
+id = "9d3aebd5"
+title = "fde gate: Bash の引用引数テキストが fde サブコマンド名を含むだけで実呼び出しとみなされ deny される (backlog add --notes)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde,false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。backlog の add に渡す notes 引数（引用符内のテキスト）に fde の drop 系サブコマンド名（forget）を含めると、fde gate が実際の呼び出しとみなして拒否した。逐語: 「fde: denied: the Bash command invokes `fde forget`, which is human-only ...」。実行されるのは backlog であって fde ではない。既存の関連（heredoc 本文 ccf2d449、state path 文字列 fc2514c5、echo の引用文字列 backlog_20261212_gate_forget_worktree_and_text）とは形が異なる（未知コマンドの引用引数）。再現: crates/fde/tests/backlog_20261216_gate_quoted_arg_fde_subcmd_fp.rs（cwd=別プロジェクトでも FAIL を確認）。回避の迂回はしていない。"
+created_at = 1797403203
+updated_at = 1797403203
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_quoted_arg_fde_subcmd_fp -- --ignored"
+rev = "30ccc79063ee6ffac33428592624ece5f6542279"
+observed_at = 1797403203
+detail = """
+exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.46s
+     Running tests/backlog_20261216_gate_quoted_arg_fde_subcmd_fp.rs (target/debug/deps/backlog_20261216_gate_quoted_arg_fde_subcmd_fp-8a5abcbca03b4316)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_quoted_arg_fde_subcmd_fp`"""
+
+[[task]]
+id = "0e4309c8"
+title = "fde S2: セッション PATH の版固定で rollout / reload 後も古い fde launcher が呼ばれる (launcher に新しい兄弟版の検出が無い)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16、DoD-C1 run1 S2。セッションの PATH に plugin のセッション開始時の版ディレクトリ（例 ~/.claude/plugins/cache/yukineko/fde/0.1.276/bin）が固定され、rollout と reload-plugins の後も古い fde が呼ばれることがある（その後の reload-plugins で 0.1.288 から 0.1.292 へは更新された）。harness 側の方向性: (a) bin/fde launcher が自身の版ディレクトリより新しい兄弟版が同じ cache にあることを検出して stderr に両版を明示する、(b) 版に依存しない安定 launcher パスを用意して SKILL.md がそれを使う、(c) SKILL/hook が実行中版と配布版の不一致を検出して警告。hook の stderr は非表示なので (a) 単独では不十分かもしれず、可視化経路の設計が要る。再現（(a) の形）: crates/fde/tests/backlog_20261216_launcher_stale_version_detect.rs。"
+created_at = 1797403226
+updated_at = 1797403226
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_launcher_stale_version_detect -- --ignored"
+rev = "7147414337e1a7f92d81594dff462e3da15bb7f6"
+observed_at = 1797403226
+detail = """
+exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.56s
+     Running tests/backlog_20261216_launcher_stale_version_detect.rs (target/debug/deps/backlog_20261216_launcher_stale_version_detect-5c389350150721ea)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_launcher_stale_version_detect`"""

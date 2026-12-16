@@ -73,7 +73,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    PASS のみは 1。2026-11-04 のユーザー裁定: PASS のみの要件は完了ではない)と `fde report`(0 = 批准済みかつ全要件が
    RED→GREEN。未批准・unresolved・unmeasured・PASS のみは 1)。両者の違いは未批准の扱いだけ(verify は 2、report は 1)。
    「全要件を RED→GREEN で検証した」と言えるのはこれらが exit 0 のときだけ。
-   **回帰ベースライン(任意)**: `fde baseline --cmd '<CMD>' [TARGET]` で、批准済み target の ratified HEAD・clean な状態で CMD(例: `cargo test --workspace`。libtest 出力に `test <name> ... ok` と `test result:` 行が出るもの)を実行し、合格テスト名を記録する。以後 `fde report` は CMD を再実行し、記録時 ok だったテストが今 ok でなければ「回帰ベースライン: 退行」として列挙して exit 非 0 にする(未設定なら「回帰ベースライン: 未設定」で従来どおり)。再実行できない・解析できない・stale のときは判定不能(exit 2)。未批准 target では拒否される。CMD の中身の正しさ(偽の合格行)は検出されないので、report に出る CMD を事後に確認する。
+   **回帰ベースライン(任意)**: `fde baseline --cmd '<CMD>' [TARGET]` で、批准済み target の ratified HEAD・clean な状態で CMD(例: `cargo test --workspace`。libtest 出力に `test <name> ... ok` と `test result:` 行が出るもの。TAP 形式の `ok N - name` / `not ok N - name` も読む。`not ok` と `# SKIP` / `# TODO` 付きの行、同名の `not ok` がある名前は通過に入れない)を実行し、合格テスト名を記録する。以後 `fde report` は CMD を再実行し、記録時 ok だったテストが今 ok でなければ「回帰ベースライン: 退行」として列挙して exit 非 0 にする(未設定なら「回帰ベースライン: 未設定」で従来どおり)。再実行できない・解析できない・stale のときは判定不能(exit 2)。未批准 target では拒否される。CMD の中身の正しさ(偽の合格行)は検出されないので、report に出る CMD を事後に確認する。
 5. テストを書く agent と実装する agent は別にする。
 6. **target の HEAD は批准時のコミットから前進させるだけ。** 批准は target の HEAD コミット(と dirty かどうか)を記録し、
    各証跡も CMD 実行直前の HEAD / dirty を記録する。批准後に target root で `git reset`・ブランチ切り替え・履歴の
@@ -121,6 +121,18 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 2. 要件素材(markdown)を **target の外かつ state dir の外**に書く。例: `~/.local/share/fde-specs/<spec-id>/req.md`。
    (state dir `~/.fde` はモデルからの書き込みを gate が拒否する。)
    各要件の根拠には **target の `file:line` と逐語引用**を付ける。引用できない推測は推測と明記する。
+
+   **顧客テキストから始める**(要件の出所が顧客のチケット・議事録・メールのとき):
+   1. 顧客文書を **target の外かつ state dir の外**に置く(例: `~/.local/share/fde-specs/<spec-id>/ticket.txt`)。
+   2. LLM が req.md を書く。各要件候補に `## ` 見出しと、顧客文書の逐語引用 `> [src: FILE:N] 逐語`
+      (範囲は `FILE:N-M`、N は 1 始まり)を 1 つ以上付ける。引用できない推測は推測と明記する。
+   3. LLM が questions.md を書く(顧客にそのまま送れる日本語)。`- ` で 1 質問ずつ、直下に引用元の `> [src: FILE:N] 逐語` を付ける。
+      引用行は質問行の**直下**で、かつ**行頭**から書く(`>` の前にインデントや空白を置かない。行頭でない行は引用として読まれず、その質問は「引用なし」の不整合になる)。
+      曖昧な点は推測で埋めず質問にする。質問が無いときは `質問なし` の 1 行だけを書く。
+   4. `fde ingest check --source <顧客文書>... --req <req.md> --questions <questions.md>` を実行する。
+      exit 0(`ok`)になるまで次へ進まない。exit 1 は stderr の不整合(引用が顧客文書の指定行と逐語で一致しない・
+      引用の無い候補や質問)を直して再実行する。exit 2 は判定不能(読めない・書式が解析できない等)なので、
+      止めてユーザーに聞く。
 3. 下書き spec を **`specforge draft` だけ**で作る(specforge の他のサブコマンドは使わない —
    **`specforge ratify` / `specforge queue` は使わない**。批准は fde が持つ)。
    - 同じディレクトリに `specforge.toml` を置き、`[project] root = "."`(= そのディレクトリ)にする。
@@ -132,6 +144,8 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
      (委任批准は blocking が 1 つでも残ると拒否される)。
      `/fde:loop` から `fde intake` で登録する spec は、課題の種類の仮定(statement が `type: existing|new|legacy|web|harness`)を
      ちょうど 1 つ持つこと(`legacy` は `blocking = true`。無い・未知・複数は intake が拒否する)。
+     **正規形**は statement 全体が `type: web` のように `type: <kind>` だけであること(前後の空白可。「課題の種類は type: web として扱う」のような散文は正規形ではない)。
+     `type:` を含むが正規形でない仮定、正規形が複数、未知の種類があると、`fde intake` は拒否(exit 1)し、`fde begin` は判定不能(exit 2)で何も登録しない。
    - 出力: `<dir>/specs/<spec-id>.toml`(specforge Spec IR TOML: `[spec] id`、`[[requirement]]` の `id` / `statement` / `acceptance`)。
      各 `[[requirement]]` には、その要件が依存する仮定の id を `assumptions = ["A1", ...]` と**宣言する**(任意だが、省くと
      「全仮定に依存する」とみなされ、仮定を 1 つ直すだけで全要件が変更扱いになり、証跡の引き継ぎが効かない)。
@@ -147,6 +161,14 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    gate が有効なとき、未批准の間は cwd が target 内の Bash も、target の root パスを文字列で含む Bash も、
    語を解決すると target(登録ディレクトリのみ。他の worktree は見ない)に入る Bash(`../proj/x`、`rm -rf proj`、symlink 経由、
    `--out=proj/x`、`~/` で HOME が target など)も拒否される(target 内のテスト・ビルド・git コマンドも含む)。
+   ただし例外として、全 simple command が読み取り専用と判定されるときに限り、target を名指す Bash も通る
+   (`cat` / `grep` / `ls` / `head` 等と、下の許可リストの git。環境変数前置・`/` を含むコマンド名・展開語・リダイレクトは不可)。
+   git の許可リストは `log`(`--no-show-signature` が必須。`--oneline` `--graph` `--decorate` `--no-decorate` `--abbrev-commit` `--no-color` `--no-merges` `--merges` `--first-parent` `--reverse` `-n <数字>` `--` だけ)、
+   `rev-parse` / `merge-base`(`--` だけ)、`rev-list`(`--no-merges` `--merges` `--first-parent` `--reverse` `-n <数字>` `--`)、`cat-file`(`-p` `-t` `-s` だけ)。
+   `git status` `diff` `show` `blame` `grep`、diff 系オプション(`-p` `--stat` `--name-only` `-S` `-G` `--follow` 等)、`ls-files`、
+   `--no-show-signature` なしの `log` は、`.git/config` 由来の外部コマンド実行(core.fsmonitor / diff.external / textconv /
+   log.showSignature の gpg 実行)や index 更新の恐れがあるので拒否される。実 git での観測: `ls-files` が core.fsmonitor を、
+   `log` が log.showSignature を起動した。
    さらに未批准の target(または消えた target)がある間は、gate が解決できない語 — `$`・バッククォート・引用符の外のグロブ
    (`*` `?` `[`)・`{`・`~user`・閉じていない引用符 — を含む Bash は、target と無関係でも拒否される
    (判定不能は deny)。変数や置換を使わず、パスを字義どおりに書くこと。拒否を別構文で回避しない。
@@ -164,10 +186,10 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    未完了 target があっても stop-gate は block せず systemMessage の通知だけを出す(`<state dir>/stop-advisory.jsonl` に記録、
    `fde report` が件数と最終時刻を出す)。通知は完了ではない。background 作業が終わったら `fde report` が 0 になるまで続ける。
 
-   **ゴールまで止まらない仕組み**(2026-12-15): SessionStart hook(`fde session-start`)が、`.backlog/tasks.toml` のある repo で
-   この session を backlog driver に自動登録する(無効化は人間が `FDE_NO_AUTODRIVE=1` を設定したときだけ)。stop-gate は
-   backlog の残作業に加え、この session が所有するブランチ(session worktree で checkout 中)に main へ未 merge の commit が
-   ある間も block する。session-master の queue に pending があっても stop の理由にはならない — merge を queue に積んだ後も
+   **ゴールまで止まらない仕組み**(2026-12-15、2026-12-16 改訂): backlog driver に登録されるのは `/fde:loop` を明示起動した
+   session だけである(SessionStart による全 session の自動登録は「無限loopは論外」の裁定で撤去した)。driver の stop-gate は
+   backlog の残作業で block する。また driver かどうかに関係なく、session が所有するブランチ(session worktree で checkout 中)に main へ
+   未 merge の commit がある間は block する(merge すれば解ける有界な条件)。session-master の queue に pending があっても stop の理由にはならない — merge を queue に積んだ後も
    backlog の次の作業を進める。所有関係が読めないときは block せず systemMessage で名指しされる。
 
 ## (b) 批准 — 人間に確認する
@@ -367,10 +389,12 @@ JSON `{"stalled", "reasons", "last_progress_at", "idle_limit_secs"}` を返し�
 
 ## 環境依存のテスト(アプリを作るとき)
 
-**アプリを作る課題では、起動して確かめる要件を 1 つ以上置く。** spec の要件に `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書くと、その CMD は新しいプロセスグループ(Linux は新しい PID 名前空間も)で走り、上限時間を超えたら止めて exit 2、CMD が終わったら裏に残ったプロセスを fde が止める。CMD は 1 本のシェルコマンドで、サーバを裏で起動し、待ってから `curl` で確かめる(例: `./server & for i in $(seq 1 30); do curl -fsS localhost:8080/health && exit 0; sleep 1; done; exit 1`)。後片付けは fde がするので CMD に kill を書かなくてよい。完了は通常の要件と同じ RED→GREEN で、`type: existing|new|legacy|web` の spec は現 epoch で smoke 要件の GREEN が 1 つ以上なければ `fde report` が完了にしない(`type: harness` と type 無しは要求しない)。GREEN は CMD が 0 で終わったことだけを示すので、起動したことを CMD の中で確かめる(`curl -f` や `grep` の終了コードで)。限界: macOS では `setsid` で抜けたプロセスは止まらず、docker など外のデーモンは止まらない。人間は target.toml の `[smoke] required = false` で外せる(モデルは書けない。外すと report に `起動確認: 人間が外した (target.toml)`)。
+**アプリを作る課題では、起動して確かめる要件を 1 つ以上置く。** spec の要件に `kind = "smoke"`(任意で `timeout_secs`、整数 1〜3600、既定 120)を書くと、その CMD は新しいプロセスグループ(Linux は新しい PID 名前空間も)で走り、上限時間を超えたら止めて exit 2、CMD が終わったら裏に残ったプロセスを fde が止める。CMD は 1 本のシェルコマンドで、サーバを裏で起動し、待ってから `curl` で確かめる(例: `./server & for i in $(seq 1 30); do curl -fsS localhost:8080/health && exit 0; sleep 1; done; exit 1`)。後片付けは fde がするので CMD に kill を書かなくてよい。完了は通常の要件と同じ RED→GREEN で、`type: existing|new|legacy|web` の spec は現 epoch で smoke 要件の GREEN が 1 つ以上なければ `fde report` が完了にしない(`type: harness` と type 無しは要求しない)。GREEN は CMD が 0 で終わったことだけを示すので、起動したことを CMD の中で確かめる(`curl -f` や `grep` の終了コードで)。限界: macOS では `setsid` で抜けたプロセスは止まらず、docker など外のデーモンは止まらない。人間は target.toml の `[smoke] required = false` で外せる(モデルは書けない。外すと report に `起動確認: 人間が外した (target.toml)`)。smoke 要件が満たされると report に `起動確認: 満たした (R<id> の GREEN)` が出る(複数なら spec 順で最初の要件 id)。
 
 アプリのテストには、特定の OS・環境でしか動かないものがある(例: macOS の `chflags`・Keychain、Windows のパス)。
 **回帰ガードは `kind = "guard"` と宣言する。** spec の要件に任意キー `kind = "guard"` を書くと、その要件は現 epoch の PASS が 1 件あれば完了になる(RED→GREEN でも完了)。`kind` の無い通常の要件は RED→GREEN が要り、PASS のみは未完了のまま。`guard` 以外の値は `fde begin` / `fde intake` が exit 2 で拒否する。guard に RED を記録したら、GREEN を取るまで unresolved。
+
+新しい要求が既存の guard の振る舞いを意図して変えるときは、その guard の要件に `overridden_by = ["R1"]`(変える要件 id の配列)と `override_note = "理由"`(非空)を書く。存在しない id・自己参照・guard でない要件への付与・note 欠落/空・型不正は `fde begin` / `fde intake` が exit 2 で拒否する。`fde report` と `fde deliver` の test-spec.md に表示されるだけで、guard の完了判定(PASS で完了)は変わらない。
 いつ guard にするか: 既に満たされている性質を回帰から守る要件だけ。新しい振る舞いを足す要件は通常の要件にして RED→GREEN を取る。迷ったら通常の要件にする(PASS で完了にするのは、失敗を先に確かめない分だけ証拠が弱いため)。
 `fde report` は guard 行に `回帰ガード（PASS で完了）` と出し、`fde deliver` の文書と完了レビュー entry にも guard であることを示す。
 

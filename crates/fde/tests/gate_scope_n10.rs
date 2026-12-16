@@ -174,18 +174,43 @@ fn sibling_worktree_of_the_same_repo_is_allowed() {
 
 // ---- (a) determinate resolution into T: denied from any cwd -----------
 
+// A non-read-only command that names T (absolute path, or a relative `..`
+// reach) from an unrelated cwd is detected as a reference to the unratified T
+// and denied. A read-only command (`cat`) naming T is allowed (R1 of
+// fde-dodc1-fix2), pinned by the two `*_is_allowed` tests below.
+
 #[test]
-fn a_bash_path_into_target_from_unrelated_cwd_is_denied() {
+fn a_mutating_bash_path_into_target_from_unrelated_cwd_is_denied() {
     let f = Fx::new();
-    let cmd = format!("cat {}/notes.txt", f.t.display());
+    let cmd = format!("rm {}/notes.txt", f.t.display());
     assert_denied(&f.bash(&f.u, &cmd), "absolute path into T, cwd unrelated");
 }
 
 #[test]
-fn a_relative_dotdot_into_target_from_unrelated_cwd_is_denied() {
+fn a_mutating_relative_dotdot_into_target_from_unrelated_cwd_is_denied() {
+    let f = Fx::new();
+    let cmd = "rm ../target/notes.txt";
+    assert_denied(&f.bash(&f.u, cmd), "relative path into T, cwd unrelated");
+}
+
+#[test]
+fn a_read_only_bash_path_into_target_from_unrelated_cwd_is_allowed() {
+    let f = Fx::new();
+    let cmd = format!("cat {}/notes.txt", f.t.display());
+    assert_allowed(
+        &f.bash(&f.u, &cmd),
+        "read-only absolute path into T, cwd unrelated",
+    );
+}
+
+#[test]
+fn a_read_only_relative_dotdot_into_target_from_unrelated_cwd_is_allowed() {
     let f = Fx::new();
     let cmd = "cat ../target/notes.txt";
-    assert_denied(&f.bash(&f.u, cmd), "relative path into T, cwd unrelated");
+    assert_allowed(
+        &f.bash(&f.u, cmd),
+        "read-only relative path into T, cwd unrelated",
+    );
 }
 
 #[test]

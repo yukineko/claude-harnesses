@@ -98,3 +98,30 @@ pub(crate) fn carry_select(
     }
     Ok(out)
 }
+
+/// How many ledger records count under the ratification at (`old_fp`,
+/// `old_head`) (recorded under it, or RED records carried into it:
+/// `old_carried`). `Err` = the ledger cannot be read (the count is unknown,
+/// never 0).
+pub(crate) fn epoch_record_count(
+    ledger_path: &Path,
+    old_fp: &str,
+    old_head: &str,
+    old_carried: &[crate::change::CarriedRec],
+) -> Result<usize, String> {
+    let ledger = match read_ledger(ledger_path) {
+        Determination::Known(l) => l,
+        Determination::Undetermined(why) => {
+            return Err(format!(
+                "the evidence ledger cannot be read: {}",
+                why.as_str()
+            ))
+        }
+    };
+    Ok(ledger
+        .records
+        .iter()
+        .enumerate()
+        .filter(|(i, rec)| counting(*i, rec, old_fp, old_head, old_carried).is_some())
+        .count())
+}

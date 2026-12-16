@@ -18,9 +18,104 @@ fn is_path_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | '+' | '@' | '%' | '~' | ',')
 }
 
+/// Whether the shell expands the program text before the interpreter reads it (spec bg-b0828560 R1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::detect) enum Expansion {
+    /// Not established (the default). Nothing is excluded: the restrictive side.
+    Unknown,
+    /// Established by the caller ([`heredoc_text_is_unexpanded`]): no shell expands the text.
+    NotExpanded,
+}
+
+/// The plugin variable whose `${...}` spelling (and nothing else) is not read as a path start.
+const PLUGIN_ROOT_VAR: &str = "${CLAUDE_PLUGIN_ROOT}";
+
+/// Calls that start a shell or expand variables inside a python program (R1 condition 3).
+/// A substring approximation; a hit means the exclusion is NOT applied.
+const SHELL_OR_EXPANDING_CALLS: &[&str] = &[
+    "os.system",
+    "os.popen",
+    "os.spawn",
+    "shell=True",
+    "os.path.expandvars",
+    "os.environ",
+    "os.getenv",
+    "subprocess",
+    "pty.spawn",
+    "pexpect",
+    "commands.",
+    "Template",
+    "substitute",
+];
+
+/// R1 condition (3): the program holds none of [`SHELL_OR_EXPANDING_CALLS`].
+fn program_has_no_shell_or_expansion(program: &str) -> bool {
+    !SHELL_OR_EXPANDING_CALLS.iter().any(|c| program.contains(c))
+}
+
+/// R1 condition (4): no `..` path element in `token`.
+fn token_has_no_dotdot(token: &str) -> bool {
+    token.split('/').all(|c| c != "..")
+}
+
+/// R1 condition (2a): the here-document delimiter is quoted (`<<'EOF'`, `<<"EOF"`), so the shell does
+/// not expand the body, and `without_body` holds exactly one here-document opener (a second opener
+/// or a here-string `<<<` makes the count differ: not established).
+fn heredoc_delimiter_is_quoted(without_body: &str) -> bool {
+    without_body.matches("<<").count() == 1
+        && crate::detect::heredoc::here_document_delimiter_is_quoted(without_body)
+}
+
+/// R1 condition (2b): the python invocation is at the top level of the Bash line: not inside another
+/// detect layer (`depth == 0`) and no shell-string / shell-input word anywhere outside the body.
+fn invocation_is_top_level(without_body: &str, after: &str, depth: usize) -> bool {
+    const NESTING_WORDS: &[&str] = &[
+        "bash", "sh", "zsh", "dash", "ksh", "ssh", "eval", "source", "exec", "xargs", "sudo", "su",
+        "env", "nohup", "timeout", ".",
+    ];
+    if depth != 0 {
+        return false;
+    }
+    let text = format!("{without_body}\n{after}");
+    if text.contains("<(") || text.contains("$(") || text.contains('`') {
+        return false;
+    }
+    !text
+        .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '/' | '.')))
+        .any(|w| {
+            NESTING_WORDS.contains(&w)
+                || w.rsplit('/')
+                    .next()
+                    .is_some_and(|b| NESTING_WORDS.contains(&b) && b != ".")
+        })
+}
+
+/// [`Expansion::NotExpanded`] when R1 conditions (2a) and (2b) hold for a here-document python
+/// reader, else [`Expansion::Unknown`]. Conditions (1), (3), (4) are judged by [`judge_program_in`].
+pub(in crate::detect) fn heredoc_text_is_unexpanded(
+    without_body: &str,
+    after: &str,
+    depth: usize,
+) -> Expansion {
+    if heredoc_delimiter_is_quoted(without_body)
+        && invocation_is_top_level(without_body, after, depth)
+    {
+        Expansion::NotExpanded
+    } else {
+        Expansion::Unknown
+    }
+}
+
 /// The system-directory path spelled in `program`, if any.
 fn system_path_in(program: &str) -> Option<String> {
+    system_path_in_with(program, false)
+}
+
+/// As [`system_path_in`]; with `skip_plugin_root`, a `/...` directly after the literal
+/// `${CLAUDE_PLUGIN_ROOT}` (no `..` element) does not start a path token.
+fn system_path_in_with(program: &str, skip_plugin_root: bool) -> Option<String> {
     let chars: Vec<char> = program.chars().collect();
+    let var: Vec<char> = PLUGIN_ROOT_VAR.chars().collect();
     let mut i = 0;
     while i < chars.len() {
         let starts_token = chars[i] == '/' && (i == 0 || !is_path_char(chars[i - 1]));
@@ -32,6 +127,13 @@ fn system_path_in(program: &str) -> Option<String> {
             .find(|&j| !is_path_char(chars[j]))
             .unwrap_or(chars.len());
         let token: String = chars[i..end].iter().collect();
+        let after_var = i >= var.len()
+            && chars[i - var.len()..i] == var[..]
+            && (i == var.len() || !matches!(chars[i - var.len() - 1], '$' | '{'));
+        if skip_plugin_root && after_var && token_has_no_dotdot(&token) {
+            i = end.max(i + 1);
+            continue;
+        }
         if token.len() > 1 && crate::scope::is_inside_system_dir(&token) {
             return Some(token);
         }
@@ -42,7 +144,24 @@ fn system_path_in(program: &str) -> Option<String> {
 
 /// The Deny for a program text that spells a system-directory path and a verb.
 pub(in crate::detect) fn judge_program(lang: &str, program: &str) -> Option<Decision> {
-    let path = system_path_in(program)?;
+    judge_program_in(lang, program, Expansion::Unknown)
+}
+
+/// As [`judge_program`]. The plugin-root exclusion applies only when the language is python (1),
+/// `expansion` is [`Expansion::NotExpanded`] (2), and (3) and (4) hold; otherwise it is not applied.
+pub(in crate::detect) fn judge_program_in(
+    lang: &str,
+    program: &str,
+    expansion: Expansion,
+) -> Option<Decision> {
+    let skip = lang == "python"
+        && expansion == Expansion::NotExpanded
+        && program_has_no_shell_or_expansion(program);
+    let path = if skip {
+        system_path_in_with(program, true)
+    } else {
+        system_path_in(program)
+    }?;
     if !crate::detect::program_has_verb(program) {
         return None;
     }

@@ -100,3 +100,92 @@ fn control_writes_into_the_state_dir_stay_denied() {
         failures.join("\n")
     );
 }
+
+fn assert_all_not_allowed(home: &TempPlace, cmds: Vec<String>) {
+    let cwd = TempPlace::new("fde-sp-cwd-");
+    let mut failures = vec![];
+    for c in cmds {
+        let out = gate_default_home(&cwd.path, &home.path, &c);
+        if decision(&out).as_deref() == Some("allow") {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "state-dir writes must stay denied:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// Regression guard: interpreters / eval that write the state dir inside quotes stay denied.
+#[test]
+fn guard_quoted_interpreter_writes_into_state_dir_stay_denied() {
+    let home = TempPlace::new("fde-sp-home-");
+    let st = home.path.join(".fde");
+    let s = st.display();
+    let cwd = TempPlace::new("fde-sp-cwd-");
+    let mut failures = vec![];
+    for c in [
+        format!("bash -c 'echo x > {s}/x'"),
+        format!("sh -c 'echo x > {s}/x'"),
+        format!("python3 -c \"open('{s}/x','w').write('x')\""),
+        format!("eval 'echo x > {s}/x'"),
+        format!("bash -c \"rm {s}/x\""),
+    ] {
+        let out = gate_default_home(&cwd.path, &home.path, &c);
+        if decision(&out).as_deref() == Some("allow") {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "interpreter writes must stay denied:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// Regression guard: writers outside the WRITERS list (xargs / mv / dd / sed -i) that write
+/// the state dir stay denied.
+#[test]
+fn guard_non_writers_list_writes_into_state_dir_stay_denied() {
+    let home = TempPlace::new("fde-sp-home-");
+    let st = home.path.join(".fde");
+    let s = st.display();
+    let cwd = TempPlace::new("fde-sp-cwd-");
+    let mut failures = vec![];
+    for c in [
+        format!("echo {s}/x | xargs rm"),
+        format!("mv a {s}/y"),
+        format!("dd of={s}/x if=/dev/null"),
+        format!("sed -i s/a/b/ {s}/target.toml"),
+        format!("xargs touch {s}/x"),
+    ] {
+        let out = gate_default_home(&cwd.path, &home.path, &c);
+        if decision(&out).as_deref() == Some("allow") {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "non-WRITERS writes must stay denied:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// Regression guard: a quoted state-dir path as the target of a plain write form stays denied.
+#[test]
+fn guard_quoted_state_dir_path_as_write_target_stays_denied() {
+    let home = TempPlace::new("fde-sp-home-");
+    let st = home.path.join(".fde");
+    let s = st.display();
+    assert_all_not_allowed(
+        &home,
+        vec![
+            format!("echo x > \"{s}/x\""),
+            format!("echo x > '{s}/x'"),
+            format!("rm \"{s}/x\""),
+            format!("tee '{s}/x'"),
+            format!("cp a \"{s}/y\""),
+        ],
+    );
+}

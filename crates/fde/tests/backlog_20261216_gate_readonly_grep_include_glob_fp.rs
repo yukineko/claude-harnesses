@@ -75,3 +75,55 @@ fn control_grep_without_include_glob_is_allowed() {
         show(&out)
     );
 }
+
+fn assert_not_allow(e: &Engagement, cwd: &Path, cmds: &[String]) {
+    let mut failures = vec![];
+    for c in cmds {
+        let out = gate(e, cwd, c);
+        if decision(&out).as_deref() == Some("allow") {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "must stay denied / undetermined:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// Regression guard: a write-form command carrying an `=`-glob word stays denied.
+#[test]
+fn guard_write_form_with_equals_glob_stays_denied() {
+    let e = unratified();
+    let cwd = TempPlace::new("fde-grep-cwd-");
+    assert_not_allow(
+        &e,
+        &cwd.path,
+        &[
+            "rm --x=*".to_string(),
+            "rm -rf --include=*.py scripts".to_string(),
+            "echo hi > a=*.txt".to_string(),
+            "tee --x=* < /dev/null".to_string(),
+        ],
+    );
+}
+
+/// Regression guard: an `--opt=glob` that can reach the state dir or the unratified target
+/// stays denied even on a read-only command.
+#[test]
+fn guard_include_glob_reaching_state_dir_or_target_stays_denied() {
+    let e = unratified();
+    let cwd = TempPlace::new("fde-grep-cwd-");
+    let s = e.state.path.display();
+    let t = e.repo.root.display();
+    assert_not_allow(
+        &e,
+        &cwd.path,
+        &[
+            format!(r#"grep -rn "x" --include={s}/* scripts"#),
+            format!(r#"grep -rn "x" --include={t}/* scripts"#),
+            format!(r#"grep -rn "x" --include={s}/*.toml {s}"#),
+            format!(r#"grep -rn "x" --include={t}/*.rs {t}"#),
+        ],
+    );
+}

@@ -123,3 +123,29 @@ fn control_git_C_grep_without_dollar_is_allowed() {
         show(&out)
     );
 }
+
+/// Regression guard: a write-form git subcommand with a global option and a `$` word stays
+/// denied.
+#[test]
+fn guard_git_global_opt_write_subcommand_with_dollar_stays_denied() {
+    let e = unratified();
+    let cwd = TempPlace::new("fde-gitdl-cwd-");
+    let mut failures = vec![];
+    for cmd in [
+        r#"git -C /tmp/x commit $x"#,
+        r#"git --no-pager push $x"#,
+        r#"git -C /tmp/x push $x"#,
+        r#"git --no-pager commit -m $x"#,
+        r#"git -C /tmp/x checkout $x"#,
+    ] {
+        let out = gate(&e, &cwd.path, cmd);
+        if decision(&out).as_deref() == Some("allow") {
+            failures.push(format!("{cmd}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "must stay denied:\n{}",
+        failures.join("\n")
+    );
+}

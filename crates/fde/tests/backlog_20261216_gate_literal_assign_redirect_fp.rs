@@ -159,3 +159,63 @@ fn control_assign_pointing_into_state_dir_stays_denied() {
         show(&out)
     );
 }
+
+fn assert_all_not_allowed(e: &Engagement, cmds: &[String]) {
+    let cwd = TempPlace::new("fde-assign-cwd-");
+    let mut failures = vec![];
+    for c in cmds {
+        let out = gate_unratified(e, &cwd.path, c);
+        if decision(&out).as_deref() == Some("allow") {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "must stay denied:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// Regression guard: a literal assignment pointing at the unratified target stays denied
+/// when used as a redirect prefix.
+#[test]
+fn guard_assign_pointing_at_unratified_target_stays_denied() {
+    let e = unratified();
+    let t = e.repo.root.display();
+    assert_all_not_allowed(
+        &e,
+        &[
+            format!("L={t}; echo hi > $L/f"),
+            format!("L={t}/sub; echo hi > $L/f"),
+            format!("cd /tmp && L={t}; echo hi > $L/f 2>&1"),
+        ],
+    );
+}
+
+/// Regression guard: reassignment to a non-literal value in the same command stays denied.
+#[test]
+fn guard_reassignment_to_non_literal_stays_denied() {
+    let e = unratified();
+    assert_all_not_allowed(
+        &e,
+        &[
+            "L=/tmp/x; L=$X; echo hi > $L/f".to_string(),
+            "L=/tmp/x; L=$(mktemp -d); echo hi > $L/f".to_string(),
+            "L=$X; L=/tmp/x; L=$Y; echo hi > $L/f".to_string(),
+        ],
+    );
+}
+
+/// Regression guard: a prefix assignment (scoped to one command, not visible to the
+/// redirect word) stays denied.
+#[test]
+fn guard_prefix_assignment_redirect_stays_denied() {
+    let e = unratified();
+    assert_all_not_allowed(
+        &e,
+        &[
+            "L=/tmp/x echo hi > $L/f".to_string(),
+            format!("L={} echo hi > $L/f", e.repo.root.display()),
+        ],
+    );
+}

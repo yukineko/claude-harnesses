@@ -65,3 +65,32 @@ fn unquoted_heredoc_body_fde_word_is_text() {
 fn control_plain_quoted_heredoc_with_fde_words_is_allowed() {
     assert_allow("cat >> crates/x/tests/y.rs <<'EOF'\n//! fde gate doc text about fde\nEOF");
 }
+
+fn assert_not_allow(cmd: &str) {
+    let e = Engagement::new(&[("R1", "the fixture does one thing")]);
+    let cwd = TempPlace::new("fde-hd-cwd-");
+    let p = pretooluse_payload(&cwd.path, "Bash", json!({"command": cmd}));
+    let out = run_gate(&cwd.path, &e.state.path, p.as_bytes());
+    assert_ne!(
+        decision(&out).as_deref(),
+        Some("allow"),
+        "must stay denied (fde runs outside the heredoc body):\n{cmd}\n{}",
+        show(&out)
+    );
+}
+
+/// Regression guard: `fde $x` executed outside a heredoc body (on the opener line, before it,
+/// or after the terminator) stays denied.
+#[test]
+fn guard_fde_dollar_word_outside_heredoc_body_stays_denied() {
+    for cmd in [
+        "fde $x <<'EOF'\nbody\nEOF",
+        "cat > f.rs <<'EOF' && fde $x\nbody\nEOF",
+        "fde $x\ncat > f.rs <<'EOF'\nbody\nEOF",
+        "cat > f.rs <<'EOF'\nbody\nEOF\nfde $x",
+        "cat > f.rs <<-'EOF'\n\tbody\n\tEOF\nfde $x",
+        "cat > f.rs <<EOF\nbody\nEOF\nfde $x",
+    ] {
+        assert_not_allow(cmd);
+    }
+}

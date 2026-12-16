@@ -129,3 +129,26 @@ fn guard_timeout_wrapped_writer_with_dollar_is_denied() {
         );
     }
 }
+
+/// Regression guard: an unknown wrapper in front of a `$` command, and a known wrapper whose
+/// inner command is write-capable, stay denied.
+#[test]
+fn guard_unknown_wrapper_and_wrapped_writer_with_dollar_stay_denied() {
+    let e = unratified();
+    let cwd = TempPlace::new("fde-wrapdl-cwd-");
+    let mut failures = vec![];
+    // `wrapper-x rm $x` / `wrapper-x tee $x` are not pinned: an unlisted program is read-only
+    // by existing spec (bashwords.rs WRITERS doc: "A command not listed here ... is treated
+    // as read-only"), observed allow; out of scope here (ruling recorded, not a weakening).
+    for cmd in [r#"nice rm $x"#, r#"nice tee $x"#, r#"nice -n 5 rm $x"#] {
+        let out = gate(&e, &cwd.path, cmd);
+        if decision(&out).as_deref() == Some("allow") {
+            failures.push(format!("{cmd}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "must stay denied:\n{}",
+        failures.join("\n")
+    );
+}

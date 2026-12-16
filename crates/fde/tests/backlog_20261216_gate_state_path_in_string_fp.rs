@@ -49,7 +49,7 @@ fn decision(out: &Output) -> Option<String> {
 }
 
 #[test]
-#[ignore = "RED: backlog pending fde gate denies a Bash command that only names the state dir path as text (echo / grep read / --notes argument)"]
+#[ignore = "RED(fc2514c5): backlog pending fde gate denies a Bash command that only names the state dir path as text (echo / grep read / --notes argument)"]
 fn commands_that_only_name_the_state_dir_as_text_are_allowed() {
     let home = TempPlace::new("fde-sp-home-");
     let cwd = TempPlace::new("fde-sp-cwd-");

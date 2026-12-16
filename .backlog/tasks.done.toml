@@ -114514,3 +114514,73 @@ rev = "089bbe3e3f600f35dcff525fe86ad2e9acc25315"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0fb41225"
+title = "fde S8: read_only_for_unratified が git status/diff/show/blame/log -p を未批准 target で許可する(外部コマンド実行・index 更新の穴 A)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-16 独立レビュー CONFIRMED(逐語要約): git -C <target> status / diff / show / blame / log -p (と diff を出すオプション全般) が read_only_for_unratified で true になる。git はこれらで repo の .git/config の外部コマンド(core.fsmonitor, diff.external, textconv ドライバ)を実行しうる。git status/git diff は .git/index を更新する。GIT_READ_OPTIONS(bashwords.rs:979-1003)はフラグだけを見て repo 設定を見ない。文書化された方針(bashwords.rs:1004-1016 未批准 target では何も実行しない趣旨)と食い違う。外部コマンドの実行は観測していない(git の仕様からの説明)。UNVERIFIED: .gitattributes の filter/textconv、gitfile 経由で target 外に届く git -C。"
+created_at = 1797402197
+updated_at = 1797402869
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_s8_git_exec_surface -- --ignored"
+rev = "86610171da66e8c86b7f2ffc2265f55a5a5eb71f"
+observed_at = 1797402197
+detail = """
+exit 101: _denied
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.03s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261216_s8_git_exec_surface.rs (target/debug/deps/backlog_20261216_s8_git_exec_surface-61664c03ca8d972b)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_s8_git_exec_surface`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261216_s8_git_exec_surface --test s8_git_probe_no_external_exec"
+exit = 0
+passed = 5
+rev = "8a05f0df14c4cc5a8c8040194c45b1740b5907f8"
+observed_at = 1797402866
+output_digest = "sha256:c3d60d30c4b8cf0c6107af34f6fe9ded9cbde066746bdad1eed8b1d2fe25e33e"
+excerpt = """
+
+running 4 tests
+test skill_md_documents_git_rule_for_unratified_targets ... ok
+test git_undeterminable_words_are_denied ... ok
+test guard_simple_git_reads_stay_allowed ... ok
+test git_exec_or_index_touching_forms_are_denied ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+
+
+running 1 test
+test allowlisted_git_forms_run_no_external_program_and_keep_index ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_20261216_s8_git_exec_surface.rs (target/debug/deps/backlog_20261216_s8_git_exec_surface-2401745fa70990a9)
+     Running tests/s8_git_probe_no_external_exec.rs (target/debug/deps/s8_git_probe_no_external_exec-a3d41e459222af3c)
+"""
+
+[task.closure.red]
+rev = "4ac5da9e19750e75a36095ba0467934cace757ab"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

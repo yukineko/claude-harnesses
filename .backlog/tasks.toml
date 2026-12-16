@@ -258,35 +258,3 @@ exit 101: 退（同時 rustc 数 1・scope なし）: systemd-run で scope を�
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.82s
      Running tests/t11_r2_completion.rs (target/debug/deps/t11_r2_completion-91a5dd56004ebc19)
 error: test failed, to rerun pass `-p fde --test t11_r2_completion`"""
-
-[[task]]
-id = "0fb41225"
-title = "fde S8: read_only_for_unratified が git status/diff/show/blame/log -p を未批准 target で許可する(外部コマンド実行・index 更新の穴 A)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-16 独立レビュー CONFIRMED(逐語要約): git -C <target> status / diff / show / blame / log -p (と diff を出すオプション全般) が read_only_for_unratified で true になる。git はこれらで repo の .git/config の外部コマンド(core.fsmonitor, diff.external, textconv ドライバ)を実行しうる。git status/git diff は .git/index を更新する。GIT_READ_OPTIONS(bashwords.rs:979-1003)はフラグだけを見て repo 設定を見ない。文書化された方針(bashwords.rs:1004-1016 未批准 target では何も実行しない趣旨)と食い違う。外部コマンドの実行は観測していない(git の仕様からの説明)。UNVERIFIED: .gitattributes の filter/textconv、gitfile 経由で target 外に届く git -C。"
-created_at = 1797402197
-updated_at = 1797402197
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261216_s8_git_exec_surface -- --ignored"
-rev = "86610171da66e8c86b7f2ffc2265f55a5a5eb71f"
-observed_at = 1797402197
-detail = """
-exit 101: _denied
-
-test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.03s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
-     Running tests/backlog_20261216_s8_git_exec_surface.rs (target/debug/deps/backlog_20261216_s8_git_exec_surface-61664c03ca8d972b)
-error: test failed, to rerun pass `-p fde --test backlog_20261216_s8_git_exec_surface`"""

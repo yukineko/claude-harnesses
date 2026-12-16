@@ -235,6 +235,15 @@ pub fn report_with(
         out.push_str(l);
         out.push('\n');
     }
+    // A required smoke that is held (same judgment as `smokegate::missing`,
+    // same current-epoch states) names the first GREEN smoke requirement in spec order.
+    if smoke_policy.required && smoke_missing.is_none() {
+        if let Some((id, _)) = ev.states.iter().find(|(id, st)| {
+            smoke_ids.contains_key(id) && matches!(st, ReqState::GreenAfterRed { .. })
+        }) {
+            out.push_str(&format!("起動確認: 満たした ({id} の GREEN)\n"));
+        }
+    }
     let (not_red_green, env_line) = match super::envnote::missing_reasons(&spec, &ev) {
         Determination::Known(x) => x,
         Determination::Undetermined(why) => return Determination::Undetermined(why),

@@ -970,37 +970,80 @@ pub fn read_only_command(command: &str) -> bool {
     })
 }
 
-/// Long and short options of the read-only `git` subcommands that
-/// [`read_only_for_unratified`] accepts. Exact spellings only: an
+/// Per-subcommand allowlist of the `git` forms that
+/// [`read_only_for_unratified`] accepts for an unratified target:
+/// `(subcommand, allowed options, required options)`. Exact spellings only: an
 /// abbreviation (`--out=`), a value-carrying form or an unknown option is not
-/// on the list, so it is not accepted.
-const GIT_READ_OPTIONS: &[&str] = &[
-    "--",
-    "--oneline",
-    "--stat",
-    "--shortstat",
-    "--numstat",
-    "--name-only",
-    "--name-status",
-    "--graph",
-    "--decorate",
-    "--no-decorate",
-    "--abbrev-commit",
-    "--no-color",
-    "--no-merges",
-    "--merges",
-    "--first-parent",
-    "--reverse",
-    "--follow",
-    "--cached",
-    "--staged",
-    "--porcelain",
-    "--short",
-    "--branch",
-    "-n",
-    "-p",
-    "-s",
+/// on the list. `-n` is accepted only when the next word is all digits.
+/// A subcommand not listed here (`status`, `diff`, `show`, `blame`, `grep`,
+/// `ls-files`, `ls-tree`, `show-ref`, `tag`, `branch`, ...) is refused: observed
+/// with real git, `ls-files` starts `core.fsmonitor` and `log` starts the gpg
+/// program of `log.showSignature` (both from `.git/config`), and
+/// `status` / `diff` / `show` / `blame` / `grep` can run `core.fsmonitor`,
+/// `diff.external` or textconv drivers or refresh the index. Hence `log` must
+/// carry `--no-show-signature`, and the diff-machinery options (`-p`,
+/// `--stat`, `--name-only`, `-S`, `-G`, `--follow`, ...) are not on the list.
+const GIT_UNRATIFIED_ALLOWLIST: &[(&str, &[&str], &[&str])] = &[
+    (
+        "log",
+        &[
+            "--no-show-signature",
+            "--oneline",
+            "--graph",
+            "--decorate",
+            "--no-decorate",
+            "--abbrev-commit",
+            "--no-color",
+            "--no-merges",
+            "--merges",
+            "--first-parent",
+            "--reverse",
+            "-n",
+            "--",
+        ],
+        &["--no-show-signature"],
+    ),
+    ("rev-parse", &["--"], &[]),
+    ("merge-base", &["--"], &[]),
+    (
+        "rev-list",
+        &[
+            "--no-merges",
+            "--merges",
+            "--first-parent",
+            "--reverse",
+            "-n",
+            "--",
+        ],
+        &[],
+    ),
+    ("cat-file", &["-p", "-t", "-s"], &[]),
 ];
+
+/// Whether the `git` words after the subcommand fit [`GIT_UNRATIFIED_ALLOWLIST`].
+fn git_args_allowed(sub: &str, args: &[String]) -> bool {
+    let Some((_, allowed, required)) = GIT_UNRATIFIED_ALLOWLIST.iter().find(|e| e.0 == sub) else {
+        return false;
+    };
+    let mut i = 0;
+    while i < args.len() {
+        let t = args[i].as_str();
+        if t.starts_with('-') {
+            if !allowed.contains(&t) {
+                return false;
+            }
+            if t == "-n" {
+                // The value must be a bare number; missing or other is undetermined.
+                match args.get(i + 1) {
+                    Some(v) if !v.is_empty() && v.chars().all(|c| c.is_ascii_digit()) => i += 1,
+                    _ => return false,
+                }
+            }
+        }
+        i += 1;
+    }
+    required.iter().all(|r| args.iter().any(|a| a == r))
+}
 
 /// A stricter read-only judgment than [`read_only_command`], used only for a
 /// call that touches a registered but unratified target (nothing there may be
@@ -1010,8 +1053,9 @@ const GIT_READ_OPTIONS: &[&str] = &[
 /// [`git_writes`] says it is not write-capable) and additionally: (a) no
 /// environment-variable assignment prefix, (b) the command word is a bare name
 /// (no `/`), (c) it is not `file` (its `-C` / `-m` options compile / load magic
-/// files), (d) every `git` word starting with `-` after the subcommand is in
-/// [`GIT_READ_OPTIONS`]. A lexical error, an expansion / glob word, an output
+/// files), (d) a `git` command is accepted only when its subcommand is in
+/// [`GIT_UNRATIFIED_ALLOWLIST`] and its options fit that entry (see
+/// [`git_args_allowed`]; an undeterminable subcommand is refused). A lexical error, an expansion / glob word, an output
 /// redirect, an unknown command or a segment without a command word is `false`
 /// (cannot be shown read-only: the restrictive side).
 pub fn read_only_for_unratified(command: &str) -> bool {
@@ -1049,12 +1093,11 @@ pub fn read_only_for_unratified(command: &str) -> bool {
                 }
             }
             // `ws[i]` is the subcommand (git_writes already required it).
-            return ws
-                .iter()
-                .skip(i + 1)
-                .map(|w| literal(w))
-                .filter(|t| t.starts_with('-'))
-                .all(|t| GIT_READ_OPTIONS.contains(&t.as_str()));
+            let Some(sub) = ws.get(i).map(|w| literal(w)) else {
+                return false;
+            };
+            let args: Vec<String> = ws.iter().skip(i + 1).map(|w| literal(w)).collect();
+            return git_args_allowed(&sub, &args);
         }
         name != "file" && READERS.contains(&name.as_str())
     })

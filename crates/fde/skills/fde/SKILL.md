@@ -161,6 +161,14 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    gate が有効なとき、未批准の間は cwd が target 内の Bash も、target の root パスを文字列で含む Bash も、
    語を解決すると target(登録ディレクトリのみ。他の worktree は見ない)に入る Bash(`../proj/x`、`rm -rf proj`、symlink 経由、
    `--out=proj/x`、`~/` で HOME が target など)も拒否される(target 内のテスト・ビルド・git コマンドも含む)。
+   ただし例外として、全 simple command が読み取り専用と判定されるときに限り、target を名指す Bash も通る
+   (`cat` / `grep` / `ls` / `head` 等と、下の許可リストの git。環境変数前置・`/` を含むコマンド名・展開語・リダイレクトは不可)。
+   git の許可リストは `log`(`--no-show-signature` が必須。`--oneline` `--graph` `--decorate` `--no-decorate` `--abbrev-commit` `--no-color` `--no-merges` `--merges` `--first-parent` `--reverse` `-n <数字>` `--` だけ)、
+   `rev-parse` / `merge-base`(`--` だけ)、`rev-list`(`--no-merges` `--merges` `--first-parent` `--reverse` `-n <数字>` `--`)、`cat-file`(`-p` `-t` `-s` だけ)。
+   `git status` `diff` `show` `blame` `grep`、diff 系オプション(`-p` `--stat` `--name-only` `-S` `-G` `--follow` 等)、`ls-files`、
+   `--no-show-signature` なしの `log` は、`.git/config` 由来の外部コマンド実行(core.fsmonitor / diff.external / textconv /
+   log.showSignature の gpg 実行)や index 更新の恐れがあるので拒否される。実 git での観測: `ls-files` が core.fsmonitor を、
+   `log` が log.showSignature を起動した。
    さらに未批准の target(または消えた target)がある間は、gate が解決できない語 — `$`・バッククォート・引用符の外のグロブ
    (`*` `?` `[`)・`{`・`~user`・閉じていない引用符 — を含む Bash は、target と無関係でも拒否される
    (判定不能は deny)。変数や置換を使わず、パスを字義どおりに書くこと。拒否を別構文で回避しない。

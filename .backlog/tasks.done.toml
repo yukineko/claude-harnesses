@@ -113494,3 +113494,343 @@ rev = "bbae23eb0f5e993661799ad458b9b20f2972aa55"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "726b5308"
+title = "fde gate: 同一コマンド内でリテラル代入した変数 (L=/tmp/x) をリダイレクト先に使うと undetermined で deny (誤検知)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '観測 2026-12-16 (fde 0.1.278)。コマンド `cd <repo> && L=/tmp/claude-1000/s/x/scratchpad; scripts/rollout-plugins.sh --plugin askroute ... > $L/ro-nongate.log 2>&1; echo nongate rc=$?; ...` が Deny。逐語: "fde: undetermined, so denied: the Bash word `$L/ro-nongate.log` contains `$` (an expansion, substitution, glob or brace, or a dangling backslash), which the fde gate cannot resolve to a path; its leading part is undetermined (absolute or relative) and it is a redirect target or an argument of a write-capable command, so it may point into the area: the fde state directory <HOME>/.fde is not writable by the model, so a word that may point into it is denied"。パスを字義どおりに書くと Allow。最小化: `L=/tmp/x; echo hi > $L/f` は未批准 target なし・ありの両方で deny (= state dir 保護側の判定。未批准 target 規則ではない)。`L=/tmp/x; ls $L` (読み取り) は allow。意図的仕様ではない: src/bashwords.rs の documented limits (alias/関数/PATH/cd/実行時計算パス) に変数代入追跡は無く、SKILL.md の「変数や置換を使わず」は未批准 target 規則の記述。別原因: 8afd63d6 (timeout wrapper) / 0ede7bde (git global option) / fc2514c5 (state path をテキストとして含む) / bfc05778 (grep --include glob) とは経路が異なり、それらの修正では直らない。修正方向: 同一コマンド内の `NAME=/abs/literal` (値に $・バッククォート・glob・brace・~user を含まない) を追跡し、`$NAME/...` を解決して通常の path 判定に流す。非リテラル代入 (L=$(...), L=$X)・未知変数・値が state dir 内を指す場合は今までどおり deny (回帰ガードはテストに ignore なしで入っている)。'
+created_at = 1797385961
+updated_at = 1797387797
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_literal_assign_redirect_fp -- --ignored"
+rev = "e4b6370232b121ea232e492bcd83bbe90083828b"
+observed_at = 1797385961
+detail = """
+exit 101: 終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.25s
+     Running tests/backlog_20261216_gate_literal_assign_redirect_fp.rs (target/debug/deps/backlog_20261216_gate_literal_assign_redirect_fp-be2140c8d231d1ba)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_literal_assign_redirect_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p fde --test backlog_20261216_gate_literal_assign_redirect_fp"
+exit = 0
+passed = 9
+rev = "5a56c017f2eb33a73b8eb131a59e45717d95f1ef"
+observed_at = 1797387795
+output_digest = "sha256:b2c6f92fcd1afbf9871ccce221005e6c6d35a7c1a52a05325a0cf5ba594a12cf"
+excerpt = """
+
+running 9 tests
+.........
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+"""
+
+[task.closure.red]
+rev = "c1c882786c337c1a777bce210d05c1799def30b6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "bfc05778"
+title = "fde gate: read-only grep with --include=*.py denied as undetermined glob while an unratified target is registered"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '2026-12-16 観測。未批准 target が登録(別セッション)された状態で、読み取り専用 grep -rn "x" --include=*.py --include=*.json scripts crates/foo が Deny。cwd も引数も target 外。逐語: "fde: undetermined, so denied: the Bash word `--include=*.py` is a glob that contains `=`, so the fde gate cannot show it stays clear of the target; registered target <別セッションの worktree> is guarded (not ratified, or its ratification cannot be determined), so the gate cannot tell whether the call touches it"。期待: 許可。修正方向: `--opt=glob` 形の語は書き込み形でないコマンド(grep 等)では glob を理由に deny しない/= の右を path 候補として判定する。'
+created_at = 1797382099
+updated_at = 1797387803
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_readonly_grep_include_glob_fp -- --ignored"
+rev = "c2cde7d91b502768c38ae03b9faef614bb7ac7fc"
+observed_at = 1797382099
+detail = """
+exit 101: ード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.42s
+     Running tests/backlog_20261216_gate_readonly_grep_include_glob_fp.rs (target/debug/deps/backlog_20261216_gate_readonly_grep_include_glob_fp-a9f2f63671dcbb49)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_readonly_grep_include_glob_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p fde --test backlog_20261216_gate_readonly_grep_include_glob_fp"
+exit = 0
+passed = 4
+rev = "5a56c017f2eb33a73b8eb131a59e45717d95f1ef"
+observed_at = 1797387802
+output_digest = "sha256:61cdfce3550538aba03efd140279351566803d014cfd2b97a402c3efa5d90d78"
+excerpt = """
+
+running 4 tests
+....
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+"""
+
+[task.closure.red]
+rev = "c1c882786c337c1a777bce210d05c1799def30b6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ccf2d449"
+title = "fde gate: heredoc body line `fde $x` denied as unresolvable fde subcommand although fde is not run"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '2026-12-16 別 agent 報告を再現。heredoc 本文の行頭が fde + $ 語のとき、fde を実行していないのに Deny。逐語: "fde: denied: the Bash command runs `fde` but its subcommand word cannot be statically resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); write the subcommand literally"。実測: 素の quoted heredoc(cat >> f <<EOF を引用付き)は Allow(t14_r2 で修正済)。Deny になる形: 引用付き <<-EOF(タブ字下げ本文/終端)、引用付き heredoc の開始行に && cmd が続く形、引用なし heredoc。期待: 許可(本文はテキスト)。修正方向: heredoc 本文の切り出しを <<- / 開始行後続の連結 / 引用なしの各形に拡張。'
+created_at = 1797382129
+updated_at = 1797387806
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp -- --ignored"
+rev = "fefd0c789db805bb67495ef40301d7add6f87e0a"
+observed_at = 1797382129
+detail = """
+exit 101: be が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.80s
+     Running tests/backlog_20261216_gate_heredoc_body_fde_word_fp.rs (target/debug/deps/backlog_20261216_gate_heredoc_body_fde_word_fp-b1266b609c139ec5)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp"
+exit = 0
+passed = 5
+rev = "5a56c017f2eb33a73b8eb131a59e45717d95f1ef"
+observed_at = 1797387804
+output_digest = "sha256:5349440b16d23bef92ecb1577fe4dfd5de4cad23132eecd99f08c990107063c4"
+excerpt = """
+
+running 5 tests
+.....
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+"""
+
+[task.closure.red]
+rev = "c1c882786c337c1a777bce210d05c1799def30b6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0ede7bde"
+title = "fde gate: git のグローバルオプション(-C/--no-pager)の後ろに $ 語があると読み取り専用 git grep/log/show を undetermined で Deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '観測 2026-12-16。コマンド: for id in b0828560 bfc05778 ccf2d449; do printf "%s main:" $id; git -C <harness repo> grep -c "$id" HEAD -- .backlog/tasks.toml 2>/dev/null || echo 0; done 。逐語 deny: "fde: undetermined, so denied: the Bash word `\"$id\"` contains `$` (an expansion, substitution, glob or brace, or a dangling backslash), which the fde gate cannot resolve to a path; its leading part is undetermined (absolute or relative) and it is a redirect target or an argument of a write-capable command, so it may point into the area: the fde state directory <home>/.fde is not writable by the model, so a word that may point into it is denied"。最小化: for ループ・2>/dev/null・パターン位置の $ 単独は原因ではない(git grep -c "$id" HEAD -- f は Allow、git -C x grep -c pattern も Allow)。決定打は git のグローバルオプション(-C <dir> / --no-pager)がサブコマンドの前にあり、かつ $ を含む語がある場合(git -C x log/show "$id" も Deny)。bfc05778(--include=*.py の glob)とは別原因。修正方向: git のグローバルオプションを読み飛ばしてサブコマンドを特定し、読み取り専用サブコマンド(grep/log/show 等)の引数は書き込み可能コマンド扱いにしない(crates/fde/src/barrier.rs:177 付近の -C 処理を調べる)。別件: この notes 自体に fde 状態ディレクトリの絶対パスを書いた backlog add が fde gate に Deny された(コマンド文字列中の言及のみで書き込みではない)。'
+created_at = 1797383656
+updated_at = 1797387808
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_git_global_opt_dollar_fp -- --ignored"
+rev = "9102b0b91019ff9664318b59ba026ce6575f3c96"
+observed_at = 1797383656
+detail = """
+exit 101:  (test "backlog_20261216_gate_git_global_opt_dollar_fp") generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_20261216_gate_git_global_opt_dollar_fp.rs (target/debug/deps/backlog_20261216_gate_git_global_opt_dollar_fp-1ad915103d363e4c)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_git_global_opt_dollar_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p fde --test backlog_20261216_gate_git_global_opt_dollar_fp"
+exit = 0
+passed = 6
+rev = "5a56c017f2eb33a73b8eb131a59e45717d95f1ef"
+observed_at = 1797387807
+output_digest = "sha256:428cdf2546b023573494fbea7123c927bdaba5eed5eb6cbc968e86e5f00d90f7"
+excerpt = """
+
+running 6 tests
+......
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+warning: function `git_C_grep_with_dollar_pattern_is_allowed` should have a snake case name
+  --> crates/fde/tests/backlog_20261216_gate_git_global_opt_dollar_fp.rs:55:4
+   |
+55 | fn git_C_grep_with_dollar_pattern_is_allowed() {
+   |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case (notice the capitalization): `git_c_grep_with_dollar_pattern_is_allowed`
+   |
+   = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: function `control_git_C_grep_without_dollar_is_allowed` should have a snake case name
+   --> crates/fde/tests/backlog_20261216_gate_git_global_opt_dollar_fp.rs:111:4
+    |
+111 | fn control_git_C_grep_without_dollar_is_allowed() {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case (notice the capitalization): `control_git_c_grep_without_dollar_is_allowed`
+
+"""
+
+[task.closure.red]
+rev = "c1c882786c337c1a777bce210d05c1799def30b6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "fc2514c5"
+title = "fde gate: Bash コマンドが state dir の絶対パスを文字列として含むだけで deny される (echo / --notes / git commit -m)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '観測日 2026-12-16。逐語: "fde: denied: the Bash command names <HOME>/.fde: the fde state directory <HOME>/.fde is not writable by the model (it holds the target config `target.toml`, the ratification, the verdict copy and the evidence ledger); only the `fde` commands and the human change it"。backlog add --notes の本文、echo、git commit -m にパス文字列があるだけで deny。再現(RED): echo / backlog add --notes / git commit -m は deny、grep -c の読み取りは既存の read-only 例外で通る。修正方向: 書き込み先(redirect 先・rm/cp/tee 等の書き込みコマンドの引数)に当たる語だけを Touch とし、quote された単なる引数文字列は対象外にする。回帰ガード control_writes_into_the_state_dir_stay_denied(> / >> / rm / cp / tee は deny のまま)を維持。テスト: crates/fde/tests/backlog_20261216_gate_state_path_in_string_fp.rs'
+created_at = 1797384371
+updated_at = 1797387812
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_state_path_in_string_fp -- --ignored"
+rev = "586f233c06f8a0071748aaff96dd75cbff574caa"
+observed_at = 1797384371
+detail = """
+exit 101: D. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.23s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/backlog_20261216_gate_state_path_in_string_fp.rs (target/debug/deps/backlog_20261216_gate_state_path_in_string_fp-4461dedaadc88a54)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_state_path_in_string_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p fde --test backlog_20261216_gate_state_path_in_string_fp"
+exit = 0
+passed = 5
+rev = "5a56c017f2eb33a73b8eb131a59e45717d95f1ef"
+observed_at = 1797387812
+output_digest = "sha256:92deb207c9256d9cc5d957350b9ab47b4e29d9298735f258edfb85bf6d0ec674"
+excerpt = """
+
+running 5 tests
+.....
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+"""
+
+[task.closure.red]
+rev = "c1c882786c337c1a777bce210d05c1799def30b6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "8afd63d6"
+title = "fde gate: timeout 等のラッパー付きコマンドの $ 語を一律 write-capable 扱いで Deny (plugin uninstall ループ)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '観測 2026-12-16: for p in fetchguard flow ship; do timeout 60 claude plugin uninstall $p@yukineko 2>&1 | tail -1; done; grep -cE ...; ls ... が Deny。逐語: "fde: undetermined, so denied: the Bash word `$p@yukineko` contains `$` (an expansion, substitution, glob or brace, or a dangling backslash), which the fde gate cannot resolve to a path; its leading part is undetermined (absolute or relative) and it is a redirect target or an argument of a write-capable command, so it may point into the area: the fde state directory <HOME>/.fde is not writable by the model, so a word that may point into it is denied"。$p 無しの 3 行展開は Allow。最小化(実測): for ループ・claude・2>&1|tail は原因でない。決定打は timeout 60 接頭辞: `claude plugin uninstall $x@yukineko` / `ls $x` / `unknowncmd $x` / `for..echo $x` は Allow、`timeout 60 ls $x` / `timeout 60 claude plugin uninstall $x` は Deny（未定義 $x でも同じ）。原因: crates/fde/src/bashwords.rs の segment_writes が WRAPPERS(sudo/doas/env/command/builtin/exec/nohup/time/nice/ionice/stdbuf/timeout)の名前を、ラップされたコマンドを見ずに無条件 write-capable 扱いにしている。0ede7bde(git_writes のグローバルオプション)・fc2514c5(state パスの文字列言及)・bfc05778(grep --include glob)とは別コードパスで、それらの修正では直らない。修正方向: ラッパー自身のオプション/オペランド(timeout DURATION、env VAR=、nice -n N 等)を読み飛ばして内側のコマンドを分類し、読み飛ばせないラッパーは従来どおり write-capable(fail-closed)。timeout 60 rm $x / tee $x は Deny のまま(回帰ガード済み)。任意の改善: for ループの字句リテラル値域の変数は解決可能だが、本件はラッパー剥がしだけで直る。'
+created_at = 1797385611
+updated_at = 1797387815
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_wrapper_dollar_fp -- --ignored"
+rev = "f8c122945588ddeb41d253a054c1348df09452ce"
+observed_at = 1797385611
+detail = """
+exit 101: test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.10s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running tests/backlog_20261216_gate_wrapper_dollar_fp.rs (target/debug/deps/backlog_20261216_gate_wrapper_dollar_fp-5dcc204ee85b1fad)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_wrapper_dollar_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -q -p fde --test backlog_20261216_gate_wrapper_dollar_fp"
+exit = 0
+passed = 6
+rev = "5a56c017f2eb33a73b8eb131a59e45717d95f1ef"
+observed_at = 1797387814
+output_digest = "sha256:78fcee838bf19125d0242cf091506279c17280e952ddda8dbc5c59b55c48a85c"
+excerpt = """
+
+running 6 tests
+......
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+
+"""
+
+[task.closure.red]
+rev = "c1c882786c337c1a777bce210d05c1799def30b6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -385,6 +385,8 @@ JSON `{"stalled", "reasons", "last_progress_at", "idle_limit_secs"}` を返し�
 
 アプリのテストには、特定の OS・環境でしか動かないものがある(例: macOS の `chflags`・Keychain、Windows のパス)。
 **回帰ガードは `kind = "guard"` と宣言する。** spec の要件に任意キー `kind = "guard"` を書くと、その要件は現 epoch の PASS が 1 件あれば完了になる(RED→GREEN でも完了)。`kind` の無い通常の要件は RED→GREEN が要り、PASS のみは未完了のまま。`guard` 以外の値は `fde begin` / `fde intake` が exit 2 で拒否する。guard に RED を記録したら、GREEN を取るまで unresolved。
+
+新しい要求が既存の guard の振る舞いを意図して変えるときは、その guard の要件に `overridden_by = ["R1"]`(変える要件 id の配列)と `override_note = "理由"`(非空)を書く。存在しない id・自己参照・guard でない要件への付与・note 欠落/空・型不正は `fde begin` / `fde intake` が exit 2 で拒否する。`fde report` と `fde deliver` の test-spec.md に表示されるだけで、guard の完了判定(PASS で完了)は変わらない。
 いつ guard にするか: 既に満たされている性質を回帰から守る要件だけ。新しい振る舞いを足す要件は通常の要件にして RED→GREEN を取る。迷ったら通常の要件にする(PASS で完了にするのは、失敗を先に確かめない分だけ証拠が弱いため)。
 `fde report` は guard 行に `回帰ガード（PASS で完了）` と出し、`fde deliver` の文書と完了レビュー entry にも guard であることを示す。
 

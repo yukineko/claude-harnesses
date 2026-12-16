@@ -160,8 +160,8 @@ pub fn report_with(
         Determination::Known(m) => m,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    let smoke_ids = match crate::kind::kinds_of(&spec.path, &spec.bytes) {
-        Determination::Known(k) => k.smokes,
+    let (smoke_ids, overrides) = match crate::kind::kinds_of(&spec.path, &spec.bytes) {
+        Determination::Known(k) => (k.smokes, k.overrides),
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
     for ((id, st), recs) in ev.states.iter().zip(&ev.records) {
@@ -220,6 +220,13 @@ pub fn report_with(
         }
         if smoke_ids.contains_key(id) {
             line.push_str(" [smoke]");
+        }
+        if let Some(o) = overrides.get(id) {
+            line.push_str(&format!(
+                "\n    guard {id} is intentionally changed by {} (overridden_by); override_note: {}",
+                o.by.join(", "),
+                o.note
+            ));
         }
         out.push_str(&line);
         out.push('\n');

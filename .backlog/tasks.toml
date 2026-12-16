@@ -158,11 +158,11 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "ST"
+notes = '観測 2026-12-16。コマンド: for id in b0828560 bfc05778 ccf2d449; do printf "%s main:" $id; git -C <harness repo> grep -c "$id" HEAD -- .backlog/tasks.toml 2>/dev/null || echo 0; done 。逐語 deny: "fde: undetermined, so denied: the Bash word `\"$id\"` contains `$` (an expansion, substitution, glob or brace, or a dangling backslash), which the fde gate cannot resolve to a path; its leading part is undetermined (absolute or relative) and it is a redirect target or an argument of a write-capable command, so it may point into the area: the fde state directory <home>/.fde is not writable by the model, so a word that may point into it is denied"。最小化: for ループ・2>/dev/null・パターン位置の $ 単独は原因ではない(git grep -c "$id" HEAD -- f は Allow、git -C x grep -c pattern も Allow)。決定打は git のグローバルオプション(-C <dir> / --no-pager)がサブコマンドの前にあり、かつ $ を含む語がある場合(git -C x log/show "$id" も Deny)。bfc05778(--include=*.py の glob)とは別原因。修正方向: git のグローバルオプションを読み飛ばしてサブコマンドを特定し、読み取り専用サブコマンド(grep/log/show 等)の引数は書き込み可能コマンド扱いにしない(crates/fde/src/barrier.rs:177 付近の -C 処理を調べる)。別件: この notes 自体に fde 状態ディレクトリの絶対パスを書いた backlog add が fde gate に Deny された(コマンド文字列中の言及のみで書き込みではない)。'
 created_at = 1797383656
-updated_at = 1797383656
+updated_at = 1797383709
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

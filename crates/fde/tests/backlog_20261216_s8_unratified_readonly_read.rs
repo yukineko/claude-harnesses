@@ -1,6 +1,6 @@
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! RED repro (defect S8, observed 2026-12-16): with a registered but unratified fde target, a
+//! Defect S8 regression (was RED, backlog; observed 2026-12-16): with a registered but unratified fde target, a
 //! read-only Bash that names the target (`git -C <target> log`, `cat <target>/x`,
 //! `grep -r foo <target>`) is denied by `fde gate`:
 //! "fde: denied: the Bash command names <target>: registered target <target> is not ratified".
@@ -9,7 +9,10 @@
 //! crates/fde/src/bashwords.rs judgment, the gate allows (exit 0) even when the command names
 //! the unratified target or the cwd is inside it. Writes, undeterminable commands and
 //! unresolvable words such as `$VAR` stay denied (exit 2); writes to the state dir stay denied.
-//! Run: `cargo test -p fde --test backlog_20261216_s8_unratified_readonly_read -- --ignored`.
+//! The git allowed form is `git -C <t> log --no-show-signature --oneline` (spec fde-s8-git R2);
+//! `log --stat` / `log --name-only` are no longer allowed and their denial is pinned in
+//! backlog_20261216_s8_git_exec_surface.rs.
+//! Run: `cargo test -p fde --test backlog_20261216_s8_unratified_readonly_read`.
 //!
 //! Does not prove: other read-only commands, compound statements, pipes, Write/Edit tools,
 //! ratified-target behavior, symlinked paths into the target.
@@ -87,7 +90,7 @@ fn readonly_commands_naming_unratified_target_are_allowed() {
         &e,
         &cwd.path,
         &[
-            format!("git -C {t} log --oneline"),
+            format!("git -C {t} log --no-show-signature --oneline"),
             format!("cat {t}/README.md"),
             format!("grep -r foo {t}"),
         ],
@@ -202,11 +205,7 @@ fn git_readonly_long_options_on_allowlist_are_allowed() {
     assert_allowed(
         &e,
         &cwd.path,
-        &[
-            format!("git -C {t} log --oneline"),
-            format!("git -C {t} log --stat"),
-            format!("git -C {t} log --name-only"),
-        ],
+        &[format!("git -C {t} log --no-show-signature --oneline")],
     );
 }
 

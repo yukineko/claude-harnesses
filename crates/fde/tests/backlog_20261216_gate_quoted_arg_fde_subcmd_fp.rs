@@ -22,7 +22,7 @@ use common::TempRepo;
 use forget2_support::*;
 
 #[test]
-#[ignore = "RED: backlog 2026-12-16 gate false positive, quoted argument mentioning an fde subcommand"]
+#[ignore = "RED(9d3aebd5): backlog 2026-12-16 gate false positive, quoted argument mentioning an fde subcommand"]
 fn backlog_add_notes_mentioning_fde_subcommand_is_not_an_invocation() {
     let fx = pending();
     let o = TempRepo::new();

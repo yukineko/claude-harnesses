@@ -11,13 +11,15 @@
 //! (cannot determine, reason on stderr) and register NOTHING. Exactly one canonical
 //! form, or no `type:` assumption at all, behaves as today.
 //!
-//! NOT proven: `fde intake` (already refuses a missing type with exit 1).
+//! `fde intake` keeps exit 1 for the prose case (regression guard below; spec A4).
 
 mod common;
+mod stage3_p8_support;
 
 use std::fs;
 
 use common::{code, show, snapshot_files, stderr, Engagement};
+use stage3_p8_support::{run, Stub, TASK};
 
 fn assumption(id: &str, statement: &str) -> String {
     format!(
@@ -37,7 +39,6 @@ fn begin(e: &Engagement) -> std::process::Output {
 }
 
 #[test]
-#[ignore = "RED(6b08f911): type: を含むが正規形でない仮定（散文）を begin が黙って通す（exit 0）。exit 2 で拒否すべき"]
 fn prose_type_assumption_makes_begin_exit_2_and_register_nothing() {
     let e = spec_with(&assumption("A1", "課題の種類は type: web として扱う。"));
     let before = snapshot_files(&e.state.path);
@@ -74,4 +75,99 @@ fn no_type_assumption_begin_succeeds() {
     let e = spec_with(&assumption("A1", "ordinary assumption without the keyword"));
     let out = begin(&e);
     assert_eq!(code(&out), Some(0), "{}", show(&out));
+}
+
+fn assert_begin_refused_registers_nothing(e: &Engagement, what: &str) {
+    let before = snapshot_files(&e.state.path);
+    let out = begin(e);
+    assert_eq!(
+        code(&out),
+        Some(2),
+        "{what}: begin must exit 2: {}",
+        show(&out)
+    );
+    assert!(
+        !stderr(&out).trim().is_empty(),
+        "{what}: the refusal must state its reason on stderr: {}",
+        show(&out)
+    );
+    assert_eq!(
+        before,
+        snapshot_files(&e.state.path),
+        "{what}: a refused begin must register nothing"
+    );
+}
+
+#[test]
+fn two_canonical_type_assumptions_make_begin_exit_2_and_register_nothing() {
+    let e = spec_with(&format!(
+        "{}{}",
+        assumption("A1", "type: web"),
+        assumption("A2", "type: new")
+    ));
+    assert_begin_refused_registers_nothing(&e, "two canonical type assumptions");
+}
+
+#[test]
+fn unknown_type_kind_makes_begin_exit_2_and_register_nothing() {
+    let e = spec_with(&assumption("A1", "type: foo"));
+    assert_begin_refused_registers_nothing(&e, "unknown kind `type: foo`");
+}
+
+#[test]
+fn canonical_plus_prose_type_assumption_makes_begin_exit_2_and_register_nothing() {
+    let e = spec_with(&format!(
+        "{}{}",
+        assumption("A1", "type: web"),
+        assumption("A2", "課題の種類は type: web として扱う。")
+    ));
+    assert_begin_refused_registers_nothing(&e, "one canonical + a prose `type:` assumption");
+}
+
+/// Regression guard (passes today, must keep passing): `fde intake` already refuses
+/// the prose assumption with exit 1 and registers/claims nothing.
+#[test]
+fn prose_type_assumption_intake_stays_exit_1_and_registers_nothing() {
+    let e = spec_with(&assumption("A1", "課題の種類は type: web として扱う。"));
+    let s = Stub::new();
+    s.next_returns(TASK);
+    let before = snapshot_files(&e.state.path);
+    let out = run(
+        &s,
+        true,
+        e.root(),
+        &e.state.path,
+        &["intake", "--task", TASK, "--spec", e.spec_str()],
+    );
+    assert_eq!(
+        code(&out),
+        Some(1),
+        "intake must stay exit 1: {}",
+        show(&out)
+    );
+    assert!(
+        !stderr(&out).trim().is_empty(),
+        "the refusal must state its reason on stderr: {}",
+        show(&out)
+    );
+    assert!(s.claimed().is_empty(), "nothing may be claimed");
+    assert_eq!(
+        before,
+        snapshot_files(&e.state.path),
+        "a refused intake must register nothing"
+    );
+}
+
+/// SKILL.md must spell out the canonical form: the whole statement is `type: <kind>`.
+#[test]
+fn fde_skill_documents_the_canonical_type_form() {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/fde/SKILL.md");
+    let md = fs::read_to_string(&p).unwrap_or_else(|e| panic!("{} must exist: {e}", p.display()));
+    let ok = md
+        .lines()
+        .any(|l| l.contains("正規形") && l.contains("type: web") && l.contains("statement 全体"));
+    assert!(
+        ok,
+        "skills/fde/SKILL.md must name the 正規形 (statement 全体が `type: <kind>`) with an example such as `type: web` on one line"
+    );
 }

@@ -43,19 +43,19 @@ fn assert_allow(cmd: &str) {
 }
 
 #[test]
-#[ignore = "RED: backlog (id pending) <<-'EOF' heredoc body line `fde $x` is denied as an unresolvable fde subcommand"]
+#[ignore = "RED(ccf2d449): backlog <<-'EOF' heredoc body line `fde $x` is denied as an unresolvable fde subcommand"]
 fn dash_quoted_heredoc_body_fde_word_is_text() {
     assert_allow("cat > f.rs <<-'EOF'\n\tfde $x\n\tEOF");
 }
 
 #[test]
-#[ignore = "RED: backlog (id pending) <<'EOF' && cmd heredoc body line `fde $y` is denied as an unresolvable fde subcommand"]
+#[ignore = "RED(ccf2d449): backlog <<'EOF' && cmd heredoc body line `fde $y` is denied as an unresolvable fde subcommand"]
 fn chained_opener_heredoc_body_fde_word_is_text() {
     assert_allow("cat >> a.rs <<'EOF' && cargo test\nfde $y\nEOF");
 }
 
 #[test]
-#[ignore = "RED: backlog (id pending) unquoted <<EOF heredoc body line `fde $x` is denied as an unresolvable fde subcommand"]
+#[ignore = "RED(ccf2d449): backlog unquoted <<EOF heredoc body line `fde $x` is denied as an unresolvable fde subcommand"]
 fn unquoted_heredoc_body_fde_word_is_text() {
     assert_allow("cat > f.rs <<EOF\n  fde $x\nEOF");
 }

@@ -314,3 +314,31 @@ exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Fail
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
      Running tests/backlog_20261216_baseline_tap_format.rs (target/debug/deps/backlog_20261216_baseline_tap_format-e99eb307db69e60d)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_baseline_tap_format`"""
+
+[[task]]
+id = "977d3580"
+title = "fde report: smoke 要求が満たされたとき 起動確認: 行が出ない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。DoD-C1 再走 run2 の逐語: 起動確認: で始まる行は出なかった。type: web は仮定として列挙され R5 に [smoke] 印、RED→GREEN が記録されているが、起動確認を示す専用の行が無く、満たされたことが間接的にしか読めない。期待: 起動確認: 満たした (R<id> の GREEN) の行を出す。未達・未要求・人間が外した場合の既存表示は変えない。"
+created_at = 1797399708
+updated_at = 1797399708
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_smoke_started_line -- --ignored"
+rev = "6d996f40f46a0c677e94c5736ebc15457ecdaa42"
+observed_at = 1797399708
+detail = """
+exit 101: run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
+     Running tests/backlog_20261216_smoke_started_line.rs (target/debug/deps/backlog_20261216_smoke_started_line-fbd30387fb19a382)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_smoke_started_line`"""

@@ -258,3 +258,31 @@ exit 101: 退（同時 rustc 数 1・scope なし）: systemd-run で scope を�
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.82s
      Running tests/t11_r2_completion.rs (target/debug/deps/t11_r2_completion-91a5dd56004ebc19)
 error: test failed, to rerun pass `-p fde --test t11_r2_completion`"""
+
+[[task]]
+id = "9d3aebd5"
+title = "fde gate: Bash の引用引数テキストが fde サブコマンド名を含むだけで実呼び出しとみなされ deny される (backlog add --notes)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde,false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。backlog の add に渡す notes 引数（引用符内のテキスト）に fde の drop 系サブコマンド名（forget）を含めると、fde gate が実際の呼び出しとみなして拒否した。逐語: 「fde: denied: the Bash command invokes `fde forget`, which is human-only ...」。実行されるのは backlog であって fde ではない。既存の関連（heredoc 本文 ccf2d449、state path 文字列 fc2514c5、echo の引用文字列 backlog_20261212_gate_forget_worktree_and_text）とは形が異なる（未知コマンドの引用引数）。再現: crates/fde/tests/backlog_20261216_gate_quoted_arg_fde_subcmd_fp.rs（cwd=別プロジェクトでも FAIL を確認）。回避の迂回はしていない。"
+created_at = 1797403203
+updated_at = 1797403203
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_quoted_arg_fde_subcmd_fp -- --ignored"
+rev = "30ccc79063ee6ffac33428592624ece5f6542279"
+observed_at = 1797403203
+detail = """
+exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.46s
+     Running tests/backlog_20261216_gate_quoted_arg_fde_subcmd_fp.rs (target/debug/deps/backlog_20261216_gate_quoted_arg_fde_subcmd_fp-8a5abcbca03b4316)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_quoted_arg_fde_subcmd_fp`"""

@@ -289,3 +289,31 @@ exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Fail
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
      Running tests/backlog_20261216_deny_text_delegated.rs (target/debug/deps/backlog_20261216_deny_text_delegated-c75c3bb552231f7a)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_deny_text_delegated`"""
+
+[[task]]
+id = "d2c40073"
+title = "fde ingest check: 引用行の書式（質問行の直下かつ行頭）が SKILL.md にも --help にも無い"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '観測日 2026-12-16、DoD-C1 run-log A1。questions.md の引用行をインデントして書くと stderr 逐語 fde ingest: questions: question "...": no quote で exit 1。引用行は質問行の直下かつ行頭が必須だがどこにも書かれず、no quote は書式違反と引用欠落を区別しない。期待: SKILL.md と ingest check --help に書式を明記。repro: crates/fde/tests/backlog_20261216_ingest_quote_format.rs'
+created_at = 1797397128
+updated_at = 1797397128
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --features test-grant-dir --test backlog_20261216_ingest_quote_format -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397128
+detail = """
+exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running tests/backlog_20261216_ingest_quote_format.rs (target/debug/deps/backlog_20261216_ingest_quote_format-57a1fa6f2ecf7006)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_ingest_quote_format`"""

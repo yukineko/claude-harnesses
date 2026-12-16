@@ -87,3 +87,32 @@ exit 101: 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 19.96s
      Running tests/backlog_20261216_plugin_root_bin_not_system_path_fp.rs (target/debug/deps/backlog_20261216_plugin_root_bin_not_system_path_fp-75d2e5b310997a71)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp`"""
+
+[[task]]
+id = "bfc05778"
+title = "fde gate: read-only grep with --include=*.py denied as undetermined glob while an unratified target is registered"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '2026-12-16 観測。未批准 target が登録(別セッション)された状態で、読み取り専用 grep -rn "x" --include=*.py --include=*.json scripts crates/foo が Deny。cwd も引数も target 外。逐語: "fde: undetermined, so denied: the Bash word `--include=*.py` is a glob that contains `=`, so the fde gate cannot show it stays clear of the target; registered target <別セッションの worktree> is guarded (not ratified, or its ratification cannot be determined), so the gate cannot tell whether the call touches it"。期待: 許可。修正方向: `--opt=glob` 形の語は書き込み形でないコマンド(grep 等)では glob を理由に deny しない/= の右を path 候補として判定する。'
+created_at = 1797382099
+updated_at = 1797382099
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_readonly_grep_include_glob_fp -- --ignored"
+rev = "c2cde7d91b502768c38ae03b9faef614bb7ac7fc"
+observed_at = 1797382099
+detail = """
+exit 101: ード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.42s
+     Running tests/backlog_20261216_gate_readonly_grep_include_glob_fp.rs (target/debug/deps/backlog_20261216_gate_readonly_grep_include_glob_fp-a9f2f63671dcbb49)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_readonly_grep_include_glob_fp`"""

@@ -233,3 +233,31 @@ exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Fail
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
      Running tests/backlog_20261216_s5_type_prose_begin.rs (target/debug/deps/backlog_20261216_s5_type_prose_begin-521263d8c5933d11)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_s5_type_prose_begin`"""
+
+[[task]]
+id = "6d3ee990"
+title = "fde ratify: 指紋が 1 つも変わらない再批准で全証跡が失効するのに無出力・無警告 (S6)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16、DoD-C1 run-log 詰まり S6。仮定を足しただけの再批准で要件の指紋が 1 つも変わらないと、RED を含む全証跡 12 件が「ignored: 12 record(s) from an earlier ratification」に外れ、fde run next が全要件 red に戻ったが、ratify は成功時に何も出力せず警告もない。期待: 成功時に要件ごとの分類（changed / unchanged carried over / dropped）を stdout に出し、全証跡が外れるときは fde: warning: 行で件数と理由を出す（引き継ぎ規則は変えない）。repro: crates/fde/tests/backlog_20261216_s6_reratify_silent.rs"
+created_at = 1797397116
+updated_at = 1797397116
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --features test-grant-dir --test backlog_20261216_s6_reratify_silent -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397116
+detail = """
+exit 101: run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.92s
+     Running tests/backlog_20261216_s6_reratify_silent.rs (target/debug/deps/backlog_20261216_s6_reratify_silent-72417ac0d455b2fe)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_s6_reratify_silent`"""

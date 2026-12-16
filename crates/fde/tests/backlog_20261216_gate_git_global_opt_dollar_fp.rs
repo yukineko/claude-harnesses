@@ -52,7 +52,6 @@ fn unratified() -> Engagement {
 }
 
 #[test]
-#[ignore = "RED(0ede7bde): read-only git with a global option (-C/--no-pager) and a `$` word is denied as undetermined path"]
 fn git_C_grep_with_dollar_pattern_is_allowed() {
     let e = unratified();
     let cwd = TempPlace::new("fde-gitdl-cwd-");
@@ -67,7 +66,6 @@ fn git_C_grep_with_dollar_pattern_is_allowed() {
 }
 
 #[test]
-#[ignore = "RED(0ede7bde): read-only git with a global option (-C/--no-pager) and a `$` word is denied as undetermined path"]
 fn git_no_pager_grep_with_dollar_pattern_is_allowed() {
     let e = unratified();
     let cwd = TempPlace::new("fde-gitdl-cwd-");
@@ -82,7 +80,6 @@ fn git_no_pager_grep_with_dollar_pattern_is_allowed() {
 }
 
 #[test]
-#[ignore = "RED(0ede7bde): read-only git with a global option (-C/--no-pager) and a `$` word is denied as undetermined path"]
 fn observed_for_loop_command_is_allowed() {
     let e = unratified();
     let cwd = TempPlace::new("fde-gitdl-cwd-");

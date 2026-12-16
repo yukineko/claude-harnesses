@@ -113,6 +113,22 @@ fn read_delim(chars: &[char], mut i: usize, dash: bool) -> Option<(Pending, usiz
 /// `command` with the bodies (and terminator lines) of quoted here-documents
 /// removed. See the module doc for what is deliberately left in.
 pub fn strip_quoted_bodies(command: &str) -> String {
+    strip_bodies(command, false)
+}
+
+/// Like [`strip_quoted_bodies`], and additionally removes the body of an
+/// unquoted here-document that contains no command substitution (`$(` or a
+/// backtick anywhere in it): the shell expands such a body but cannot run
+/// anything from it, so its words are text. An unquoted body with `$(`, `` ` ``
+/// (including the arithmetic `$((`) is kept, so what it could execute is still
+/// seen. Used by the `fde` subcommand check (R2 of fde-gate-fp), where a body
+/// line such as `fde $x` is data; the path-word check keeps using
+/// [`strip_quoted_bodies`].
+pub fn strip_inert_bodies(command: &str) -> String {
+    strip_bodies(command, true)
+}
+
+fn strip_bodies(command: &str, inert_unquoted: bool) -> String {
     let chars: Vec<char> = command.chars().collect();
     let mut out = String::with_capacity(command.len());
     let mut pending: Vec<Pending> = Vec::new();
@@ -221,7 +237,12 @@ pub fn strip_quoted_bodies(command: &str) -> String {
                         }
                         ls = le + 1;
                     }
-                    let strip = p.quoted && !skip;
+                    let inert = inert_unquoted
+                        && found.is_some_and(|(ls, _)| {
+                            let body = &chars[i..ls];
+                            !body.contains(&'`') && !body.windows(2).any(|w| w == ['$', '('])
+                        });
+                    let strip = (p.quoted || inert) && !skip;
                     match found {
                         Some((_, next)) => {
                             if !strip {

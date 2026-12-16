@@ -56,7 +56,6 @@ fn unratified() -> Engagement {
 }
 
 #[test]
-#[ignore = "RED(8afd63d6): a wrapper (timeout N) before a read-only/unknown command makes its `$` word a write-capable argument and is denied"]
 fn timeout_wrapped_readonly_with_dollar_is_allowed() {
     let e = unratified();
     let cwd = TempPlace::new("fde-wrapdl-cwd-");
@@ -71,7 +70,6 @@ fn timeout_wrapped_readonly_with_dollar_is_allowed() {
 }
 
 #[test]
-#[ignore = "RED(8afd63d6): a wrapper (timeout N) before a read-only/unknown command makes its `$` word a write-capable argument and is denied"]
 fn observed_for_loop_with_timeout_claude_is_allowed() {
     let e = unratified();
     let cwd = TempPlace::new("fde-wrapdl-cwd-");

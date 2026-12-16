@@ -118,6 +118,7 @@ mod state;
 mod stop_gate;
 mod stop_intent;
 mod target;
+mod textwords;
 mod wait;
 
 use std::io::Write;

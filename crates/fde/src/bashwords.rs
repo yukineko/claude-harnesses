@@ -14,7 +14,10 @@
 //!   `$` or backtick, an unquoted `{`, an unsafe glob (an unquoted `*`, `?` or
 //!   `[` in a word that is absolute, `~`-leading, has `..`, `=`, or a
 //!   dot-leading glob component; a safe one becomes [`WordPath::Glob`], which
-//!   the gate expands in the cwd), ends in a dangling
+//!   the gate expands in the cwd. The `=` rule does not apply to an
+//!   `--opt=glob` argument of a command shown read-only: there the whole word
+//!   and the part after the first `=` are each judged by the other rules),
+//!   ends in a dangling
 //!   unquoted backslash, or starts with an unquoted `~` not followed by `/` or
 //!   the end of the word (`~user`). A leading `~` / `~/` expands to `$HOME`;
 //!   with `HOME` unset or empty the word is unresolvable.
@@ -111,6 +114,9 @@ pub enum WordPath {
 pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     // fde-t14 R2: quoted here-document bodies are data, not words.
     let stripped = crate::heredoc::strip_quoted_bodies(command);
+    // R6 of the gate false-positive fixes: a same-command `NAME=/literal;` statement lets
+    // later `$NAME` uses resolve; see [`substitute_literal_assignments`].
+    let stripped = substitute_literal_assignments(&stripped);
     let words = match lex(&stripped) {
         Ok(w) => w,
         Err(partial) => {
@@ -167,8 +173,10 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
             continue;
         }
         if w.glob {
-            out.push(match shell_state_word(&words) {
-                Some(what) => WordPath::Unresolvable {
+            let read_only_arg =
+                w.redir == Redir::None && writes.get(&w.seg).copied() == Some(false);
+            match shell_state_word(&words) {
+                Some(what) => out.push(WordPath::Unresolvable {
                     prefixes: Vec::new(),
                     write: false,
                     kind: Unres::CwdGlob,
@@ -178,9 +186,9 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
                          show it stays clear of the target",
                         w.spelled
                     ),
-                },
-                None => glob_word(w),
-            });
+                }),
+                None => out.extend(glob_paths(w, read_only_arg, home)),
+            }
             continue;
         }
         let mut candidates: Vec<&[(char, bool)]> = vec![&w.chars];
@@ -274,29 +282,35 @@ fn has_inexact_class(chars: &[(char, bool)]) -> bool {
 
 /// Classify a word that has an unquoted glob character: a safe relative glob
 /// ([`WordPath::Glob`]) or `Unresolvable`. Safe means: not absolute, not
-/// `~`-leading, no `..` component, no unquoted `=` (an option value could hide
+/// `~`-leading, no `..` component, no unquoted `=` (unless `allow_eq`; an option value could hide
 /// an absolute path), and no glob component starting with `.` (bash may let
 /// `.*` match `..`).
-fn glob_word(w: &Word) -> WordPath {
+///
+/// `chars` is the glob text to judge (the whole word, or the value part of an
+/// `--opt=value` word); `spelled` is the word as the user wrote it (messages
+/// and the resulting [`WordPath`]). `allow_eq` is only set for the whole-word
+/// candidate of a read-only `--opt=glob` word (R1): the `=` is then not by
+/// itself a reason to give up, because the value part is judged separately as
+/// its own candidate.
+fn glob_word(spelled: &str, chars: &[(char, bool)], allow_eq: bool) -> WordPath {
     let no = |what: &str, kind: Unres| WordPath::Unresolvable {
         prefixes: Vec::new(),
         write: false,
         kind,
         why: format!(
-            "the Bash word `{}` is a glob that {what}, so the fde gate cannot show it stays \
-             clear of the target",
-            w.spelled
+            "the Bash word `{spelled}` is a glob that {what}, so the fde gate cannot show it \
+             stays clear of the target"
         ),
     };
     let bad_component =
         |comp: &str, comp_glob: bool| comp == ".." || (comp_glob && comp.starts_with('.'));
-    if matches!(w.chars.first(), Some(&('/', _)) | Some(&('~', false))) {
+    if matches!(chars.first(), Some(&('/', _)) | Some(&('~', false))) {
         return no("is absolute or starts with `~`", Unres::Escaping);
     }
-    if w.chars.iter().any(|&(c, q)| c == '=' && !q) {
+    if !allow_eq && chars.iter().any(|&(c, q)| c == '=' && !q) {
         return no("contains `=`", Unres::Escaping);
     }
-    if has_inexact_class(&w.chars) {
+    if has_inexact_class(chars) {
         return no(
             "has a bracket class the gate cannot expand exactly",
             Unres::CwdGlob,
@@ -305,7 +319,7 @@ fn glob_word(w: &Word) -> WordPath {
     let mut pattern = String::new();
     let mut comp = String::new();
     let mut comp_glob = false;
-    for &(c, q) in &w.chars {
+    for &(c, q) in chars {
         if c == '/' {
             if bad_component(&comp, comp_glob) {
                 return no("has a `..` or dot-leading glob component", Unres::Escaping);
@@ -328,9 +342,54 @@ fn glob_word(w: &Word) -> WordPath {
         return no("has a `..` or dot-leading glob component", Unres::Escaping);
     }
     WordPath::Glob {
-        spelled: w.spelled.clone(),
+        spelled: spelled.to_string(),
         pattern,
     }
+}
+
+/// The path candidates of a glob word. Normally just [`glob_word`] of the whole
+/// word, which gives up on an unquoted `=` (R1 before this change: every
+/// `--include=*.py` was undetermined). For an `--opt=value` word of a command
+/// that is shown read-only (`read_only_arg`: the segment is not write-capable
+/// and the word is not a redirect target) the whole word is judged as a
+/// cwd-relative glob and the part after the first `=` as a further candidate
+/// (a glob judged by the same rules, so an absolute / `~` / `..` / dot-leading
+/// value stays undetermined; a value without a glob character is a literal
+/// path judged like any other). For a write-capable command, a redirect target
+/// or a word with no usable split the `=` still makes it undetermined.
+fn glob_paths(w: &Word, read_only_arg: bool, home: Option<&str>) -> Vec<WordPath> {
+    let eq = w
+        .chars
+        .iter()
+        .skip(1)
+        .position(|&(c, q)| c == '=' && !q)
+        .map(|k| k + 1);
+    let Some(k) = eq.filter(|_| read_only_arg) else {
+        return vec![glob_word(&w.spelled, &w.chars, false)];
+    };
+    let mut out = vec![glob_word(&w.spelled, &w.chars, true)];
+    let value = &w.chars[k + 1..];
+    if value.iter().any(|&(c, q)| !q && "*?[".contains(c)) {
+        out.push(glob_word(&w.spelled, value, false));
+    } else {
+        match expand_tilde(value, home) {
+            Ok(p) if p.is_empty() => {}
+            Ok(path) => out.push(WordPath::Literal {
+                spelled: w.spelled.clone(),
+                path,
+            }),
+            Err(why) => out.push(WordPath::Unresolvable {
+                prefixes: Vec::new(),
+                write: false,
+                kind: Unres::Escaping,
+                why: format!(
+                    "the Bash word `{}` {why}, so the fde gate cannot resolve it to a path",
+                    w.spelled
+                ),
+            }),
+        }
+    }
+    out
 }
 
 /// The literal text of `chars`, with a leading unquoted `~` / `~/` expanded
@@ -390,8 +449,9 @@ fn fixed_prefixes(w: &Word, home: Option<&str>) -> Vec<String> {
     out
 }
 
-/// Commands that run another command, so their arguments cannot be told to
-/// be read-only.
+/// Commands that run another command. Treated as write-capable, except that
+/// `timeout` / `nice` / `time` in the shapes [`peel_wrapper`] recognizes are
+/// classified by the command they wrap ([`command_writes`]).
 const WRAPPERS: &[&str] = &[
     "sudo", "doas", "env", "command", "builtin", "exec", "nohup", "time", "nice", "ionice",
     "stdbuf", "timeout",
@@ -442,38 +502,318 @@ fn segment_writes(words: &[Word]) -> std::collections::HashMap<usize, bool> {
             w.expansion.is_none() && (is_assign(w) || KEYWORDS.contains(&literal(w).as_str()))
         });
         let Some(cmd) = rest.next() else { continue };
-        let write = if cmd.expansion.is_some() {
-            true
-        } else {
-            let lit = literal(cmd);
-            let name = lit.rsplit('/').next().unwrap_or("");
-            if WRAPPERS.contains(&name) || WRITERS.contains(&name) {
-                true
-            } else if name == "git" {
-                git_writes(rest.collect())
-            } else if name == "sed" || name == "gsed" {
-                rest.any(|w| {
-                    let t = literal(w);
-                    t.starts_with("--in-place")
-                        || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
-                })
-            } else {
-                false
-            }
-        };
+        let write = command_writes(cmd, rest.collect());
         out.insert(seg, write);
     }
     out
 }
 
+/// Statement keywords whose presence turns [`substitute_literal_assignments`] off:
+/// an assignment inside a conditional or a loop may not have run.
+const COMPOUND_KEYWORDS: &[&str] = &[
+    "if", "then", "else", "elif", "fi", "while", "until", "for", "do", "done", "case", "esac",
+    "select", "function",
+];
+
+/// Characters a substitutable assignment value may consist of. No whitespace,
+/// glob character, quote, backslash, `$`, backtick, `~`, `{` or operator, so
+/// putting the value into the command text cannot change how the shell splits,
+/// expands or globs the word it lands in.
+fn is_plain_value_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || "_./:@%+,=-".contains(c)
+}
+
+/// R6: the command text with later `$NAME` / `${NAME}` uses replaced by
+/// `value` for a *standalone literal assignment statement* `NAME=value` (the
+/// whole statement, not a prefix assignment of another command), so
+/// `L=/tmp/x; echo hi > $L/f` is judged as `... > /tmp/x/f`.
+///
+/// Restrictive by construction; any doubt returns `command` unchanged (the `$`
+/// word is then unresolvable as before):
+/// * the text has a `(`, `)`, backtick, an unquoted `#` word start, a compound
+///   keyword ([`COMPOUND_KEYWORDS`]) or an unterminated quote;
+/// * statements are split on unquoted `;`, newline, `&&` and `||` only; the
+///   assignment must be the whole statement, follow the start, `;`, newline or
+///   `&&` (not `||`), and have a non-empty value of [`is_plain_value_char`]
+///   characters (bare, `'..'` or `".."`);
+/// * the identifier NAME may occur nowhere else than in that one assignment and
+///   in plain `$NAME` / `${NAME}` uses (a reassignment, `for NAME`, `read NAME`,
+///   `export NAME`, `${NAME:-x}`, `NAME+=`, a prefix assignment all switch it
+///   off for NAME);
+/// * only uses after the assignment statement are replaced.
+///
+/// Known limit: after `&&` the assignment runs only if the earlier command
+/// succeeds; if it does not, `$NAME` takes whatever the environment had.
+fn substitute_literal_assignments(command: &str) -> String {
+    let bail = || command.to_string();
+    if command.contains(['(', ')', '`']) {
+        return bail();
+    }
+    let chars: Vec<char> = command.chars().collect();
+    // Statements: (start, end, may_follow_assignment_start).
+    let mut stmts: Vec<(usize, usize, bool)> = Vec::new();
+    let (mut start, mut ok_before) = (0usize, true);
+    let mut i = 0usize;
+    let mut word_start = true;
+    while i < chars.len() {
+        let c = chars[i];
+        match c {
+            '\\' => {
+                i += 2;
+                word_start = false;
+                continue;
+            }
+            '\'' | '"' => {
+                i += 1;
+                while i < chars.len() && chars[i] != c {
+                    if c == '"' && chars[i] == '\\' {
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                if i >= chars.len() {
+                    return bail();
+                }
+                i += 1;
+                word_start = false;
+                continue;
+            }
+            '#' if word_start => return bail(),
+            ';' | '\n' => {
+                stmts.push((start, i, ok_before));
+                start = i + 1;
+                ok_before = true;
+                word_start = true;
+                i += 1;
+                continue;
+            }
+            '&' | '|' if chars.get(i + 1) == Some(&c) => {
+                stmts.push((start, i, ok_before));
+                start = i + 2;
+                ok_before = c == '&';
+                word_start = true;
+                i += 2;
+                continue;
+            }
+            _ => {}
+        }
+        word_start = c.is_whitespace() || "&|<>".contains(c);
+        i += 1;
+    }
+    stmts.push((start, chars.len(), ok_before));
+    if command
+        .split(|c: char| c.is_whitespace() || ";&|".contains(c))
+        .any(|w| COMPOUND_KEYWORDS.contains(&w))
+    {
+        return bail();
+    }
+    let is_word_char = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    // (name, value, statement start, statement end)
+    let mut assigns: Vec<(String, String, usize, usize)> = Vec::new();
+    for &(a, b, ok) in &stmts {
+        if !ok {
+            continue;
+        }
+        let text: String = chars[a..b].iter().collect();
+        let t = text.trim();
+        let Some((name, raw)) = t.split_once('=') else {
+            continue;
+        };
+        let mut nc = name.chars();
+        if !nc
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            || !nc.all(is_word_char)
+        {
+            continue;
+        }
+        let value = match raw.chars().next() {
+            Some(q @ ('\'' | '"')) if raw.len() >= 2 && raw.ends_with(q) => &raw[1..raw.len() - 1],
+            _ => raw,
+        };
+        if value.is_empty() || !value.chars().all(is_plain_value_char) {
+            continue;
+        }
+        assigns.push((name.to_string(), value.to_string(), a, b));
+    }
+    // Replacements: (from, to, value) in char offsets.
+    let mut reps: Vec<(usize, usize, String)> = Vec::new();
+    for (name, value, a_start, a_end) in &assigns {
+        let n: Vec<char> = name.chars().collect();
+        let mut uses: Vec<(usize, usize)> = Vec::new();
+        let (mut assign_seen, mut other) = (0usize, false);
+        let mut j = 0usize;
+        while j + n.len() <= chars.len() {
+            let boundary_ok = (j == 0 || !is_word_char(chars[j - 1]))
+                && chars.get(j + n.len()).is_none_or(|&c| !is_word_char(c));
+            if chars[j..j + n.len()] != n[..] || !boundary_ok {
+                j += 1;
+                continue;
+            }
+            let after = chars.get(j + n.len()).copied();
+            if j >= 1 && chars[j - 1] == '$' {
+                uses.push((j - 1, j + n.len()));
+            } else if j >= 2 && chars[j - 1] == '{' && chars[j - 2] == '$' && after == Some('}') {
+                uses.push((j - 2, j + n.len() + 1));
+            } else if after == Some('=') && j >= *a_start && j < *a_end {
+                assign_seen += 1;
+            } else {
+                other = true;
+            }
+            j += n.len();
+        }
+        if other || assign_seen != 1 {
+            continue;
+        }
+        for (from, to) in uses {
+            if from >= *a_end {
+                reps.push((from, to, value.clone()));
+            }
+        }
+    }
+    if reps.is_empty() {
+        return bail();
+    }
+    reps.sort_by_key(|r| r.0);
+    let mut out = String::new();
+    let mut at = 0usize;
+    for (from, to, v) in reps {
+        if from < at {
+            return bail();
+        }
+        out.extend(&chars[at..from]);
+        out.push_str(&v);
+        at = to;
+    }
+    out.extend(&chars[at..]);
+    out
+}
+
+/// Whether the command whose program word is `cmd` (arguments `rest`) is
+/// write-capable: see [`WRITERS`], [`WRAPPERS`], [`git_writes`] and `sed`. An
+/// unresolvable program word is write-capable. A wrapper is peeled (its own
+/// options and operands skipped, then the wrapped command classified the same
+/// way) only for `timeout`, `nice` and `time` in the option shapes listed in
+/// [`peel_wrapper`]; every other wrapper, and any wrapper form not
+/// recognized, is write-capable (restrictive side: the wrapped command
+/// cannot be shown read-only).
+fn command_writes(cmd: &Word, rest: Vec<&Word>) -> bool {
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    if cmd.expansion.is_some() {
+        return true;
+    }
+    let lit = literal(cmd);
+    let name = lit.rsplit('/').next().unwrap_or("");
+    if WRAPPERS.contains(&name) {
+        return match peel_wrapper(name, &rest) {
+            Some((inner, inner_rest)) => command_writes(inner, inner_rest.to_vec()),
+            None => true,
+        };
+    }
+    if WRITERS.contains(&name) {
+        true
+    } else if name == "git" {
+        git_writes(rest)
+    } else if name == "sed" || name == "gsed" {
+        rest.iter().any(|w| {
+            let t = literal(w);
+            t.starts_with("--in-place")
+                || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
+        })
+    } else {
+        false
+    }
+}
+
+/// The wrapped command of a `timeout` / `nice` / `time` invocation (`args` =
+/// the words after the wrapper): `(program word, its arguments)`. `None` when
+/// the wrapper is another one, an option / operand is not one of the shapes
+/// below, a skipped word has an expansion or glob, or there is no wrapped
+/// command. Recognized: `timeout [-v|--verbose|--foreground|--preserve-status]
+/// [-s SIG|--signal=SIG|--signal SIG] [-k DUR|--kill-after=DUR|--kill-after DUR]
+/// DURATION CMD...`; `nice [-n N|--adjustment=N|-N] CMD...`; `time [-p] CMD...`.
+fn peel_wrapper<'a>(name: &str, args: &'a [&'a Word]) -> Option<(&'a Word, &'a [&'a Word])> {
+    let lit = |w: &Word| -> Option<String> {
+        (w.expansion.is_none() && !w.glob).then(|| w.chars.iter().map(|&(c, _)| c).collect())
+    };
+    let mut i = 0;
+    match name {
+        "timeout" => {
+            loop {
+                let t = lit(args.get(i)?)?;
+                match t.as_str() {
+                    "-v" | "--verbose" | "--foreground" | "--preserve-status" => i += 1,
+                    "-s" | "--signal" | "-k" | "--kill-after" => {
+                        lit(args.get(i + 1)?)?;
+                        i += 2;
+                    }
+                    t if t.starts_with("--signal=") || t.starts_with("--kill-after=") => i += 1,
+                    t if t.starts_with('-') => return None,
+                    _ => break,
+                }
+            }
+            // The DURATION operand.
+            lit(args.get(i)?)?;
+            i += 1;
+        }
+        "nice" => loop {
+            let t = lit(args.get(i)?)?;
+            match t.as_str() {
+                "-n" | "--adjustment" => {
+                    lit(args.get(i + 1)?)?;
+                    i += 2;
+                }
+                t if t.starts_with("--adjustment=") => i += 1,
+                t if t.len() > 1
+                    && t.starts_with('-')
+                    && t[1..].chars().all(|c| c.is_ascii_digit()) =>
+                {
+                    i += 1
+                }
+                t if t.starts_with('-') => return None,
+                _ => break,
+            }
+        },
+        "time" => {
+            if lit(args.get(i)?)? == "-p" {
+                i += 1;
+            }
+        }
+        _ => return None,
+    }
+    let inner = *args.get(i)?;
+    Some((inner, &args[i + 1..]))
+}
+
 /// Whether a `git` invocation (`args` = the words after `git`) is
-/// write-capable. Only an allowlist of read subcommands is read-only; a
-/// leading option (`-C`, `-c`, `--git-dir`, ...), a subcommand word that
-/// cannot be resolved, a subcommand not listed, and read subcommands given an
-/// output / pager-exec option are all treated as write-capable (restrictive
-/// side: the form cannot be shown read-only).
+/// write-capable. Only an allowlist of read subcommands is read-only. Before
+/// the subcommand, only two global options are skipped: `--no-pager` and
+/// `-C <path>` where the path word is a literal (no expansion / glob; the
+/// path itself is still judged as a path word). Any other leading option
+/// (`-c`, `--git-dir`, `--work-tree`, `-p`, ...), a `-C` without a literal
+/// path, a subcommand word that cannot be resolved, a subcommand not listed,
+/// and read subcommands given an output / pager-exec option are all treated as
+/// write-capable (restrictive side: the form cannot be shown read-only).
 fn git_writes(args: Vec<&Word>) -> bool {
     let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let mut args = args.as_slice();
+    loop {
+        match args {
+            [first, rest @ ..] if first.expansion.is_none() && !first.glob => {
+                match literal(first).as_str() {
+                    "--no-pager" => args = rest,
+                    "-C" => match rest.split_first() {
+                        Some((path, after)) if path.expansion.is_none() && !path.glob => {
+                            args = after;
+                        }
+                        _ => return true,
+                    },
+                    _ => break,
+                }
+            }
+            _ => break,
+        }
+    }
     let Some((sub, rest)) = args.split_first() else {
         return true;
     };

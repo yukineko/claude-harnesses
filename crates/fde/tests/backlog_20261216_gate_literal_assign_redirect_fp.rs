@@ -83,7 +83,6 @@ fn unratified() -> Engagement {
 }
 
 #[test]
-#[ignore = "RED(726b5308): a same-command literal assignment `L=/tmp/x` used as `> $L/f` is denied as an undetermined path (no target registered)"]
 fn literal_assign_then_redirect_is_allowed_without_target() {
     let home = TempPlace::new("fde-assign-home-");
     let cwd = TempPlace::new("fde-assign-cwd-");
@@ -98,7 +97,6 @@ fn literal_assign_then_redirect_is_allowed_without_target() {
 }
 
 #[test]
-#[ignore = "RED(726b5308): a same-command literal assignment `L=/tmp/x` used as `> $L/f` is denied as an undetermined path (unratified target)"]
 fn literal_assign_then_redirect_is_allowed_with_unratified_target() {
     let e = unratified();
     let cwd = TempPlace::new("fde-assign-cwd-");

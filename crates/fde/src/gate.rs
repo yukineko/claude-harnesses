@@ -428,6 +428,12 @@ fn canonical_lenient_depth(p: &Path, depth: usize) -> Determination<PathBuf> {
 struct Area {
     canonical: Vec<PathBuf>,
     spelled: Vec<PathBuf>,
+    /// The area's path may appear as quoted text in an argument of a
+    /// text-only program (`echo`, `printf`, `backlog`, `git commit`) without
+    /// that alone being a [`Touch::Hit`] (R4 of fde-gate-fp; see
+    /// [`crate::textwords::names_area_only_as_text`]). Set for the state dir only; the target
+    /// root keeps the plain substring rule.
+    text_mention_ok: bool,
 }
 
 /// The registered root of `t`; see the module doc, step 6. No git probe.
@@ -435,6 +441,7 @@ fn area(t: &ResolvedTarget) -> Area {
     Area {
         canonical: vec![t.root.clone()],
         spelled: vec![t.root.clone()],
+        text_mention_ok: false,
     }
 }
 
@@ -654,7 +661,12 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
                 .filter_map(|a| a.to_str())
                 .find(|a| command.contains(a))
             {
-                return Touch::Hit(format!("the Bash command names {a}"));
+                // The path text alone is not a write target. When the area allows it and
+                // every command is a text-only program, the word checks below still judge
+                // every word that is itself a path (so `echo x > <area>/f` stays a Hit).
+                if !(area.text_mention_ok && crate::textwords::names_area_only_as_text(command)) {
+                    return Touch::Hit(format!("the Bash command names {a}"));
+                }
             }
             // N10: from here the cwd is canonical and OUTSIDE the area. An
             // unresolvable word keeps the area guarded only when
@@ -1491,7 +1503,21 @@ fn fde_subcommand(words: &[Option<String>]) -> Option<FdeSub> {
 /// before or as the subcommand, no subcommand word, or a command that does not
 /// lex (unterminated quote) yet names an `fde` word. Denied for every verb: a
 /// hidden verb could be `push-grant` or `ask-record`.
+///
+/// A here-document body is data when its consumer does not interpret it, so a
+/// body line like `fde $x` is not an invocation (R2 of fde-gate-fp). The
+/// bodies that [`crate::heredoc::strip_inert_bodies`] removes (every quoted
+/// body, and an unquoted body with no `$(` / backtick) are dropped from this
+/// check only if the remaining command is fully resolved and names no
+/// shell-like consumer ([`SHELL_CONSUMERS`]: `bash <<'EOF'` runs its body).
+/// Otherwise the whole text is judged as before, bodies included.
 fn fde_subcommand_unresolved(command: &str) -> bool {
+    let inert = crate::heredoc::strip_inert_bodies(command);
+    let command = if inert != command && crate::textwords::bodies_are_data(&inert) {
+        inert.as_str()
+    } else {
+        command
+    };
     match crate::bashwords::simple_commands(command) {
         Some(cmds) => cmds
             .iter()
@@ -1905,6 +1931,7 @@ fn guard_area(checked: &Checked, state: &Path) -> Option<Verdict> {
     let area = Area {
         canonical: vec![canonical],
         spelled: vec![state.to_path_buf()],
+        text_mention_ok: true,
     };
     match touches(checked, &area, &LinkScan::default()) {
         // Reading the state dir is allowed (user ruling 2026-12-11): a Bash command shown

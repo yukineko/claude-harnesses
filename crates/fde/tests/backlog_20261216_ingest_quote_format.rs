@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 #[test]
-#[ignore = "RED(backlog:ingest-format): `fde ingest check --help` に引用行の書式(直下・行頭)が無い"]
+#[ignore = "RED(d2c40073): `fde ingest check --help` に引用行の書式(直下・行頭)が無い"]
 fn ingest_check_help_states_quote_line_format() {
     let o = Command::new(env!("CARGO_BIN_EXE_fde"))
         .args(["ingest", "check", "--help"])
@@ -28,7 +28,7 @@ fn ingest_check_help_states_quote_line_format() {
 }
 
 #[test]
-#[ignore = "RED(backlog:ingest-format): SKILL.md の ingest check 説明に引用行の書式(直下・行頭)が無い"]
+#[ignore = "RED(d2c40073): SKILL.md の ingest check 説明に引用行の書式(直下・行頭)が無い"]
 fn skill_md_ingest_check_paragraph_states_quote_line_format() {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/fde/SKILL.md");
     let md = fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));

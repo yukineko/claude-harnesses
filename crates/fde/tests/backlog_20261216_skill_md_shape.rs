@@ -23,7 +23,7 @@ fn skill() -> String {
 const MAX_SKILL_BYTES: usize = 40_000;
 
 #[test]
-#[ignore = "RED(backlog:S1): SKILL.md is 68KB and Read elides its middle"]
+#[ignore = "RED(37783a4e): SKILL.md is 68KB and Read elides its middle"]
 fn skill_md_fits_one_read() {
     let n = skill().len();
     assert!(
@@ -33,7 +33,7 @@ fn skill_md_fits_one_read() {
 }
 
 #[test]
-#[ignore = "RED(backlog:S3/S4): no standard substitute CMD / unmeasured form for web without webqa"]
+#[ignore = "RED(a507efeb): no standard substitute CMD / unmeasured form for web without webqa"]
 fn skill_md_has_web_without_webqa_form() {
     let s = skill();
     let has_absent = [

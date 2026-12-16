@@ -37,7 +37,7 @@ fn begin(e: &Engagement) -> std::process::Output {
 }
 
 #[test]
-#[ignore = "RED(backlog:S5): type: を含むが正規形でない仮定（散文）を begin が黙って通す（exit 0）。exit 2 で拒否すべき"]
+#[ignore = "RED(6b08f911): type: を含むが正規形でない仮定（散文）を begin が黙って通す（exit 0）。exit 2 で拒否すべき"]
 fn prose_type_assumption_makes_begin_exit_2_and_register_nothing() {
     let e = spec_with(&assumption("A1", "課題の種類は type: web として扱う。"));
     let before = snapshot_files(&e.state.path);

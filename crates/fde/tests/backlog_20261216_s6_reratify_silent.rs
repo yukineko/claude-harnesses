@@ -37,7 +37,7 @@ fn reratify_with_added_assumption() -> (Ch, std::process::Output) {
 }
 
 #[test]
-#[ignore = "RED(backlog:S6): a re-ratify that drops all evidence prints no `fde: warning:` line"]
+#[ignore = "RED(6d3ee990): a re-ratify that drops all evidence prints no `fde: warning:` line"]
 fn reratify_dropping_all_evidence_prints_a_warning_with_the_count() {
     let (_ch, out) = reratify_with_added_assumption();
     let so = stdout(&out);
@@ -55,7 +55,7 @@ fn reratify_dropping_all_evidence_prints_a_warning_with_the_count() {
 }
 
 #[test]
-#[ignore = "RED(backlog:S6): a successful re-ratify prints no per-requirement classification"]
+#[ignore = "RED(6d3ee990): a successful re-ratify prints no per-requirement classification"]
 fn reratify_prints_a_per_requirement_classification() {
     let (_ch, out) = reratify_with_added_assumption();
     let so = stdout(&out);

@@ -36,7 +36,7 @@ fn bash_as(fx: &deliver_support::Fx, cwd: &Path, session: &str, cmd: &str) -> Ou
 }
 
 #[test]
-#[ignore = "RED(backlog:S7): owner session's deliver-done `fde forget TARGET` from another project's cwd is denied (\"the call is from another project than the one the registration was made from\")"]
+#[ignore = "RED(5e155751): owner session's deliver-done `fde forget TARGET` from another project's cwd is denied (\"the call is from another project than the one the registration was made from\")"]
 fn owner_session_delivered_forget_from_another_project_cwd_is_allowed() {
     let fx = done();
     let other = TempRepo::new();

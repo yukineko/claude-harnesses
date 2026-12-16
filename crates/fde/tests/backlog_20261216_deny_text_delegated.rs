@@ -41,7 +41,7 @@ fn deny_text(human: bool) -> String {
 }
 
 #[test]
-#[ignore = "RED(backlog:deny-text): 既定 target の拒否文が --delegated --verdict ではなく --by-ask の Ask を案内している"]
+#[ignore = "RED(855b7b84): 既定 target の拒否文が --delegated --verdict ではなく --by-ask の Ask を案内している"]
 fn default_target_deny_text_points_to_delegated_verdict() {
     let s = deny_text(false);
     assert!(

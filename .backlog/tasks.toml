@@ -116,3 +116,32 @@ exit 101: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.76s
      Running tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (target/debug/deps/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed-65944bdd0dcde1df)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed`"""
+
+[[task]]
+id = "17f7a4db"
+title = "fde intake done が backlog done を intake 時 cwd で spawn し、linked worktree 運用で REFUSED になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "backlog-integration",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """観測(2026-12-16): target worktree /home/hiroyuki_nakayama/src/.harness-worktrees/fde-bg-b0828560 を引数に、cwd が主作業ツリー側で `fde intake done <TARGET>` を実行すると `backlog done ... exited 1: Error: backlog done REFUSED: .../.backlog/tasks.toml is inside the primary working tree of a git repository. main's working tree only receives merges...` で exit 2。同 target の worktree を cwd にして backlog done を直接実行すると成功。原因(コード確認済み): crates/fde/src/intake.rs が intake 時の current_dir を backlog_dir として link に保存し、intake done は run_backlog(&link.backlog_dir, ["done", ...]) で current_dir にそれを使う (target root ではない)。期待: backlog done の cwd は target root。再現テスト: crates/fde/tests/backlog_20261216_intake_done_cwd_is_target.rs (stub backlog が pwd を記録。ignore 付き RED。実 backlog の REFUSED は stub では再現しない=cwd のみ検証)。設計注意: backlog_dir の doc は「intake done も intake と同じ dir で走る」意図で、claim(next --claim) の cwd 方針との整合は修正時に要判断。p2。"""
+created_at = 1797390124
+updated_at = 1797390124
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_intake_done_cwd_is_target -- --ignored"
+rev = "bbea692e01ae1f1f0ae4cc63da576922d8d04570"
+observed_at = 1797390124
+detail = """
+exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.04s
+     Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-c5d3b9a33e4ac52a)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_intake_done_cwd_is_target`"""

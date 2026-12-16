@@ -76,6 +76,46 @@ fn read_tags(json: &serde_json::Value) -> Result<Vec<String>, String> {
 /// acted on; the list is not frozen).
 pub(crate) const SPEC_TYPES: [&str; 5] = ["existing", "new", "legacy", "web", "harness"];
 
+/// `fde begin`'s type check (backlog S5, fail-open fix). A statement that
+/// CONTAINS `type:` but is not the canonical form (the whole statement, trimmed,
+/// is `type: <kind>`) is prose that `strip_prefix("type:")` cannot read, so the
+/// smoke requirement would be silently dropped. `Some(reason)` = cannot
+/// determine (the caller exits 2 and registers nothing): a non-canonical
+/// statement, several canonical forms, or a kind outside `SPEC_TYPES`.
+/// `None` = exactly one canonical known form, or no `type:` assumption at all.
+/// (`fde intake` keeps its own stricter exit-1 check, `spec_type_check`.)
+pub(crate) fn begin_type_refusal(assumptions: &[crate::delegate::Assumption]) -> Option<String> {
+    let mut canonical: Vec<&str> = Vec::new();
+    for a in assumptions {
+        let st = a.statement.trim();
+        if !st.contains("type:") {
+            continue;
+        }
+        match st.strip_prefix("type:").map(str::trim) {
+            Some(k) if !k.is_empty() && !k.contains(char::is_whitespace) => canonical.push(k),
+            _ => {
+                return Some(format!(
+                    "an assumption mentions `type:` but is not the canonical form (the whole \
+                     statement must be `type: <kind>`): {st:?}"
+                ))
+            }
+        }
+    }
+    let allowed = SPEC_TYPES.join(" | ");
+    match canonical.as_slice() {
+        [] => None,
+        [k] if SPEC_TYPES.contains(k) => None,
+        [k] => Some(format!(
+            "the spec's `type: {k}` is unknown (known: {allowed})"
+        )),
+        many => Some(format!(
+            "the spec has {} `type:` assumptions ({}); declare exactly one",
+            many.len(),
+            many.join(", ")
+        )),
+    }
+}
+
 /// Stage-4 piece 8: exactly one `[[assumption]]` whose statement starts with
 /// `type:` must name a known type; `legacy` must be `blocking = true`.
 /// `Err((exit, reason))`: 1 = the spec is wrong (refused), 2 = the spec could

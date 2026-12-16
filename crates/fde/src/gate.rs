@@ -1061,7 +1061,9 @@ pub fn parse_self_forget(command: &str) -> Option<Option<String>> {
 /// `fde forget [WORD]` and [`ratify::self_forget_allowed`] is *determined*
 /// true for the target it names (same project, and zero evidence or delivered
 /// with the review entry recorded; a plain `fde forget` is for after merge,
-/// push and `fde deliver`).
+/// push and `fde deliver`). The session that owns the target (payload
+/// `session_id` == owner.json `owner`) is allowed on that delivered route from
+/// any cwd; an unowned / corrupt owner or a missing / empty session_id is not.
 /// `Some(verdict)` = deny, with the Ask-approval guidance; every undetermined
 /// part (unresolvable target, unregistered root, unreadable state, a
 /// registration lacking `registered_from`) denies.
@@ -1070,6 +1072,7 @@ fn self_forget_verdict(
     cwd: &Path,
     targets: &[ResolvedTarget],
     state: &Path,
+    session: Option<&str>,
 ) -> Option<Verdict> {
     // User ruling 2026-12-11: the exact `fde forget --by-ask [TARGET]` is
     // always the model's (it removes only on a recorded human Ask approval).
@@ -1109,7 +1112,7 @@ fn self_forget_verdict(
             resolved.root.display()
         )));
     }
-    match ratify::self_forget_allowed(&resolved, state, &canon_cwd) {
+    match ratify::self_forget_allowed(&resolved, state, &canon_cwd, session) {
         Determination::Known(ratify::SelfForget::Allow) => None,
         Determination::Known(ratify::SelfForget::OtherProject) => Some(human_only_key(
             "the call is from another project than the one the registration was made from".into(),
@@ -1370,7 +1373,7 @@ pub fn evaluate(payload: &str) -> Verdict {
             };
             Some(crate::barrier::check(
                 &crate::barrier::Op::Edit(&canon),
-                payload_sid,
+                payload_sid.clone(),
                 &state,
             ))
         }
@@ -1384,7 +1387,7 @@ pub fn evaluate(payload: &str) -> Verdict {
                     cwd: &canon,
                     command,
                 },
-                payload_sid,
+                payload_sid.clone(),
                 &state,
             ))
         }
@@ -1395,7 +1398,7 @@ pub fn evaluate(payload: &str) -> Verdict {
             return b;
         }
     }
-    evaluate_with(req, &state)
+    evaluate_with(req, &state, payload_sid.as_deref())
 }
 
 /// R4: the word check. True when a simple command of `command` runs `fde`
@@ -1582,7 +1585,7 @@ fn only_prints_text(command: &str) -> bool {
         })
 }
 
-fn evaluate_with(req: Request, state: &Path) -> Verdict {
+fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdict {
     if let Some(v) = state_dir_guard(&req, state) {
         return v;
     }
@@ -1640,7 +1643,7 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
     }
     if let Request::Bash { command, cwd } = &req {
         if invokes_fde_forget(command) {
-            match self_forget_verdict(command, cwd, &targets, state) {
+            match self_forget_verdict(command, cwd, &targets, state, payload_sid) {
                 Some(v) => return v,
                 // Determined self-forget (zero evidence, or the final
                 // confirmation 済 for a plain `fde forget`, or the exact
@@ -1789,13 +1792,23 @@ fn evaluate_with(req: Request, state: &Path) -> Verdict {
             continue;
         }
         verdicts.push(match unratified_reason {
-            Ok(reason) => Verdict::violation(format!(
-                "{hit}: registered target {} is not ratified ({reason}); \
-                 its spec must be ratified first: ask the human with AskUserQuestion \
-                 (question carrying `[fde-ratify <state_key> <spec sha256>]`, option `批准する`) \
-                 and then run `fde ratify --by-ask` alone (plain `fde ratify` is denied to the model)",
-                t.root.display()
-            )),
+            Ok(reason) => {
+                // R4: guide by the target's ratify setting (`delegate::mode`:
+                // no target.toml / no key = delegated; `ratify = "human"`,
+                // unreadable or malformed = human, the restrictive side).
+                let how = match delegate::mode(state, &t.state_key) {
+                    RatifyMode::DelegatedReversible => "its spec must be ratified first: \
+                         ratify it by delegation with `fde ratify --delegated --verdict <file>` \
+                         (the adversarial verdict file; plain `fde ratify` is denied to the model)",
+                    _ => "its spec must be ratified first: ask the human with AskUserQuestion \
+                         (question carrying `[fde-ratify <state_key> <spec sha256>]`, option `批准する`) \
+                         and then run `fde ratify --by-ask` alone (plain `fde ratify` is denied to the model)",
+                };
+                Verdict::violation(format!(
+                    "{hit}: registered target {} is not ratified ({reason}); {how}",
+                    t.root.display()
+                ))
+            }
             Err(why) => Verdict::undetermined(format!(
                 "{hit}: the ratification of registered target {} cannot be determined: {why}",
                 t.root.display()

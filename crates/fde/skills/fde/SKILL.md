@@ -127,6 +127,7 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    2. LLM が req.md を書く。各要件候補に `## ` 見出しと、顧客文書の逐語引用 `> [src: FILE:N] 逐語`
       (範囲は `FILE:N-M`、N は 1 始まり)を 1 つ以上付ける。引用できない推測は推測と明記する。
    3. LLM が questions.md を書く(顧客にそのまま送れる日本語)。`- ` で 1 質問ずつ、直下に引用元の `> [src: FILE:N] 逐語` を付ける。
+      引用行は質問行の**直下**で、かつ**行頭**から書く(`>` の前にインデントや空白を置かない。行頭でない行は引用として読まれず、その質問は「引用なし」の不整合になる)。
       曖昧な点は推測で埋めず質問にする。質問が無いときは `質問なし` の 1 行だけを書く。
    4. `fde ingest check --source <顧客文書>... --req <req.md> --questions <questions.md>` を実行する。
       exit 0(`ok`)になるまで次へ進まない。exit 1 は stderr の不整合(引用が顧客文書の指定行と逐語で一致しない・
@@ -143,6 +144,8 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
      (委任批准は blocking が 1 つでも残ると拒否される)。
      `/fde:loop` から `fde intake` で登録する spec は、課題の種類の仮定(statement が `type: existing|new|legacy|web|harness`)を
      ちょうど 1 つ持つこと(`legacy` は `blocking = true`。無い・未知・複数は intake が拒否する)。
+     **正規形**は statement 全体が `type: web` のように `type: <kind>` だけであること(前後の空白可。「課題の種類は type: web として扱う」のような散文は正規形ではない)。
+     `type:` を含むが正規形でない仮定、正規形が複数、未知の種類があると、`fde intake` は拒否(exit 1)し、`fde begin` は判定不能(exit 2)で何も登録しない。
    - 出力: `<dir>/specs/<spec-id>.toml`(specforge Spec IR TOML: `[spec] id`、`[[requirement]]` の `id` / `statement` / `acceptance`)。
      各 `[[requirement]]` には、その要件が依存する仮定の id を `assumptions = ["A1", ...]` と**宣言する**(任意だが、省くと
      「全仮定に依存する」とみなされ、仮定を 1 つ直すだけで全要件が変更扱いになり、証跡の引き継ぎが効かない)。

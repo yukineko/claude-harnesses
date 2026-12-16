@@ -1076,7 +1076,7 @@ fn ratify_inner(
     let path = dir.join(RATIFICATION_FILE);
     match state::write_json_atomic(&path, &rat) {
         Determination::Known(()) => {
-            plan.announce();
+            plan.announce(ask.is_some());
             recorded()
         }
         Determination::Undetermined(why) => why.into_verdict(),
@@ -1332,7 +1332,7 @@ pub fn ratify_delegated(target: &ResolvedTarget, verdict: &Path, state_dir: &Pat
     }
     match state::write_json_atomic(&dir.join(RATIFICATION_FILE), &rat) {
         Determination::Known(()) => {
-            plan.announce();
+            plan.announce(true);
             recorded()
         }
         Determination::Undetermined(why) => {
@@ -1586,6 +1586,7 @@ pub fn self_forget_allowed(
     target: &ResolvedTarget,
     state_dir: &Path,
     cwd: &Path,
+    session: Option<&str>,
 ) -> Determination<SelfForget> {
     let reg = match read_registration(target, state_dir) {
         Determination::Known(Some(r)) => r,
@@ -1614,8 +1615,17 @@ pub fn self_forget_allowed(
         // Evidence: only the 済 route, and only from the same project; inside
         // the target root is determined without `registered_from`, outside it
         // a registration lacking `registered_from` cannot name its project.
+        // Backlog S7 (2026-12-16): the session that owns the target (owner.json
+        // `owner` == the payload's session_id; Unowned / corrupt / absent or
+        // empty session_id is NOT the owner) is not bound to the project: a
+        // subagent's cwd resets to the parent's project. It still needs the
+        // 済 route below (`forget_ready`: delivered + review entry recorded).
         Determination::Known(false) => {
-            if !in_root {
+            let owner_session = match (session, crate::owner::read(state_dir, &target.state_key)) {
+                (Some(sid), crate::owner::Owner::Owned(rec)) => !sid.is_empty() && rec.owner == sid,
+                _ => false,
+            };
+            if !in_root && !owner_session {
                 match from {
                     Some(from) if !same_project(cwd, from) => {
                         return Determination::known(SelfForget::OtherProject)

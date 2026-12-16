@@ -520,6 +520,7 @@ fn verdict_exit(v: Verdict) -> i32 {
 #[derive(Subcommand, Debug)]
 enum IngestSub {
     /// Verify quotes against sources (exit 0 ok, 1 inconsistent: one finding per stderr line, 2 undetermined).
+    /// A quote line must sit directly under (直下) its question / heading line and start at column 0 (行頭, no indentation); an indented or detached line is not read as a quote.
     Check {
         /// Customer source document; repeat for several (at least one).
         #[arg(long = "source", required = true)]
@@ -594,6 +595,16 @@ fn run(cmd: Cmd) -> i32 {
             if let Some((code, msg)) = delegate::shared_primary_refusal(&t.root) {
                 let _ = writeln!(std::io::stderr(), "fde: {msg}");
                 return code;
+            }
+            // backlog S5: an ambiguous / prose / unknown `type:` assumption is
+            // undetermined (exit 2); nothing is registered. An unreadable spec
+            // falls through: `ratify::begin` reads the same bytes and refuses.
+            if let Ok(bytes) = std::fs::read(&spec) {
+                if let Determination::Known(a) = delegate::read_assumptions(&spec, &bytes) {
+                    if let Some(why) = intake::begin_type_refusal(&a) {
+                        return undetermined(format!("{why}; nothing was registered"));
+                    }
+                }
             }
             // A target taken by `fde intake` holds a backlog claim; re-registering
             // it would silently replace the engagement that claim belongs to.

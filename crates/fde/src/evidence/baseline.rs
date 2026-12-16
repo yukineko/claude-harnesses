@@ -3,7 +3,7 @@
 //! `fde baseline --cmd CMD` ([`record_baseline`]) runs CMD once, under the
 //! same confinement and timeout as an evidence CMD (`run_cmd`), on a ratified
 //! target whose HEAD is the ratified HEAD and whose tree is clean, and stores
-//! the libtest names that were `ok` (and, separately, those that were
+//! the libtest (or TAP `ok N - name`) names that were `ok` (and, separately, those that were
 //! `FAILED`) with CMD, its exit status, the ratified HEAD and the spec
 //! fingerprint in `<state>/targets/<key>/baseline.json`.
 //!
@@ -141,6 +141,54 @@ struct Parsed {
     result_total: u64,
     /// A `test result:` line whose counts could not be read.
     malformed_result: bool,
+    /// TAP: names on a plain `ok N - name` line (no SKIP/TODO directive).
+    tap_ok: BTreeSet<String>,
+    /// TAP: names on a `not ok N - name` line.
+    tap_not_ok: BTreeSet<String>,
+    /// Number of TAP `ok` / `not ok` lines (directive lines included).
+    tap_lines: usize,
+    /// No libtest line was read and the pass set comes from TAP lines; the
+    /// libtest `test result:` cross-check does not apply.
+    tap_only: bool,
+}
+
+/// Parse one TAP result line (`ok N - name` / `not ok N - name`, leading
+/// whitespace allowed). Returns `(is_ok, name, has_skip_or_todo_directive)`.
+fn tap_line(line: &str) -> Option<(bool, String, bool)> {
+    let line = line.trim_start();
+    let (is_ok, rest) = match line.strip_prefix("not ok") {
+        Some(r) => (false, r),
+        None => (true, line.strip_prefix("ok")?),
+    };
+    let rest = rest.strip_prefix(' ')?.trim_start();
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return None;
+    }
+    let rest = rest[digits..].trim_start();
+    let rest = rest.strip_prefix('-').unwrap_or(rest).trim_start();
+    let mut name_end = rest.len();
+    let mut directive = false;
+    for (i, c) in rest.char_indices() {
+        if c != '#' {
+            continue;
+        }
+        let d = rest[i + 1..].trim_start().to_ascii_lowercase();
+        let hit = ["skip", "todo"].iter().any(|k| {
+            d.strip_prefix(k)
+                .is_some_and(|t| !t.starts_with(|ch: char| ch.is_ascii_alphanumeric()))
+        });
+        if hit {
+            name_end = i;
+            directive = true;
+            break;
+        }
+    }
+    let name = rest[..name_end].trim();
+    if name.is_empty() {
+        return None;
+    }
+    Some((is_ok, name.to_owned(), directive))
 }
 
 fn result_total(rest: &str) -> Option<u64> {
@@ -173,6 +221,14 @@ fn parse_into(text: &str, p: &mut Parsed) {
             continue;
         }
         let Some(rest) = line.strip_prefix("test ") else {
+            if let Some((is_ok, name, directive)) = tap_line(line) {
+                p.tap_lines += 1;
+                if !is_ok {
+                    p.tap_not_ok.insert(name);
+                } else if !directive {
+                    p.tap_ok.insert(name);
+                }
+            }
             continue;
         };
         let Some((name, status)) = rest.rsplit_once(" ... ") else {
@@ -202,6 +258,14 @@ fn parse(stdout: &str, stderr: &str) -> Parsed {
     let mut p = Parsed::default();
     parse_into(stdout, &mut p);
     parse_into(stderr, &mut p);
+    // TAP is read only when no libtest ok/FAILED line exists. `not ok` wins
+    // over a same-name `ok` (also an indented, injected one).
+    if p.ok_failed_lines == 0 && p.tap_lines > 0 {
+        p.ok = p.tap_ok.difference(&p.tap_not_ok).cloned().collect();
+        p.failed = p.tap_not_ok.clone();
+        p.ok_failed_lines = p.tap_lines;
+        p.tap_only = true;
+    }
     p
 }
 
@@ -228,6 +292,9 @@ fn rerun_checks(p: &Parsed) -> Result<(), String> {
                     compared"
                 .to_owned(),
         );
+    }
+    if p.tap_only {
+        return Ok(());
     }
     if p.result_lines == 0 {
         return Err(
@@ -396,7 +463,7 @@ pub fn record_baseline(cmd: &str, target: &ResolvedTarget, state_dir: &Path) -> 
     }
     if parsed.ok.is_empty() {
         return Verdict::undetermined(format!(
-            "baseline not recorded: the CMD output has no `test <name> ... ok` line (exit status \
+            "baseline not recorded: the CMD output has no `test <name> ... ok` (libtest) or TAP `ok N - name` (without a SKIP/TODO directive, and not also `not ok`) line (exit status \
              {code}), so there is no passing set to compare against"
         ));
     }

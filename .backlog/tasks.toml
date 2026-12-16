@@ -58,3 +58,32 @@ exit 101: mpiling blastguard v0.2.1675 (/Users/yuki/src/.harness-worktrees/sessi
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
      Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-896408a49324d1f7)
 error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""
+
+[[task]]
+id = "b0828560"
+title = "blastguard: python heredoc text with plugin-relative ${CLAUDE_PLUGIN_ROOT}/bin/fde denied as system path /bin/fde"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '2026-12-16 観測。python3 - heredoc の program text に JSON 文字列 "${CLAUDE_PLUGIN_ROOT}/bin/fde session-start" を含め worktree 内の plugin hooks.json を書き換えようとして Deny。逐語: "the python program text names the system path `/bin/fde` (literal scan, policy section 3) — a file in a system directory; changing, overwriting or removing an OS file can break the machine itself, so blastguard refuses it"。再現条件(実測): program が非 stdlib import(例 import yaml)等で judge が pending になり literal_scan::judge_program(python_file.rs:362) に落ちる場合のみ発火。stdlib のみだと Allow。${VAR}/bin/x の / は直前が `}` で token 起点と判定されるのが原因候補。期待: 変数展開に続く /bin/... は絶対パス /bin ではないので Deny にしない。修正方向: literal_scan の system_path_in で直前が `}` `)` 等の展開終端なら token 起点にしない。なお hooks.json 自体は別の Q4 deny-target(正当)。'
+created_at = 1797382055
+updated_at = 1797382055
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --ignored"
+rev = "51d714f6a560e030fb8363d04cbadd07b32e6f75"
+observed_at = 1797382055
+detail = """
+exit 101: 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.96s
+     Running tests/backlog_20261216_plugin_root_bin_not_system_path_fp.rs (target/debug/deps/backlog_20261216_plugin_root_bin_not_system_path_fp-75d2e5b310997a71)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp`"""

@@ -97,6 +97,7 @@ mod git_credential;
 mod git_credential_tests;
 mod globexp;
 mod heredoc;
+mod ingest;
 mod intake;
 mod kind;
 mod owner;
@@ -159,6 +160,11 @@ enum Cmd {
         /// The draft spec file; must exist and live outside the target.
         #[arg(long)]
         spec: PathBuf,
+    },
+    /// Check that every quote in req.md / questions.md exists verbatim at the cited lines of the customer source documents (exit 0 consistent and prints `ok`, 1 inconsistent, 2 undetermined; reads no target or state).
+    Ingest {
+        #[command(subcommand)]
+        sub: IngestSub,
     },
     /// Claim backlog task ID and register the target like `fde begin --spec` (exit 0 ok, 1 refused, 2 undetermined; nothing claimed or registered otherwise). `fde intake done [TARGET]` marks the task done once `fde report` is 0.
     #[command(args_conflicts_with_subcommands = true)]
@@ -512,6 +518,22 @@ fn verdict_exit(v: Verdict) -> i32 {
 }
 
 #[derive(Subcommand, Debug)]
+enum IngestSub {
+    /// Verify quotes against sources (exit 0 ok, 1 inconsistent: one finding per stderr line, 2 undetermined).
+    Check {
+        /// Customer source document; repeat for several (at least one).
+        #[arg(long = "source", required = true)]
+        source: Vec<PathBuf>,
+        /// Candidate requirements markdown (`## ` heading + `> [src: FILE:N] quote` lines).
+        #[arg(long)]
+        req: PathBuf,
+        /// Questions markdown (`- ` questions each followed by quote lines, or a `質問なし` line).
+        #[arg(long)]
+        questions: PathBuf,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum IntakeSub {
     /// Mark the linked backlog task done: only when `fde report` is 0 (exit 1 otherwise; 2 undetermined).
     Done {
@@ -616,6 +638,27 @@ fn run(cmd: Cmd) -> i32 {
                 intake::run(&task, &spec, t, state)
             }),
             _ => undetermined("fde intake: --task <ID> and --spec <SPEC> are both required"),
+        },
+        Cmd::Ingest {
+            sub:
+                IngestSub::Check {
+                    source,
+                    req,
+                    questions,
+                },
+        } => match ingest::check(&source, &req, &questions) {
+            ingest::Outcome::Consistent => {
+                let _ = writeln!(std::io::stdout(), "ok");
+                0
+            }
+            ingest::Outcome::Violations(v) => {
+                let mut e = std::io::stderr();
+                for line in v {
+                    let _ = writeln!(e, "fde ingest: {line}");
+                }
+                EXIT_NEGATIVE
+            }
+            ingest::Outcome::Undetermined(why) => undetermined(why),
         },
         Cmd::Ratify {
             target,

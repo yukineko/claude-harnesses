@@ -121,6 +121,17 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 2. 要件素材(markdown)を **target の外かつ state dir の外**に書く。例: `~/.local/share/fde-specs/<spec-id>/req.md`。
    (state dir `~/.fde` はモデルからの書き込みを gate が拒否する。)
    各要件の根拠には **target の `file:line` と逐語引用**を付ける。引用できない推測は推測と明記する。
+
+   **顧客テキストから始める**(要件の出所が顧客のチケット・議事録・メールのとき):
+   1. 顧客文書を **target の外かつ state dir の外**に置く(例: `~/.local/share/fde-specs/<spec-id>/ticket.txt`)。
+   2. LLM が req.md を書く。各要件候補に `## ` 見出しと、顧客文書の逐語引用 `> [src: FILE:N] 逐語`
+      (範囲は `FILE:N-M`、N は 1 始まり)を 1 つ以上付ける。引用できない推測は推測と明記する。
+   3. LLM が questions.md を書く(顧客にそのまま送れる日本語)。`- ` で 1 質問ずつ、直下に引用元の `> [src: FILE:N] 逐語` を付ける。
+      曖昧な点は推測で埋めず質問にする。質問が無いときは `質問なし` の 1 行だけを書く。
+   4. `fde ingest check --source <顧客文書>... --req <req.md> --questions <questions.md>` を実行する。
+      exit 0(`ok`)になるまで次へ進まない。exit 1 は stderr の不整合(引用が顧客文書の指定行と逐語で一致しない・
+      引用の無い候補や質問)を直して再実行する。exit 2 は判定不能(読めない・書式が解析できない等)なので、
+      止めてユーザーに聞く。
 3. 下書き spec を **`specforge draft` だけ**で作る(specforge の他のサブコマンドは使わない —
    **`specforge ratify` / `specforge queue` は使わない**。批准は fde が持つ)。
    - 同じディレクトリに `specforge.toml` を置き、`[project] root = "."`(= そのディレクトリ)にする。

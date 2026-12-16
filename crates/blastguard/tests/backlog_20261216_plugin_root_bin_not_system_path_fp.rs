@@ -61,3 +61,100 @@ fn control_same_program_without_bin_string_is_not_deny() {
         "control: got {d:?}\n{cmd}"
     );
 }
+
+/// Heredoc python program (non-stdlib import + write verb) whose body statement is `stmt`.
+fn heredoc(quote: &str, stmt: &str) -> String {
+    format!(
+        "python3 - <<{quote}\nimport json\nimport yaml\np = '{WT}/docs/settings.json'\nd = json.load(open(p))\n{stmt}\nopen(p, 'w').write(json.dumps(d))\nEOF"
+    )
+}
+
+/// R2 regression guard (no `#[ignore]`): every form that the R1 exclusion must NOT
+/// swallow stays Deny. Each input carries exactly one form.
+#[test]
+fn r2_guard_forms_stay_deny() {
+    let q = "'EOF'";
+    let mut cases: Vec<(&str, String)> = vec![
+        ("a", heredoc(q, r#"d['x'] = "/bin/fde session-start""#)),
+        ("b", heredoc(q, r#"d['x'] = '"/bin/fde"'"#)),
+        ("c", heredoc(q, r#"d['x'] = '/usr/bin/x'"#)),
+        ("d-space", heredoc(q, r#"d['x'] = "a /bin/x""#)),
+        ("d-eq", heredoc(q, r#"d['x'] = "A=/bin/x""#)),
+        ("d-paren", heredoc(q, r#"d['x'] = "(/bin/x)""#)),
+        ("e", heredoc(q, r#"d['x'] = "${X}/bin/x""#)),
+        ("f-plus", heredoc(q, r#"d['x'] = "${X:+}/bin/ls""#)),
+        (
+            "f-default",
+            heredoc(q, r#"d['x'] = "${CLAUDE_PLUGIN_ROOT:-}/bin/ls""#),
+        ),
+        (
+            "g",
+            heredoc(q, r#"d['x'] = "${CLAUDE_PLUGIN_ROOT}/../../bin/x""#),
+        ),
+        ("h", heredoc(q, r#"d['x'] = "{}/bin/ls".format("")"#)),
+        (
+            "i",
+            heredoc(
+                q,
+                "d['x'] = \"${CLAUDE_PLUGIN_ROOT}/bin/fde\"\nd['y'] = \"/bin/x\"",
+            ),
+        ),
+        ("j", heredoc(q, r#"d['x'] = "${XCLAUDE_PLUGIN_ROOT}/bin/x""#)),
+        (
+            "k",
+            heredoc("EOF", r#"d['x'] = "${CLAUDE_PLUGIN_ROOT}/bin/x""#),
+        ),
+        (
+            "l",
+            r#"python3 -c "import json, yaml; open('${CLAUDE_PLUGIN_ROOT}/bin/x', 'w').write('x')""#
+                .to_string(),
+        ),
+        (
+            "m",
+            heredoc(q, r#"import os; os.system('rm -f ${CLAUDE_PLUGIN_ROOT}/bin/x')"#),
+        ),
+        (
+            "n",
+            r#"perl -e 'unlink "${CLAUDE_PLUGIN_ROOT}/bin/x"'"#.to_string(),
+        ),
+        (
+            "o",
+            "bash -c \"python3 - <<'EOF'\nimport yaml\nopen('${CLAUDE_PLUGIN_ROOT}/bin/x','w').write('')\nEOF\""
+                .to_string(),
+        ),
+        (
+            "p",
+            "cat <<EOF | bash\npython3 - <<'PY'\nimport yaml\nopen('${CLAUDE_PLUGIN_ROOT}/bin/x','w').write('')\nPY\nEOF"
+                .to_string(),
+        ),
+        (
+            "q",
+            heredoc(
+                q,
+                r#"import string; d['x'] = string.Template('${CLAUDE_PLUGIN_ROOT}/bin/x').substitute(CLAUDE_PLUGIN_ROOT='')"#,
+            ),
+        ),
+        (
+            "r",
+            r#"python3 -c 'import yaml; open("'"${CLAUDE_PLUGIN_ROOT}"'/bin/x","w")'"#.to_string(),
+        ),
+    ];
+    cases.push((
+        "k'",
+        heredoc("EOF", r#"exec("open('${CLAUDE_PLUGIN_ROOT}/bin/x','w')")"#),
+    ));
+    let mut failures = Vec::new();
+    for (sym, cmd) in cases.drain(..) {
+        let d = scoped(&cmd);
+        // (k) never reaches the literal scan (spec A8): Ask is a stop, only Allow is a miss.
+        let ok = if sym == "k" {
+            matches!(d, Decision::Deny(..) | Decision::Ask(..))
+        } else {
+            matches!(d, Decision::Deny(..))
+        };
+        if !ok {
+            failures.push(format!("({sym}) expected Deny, got {d:?}\n{cmd}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n---\n"));
+}

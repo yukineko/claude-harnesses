@@ -7,6 +7,24 @@
 //! section 3) — a file in a system directory; ...". `${CLAUDE_PLUGIN_ROOT}/bin/fde` is
 //! a plugin-relative path, not `/bin`. Expected: not Deny (ruling 2026-12-15: a single
 //! tracked write is Allow).
+//!
+//! Fail-observation record for `r2_guard_forms_stay_deny` (2026-12-16, spec bg-b0828560 N5/N7).
+//! Each observation was made by a TEMPORARY change of the implementation (never committed):
+//! one R1 condition forced to "always true", then the R2 test run.
+//! - (3) `program_has_no_shell_or_expansion` always true (observed by the implementer):
+//!   FAIL on input (q): `(q) expected Deny, got Ask("`python3 - <<'EOF'` takes its program from
+//!   stdin, and it writes `${CLAUDE_PLUGIN_ROOT}/bin/x` ... contains a shell expansion ...")`.
+//! - (2b) `invocation_is_top_level` always true (observed by the test agent): only `o2` (a variant
+//!   of (o): `bash -c "python3 - <<'EOF' ... '${CLAUDE_PLUGIN_ROOT}/bin/x' ... open(p,'w') ... EOF"`)
+//!   FAILS: `(o2) expected Deny, got Ask(...)`. NOTE: the spec-literal (o) and (p) stay Deny even
+//!   with (2b) forced true (the implementer's own run also saw nothing fail without `o2`), so the
+//!   failing input is `o2`, not "(o) or (p)" as the spec text says.
+//! - (2a) `heredoc_delimiter_is_quoted` always true: NOT observed (nothing fails; the implementer's
+//!   run agrees). Reason: the unquoted-heredoc path with exec (payload.rs:625) receives no
+//!   `Expansion` context (fixed `Unknown`), so forcing (2a) true changes no verdict there, and an
+//!   unquoted heredoc without exec ((k)) reaches `python_stdin_body_reading` but is an Ask from
+//!   another detector, never Allow. This is an UNMET R2 acceptance item (filed to the backlog
+//!   separately).
 use blastguard::detect;
 use blastguard::model::Decision;
 use blastguard::scope::SafeRoots;
@@ -36,7 +54,6 @@ fn program(needle: &str, imports: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(b0828560): backlog (id pending) plugin-relative ${CLAUDE_PLUGIN_ROOT}/bin/ in python text is Denied as system path /bin/"]
 fn plugin_root_bin_in_python_text_is_not_deny() {
     let cmd = program(
         "${CLAUDE_PLUGIN_ROOT}/bin/fde session-start",
@@ -139,6 +156,14 @@ fn r2_guard_forms_stay_deny() {
             r#"python3 -c 'import yaml; open("'"${CLAUDE_PLUGIN_ROOT}"'/bin/x","w")'"#.to_string(),
         ),
     ];
+    // (o) variant whose literal-scan hit is a string assigned before an unrelated write: only the
+    // literal scan sees the plugin-root path, so an over-broad (2b) exclusion turns Deny into Ask.
+    cases.push((
+        "o2",
+        format!(
+            "bash -c \"python3 - <<'EOF'\nimport json\nimport yaml\np = '{WT}/docs/settings.json'\nd = json.load(open(p))\nd['x'] = '${{CLAUDE_PLUGIN_ROOT}}/bin/x'\nopen(p, 'w').write(json.dumps(d))\nEOF\""
+        ),
+    ));
     cases.push((
         "k'",
         heredoc("EOF", r#"exec("open('${CLAUDE_PLUGIN_ROOT}/bin/x','w')")"#),

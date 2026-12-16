@@ -145,3 +145,32 @@ exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.04s
      Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-c5d3b9a33e4ac52a)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_intake_done_cwd_is_target`"""
+
+[[task]]
+id = "e6d01a9f"
+title = "blastguard: python exec/eval path of literal scan gets no expansion context, so b0828560 condition (2a) is never judged"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。literal_scan.rs の b0828560 修正 (${CLAUDE_PLUGIN_ROOT} 除外: (1) python (2a) 展開されない引用文脈 (2b) 最上位 (3) シェル起動・展開呼び出しなし (4) .. なし、判定不能は除外しない) について、python stdin の exec/eval 経路 (payload.rs:625 付近、has_dynamic_code_execution 真で literal scan) は Expansion を受け取らず Unknown 固定のため (2a) が判定されない。bg-b0828560 spec R2 の (2a) 落ちる確認が観測できなかった (未解決事項)。RED: 引用符付き heredoc python3 - で import yaml + exec(open(CLAUDE_PLUGIN_ROOT/bin/x ...)) は R1 の意味では除外のはずが Deny (実測済み)。回帰ガード: 引用符なし heredoc は Deny/Ask。修正方向: payload.rs:625 経路に Expansion を渡す。"
+created_at = 1797390978
+updated_at = 1797390978
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx -- --ignored"
+rev = "fd59ce45b59feed8045d8a22135e1fa97763a424"
+observed_at = 1797390978
+detail = """
+exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.41s
+     Running tests/backlog_20261216_exec_path_lacks_expansion_ctx.rs (target/debug/deps/backlog_20261216_exec_path_lacks_expansion_ctx-87850f3c4ef9494a)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx`"""

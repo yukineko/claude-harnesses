@@ -64,7 +64,7 @@ fn failures(e: &Engagement, cwd: &Path, cmds: &[String], want_allow: bool) -> Ve
 /// RED: git subcommands / options that can execute repo-configured programs or refresh the
 /// index must not be allowed for the unratified target.
 #[test]
-#[ignore = "RED repro for hole A: git status/diff/show/blame/log -p allowed for unratified target"]
+#[ignore = "RED(0fb41225): repro for hole A: git status/diff/show/blame/log -p allowed for unratified target"]
 fn git_exec_or_index_touching_forms_are_denied() {
     let e = unratified();
     let t = e.repo.root.display();

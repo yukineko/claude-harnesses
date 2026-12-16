@@ -58,3 +58,32 @@ exit 101: mpiling blastguard v0.2.1675 (/Users/yuki/src/.harness-worktrees/sessi
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
      Running tests/git_config_credential_unset_20261213.rs (target/debug/deps/git_config_credential_unset_20261213-896408a49324d1f7)
 error: test failed, to rerun pass `-p blastguard --test git_config_credential_unset_20261213`"""
+
+[[task]]
+id = "a3dc4646"
+title = 'blastguard F9: python literal scan misses ${X:-/bin}/x (slash after path char "-")'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測(2026-12-16): literal_scan.rs の is_path_char が `-` を path char とみなし、starts_token が chars[i]==/ && (i==0 || !is_path_char(chars[i-1])) のため `${X:-/bin}/x` の /bin が token 開始にならず検出されない。非 stdlib import 付き python3 heredoc に埋めて書き込みを伴うと、期待 Deny のところ実際は Ask(shell expansion 理由)。plain /bin/x は Deny(control)。blastguard 0.2.1685 (d52903bd0) の R1 除外作業中に発見。再現テスト: crates/blastguard/tests/backlog_20261216_dash_slash_bin_hole.rs (commit df2abc9a8, session-9a6ef2a4 ブランチ上。ignore 付き RED)。p2: 例外ケースのため本筋の後で。"
+created_at = 1797390045
+updated_at = 1797390045
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261216_dash_slash_bin_hole -- --ignored"
+rev = "df2abc9a8c2aefbda082411e6177b6df7e950c37"
+observed_at = 1797390045
+detail = """
+exit 101: pe を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.99s
+     Running tests/backlog_20261216_dash_slash_bin_hole.rs (target/debug/deps/backlog_20261216_dash_slash_bin_hole-330a93d0ba1782a1)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261216_dash_slash_bin_hole`"""

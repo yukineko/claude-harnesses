@@ -116,3 +116,32 @@ exit 101: ード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 13.42s
      Running tests/backlog_20261216_gate_readonly_grep_include_glob_fp.rs (target/debug/deps/backlog_20261216_gate_readonly_grep_include_glob_fp-a9f2f63671dcbb49)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_readonly_grep_include_glob_fp`"""
+
+[[task]]
+id = "ccf2d449"
+title = "fde gate: heredoc body line `fde $x` denied as unresolvable fde subcommand although fde is not run"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '2026-12-16 別 agent 報告を再現。heredoc 本文の行頭が fde + $ 語のとき、fde を実行していないのに Deny。逐語: "fde: denied: the Bash command runs `fde` but its subcommand word cannot be statically resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); write the subcommand literally"。実測: 素の quoted heredoc(cat >> f <<EOF を引用付き)は Allow(t14_r2 で修正済)。Deny になる形: 引用付き <<-EOF(タブ字下げ本文/終端)、引用付き heredoc の開始行に && cmd が続く形、引用なし heredoc。期待: 許可(本文はテキスト)。修正方向: heredoc 本文の切り出しを <<- / 開始行後続の連結 / 引用なしの各形に拡張。'
+created_at = 1797382129
+updated_at = 1797382129
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp -- --ignored"
+rev = "fefd0c789db805bb67495ef40301d7add6f87e0a"
+observed_at = 1797382129
+detail = """
+exit 101: be が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.80s
+     Running tests/backlog_20261216_gate_heredoc_body_fde_word_fp.rs (target/debug/deps/backlog_20261216_gate_heredoc_body_fde_word_fp-b1266b609c139ec5)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp`"""

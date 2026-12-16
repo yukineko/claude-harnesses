@@ -47,7 +47,7 @@ fn unratified() -> Engagement {
 }
 
 #[test]
-#[ignore = "RED: backlog (id pending) read-only grep with --include=*.py is denied as undetermined glob while an unratified target is registered"]
+#[ignore = "RED(bfc05778): backlog (id pending) read-only grep with --include=*.py is denied as undetermined glob while an unratified target is registered"]
 fn readonly_grep_with_include_glob_outside_target_is_allowed() {
     let e = unratified();
     let cwd = TempPlace::new("fde-grep-cwd-");

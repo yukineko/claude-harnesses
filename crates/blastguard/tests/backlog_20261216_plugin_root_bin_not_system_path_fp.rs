@@ -36,7 +36,7 @@ fn program(needle: &str, imports: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED: backlog (id pending) plugin-relative ${CLAUDE_PLUGIN_ROOT}/bin/ in python text is Denied as system path /bin/"]
+#[ignore = "RED(b0828560): backlog (id pending) plugin-relative ${CLAUDE_PLUGIN_ROOT}/bin/ in python text is Denied as system path /bin/"]
 fn plugin_root_bin_in_python_text_is_not_deny() {
     let cmd = program(
         "${CLAUDE_PLUGIN_ROOT}/bin/fde session-start",

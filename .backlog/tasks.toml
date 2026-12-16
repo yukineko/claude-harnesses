@@ -204,3 +204,33 @@ exit 101: D. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
      Running tests/backlog_20261216_gate_state_path_in_string_fp.rs (target/debug/deps/backlog_20261216_gate_state_path_in_string_fp-4461dedaadc88a54)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_state_path_in_string_fp`"""
+
+[[task]]
+id = "8afd63d6"
+title = "fde gate: timeout 等のラッパー付きコマンドの $ 語を一律 write-capable 扱いで Deny (plugin uninstall ループ)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '観測 2026-12-16: for p in fetchguard flow ship; do timeout 60 claude plugin uninstall $p@yukineko 2>&1 | tail -1; done; grep -cE ...; ls ... が Deny。逐語: "fde: undetermined, so denied: the Bash word `$p@yukineko` contains `$` (an expansion, substitution, glob or brace, or a dangling backslash), which the fde gate cannot resolve to a path; its leading part is undetermined (absolute or relative) and it is a redirect target or an argument of a write-capable command, so it may point into the area: the fde state directory <HOME>/.fde is not writable by the model, so a word that may point into it is denied"。$p 無しの 3 行展開は Allow。最小化(実測): for ループ・claude・2>&1|tail は原因でない。決定打は timeout 60 接頭辞: `claude plugin uninstall $x@yukineko` / `ls $x` / `unknowncmd $x` / `for..echo $x` は Allow、`timeout 60 ls $x` / `timeout 60 claude plugin uninstall $x` は Deny（未定義 $x でも同じ）。原因: crates/fde/src/bashwords.rs の segment_writes が WRAPPERS(sudo/doas/env/command/builtin/exec/nohup/time/nice/ionice/stdbuf/timeout)の名前を、ラップされたコマンドを見ずに無条件 write-capable 扱いにしている。0ede7bde(git_writes のグローバルオプション)・fc2514c5(state パスの文字列言及)・bfc05778(grep --include glob)とは別コードパスで、それらの修正では直らない。修正方向: ラッパー自身のオプション/オペランド(timeout DURATION、env VAR=、nice -n N 等)を読み飛ばして内側のコマンドを分類し、読み飛ばせないラッパーは従来どおり write-capable(fail-closed)。timeout 60 rm $x / tee $x は Deny のまま(回帰ガード済み)。任意の改善: for ループの字句リテラル値域の変数は解決可能だが、本件はラッパー剥がしだけで直る。'
+created_at = 1797385611
+updated_at = 1797385611
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_wrapper_dollar_fp -- --ignored"
+rev = "f8c122945588ddeb41d253a054c1348df09452ce"
+observed_at = 1797385611
+detail = """
+exit 101: test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.10s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running tests/backlog_20261216_gate_wrapper_dollar_fp.rs (target/debug/deps/backlog_20261216_gate_wrapper_dollar_fp-5dcc204ee85b1fad)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_wrapper_dollar_fp`"""

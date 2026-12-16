@@ -40,23 +40,5 @@
     "Remove each entry once its leftovers are gone; an empty map, or deleting this",
     "file entirely, means no retirement is pending."
   ],
-  "retired": {
-    "ship": {
-      "reason": "Retired 2026-12-16 at user request (no successor; it was never enabled). Its copy remains in the plugin cache, held by live sessions, until the coordinator uninstalls it.",
-      "retired_at": "2026-12-16"
-    },
-    "fetchguard": {
-      "reason": "Retired 2026-12-16 (user request: remove unneeded plugins). No successor; it was never enabled. Its copy remains in the plugin cache until the coordinator uninstalls it.",
-      "retired_at": "2026-12-16"
-    },
-    "sitecraft": {
-      "reason": "Deprecated in favour of `webqa check pages` / `webqa check security` and fde; crate deleted from crates/ on 2026-12-16 (user request: delete unneeded plugins). Its copy still sits in the machine's plugin cache, held by live sessions; the coordinator uninstalls it.",
-      "retired_at": "2026-12-16"
-    },
-    "flow": {
-      "reason": "Superseded by the fde plugin's /fde:loop skill (stage-3 piece 14 moved the loop and the stop-gate; piece 12 moved bin/flow-watch). /flow was a shim with no hooks; user asked 2026-12-16 to delete unneeded plugins. The copy in the machine's plugin cache is still held by live sessions until they exit.",
-      "retired_at": "2026-12-16",
-      "revisit": "Once no live session holds flow in the plugin cache: uninstall flow@yukineko / drop its enabledPlugins key / delete its cache dir, then delete this entry."
-    }
-  }
+  "retired": {}
 }

@@ -174,3 +174,33 @@ exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 17.41s
      Running tests/backlog_20261216_exec_path_lacks_expansion_ctx.rs (target/debug/deps/backlog_20261216_exec_path_lacks_expansion_ctx-87850f3c4ef9494a)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx`"""
+
+[[task]]
+id = "5e155751"
+title = "fde: 登録元と別 project の cwd から所有者本人の deliver 済み forget を gate が拒否する (S7)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16、DoD-C1 run-log 詰まり S7。subagent の Bash は呼び出しごとに cwd が親の cwd に戻るため、deliver 済み・レビュー entry 記録済みの target への forget TARGET 単独呼び出しが gate に拒否され人間の Ask が必須になる。逐語: denied: ... which is human-only (the human's Ask answer decides) unless the call is from the project it was registered from and the registration has zero evidence or deliver wrote the documents and the review entry is recorded (the call is from another project than the one the registration was made from)。期待: 呼び出し元が owner.json の所有者なら cwd に関係なく許可、非所有者・判定不能は拒否のまま。repro: crates/fde/tests/backlog_20261216_s7_forget_other_project.rs"
+created_at = 1797397085
+updated_at = 1797397085
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --features test-grant-dir --test backlog_20261216_s7_forget_other_project -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397085
+detail = """
+exit 101: de)]` (part of `#[warn(unused)]`) on by default
+
+warning: `fde` (bin "fde") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.85s
+     Running tests/backlog_20261216_s7_forget_other_project.rs (target/debug/deps/backlog_20261216_s7_forget_other_project-484fefd493252694)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_s7_forget_other_project`"""

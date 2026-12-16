@@ -127,10 +127,7 @@ fn one_of_two_questions_lacking_quote_is_exit_1() {
 #[test]
 fn none_line_coexisting_with_question_is_exit_1_with_reason() {
     let fx = Fx::new();
-    for body in [
-        format!("質問なし\n{Q_OK}"),
-        format!("{Q_OK}質問なし\n"),
-    ] {
+    for body in [format!("質問なし\n{Q_OK}"), format!("{Q_OK}質問なし\n")] {
         let o = fx.run_q(&body);
         assert_eq!(o.status.code(), Some(1), "body={body:?} stderr={}", err(&o));
         assert!(out(&o).is_empty());

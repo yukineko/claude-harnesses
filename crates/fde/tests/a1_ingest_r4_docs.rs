@@ -1,5 +1,6 @@
 //! fde-a1 R4: SKILL.md の (a) 把握と README.ja.md のコマンド表に `fde ingest check` が載っていること。
 //! 文言の存在検査のみ（手順が守られるかは検査しない。仮定 A6）。読めなければ panic。
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 fn read(rel: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -39,13 +40,20 @@ fn skill_section_a_has_ingest_procedure_before_specforge_draft() {
         assert!(sec.contains(needle), "(a) 把握 節に `{needle}` が無い");
     }
     let ingest = sec.find("fde ingest check").expect("fde ingest check");
-    let draft = sec.find("specforge draft").expect("(a) 節に specforge draft が無い");
+    let draft = sec
+        .find("specforge draft")
+        .expect("(a) 節に specforge draft が無い");
     assert!(
         ingest < draft,
         "`fde ingest check`(byte {ingest}) は `specforge draft`(byte {draft}) より前に書くこと"
     );
-    let start = sec.find("顧客テキストから始める").expect("顧客テキストから始める");
-    assert!(start < draft, "「顧客テキストから始める」手順は specforge draft より前");
+    let start = sec
+        .find("顧客テキストから始める")
+        .expect("顧客テキストから始める");
+    assert!(
+        start < draft,
+        "「顧客テキストから始める」手順は specforge draft より前"
+    );
 }
 
 #[test]

@@ -1,6 +1,7 @@
 //! fde A1 / R3: `fde ingest check` は判定不能な入力で exit 2 にする（fail-open 禁止）。
 //! 全て整合した対照入力（exit 0）との差が「判定不能の原因だけ」になるよう組み立てる。
 //! exit 2 のとき stdout は空、stderr に理由。
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
@@ -58,7 +59,11 @@ impl Fx {
 fn assert_exit2(o: &Output, what: &str) {
     let out = String::from_utf8_lossy(&o.stdout);
     let err = String::from_utf8_lossy(&o.stderr);
-    assert_eq!(o.status.code(), Some(2), "{what}: exit 2 のはず stdout={out:?} stderr={err:?}");
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "{what}: exit 2 のはず stdout={out:?} stderr={err:?}"
+    );
     assert!(out.is_empty(), "{what}: stdout は空のはず: {out:?}");
     assert!(!out.contains("ok"), "{what}: stdout に ok を出さない");
     assert!(!err.trim().is_empty(), "{what}: stderr に理由が要る");
@@ -78,7 +83,12 @@ fn still_readable(p: &Path) -> bool {
 fn control_consistent_input_is_exit0() {
     let fx = Fx::new();
     let o = fx.default_check();
-    assert_eq!(o.status.code(), Some(0), "stderr={}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "stderr={}",
+        String::from_utf8_lossy(&o.stderr)
+    );
     assert_eq!(String::from_utf8_lossy(&o.stdout).trim(), "ok");
 }
 
@@ -95,7 +105,11 @@ fn source_missing_is_exit2() {
 fn source_directory_is_exit2() {
     let fx = Fx::new();
     fs::create_dir(fx.p("customer.txt.d")).unwrap();
-    let o = fx.check(&[&fx.p("customer.txt.d")], &fx.p("req.md"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt.d")],
+        &fx.p("req.md"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "source ディレクトリ");
 }
 
@@ -125,7 +139,11 @@ fn source_unreadable_is_exit2() {
 #[test]
 fn req_missing_is_exit2() {
     let fx = Fx::new();
-    let o = fx.check(&[&fx.p("customer.txt")], &fx.p("nope.md"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt")],
+        &fx.p("nope.md"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "req 不在");
 }
 
@@ -133,7 +151,11 @@ fn req_missing_is_exit2() {
 fn req_directory_is_exit2() {
     let fx = Fx::new();
     fs::create_dir(fx.p("req.d")).unwrap();
-    let o = fx.check(&[&fx.p("customer.txt")], &fx.p("req.d"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt")],
+        &fx.p("req.d"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "req ディレクトリ");
 }
 
@@ -213,14 +235,20 @@ fn req_empty_file_is_exit2() {
 #[test]
 fn quote_line_number_not_numeric_is_exit2() {
     let fx = Fx::new();
-    fx.write("req.md", "## C1: x\n> [src: customer.txt:abc] 手動承認を追加してほしい\n");
+    fx.write(
+        "req.md",
+        "## C1: x\n> [src: customer.txt:abc] 手動承認を追加してほしい\n",
+    );
     assert_exit2(&fx.default_check(), "番号が数でない");
 }
 
 #[test]
 fn quote_line_missing_bracket_is_exit2() {
     let fx = Fx::new();
-    fx.write("req.md", "## C1: x\n> [src: customer.txt:1 手動承認を追加してほしい\n");
+    fx.write(
+        "req.md",
+        "## C1: x\n> [src: customer.txt:1 手動承認を追加してほしい\n",
+    );
     assert_exit2(&fx.default_check(), "] が無い");
 }
 
@@ -239,7 +267,10 @@ fn quote_before_first_heading_is_exit2() {
 #[test]
 fn quote_file_matches_no_source_is_exit2() {
     let fx = Fx::new();
-    fx.write("req.md", "## C1: x\n> [src: other.txt:1] 手動承認を追加してほしい\n");
+    fx.write(
+        "req.md",
+        "## C1: x\n> [src: other.txt:1] 手動承認を追加してほしい\n",
+    );
     assert_exit2(&fx.default_check(), "FILE が --source に無い");
 }
 
@@ -250,7 +281,12 @@ fn duplicate_source_basename_is_exit2() {
     let b = fx.write("d2/customer.txt", CUSTOMER);
     // 対照: 片方だけなら exit 0
     let ok = fx.check(&[&a], &fx.p("req.md"), &fx.p("questions.md"));
-    assert_eq!(ok.status.code(), Some(0), "対照 stderr={}", String::from_utf8_lossy(&ok.stderr));
+    assert_eq!(
+        ok.status.code(),
+        Some(0),
+        "対照 stderr={}",
+        String::from_utf8_lossy(&ok.stderr)
+    );
     let o = fx.check(&[&a, &b], &fx.p("req.md"), &fx.p("questions.md"));
     assert_exit2(&o, "basename 衝突");
 }
@@ -260,7 +296,11 @@ fn duplicate_source_basename_is_exit2() {
 #[test]
 fn source_same_path_as_req_is_exit2() {
     let fx = Fx::new();
-    let o = fx.check(&[&fx.p("customer.txt"), &fx.p("req.md")], &fx.p("req.md"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt"), &fx.p("req.md")],
+        &fx.p("req.md"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "source==req 同一パス");
 }
 
@@ -279,7 +319,11 @@ fn source_same_path_as_questions_is_exit2() {
 fn source_same_basename_other_dir_as_req_is_exit2() {
     let fx = Fx::new();
     let other = fx.write("other/req.md", "別ディレクトリの同名ファイル\n");
-    let o = fx.check(&[&fx.p("customer.txt"), &other], &fx.p("req.md"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt"), &other],
+        &fx.p("req.md"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "source と req が同一 basename");
 }
 
@@ -287,7 +331,11 @@ fn source_same_basename_other_dir_as_req_is_exit2() {
 fn source_same_basename_other_dir_as_questions_is_exit2() {
     let fx = Fx::new();
     let other = fx.write("other/questions.md", "別ディレクトリの同名ファイル\n");
-    let o = fx.check(&[&fx.p("customer.txt"), &other], &fx.p("req.md"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt"), &other],
+        &fx.p("req.md"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "source と questions が同一 basename");
 }
 
@@ -296,7 +344,11 @@ fn source_symlink_to_req_other_basename_is_exit2() {
     let fx = Fx::new();
     let link = fx.p("link.txt");
     symlink(fx.p("req.md"), &link).unwrap();
-    let o = fx.check(&[&fx.p("customer.txt"), &link], &fx.p("req.md"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt"), &link],
+        &fx.p("req.md"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "symlink 経由の req");
 }
 
@@ -305,7 +357,11 @@ fn source_symlink_to_questions_other_basename_is_exit2() {
     let fx = Fx::new();
     let link = fx.p("qlink.txt");
     symlink(fx.p("questions.md"), &link).unwrap();
-    let o = fx.check(&[&fx.p("customer.txt"), &link], &fx.p("req.md"), &fx.p("questions.md"));
+    let o = fx.check(
+        &[&fx.p("customer.txt"), &link],
+        &fx.p("req.md"),
+        &fx.p("questions.md"),
+    );
     assert_exit2(&o, "symlink 経由の questions");
 }
 
@@ -323,8 +379,15 @@ fn omitting_req_is_nonzero_with_empty_stdout() {
         .output()
         .unwrap();
     assert_ne!(o.status.code(), Some(0), "--req 省略は非 0");
-    assert!(o.status.code().is_some(), "シグナル死ではなく終了コードで終わる");
-    assert!(o.stdout.is_empty(), "stdout 空: {:?}", String::from_utf8_lossy(&o.stdout));
+    assert!(
+        o.status.code().is_some(),
+        "シグナル死ではなく終了コードで終わる"
+    );
+    assert!(
+        o.stdout.is_empty(),
+        "stdout 空: {:?}",
+        String::from_utf8_lossy(&o.stdout)
+    );
 }
 
 #[test]
@@ -339,6 +402,13 @@ fn omitting_questions_is_nonzero_with_empty_stdout() {
         .output()
         .unwrap();
     assert_ne!(o.status.code(), Some(0), "--questions 省略は非 0");
-    assert!(o.status.code().is_some(), "シグナル死ではなく終了コードで終わる");
-    assert!(o.stdout.is_empty(), "stdout 空: {:?}", String::from_utf8_lossy(&o.stdout));
+    assert!(
+        o.status.code().is_some(),
+        "シグナル死ではなく終了コードで終わる"
+    );
+    assert!(
+        o.stdout.is_empty(),
+        "stdout 空: {:?}",
+        String::from_utf8_lossy(&o.stdout)
+    );
 }

@@ -6,6 +6,7 @@
 //! このファイルが証明しないこと: questions.md 自体の書式検査（R2）、判定不能 exit 2（R3）、
 //! 引用が要件候補を意味的に支えるか（A3 により対象外）。questions.md は常に有効な内容を使い、
 //! R1 の引用照合だけが結果を決めるようにしている。
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fs;
 use std::process::{Command, Output};
@@ -73,7 +74,12 @@ fn err(o: &Output) -> String {
 }
 
 fn describe(o: &Output) -> String {
-    format!("code={:?} stdout={:?} stderr={:?}", o.status.code(), out(o), err(o))
+    format!(
+        "code={:?} stdout={:?} stderr={:?}",
+        o.status.code(),
+        out(o),
+        err(o)
+    )
 }
 
 fn assert_ok(o: &Output) {
@@ -119,8 +125,14 @@ fn one_char_difference_exits_1_and_names_candidate_and_quote() {
     let o = c.run("## C1: 手動承認\n> [src: customer.txt:2] 承認は課長が手動で行うこと\n");
     assert_rejected(&o);
     let e = err(&o);
-    assert!(e.contains("## C1: 手動承認") || e.contains("C1: 手動承認"), "候補見出しを列挙: {e}");
-    assert!(e.contains("承認は課長が手動で行うこと"), "不一致の引用を列挙: {e}");
+    assert!(
+        e.contains("## C1: 手動承認") || e.contains("C1: 手動承認"),
+        "候補見出しを列挙: {e}"
+    );
+    assert!(
+        e.contains("承認は課長が手動で行うこと"),
+        "不一致の引用を列挙: {e}"
+    );
     let lines_with_quote = e
         .lines()
         .filter(|l| l.contains("承認は課長が手動で行うこと"))
@@ -203,10 +215,7 @@ fn whitespace_only_text_exits_1_even_when_source_contains_it() {
     // 引用元に実際に全角空白がある場合でも、空白だけの引用は証拠にならない。
     let c = Case::new();
     fs::write(c.dir.path().join(CUSTOMER_NAME), "あ\u{3000}い\nうえお\n").expect("rewrite source");
-    let ok = c.run_with(
-        "## C1\n> [src: customer.txt:2] うえお\n",
-        "質問なし\n",
-    );
+    let ok = c.run_with("## C1\n> [src: customer.txt:2] うえお\n", "質問なし\n");
     assert_ok(&ok);
     let bad = c.run_with("## C1\n> [src: customer.txt:1] \u{3000}\n", "質問なし\n");
     assert_rejected(&bad);
@@ -233,7 +242,11 @@ fn candidate_without_any_quote_exits_1_even_if_other_candidates_match() {
 ## C1\n> [src: customer.txt:2] 承認は部長が手動で行うこと\n",
     );
     assert_rejected(&o2);
-    assert!(err(&o2).contains("C0"), "引用の無い候補を列挙: {}", err(&o2));
+    assert!(
+        err(&o2).contains("C0"),
+        "引用の無い候補を列挙: {}",
+        err(&o2)
+    );
 }
 
 #[test]
@@ -286,7 +299,11 @@ fn question_quote_mismatch_exits_1() {
 > [src: customer.txt:2] 承認は課長が手動で行うこと\n";
     let o = c.run_with(req, bad_q);
     assert_rejected(&o);
-    assert!(err(&o).contains("承認は課長が手動で行うこと"), "質問の引用を列挙: {}", err(&o));
+    assert!(
+        err(&o).contains("承認は課長が手動で行うこと"),
+        "質問の引用を列挙: {}",
+        err(&o)
+    );
     // questions.md の引用が指定行の外にだけ存在する場合も reject。
     let out_of_range_q = "- 期限について教えてください\n\
 > [src: customer.txt:2] 期限は月末とする\n";
@@ -345,8 +362,14 @@ fn crlf_source_is_matched_after_stripping_cr() {
     // CR を除いて照合するので、行内の引用は一致する。
     assert_ok(&c.run_with("## C1\n> [src: customer.txt:2] 二行目の文\n", "質問なし\n"));
     // 範囲 1-2 の連結は `\n` のみ（CR は残らない）。行をまたぐ連結は不一致のまま。
-    assert_ok(&c.run_with("## C1\n> [src: customer.txt:1-2] 一行目の文\n", "質問なし\n"));
-    assert_rejected(&c.run_with("## C1\n> [src: customer.txt:1-2] 一行目の文二行目の文\n", "質問なし\n"));
+    assert_ok(&c.run_with(
+        "## C1\n> [src: customer.txt:1-2] 一行目の文\n",
+        "質問なし\n",
+    ));
+    assert_rejected(&c.run_with(
+        "## C1\n> [src: customer.txt:1-2] 一行目の文二行目の文\n",
+        "質問なし\n",
+    ));
     // 行数は CRLF でも 3 行。4 行目は超過。
     assert_rejected(&c.run_with("## C1\n> [src: customer.txt:4] 三行目の文\n", "質問なし\n"));
 }

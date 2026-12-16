@@ -286,6 +286,8 @@ struct ReqFacts {
     id: String,
     /// `kind = "guard"` (fde-t15): complete on a PASS.
     guard: bool,
+    /// S9: the guard's `overridden_by` / `override_note` (display only).
+    overridden: Option<crate::kind::Override>,
     spec: SpecReq,
     rows: Vec<Row>,
 }
@@ -368,8 +370,8 @@ fn facts(
     head: String,
 ) -> Res<Facts> {
     let (spec_id, mut spec_reqs) = parse_spec(&view.spec.bytes)?;
-    let guards = match crate::kind::guards_of(&view.spec.path, &view.spec.bytes) {
-        Determination::Known(g) => g,
+    let (guards, mut overrides) = match crate::kind::kinds_of(&view.spec.path, &view.spec.bytes) {
+        Determination::Known(k) => (k.guards, k.overrides),
         Determination::Undetermined(why) => return undet(why.to_string()),
     };
     let red = Redactor::new(&t.root, state);
@@ -396,6 +398,7 @@ fn facts(
             .collect();
         reqs.push(ReqFacts {
             guard: guards.contains(id),
+            overridden: overrides.remove(id),
             id: id.clone(),
             spec,
             rows,
@@ -564,6 +567,13 @@ fn test_spec(f: &Facts) -> Res<String> {
                     i + 1
                 ));
             }
+        }
+        if let Some(ov) = &r.overridden {
+            o.push_str(&format!(
+                "- 回帰ガード {id} は {} により意図して変更される (overridden_by)。override_note: {}\n",
+                ov.by.iter().map(|b| md_span(b)).collect::<Vec<_>>().join(", "),
+                md_span(&f.red.sentence(&ov.note))
+            ));
         }
         o.push_str("- 成績に数える試験コマンド(失敗確認ごとの、最後の合格確認):\n");
         let recs: Vec<ViewRecord> = r.rows.iter().map(|w| w.rec.clone()).collect();

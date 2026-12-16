@@ -164,10 +164,10 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    未完了 target があっても stop-gate は block せず systemMessage の通知だけを出す(`<state dir>/stop-advisory.jsonl` に記録、
    `fde report` が件数と最終時刻を出す)。通知は完了ではない。background 作業が終わったら `fde report` が 0 になるまで続ける。
 
-   **ゴールまで止まらない仕組み**(2026-12-15): SessionStart hook(`fde session-start`)が、`.backlog/tasks.toml` のある repo で
-   この session を backlog driver に自動登録する(無効化は人間が `FDE_NO_AUTODRIVE=1` を設定したときだけ)。stop-gate は
-   backlog の残作業に加え、この session が所有するブランチ(session worktree で checkout 中)に main へ未 merge の commit が
-   ある間も block する。session-master の queue に pending があっても stop の理由にはならない — merge を queue に積んだ後も
+   **ゴールまで止まらない仕組み**(2026-12-15、2026-12-16 改訂): backlog driver に登録されるのは `/fde:loop` を明示起動した
+   session だけである(SessionStart による全 session の自動登録は「無限loopは論外」の裁定で撤去した)。driver の stop-gate は
+   backlog の残作業で block する。また driver かどうかに関係なく、session が所有するブランチ(session worktree で checkout 中)に main へ
+   未 merge の commit がある間は block する(merge すれば解ける有界な条件)。session-master の queue に pending があっても stop の理由にはならない — merge を queue に積んだ後も
    backlog の次の作業を進める。所有関係が読めないときは block せず systemMessage で名指しされる。
 
 ## (b) 批准 — 人間に確認する

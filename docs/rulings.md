@@ -604,6 +604,7 @@ Index of other dated rulings index (moved verbatim from MEMORY.md on 2026-12-13 
 - [askroute terminal marker (2026-12-16)](#ruling-20261216-askroute-terminal-marker) — A5: [stop:done|handed-off|asking] required while backlog has open items
 - [blastguard: confined git clean via python argv Allow (2026-12-16)](#ruling-20261216-git-clean-python-allow) — follows the shell rule (git guards main only)
 - [blastguard: approved python read forms need -I (2026-12-16)](#ruling-20261216-python-dash-i) — json.tool / py_compile Allow only with -I
+- [fde: no automatic backlog-driver registration (2026-12-16)](#ruling-20261216-no-autodrive) — reverses 12-15 D1; only an explicit /fde:loop registers
 
 ### scope-and-standing-rulings
 
@@ -695,3 +696,12 @@ blastguard c5257821 redo. Answer: 「-I を必須にする (推奨)」 — the a
 no earlier cd/pushd or file-planting command on the line. `node --check REL` stays Allow; node-node chains
 (`node --check x && node y.js`) are Allow because `node y.js` alone is Allow (ruling 2026-12-05) — a coordinator
 D decision, not a user ruling.
+
+### ruling-20261216-no-autodrive
+
+fde stop-gate P-driver. User ruling (verbatim): 「無限loopは論外なので、そこはなおす」. Trigger: a session that only ran
+`git pull` was auto-registered as a backlog driver by the SessionStart hook (`fde session-start`, AI judgment D1 of
+2026-12-15, recorded as reversible / post-review), so the stop-gate blocked every stop while the backlog had a pending task
+(5e4c12cc) — an unbounded loop the user never started. D1 is reversed: the SessionStart registration is removed; a session
+is a backlog driver only when `/fde:loop` is explicitly invoked (crates/fde/skills/loop/SKILL.md registers it). The
+P-branch block (own unmerged committed branch) is unchanged: it applies to every session and is bounded (merge clears it).

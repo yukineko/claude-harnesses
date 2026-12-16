@@ -111,7 +111,6 @@ mod run_driver;
 mod sandbox_cfg;
 mod sandbox_profiles;
 mod schema_hint;
-mod session_start;
 mod skew;
 mod smoke;
 mod stall;
@@ -248,8 +247,6 @@ enum Cmd {
     PromptSubmit,
     /// PreCompact hook entry: writes a per-session resume marker when this session owns an fde target. Never blocks compaction.
     PreCompact,
-    /// SessionStart hook entry: registers this session as a backlog driver when the repo has `.backlog/tasks.toml` (opt-out only `FDE_NO_AUTODRIVE=1`), so the Stop gate holds it to the backlog. A failed registration prints a systemMessage. Always exit 0.
-    SessionStart,
     /// Evidence ledger operations.
     Evidence {
         #[command(subcommand)]
@@ -413,9 +410,6 @@ fn main() {
     }
     if let Cmd::PreCompact = cli.cmd {
         flow_hooks::run_pre_compact();
-    }
-    if let Cmd::SessionStart = cli.cmd {
-        session_start::run();
     }
     std::process::exit(run(cli.cmd));
 }
@@ -755,7 +749,6 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::StopGate => undetermined("stop-gate must run through the Stop guard"),
         Cmd::PromptSubmit => undetermined("prompt-submit must run through its guard"),
         Cmd::PreCompact => undetermined("pre-compact must run through its hook entry"),
-        Cmd::SessionStart => undetermined("session-start must run through its hook entry"),
         Cmd::Evidence { op } => match op {
             EvidenceCmd::Red(a) => record(evidence::Kind::Red, a),
             EvidenceCmd::Green(a) => record(evidence::Kind::Green, a),

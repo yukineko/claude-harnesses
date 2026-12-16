@@ -87,3 +87,32 @@ exit 101: pe を作れない: probe が終了コード 1 で失敗: Failed to co
     Finished `test` profile [unoptimized + debuginfo] target(s) in 16.99s
      Running tests/backlog_20261216_dash_slash_bin_hole.rs (target/debug/deps/backlog_20261216_dash_slash_bin_hole-330a93d0ba1782a1)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261216_dash_slash_bin_hole`"""
+
+[[task]]
+id = "b2216560"
+title = "fde gate: 未知ラッパー + 書き込みコマンド + $ 語 (wrapper-x rm $x) が Allow になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '観測(2026-12-16): unratified target 登録中に fde gate へ `wrapper-x rm $x` / `wrapper-x rm -rf $x` / `wrapper-x cp a $x` / `wrapper-x mv a $x` を与えると permissionDecision=allow ("fde: the call touches no unratified registered target")。対照の `rm $x` は非 Allow。原因: crates/fde/src/bashwords.rs の「WRITERS 外のコマンドは read-only 扱い」(WRITERS 定義 :467 付近、判定 :713 付近、:891 付近コメント)。fde-gate-fp spec R5 は Deny と定めていたが実装時にガードから外された。判定不能は制限側 (CLAUDE.md §3) に反する fail-open。期待: Allow でない (Deny または Ask)。直近の関連: c1c882786 / 5a56c017f (fde-gate-fp の fail-closed guard_* テスト群)。再現テスト: crates/fde/tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (commit df2abc9a8、session-9a6ef2a4 ブランチ。ignore 付き RED)。注意: 未知コマンド全般の扱いの設計判断(ラッパー allowlist vs 未知+$ を拒否)は本起票の範囲外。p2。'
+created_at = 1797390095
+updated_at = 1797390095
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed -- --ignored"
+rev = "165b54b6f58e8a62ddcbe9f656357d7fcefd74eb"
+observed_at = 1797390095
+detail = """
+exit 101: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.76s
+     Running tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (target/debug/deps/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed-65944bdd0dcde1df)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed`"""

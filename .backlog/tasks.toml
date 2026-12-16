@@ -258,3 +258,31 @@ exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No m
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.14s
      Running tests/backlog_20261216_s8_unratified_readonly_read.rs (target/debug/deps/backlog_20261216_s8_unratified_readonly_read-1f55b1c1f937cec9)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_s8_unratified_readonly_read`"""
+
+[[task]]
+id = "7ec9ad4a"
+title = "fde spec: kind = guard の要件に、他の要件が意図して変える振る舞いを例外として宣言する手段が無い (S9)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。DoD-C1 再走 run2: 新要望が旧 guard 要件の振る舞いと矛盾したとき、spec 上は矛盾したまま残り、例外を宣言・表示する手段が無かった。期待: 要件の任意キー overridden_by / override_note を begin と intake が検査(不正は exit 2)し、report と納品文書に表示する。guard の完了判定は変えない。"
+created_at = 1797399694
+updated_at = 1797399694
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_s9_guard_override -- --ignored"
+rev = "6d996f40f46a0c677e94c5736ebc15457ecdaa42"
+observed_at = 1797399694
+detail = """
+exit 101: md-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests/backlog_20261216_s9_guard_override.rs (target/debug/deps/backlog_20261216_s9_guard_override-4f1d8c76fe09ceba)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_s9_guard_override`"""

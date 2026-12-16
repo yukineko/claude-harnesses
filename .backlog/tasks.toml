@@ -234,3 +234,32 @@ exit 101: test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 3 filt
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
      Running tests/backlog_20261216_gate_wrapper_dollar_fp.rs (target/debug/deps/backlog_20261216_gate_wrapper_dollar_fp-5dcc204ee85b1fad)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_wrapper_dollar_fp`"""
+
+[[task]]
+id = "726b5308"
+title = "fde gate: 同一コマンド内でリテラル代入した変数 (L=/tmp/x) をリダイレクト先に使うと undetermined で deny (誤検知)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '観測 2026-12-16 (fde 0.1.278)。コマンド `cd <repo> && L=/tmp/claude-1000/s/x/scratchpad; scripts/rollout-plugins.sh --plugin askroute ... > $L/ro-nongate.log 2>&1; echo nongate rc=$?; ...` が Deny。逐語: "fde: undetermined, so denied: the Bash word `$L/ro-nongate.log` contains `$` (an expansion, substitution, glob or brace, or a dangling backslash), which the fde gate cannot resolve to a path; its leading part is undetermined (absolute or relative) and it is a redirect target or an argument of a write-capable command, so it may point into the area: the fde state directory <HOME>/.fde is not writable by the model, so a word that may point into it is denied"。パスを字義どおりに書くと Allow。最小化: `L=/tmp/x; echo hi > $L/f` は未批准 target なし・ありの両方で deny (= state dir 保護側の判定。未批准 target 規則ではない)。`L=/tmp/x; ls $L` (読み取り) は allow。意図的仕様ではない: src/bashwords.rs の documented limits (alias/関数/PATH/cd/実行時計算パス) に変数代入追跡は無く、SKILL.md の「変数や置換を使わず」は未批准 target 規則の記述。別原因: 8afd63d6 (timeout wrapper) / 0ede7bde (git global option) / fc2514c5 (state path をテキストとして含む) / bfc05778 (grep --include glob) とは経路が異なり、それらの修正では直らない。修正方向: 同一コマンド内の `NAME=/abs/literal` (値に $・バッククォート・glob・brace・~user を含まない) を追跡し、`$NAME/...` を解決して通常の path 判定に流す。非リテラル代入 (L=$(...), L=$X)・未知変数・値が state dir 内を指す場合は今までどおり deny (回帰ガードはテストに ignore なしで入っている)。'
+created_at = 1797385961
+updated_at = 1797385961
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_literal_assign_redirect_fp -- --ignored"
+rev = "e4b6370232b121ea232e492bcd83bbe90083828b"
+observed_at = 1797385961
+detail = """
+exit 101: 終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.25s
+     Running tests/backlog_20261216_gate_literal_assign_redirect_fp.rs (target/debug/deps/backlog_20261216_gate_literal_assign_redirect_fp-be2140c8d231d1ba)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_literal_assign_redirect_fp`"""

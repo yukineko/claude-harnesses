@@ -204,3 +204,32 @@ warning: `fde` (bin "fde") generated 1 warning
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.85s
      Running tests/backlog_20261216_s7_forget_other_project.rs (target/debug/deps/backlog_20261216_s7_forget_other_project-484fefd493252694)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_s7_forget_other_project`"""
+
+[[task]]
+id = "6b08f911"
+title = "fde: type: で始まらない課題種類の仮定だと smoke 要求が黙って外れ report が exit 0 (S5)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = '観測日 2026-12-16、DoD-C1 run-log 詰まり S5。specforge draft --assume は課題の種類を「課題の種類は type: web（…）として扱う。」と文章で書き、crates/fde/src/evidence/smokegate.rs:52 付近の strip_prefix("type:") は statement 先頭だけを種類と読むため種類なしになり、smoke 要求が silent に外れて fde report が exit 0 のまま。期待: type: を含むが正規形（statement 全体が type: <kind>）でない／正規形が複数・未知のとき begin / intake は exit 2（判定不能）。repro: crates/fde/tests/backlog_20261216_s5_type_prose_begin.rs'
+created_at = 1797397104
+updated_at = 1797397104
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --features test-grant-dir --test backlog_20261216_s5_type_prose_begin -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397104
+detail = """
+exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running tests/backlog_20261216_s5_type_prose_begin.rs (target/debug/deps/backlog_20261216_s5_type_prose_begin-521263d8c5933d11)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_s5_type_prose_begin`"""

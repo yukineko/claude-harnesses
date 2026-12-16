@@ -174,3 +174,33 @@ exit 101:  (test "backlog_20261216_gate_git_global_opt_dollar_fp") generated 2 w
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
      Running tests/backlog_20261216_gate_git_global_opt_dollar_fp.rs (target/debug/deps/backlog_20261216_gate_git_global_opt_dollar_fp-1ad915103d363e4c)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_git_global_opt_dollar_fp`"""
+
+[[task]]
+id = "fc2514c5"
+title = "fde gate: Bash コマンドが state dir の絶対パスを文字列として含むだけで deny される (echo / --notes / git commit -m)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '観測日 2026-12-16。逐語: "fde: denied: the Bash command names <HOME>/.fde: the fde state directory <HOME>/.fde is not writable by the model (it holds the target config `target.toml`, the ratification, the verdict copy and the evidence ledger); only the `fde` commands and the human change it"。backlog add --notes の本文、echo、git commit -m にパス文字列があるだけで deny。再現(RED): echo / backlog add --notes / git commit -m は deny、grep -c の読み取りは既存の read-only 例外で通る。修正方向: 書き込み先(redirect 先・rm/cp/tee 等の書き込みコマンドの引数)に当たる語だけを Touch とし、quote された単なる引数文字列は対象外にする。回帰ガード control_writes_into_the_state_dir_stay_denied(> / >> / rm / cp / tee は deny のまま)を維持。テスト: crates/fde/tests/backlog_20261216_gate_state_path_in_string_fp.rs'
+created_at = 1797384371
+updated_at = 1797384371
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_state_path_in_string_fp -- --ignored"
+rev = "586f233c06f8a0071748aaff96dd75cbff574caa"
+observed_at = 1797384371
+detail = """
+exit 101: D. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.23s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/backlog_20261216_gate_state_path_in_string_fp.rs (target/debug/deps/backlog_20261216_gate_state_path_in_string_fp-4461dedaadc88a54)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_state_path_in_string_fp`"""

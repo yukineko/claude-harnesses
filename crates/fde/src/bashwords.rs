@@ -970,6 +970,96 @@ pub fn read_only_command(command: &str) -> bool {
     })
 }
 
+/// Long and short options of the read-only `git` subcommands that
+/// [`read_only_for_unratified`] accepts. Exact spellings only: an
+/// abbreviation (`--out=`), a value-carrying form or an unknown option is not
+/// on the list, so it is not accepted.
+const GIT_READ_OPTIONS: &[&str] = &[
+    "--",
+    "--oneline",
+    "--stat",
+    "--shortstat",
+    "--numstat",
+    "--name-only",
+    "--name-status",
+    "--graph",
+    "--decorate",
+    "--no-decorate",
+    "--abbrev-commit",
+    "--no-color",
+    "--no-merges",
+    "--merges",
+    "--first-parent",
+    "--reverse",
+    "--follow",
+    "--cached",
+    "--staged",
+    "--porcelain",
+    "--short",
+    "--branch",
+    "-n",
+    "-p",
+    "-s",
+];
+
+/// A stricter read-only judgment than [`read_only_command`], used only for a
+/// call that touches a registered but unratified target (nothing there may be
+/// executed or written before the spec is ratified). Every simple command must
+/// be judged read-only by the same machinery as [`read_only_command`]
+/// ([`READERS`] + [`segment_writes`]; `git` is accepted too, but only when
+/// [`git_writes`] says it is not write-capable) and additionally: (a) no
+/// environment-variable assignment prefix, (b) the command word is a bare name
+/// (no `/`), (c) it is not `file` (its `-C` / `-m` options compile / load magic
+/// files), (d) every `git` word starting with `-` after the subcommand is in
+/// [`GIT_READ_OPTIONS`]. A lexical error, an expansion / glob word, an output
+/// redirect, an unknown command or a segment without a command word is `false`
+/// (cannot be shown read-only: the restrictive side).
+pub fn read_only_for_unratified(command: &str) -> bool {
+    let Ok(words) = lex(command) else {
+        return false;
+    };
+    if words.is_empty()
+        || words
+            .iter()
+            .any(|w| w.expansion.is_some() || w.glob || w.redir == Redir::Out)
+    {
+        return false;
+    }
+    let writes = segment_writes(&words);
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let mut segs: std::collections::BTreeMap<usize, Vec<&Word>> = Default::default();
+    for w in words.iter().filter(|w| w.redir == Redir::None) {
+        segs.entry(w.seg).or_default().push(w);
+    }
+    if words.iter().any(|w| !segs.contains_key(&w.seg)) {
+        return false;
+    }
+    segs.iter().all(|(seg, ws)| {
+        let name = literal(ws[0]);
+        if writes.get(seg) != Some(&false) || name.contains('/') || name.contains('=') {
+            return false;
+        }
+        if name == "git" {
+            let mut i = 1;
+            while i < ws.len() {
+                match literal(ws[i]).as_str() {
+                    "--no-pager" => i += 1,
+                    "-C" => i += 2,
+                    _ => break,
+                }
+            }
+            // `ws[i]` is the subcommand (git_writes already required it).
+            return ws
+                .iter()
+                .skip(i + 1)
+                .map(|w| literal(w))
+                .filter(|t| t.starts_with('-'))
+                .all(|t| GIT_READ_OPTIONS.contains(&t.as_str()));
+        }
+        name != "file" && READERS.contains(&name.as_str())
+    })
+}
+
 /// Split `command` into words. `Err(partial)` on an unterminated quote, with
 /// the text from the start of the unterminated word to the end.
 fn lex(command: &str) -> Result<Vec<Word>, String> {

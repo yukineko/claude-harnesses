@@ -1786,6 +1786,12 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
                 continue;
             }
         };
+        // S8 (determined-unratified only): see `read_only_for_unratified`.
+        if let (Ok(_), Checked::Bash { command, .. }) = (&unratified_reason, &checked) {
+            if crate::bashwords::read_only_for_unratified(command) {
+                continue;
+            }
+        }
         let delegated_ok = delegated_form
             && delegate::mode(state, &t.state_key) == RatifyMode::DelegatedReversible;
         if (fde_allowance || delegated_ok) && unratified_reason.is_ok() {

@@ -286,3 +286,31 @@ exit 101: md-run で scope を作れない: probe が終了コード 1 で失敗
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
      Running tests/backlog_20261216_s9_guard_override.rs (target/debug/deps/backlog_20261216_s9_guard_override-4f1d8c76fe09ceba)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_s9_guard_override`"""
+
+[[task]]
+id = "aa7d4240"
+title = "fde baseline: libtest 形式しか読めず node:test などの TAP 出力で exit 2 になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16。DoD-C1 再走 run2 の逐語: fde: undetermined: baseline not recorded: the CMD output has no `test <name> ... ok` line (exit status 1), so there is no passing set to compare against。回帰ベースライン試行で node --test の TAP 出力が読まれなかった。期待: libtest に加え TAP(ok N - name / not ok N - name)も読む。どちらの形式も読めない出力は exit 2 のまま。"
+created_at = 1797399703
+updated_at = 1797399703
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_baseline_tap_format -- --ignored"
+rev = "6d996f40f46a0c677e94c5736ebc15457ecdaa42"
+observed_at = 1797399703
+detail = """
+exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
+     Running tests/backlog_20261216_baseline_tap_format.rs (target/debug/deps/backlog_20261216_baseline_tap_format-e99eb307db69e60d)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_baseline_tap_format`"""

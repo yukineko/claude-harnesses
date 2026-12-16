@@ -317,3 +317,31 @@ exit 101:  で scope を作れない: probe が終了コード 1 で失敗: Fail
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
      Running tests/backlog_20261216_ingest_quote_format.rs (target/debug/deps/backlog_20261216_ingest_quote_format-57a1fa6f2ecf7006)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_ingest_quote_format`"""
+
+[[task]]
+id = "37783a4e"
+title = "fde SKILL.md が 68KB で Read が中間を省略する (S1)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測日 2026-12-16、DoD-C1 run-log 詰まり S1。SKILL.md 0.1.288 は 538 行 / 68KB で 1 回の Read で全文を取れず（中間が elided）、全文厳守の運用と読込み手段が噛み合わない。sed -n の小刻み読み約 15 回で補った。構造分割（本体＋参照ファイル）が候補。repro: crates/fde/tests/backlog_20261216_skill_md_shape.rs の skill_md_fits_one_read（閾値 40KB は repro 用）"
+created_at = 1797397141
+updated_at = 1797397141
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_skill_md_shape skill_md_fits_one_read -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397141
+detail = """
+exit 101: : systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.22s
+     Running tests/backlog_20261216_skill_md_shape.rs (target/debug/deps/backlog_20261216_skill_md_shape-da69790b9634d39d)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_skill_md_shape`"""

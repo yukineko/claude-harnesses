@@ -73,7 +73,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
    PASS のみは 1。2026-11-04 のユーザー裁定: PASS のみの要件は完了ではない)と `fde report`(0 = 批准済みかつ全要件が
    RED→GREEN。未批准・unresolved・unmeasured・PASS のみは 1)。両者の違いは未批准の扱いだけ(verify は 2、report は 1)。
    「全要件を RED→GREEN で検証した」と言えるのはこれらが exit 0 のときだけ。
-   **回帰ベースライン(任意)**: `fde baseline --cmd '<CMD>' [TARGET]` で、批准済み target の ratified HEAD・clean な状態で CMD(例: `cargo test --workspace`。libtest 出力に `test <name> ... ok` と `test result:` 行が出るもの)を実行し、合格テスト名を記録する。以後 `fde report` は CMD を再実行し、記録時 ok だったテストが今 ok でなければ「回帰ベースライン: 退行」として列挙して exit 非 0 にする(未設定なら「回帰ベースライン: 未設定」で従来どおり)。再実行できない・解析できない・stale のときは判定不能(exit 2)。未批准 target では拒否される。CMD の中身の正しさ(偽の合格行)は検出されないので、report に出る CMD を事後に確認する。
+   **回帰ベースライン(任意)**: `fde baseline --cmd '<CMD>' [TARGET]` で、批准済み target の ratified HEAD・clean な状態で CMD(例: `cargo test --workspace`。libtest 出力に `test <name> ... ok` と `test result:` 行が出るもの。TAP 形式の `ok N - name` / `not ok N - name` も読む。`not ok` と `# SKIP` / `# TODO` 付きの行、同名の `not ok` がある名前は通過に入れない)を実行し、合格テスト名を記録する。以後 `fde report` は CMD を再実行し、記録時 ok だったテストが今 ok でなければ「回帰ベースライン: 退行」として列挙して exit 非 0 にする(未設定なら「回帰ベースライン: 未設定」で従来どおり)。再実行できない・解析できない・stale のときは判定不能(exit 2)。未批准 target では拒否される。CMD の中身の正しさ(偽の合格行)は検出されないので、report に出る CMD を事後に確認する。
 5. テストを書く agent と実装する agent は別にする。
 6. **target の HEAD は批准時のコミットから前進させるだけ。** 批准は target の HEAD コミット(と dirty かどうか)を記録し、
    各証跡も CMD 実行直前の HEAD / dirty を記録する。批准後に target root で `git reset`・ブランチ切り替え・履歴の

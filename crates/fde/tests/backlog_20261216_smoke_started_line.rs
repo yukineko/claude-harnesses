@@ -24,7 +24,7 @@ use t11_completion_support::*;
 const SATISFIED_PREFIX: &str = "起動確認: 満たした";
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(977d3580): backlog 977d3580"]
 fn smoke_green_report_says_the_smoke_was_satisfied() {
     let ch = target(&["R1", "R2"], Some("web"), &["R2"]);
     ch.done("R1", "a");

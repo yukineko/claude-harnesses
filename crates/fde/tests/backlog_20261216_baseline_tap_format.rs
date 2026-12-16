@@ -78,7 +78,7 @@ fn the_record(e: &Engagement) -> Value {
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(aa7d4240): backlog aa7d4240"]
 fn tap_ok_lines_are_the_pass_set_and_not_ok_is_excluded() {
     let e = ratified();
     let cmd = "echo 'TAP version 13'; echo '# Subtest: suite'; \
@@ -93,7 +93,7 @@ fn tap_ok_lines_are_the_pass_set_and_not_ok_is_excluded() {
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(aa7d4240): backlog aa7d4240"]
 fn tap_skip_and_todo_are_not_a_pass() {
     let e = ratified();
     let cmd = "echo 'ok 1 - alpha'; echo 'ok 2 - skipped one # SKIP no reason'; \

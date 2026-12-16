@@ -52,7 +52,7 @@ fn assert_rejected(text: &str, what: &str) {
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(7ec9ad4a): backlog 7ec9ad4a"]
 fn valid_override_registers_and_report_shows_it() {
     let r2 = format!("overridden_by = [\"R1\"]\noverride_note = \"{NOTE}\"\n");
     let (e, out) = begin_with(&spec("", &r2));
@@ -70,34 +70,34 @@ fn valid_override_registers_and_report_shows_it() {
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(7ec9ad4a): backlog 7ec9ad4a"]
 fn unknown_overrider_id_is_rejected() {
     let r2 = format!("overridden_by = [\"R9\"]\noverride_note = \"{NOTE}\"\n");
     assert_rejected(&spec("", &r2), "unknown id");
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(7ec9ad4a): backlog 7ec9ad4a"]
 fn self_reference_is_rejected() {
     let r2 = format!("overridden_by = [\"R2\"]\noverride_note = \"{NOTE}\"\n");
     assert_rejected(&spec("", &r2), "self reference");
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(7ec9ad4a): backlog 7ec9ad4a"]
 fn overridden_by_on_a_non_guard_is_rejected() {
     let r1 = format!("overridden_by = [\"R2\"]\noverride_note = \"{NOTE}\"\n");
     assert_rejected(&spec(&r1, ""), "non-guard");
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(7ec9ad4a): backlog 7ec9ad4a"]
 fn overridden_by_without_note_is_rejected() {
     assert_rejected(&spec("", "overridden_by = [\"R1\"]\n"), "missing note");
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(7ec9ad4a): backlog 7ec9ad4a"]
 fn overridden_by_with_empty_note_is_rejected() {
     assert_rejected(
         &spec("", "overridden_by = [\"R1\"]\noverride_note = \"\"\n"),

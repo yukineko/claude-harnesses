@@ -79,7 +79,7 @@ fn assert_denied(e: &Engagement, cwd: &Path, cmds: &[String]) {
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(86d4c3ac): backlog 86d4c3ac"]
 fn readonly_commands_naming_unratified_target_are_allowed() {
     let e = unratified();
     let t = e.repo.root.display();
@@ -96,7 +96,7 @@ fn readonly_commands_naming_unratified_target_are_allowed() {
 }
 
 #[test]
-#[ignore = "RED: backlog TBD"]
+#[ignore = "RED(86d4c3ac): backlog 86d4c3ac"]
 fn readonly_grep_with_cwd_inside_unratified_target_is_allowed() {
     let e = unratified();
     assert_allowed(&e, &e.repo.root, &["grep -rn foo .".to_string()]);

@@ -112,6 +112,7 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("privilege-dotgit-forge", Principle::Protected),
     ("privilege-core-worktree-key", Principle::Protected),
     ("git-hookspath-deny", Principle::Protected),
+    ("git-credential-config-deny", Principle::Protected),
     ("git_env_range.config_write", Principle::Protected),
     ("git_env_range.config_inject", Principle::Protected),
     ("protected-launch-agents", Principle::Protected),

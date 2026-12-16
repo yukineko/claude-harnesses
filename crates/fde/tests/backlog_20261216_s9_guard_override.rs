@@ -29,15 +29,23 @@ const NOTE: &str = "the legacy login flow is replaced on purpose";
 /// The lines within 3 of a line carrying `NOTE` must name both R2 (guard) and R1 (overrider).
 fn assert_displays_link(text: &str, what: &str) {
     let lines: Vec<&str> = text.lines().collect();
-    let idx: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].contains(NOTE)).collect();
-    assert!(!idx.is_empty(), "{what}: override_note must be shown verbatim: {text:?}");
+    let idx: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].contains(NOTE))
+        .collect();
+    assert!(
+        !idx.is_empty(),
+        "{what}: override_note must be shown verbatim: {text:?}"
+    );
     let ok = idx.iter().any(|&i| {
         let lo = i.saturating_sub(3);
         let hi = (i + 3).min(lines.len() - 1);
         let w = lines[lo..=hi].join("\n");
         w.contains("R2") && w.contains("R1")
     });
-    assert!(ok, "{what}: R2 and R1 must be shown next to the note: {text:?}");
+    assert!(
+        ok,
+        "{what}: R2 and R1 must be shown next to the note: {text:?}"
+    );
 }
 
 /// R1 normal, R2 guard; `r2_extra` is inserted right after R2's statement line.
@@ -153,8 +161,17 @@ fn intake_attempt(text: &str) -> (Engagement, Stub, std::process::Output, bool) 
 
 fn assert_intake_rejected(text: &str, what: &str) {
     let (_e, s, out, unchanged) = intake_attempt(text);
-    assert_eq!(code(&out), Some(2), "intake {what}: want exit 2: {}", show(&out));
-    assert!(unchanged, "intake {what}: nothing may be registered: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(2),
+        "intake {what}: want exit 2: {}",
+        show(&out)
+    );
+    assert!(
+        unchanged,
+        "intake {what}: nothing may be registered: {}",
+        show(&out)
+    );
     assert!(
         s.leftover_claims().is_empty(),
         "intake {what}: claim must be released: claimed={:?} released={:?}",
@@ -167,7 +184,12 @@ fn assert_intake_rejected(text: &str, what: &str) {
 fn intake_accepts_a_valid_declaration() {
     let r2 = format!("overridden_by = [\"R1\"]\noverride_note = \"{NOTE}\"\n");
     let (_e, _s, out, unchanged) = intake_attempt(&spec("", &r2));
-    assert_eq!(code(&out), Some(0), "valid declaration must intake: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(0),
+        "valid declaration must intake: {}",
+        show(&out)
+    );
     assert!(!unchanged, "valid intake must register: {}", show(&out));
 }
 
@@ -243,5 +265,9 @@ fn guard_without_overridden_by_still_completes_by_pass() {
     complete_r1_red_green_r2_pass(&fx);
     fx.assert_report(0, "plain guard completes by PASS");
     let d = fx.deliver_docs();
-    assert!(!d.spec_md.contains("overridden_by"), "no declaration, none shown: {}", d.spec_md);
+    assert!(
+        !d.spec_md.contains("overridden_by"),
+        "no declaration, none shown: {}",
+        d.spec_md
+    );
 }

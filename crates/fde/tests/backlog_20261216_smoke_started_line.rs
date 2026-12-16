@@ -130,7 +130,12 @@ fn smoke_requirement_without_any_evidence_has_no_satisfied_line() {
     let ch = target(&["R1", "R2"], Some("web"), &["R2"]);
     ch.done("R1", "a");
     let r = ch.report();
-    assert_eq!(code(&r), Some(1), "smoke without evidence is incomplete: {}", show(&r));
+    assert_eq!(
+        code(&r),
+        Some(1),
+        "smoke without evidence is incomplete: {}",
+        show(&r)
+    );
     let t = both(&r);
     assert!(
         t.contains("smoke") && t.contains("GREEN"),
@@ -149,7 +154,12 @@ fn smoke_green_of_an_earlier_epoch_is_not_called_satisfied() {
     ch.done("R1", "a");
     ch.done("R2", "b");
     let before = ch.report();
-    assert_eq!(code(&before), Some(0), "premise: complete first: {}", show(&before));
+    assert_eq!(
+        code(&before),
+        Some(0),
+        "premise: complete first: {}",
+        show(&before)
+    );
     assert!(
         both(&before).contains("起動確認: 満たした (R2 の GREEN)"),
         "premise: satisfied line shows in the current epoch: {}",

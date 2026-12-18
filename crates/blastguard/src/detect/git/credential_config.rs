@@ -44,7 +44,31 @@ pub(super) fn stops_credential_config(args: &[&str], read_only: bool) -> bool {
         .any(|full| long_opt(t, full))
     }) || matches!(first, Some("unset" | "remove-section"));
     let blanks = words.iter().any(|t| t.is_empty());
-    edits || (mentions && !read_only && (removing || blanks))
+    // cd8e9b98 (user ruling 2026-12-19 「repo-local の set を全部止める」):
+    // any repo-local write of a `credential.*helper` key replaces the
+    // push-grant helper, whatever the value. `--global` / `--system` keep the
+    // 2026-11-07 known-safe list (judged by the exec-ban, not here).
+    let non_local = words.iter().any(|t| t == "--global" || t == "--system");
+    let writes_helper = words
+        .iter()
+        .any(|t| t.starts_with("credential.") && t.ends_with("helper"));
+    edits
+        || (mentions && !read_only && (removing || blanks))
+        || (writes_helper && !read_only && !non_local)
+}
+
+/// cd8e9b98: is the whole git argv `rest` a `git config` line that the
+/// credential rule stops? Called from `git_probe` BEFORE its exec-ban return:
+/// a repo-local `git config credential.helper '!cmd'` is also an exec-ban
+/// shape, and the exec-ban seen class is not kept by the 2026-12-08 mission
+/// filter, so returning it made the write Allow.
+pub(super) fn config_line_stops(rest: &[&str]) -> bool {
+    let Some(i) = super::git_subcommand_index(rest) else {
+        return false;
+    };
+    let args = &rest[i + 1..];
+    super::normalized_command(rest[i]) == "config"
+        && stops_credential_config(args, super::config_argv_is_read(args))
 }
 
 /// ebb70da7: git's option parser accepts any unique prefix of a long option

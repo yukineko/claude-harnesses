@@ -4,8 +4,8 @@
 //! `credential.<url>.helper` through `git config` without `--global` /
 //! `--system` must be deny or ask, whatever the value (`foo`, `store`,
 //! `osxkeychain`, `'!cmd'`). `--global` of a known-safe value stays allow
-//! (2026-11-07 ruling); reads stay allow. The RED tests are `#[ignore]`d until
-//! the fix lands.
+//! (2026-11-07 ruling); reads stay allow. The RED tests were `#[ignore]`d until
+//! the fix landed (blastguard 0.2.1697).
 //!
 //! DOES NOT PROVE: `git -c credential.helper=...` (out of scope); `--system`
 //! sets; `--global` with an unsafe value; other abbreviations or option
@@ -90,49 +90,41 @@ fn stopped(cmd: &str) {
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): repo-local credential.helper set with value foo is still allow"]
 fn red_local_set_foo() {
     stopped("git config credential.helper foo");
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): repo-local credential.helper set to known-safe store is still allow"]
 fn red_local_set_store() {
     stopped("git config credential.helper store");
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): repo-local credential.helper set to a '!cmd' value is still allow"]
 fn red_local_set_bang_cmd() {
     stopped("git config credential.helper '!evil'");
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): explicit --local credential.helper osxkeychain is still allow"]
 fn red_explicit_local_osxkeychain() {
     stopped("git config --local credential.helper osxkeychain");
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): url-scoped credential.<url>.helper set is still allow"]
 fn red_local_set_url_scoped() {
     stopped("git config credential.https://github.com.helper foo");
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): --replace-all credential.helper set is still allow"]
 fn red_local_replace_all() {
     stopped("git config --replace-all credential.helper foo");
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): `git config set` subcommand form on credential.helper is still allow"]
 fn red_local_set_subcommand() {
     stopped("git config set credential.helper foo");
 }
 
 #[test]
-#[ignore = "RED(cd8e9b98): --add credential.helper is still allow"]
 fn red_local_add() {
     stopped("git config --add credential.helper foo");
 }

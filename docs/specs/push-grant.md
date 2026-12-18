@@ -151,10 +151,12 @@ helper を人間の global config に置いていた。**今は helper が repo-
     （`osxkeychain` / `store` / `cache` / `manager` / `manager-core`）以外なら exec-ban で拒否される（`crates/blastguard/src/detect/git.rs` `git_exec_ban`、
     `executors.rs` `git_config_command`）。
 - 保証が**無い・確認できていない**もの:
-  - **止まらないと観測済み（穴。backlog `72e50cf1`）**: `git config --local --unset(-all) credential.<url>.helper`・`--remove-section`・`--edit`・
-    `--replace-all` は blastguard を通る。`git.rs` の `git_config_write_exec` は、これらを exec-ban の判定から**明示的に除外**している（`NOT_A_WRITE`）。
-    `crates/blastguard/tests/git_config_credential_unset_20261213.rs` で 12 形中 11 形が allow（2026-12-13 観測。止まるのは `--file .git/config --unset` だけ）。
-    helper を外せば push-grant の検査は素通りになるので、この経路は保証に数えない。直ったらこの項を書き換える。
+  - **閉じた穴（backlog `72e50cf1` → `39e48b05`、blastguard 0.2.1690 `5f9f89616`）**: `git config --local --unset(-all) credential.<url>.helper`・
+    `--remove-section credential.<url>`・`--edit`・`--replace-all` と空値の設定は、`crates/blastguard/src/detect/git/credential_config.rs`
+    （rule `git-credential-config-deny`）が拒否する。`crates/blastguard/tests/git_config_credential_unset_20261213.rs` は 14 passed（2026-12-19 観測）。
+  - **止まらないと観測済み（残る穴）**: セクション名だけの `git config --remove-section credential`（backlog `bf9741d0`）と、
+    git が受け付ける長オプションの省略形 `--unset-a`・`--remove-sec`・`--replace-a`（backlog `ebb70da7`）は allow のまま
+    （`crates/blastguard/tests/backlog_20261219_credential_config_holes.rs` の ignore 付き RED）。この 2 経路は保証に数えない。直ったらこの項を書き換える。
   - **UNVERIFIED**: fde gate が repo の git config 書き込みを拒否するか。fde gate は登録された target の変更を見る仕組みで、この repo の
     `.git/config` を守る rule を読んで確認していない。保証に数えない。
   - 別 repo の clone・別 worktree 共通の config（`git config --local` は common dir の config に入るため worktree 間で共有されるが、

@@ -47,9 +47,7 @@ struct Link {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tags_undetermined: Option<String>,
     session: String,
-    /// The directory `backlog next --claim` ran in at intake. `intake done`
-    /// uses it for the write-back plan (preflight / apply), but runs
-    /// `backlog done` in the target root instead (17f7a4db).
+    /// The directory `backlog` ran in at intake; `intake done` runs there too.
     backlog_dir: PathBuf,
 }
 
@@ -426,11 +424,8 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
             return 2;
         }
     };
-    // 17f7a4db: `backlog done` runs in the target root, not in the intake
-    // cwd. The intake cwd is often the primary working tree, whose store
-    // only receives merges, so `backlog done` refuses there (exit 2).
     match run_backlog(
-        &target.root,
+        &link.backlog_dir,
         &["done", &link.task, "--test", &cmd, "--red-rev", &rev],
     ) {
         Ran::Ok(out) => {

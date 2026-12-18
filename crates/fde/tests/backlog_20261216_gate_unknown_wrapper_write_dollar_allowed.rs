@@ -48,7 +48,6 @@ fn unratified() -> Engagement {
 }
 
 #[test]
-#[ignore = "RED(b2216560): unknown wrapper + write command + `$` word is classified read-only and allowed"]
 fn unknown_wrapper_with_rm_dollar_is_not_allowed() {
     let e = unratified();
     let cwd = TempPlace::new("fde-unkwrap-cwd-");

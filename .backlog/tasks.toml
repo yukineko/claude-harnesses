@@ -333,6 +333,8 @@ notes = 'Cause: credential_config.rs exact-matches --unset | --unset-all | --rem
 created_at = 1797620413
 updated_at = 1797620413
 weight = 0.0
+issue_number = 2173
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2173"
 rev = 0
 
 [task.repro]

@@ -284,3 +284,33 @@ exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No mediu
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.56s
      Running tests/backlog_20261216_launcher_stale_version_detect.rs (target/debug/deps/backlog_20261216_launcher_stale_version_detect-5c389350150721ea)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_launcher_stale_version_detect`"""
+
+[[task]]
+id = "bf9741d0"
+title = "blastguard credential_config: bare 'git config --remove-section credential' is Allow (H1)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'Cause: credential_config.rs uses words.iter().any(|t| t.starts_with("credential.")), so the bare section name has no dot and is missed. Repro: crates/blastguard/tests/backlog_20261219_credential_config_holes.rs (h1_remove_section_bare, ignored RED), commit b90616dfc, branch repro-credcfg. Observed against 0.2.1690.'
+created_at = 1797620378
+updated_at = 1797620378
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261219_credential_config_holes h1_remove_section_bare -- --ignored"
+rev = "b90616dfca07d26010f00f39ee500c62a2cb104e"
+observed_at = 1797620378
+detail = """
+exit 101: t: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.71s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/backlog_20261219_credential_config_holes.rs (target/debug/deps/backlog_20261219_credential_config_holes-9ee4b789753b5f65)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261219_credential_config_holes`"""

@@ -619,11 +619,28 @@ fn stdin_exec_verdict(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
                 // verb). A program with no dynamic execution keeps its strings as
                 // data (the parser reading below).
                 if python_reader {
+                    // R1 conditions (2a)/(2b) are observed only for the quoted here-document
+                    // body itself; any other program text (and any undetermined shape) keeps
+                    // `Expansion::Unknown`, which never applies the exclusion (fail closed).
+                    let heredoc = super::heredoc::python_stdin_here_document(cmd);
                     for text in &program_texts {
                         if super::interpreter::inert_literal::has_dynamic_code_execution(text) {
-                            if let Some(deny) =
-                                super::interpreter::literal_scan::judge_program("python", text)
-                            {
+                            let expansion = match &heredoc {
+                                Some(parts)
+                                    if text.as_str() == parts.body
+                                        || parts.body.strip_suffix('\n') == Some(text.as_str()) =>
+                                {
+                                    super::interpreter::literal_scan::heredoc_text_is_unexpanded(
+                                        &parts.without_body,
+                                        &parts.after,
+                                        depth,
+                                    )
+                                }
+                                _ => super::interpreter::literal_scan::Expansion::Unknown,
+                            };
+                            if let Some(deny) = super::interpreter::literal_scan::judge_program_in(
+                                "python", text, expansion,
+                            ) {
                                 return deny;
                             }
                         }

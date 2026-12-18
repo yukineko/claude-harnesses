@@ -32,7 +32,6 @@ fn skill_md_fits_one_read() {
 }
 
 #[test]
-#[ignore = "RED(a507efeb): no standard substitute CMD / unmeasured form for web without webqa"]
 fn skill_md_has_web_without_webqa_form() {
     let s = skill();
     let has_absent = [

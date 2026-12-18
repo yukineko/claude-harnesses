@@ -144,6 +144,13 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 <!-- fde-skill-ref: references/b2-delegated-ratify.md -->
 **(b2) 委任批准** の本文は `references/b2-delegated-ratify.md` に移した(逐語・無改変。見出しもそのファイル内)。(b2) 委任批准を行うとき、または target.toml の `[sandbox]` / `[env]` を触るとき は、先にそのファイルを最後まで Read してから進めること(要約で済ませない)。
 
+**webqa が無い環境の web 要件**(`command -v webqa` が失敗する。backlog a507efeb):
+- 代替 CMD の標準形は、exit code で判定する 1 本のスクリプト(`node <script>` / `python3 <script>`)。exit 0 = clean / 1 = violation / 2 = 判定不能(入力が読めない・前提の道具が無い)で、`webqa` と同じ意味にそろえる。
+  静的成果物・リンクはファイルの存在と HTML の参照先の解決を検査する。HTTP の応答は `curl -fsS -o /dev/null -w '%{http_code}' <url>` の結果を期待値と比べる。`curl` の非 0 終了は判定不能(exit 2)として扱い、合格にしない。
+- 描画を実測する要件(幅 360px での `scrollWidth` など、headless browser が要るもの)は、ブラウザが無ければ GREEN を取らない。静的検査に縮めて GREEN にしない・PASS で代用しない・要件を消さない。
+  証跡を付けないまま残すと `fde report` の `unmeasured (no evidence)` に載り、target は未完了(`fde report` 非 0)のまま止まる。それが正しい結果である。
+  報告には **未計測** と逐語で書く(「未計測: R3 — headless browser が無いので 360px の `scrollWidth` を測れない」)。別マシンで測れるなら `references/env-tests.md` の export / import で合算する。
+
 <!-- fde-skill-ref: references/c-d-red-fix.md -->
 **(c) RED と (d) fix** の本文は `references/c-d-red-fix.md` に移した(逐語・無改変。見出しもそのファイル内)。(c) RED を書くとき、(d) fix を委譲するとき、失敗の分類(`fde run next` / `fde run classify`)・停滞検出(`fde run stall`)が要るとき は、先にそのファイルを最後まで Read してから進めること(要約で済ませない)。
 

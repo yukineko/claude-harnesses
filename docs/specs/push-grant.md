@@ -159,7 +159,8 @@ helper を人間の global config に置いていた。**今は helper が repo-
     `--remove-section credential.<url>`・セクション名だけの `--remove-section credential`・`--edit`・`--replace-all` での空値の設定、
     および git が受け付ける長オプションの省略形（`--unset-a`・`--remove-sec` など）は、`crates/blastguard/src/detect/git/credential_config.rs`
     （rule `git-credential-config-deny`）が拒否する。`git_config_credential_unset_20261213.rs` は 14 passed、
-    `backlog_20261219_credential_config_holes.rs` は 5 passed / 1 ignored（2026-12-19 観測）。
+    `backlog_20261219_credential_config_fixed.rs` は 5 passed（2026-12-19 観測）。`backlog_20261219_credential_config_holes.rs` の
+    ignore 付き RED 4 本のうち直った 3 本は ignore のまま残る（その macro 呼び出しの編集を test-weakening gate が判定できないため）。
   - **UNVERIFIED**: fde gate が repo の git config 書き込みを拒否するか。fde gate は登録された target の変更を見る仕組みで、この repo の
     `.git/config` を守る rule を読んで確認していない。保証に数えない。
   - 別 repo の clone・別 worktree 共通の config（`git config --local` は common dir の config に入るため worktree 間で共有されるが、

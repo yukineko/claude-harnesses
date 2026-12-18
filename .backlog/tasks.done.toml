@@ -115300,3 +115300,60 @@ rev = "be4cdd610140e7f41227c9f52c88f28c4639b78d"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9d3aebd5"
+title = "fde gate: Bash の引用引数テキストが fde サブコマンド名を含むだけで実呼び出しとみなされ deny される (backlog add --notes)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde,false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "観測日 2026-12-16。backlog の add に渡す notes 引数（引用符内のテキスト）に fde の drop 系サブコマンド名（forget）を含めると、fde gate が実際の呼び出しとみなして拒否した。逐語: 「fde: denied: the Bash command invokes `fde forget`, which is human-only ...」。実行されるのは backlog であって fde ではない。既存の関連（heredoc 本文 ccf2d449、state path 文字列 fc2514c5、echo の引用文字列 backlog_20261212_gate_forget_worktree_and_text）とは形が異なる（未知コマンドの引用引数）。再現: crates/fde/tests/backlog_20261216_gate_quoted_arg_fde_subcmd_fp.rs（cwd=別プロジェクトでも FAIL を確認）。回避の迂回はしていない。"
+created_at = 1797403203
+updated_at = 1797623299
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_quoted_arg_fde_subcmd_fp -- --ignored"
+rev = "30ccc79063ee6ffac33428592624ece5f6542279"
+observed_at = 1797403203
+detail = """
+exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.46s
+     Running tests/backlog_20261216_gate_quoted_arg_fde_subcmd_fp.rs (target/debug/deps/backlog_20261216_gate_quoted_arg_fde_subcmd_fp-8a5abcbca03b4316)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_quoted_arg_fde_subcmd_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261216_gate_quoted_arg_fde_subcmd_fp"
+exit = 0
+passed = 1
+rev = "baf1372a3086328a6693e6c5c2651e7f462b00d0"
+observed_at = 1797623292
+output_digest = "sha256:3d005290ec038fefc38c19cf98b6b2c16ba9e478e11df1c32a325f9fce401847"
+excerpt = """
+
+running 1 test
+test backlog_add_notes_mentioning_fde_subcommand_is_not_an_invocation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.22s
+
+   Compiling fde v0.1.315 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.24s
+     Running tests/backlog_20261216_gate_quoted_arg_fde_subcmd_fp.rs (target/debug/deps/backlog_20261216_gate_quoted_arg_fde_subcmd_fp-98895fac3b39ed66)
+"""
+
+[task.closure.red]
+rev = "0de3dbd638aa90b0ee34388733fec257a64f6fc2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

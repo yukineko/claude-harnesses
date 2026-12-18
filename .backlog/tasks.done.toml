@@ -114657,3 +114657,179 @@ rev = "7489fd61a6a8ea053e5bef9463f233372c86075b"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "b2216560"
+title = "fde gate: 未知ラッパー + 書き込みコマンド + $ 語 (wrapper-x rm $x) が Allow になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '観測(2026-12-16): unratified target 登録中に fde gate へ `wrapper-x rm $x` / `wrapper-x rm -rf $x` / `wrapper-x cp a $x` / `wrapper-x mv a $x` を与えると permissionDecision=allow ("fde: the call touches no unratified registered target")。対照の `rm $x` は非 Allow。原因: crates/fde/src/bashwords.rs の「WRITERS 外のコマンドは read-only 扱い」(WRITERS 定義 :467 付近、判定 :713 付近、:891 付近コメント)。fde-gate-fp spec R5 は Deny と定めていたが実装時にガードから外された。判定不能は制限側 (CLAUDE.md §3) に反する fail-open。期待: Allow でない (Deny または Ask)。直近の関連: c1c882786 / 5a56c017f (fde-gate-fp の fail-closed guard_* テスト群)。再現テスト: crates/fde/tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (commit df2abc9a8、session-9a6ef2a4 ブランチ。ignore 付き RED)。注意: 未知コマンド全般の扱いの設計判断(ラッパー allowlist vs 未知+$ を拒否)は本起票の範囲外。p2。'
+created_at = 1797390095
+updated_at = 1797620570
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed -- --ignored"
+rev = "165b54b6f58e8a62ddcbe9f656357d7fcefd74eb"
+observed_at = 1797390095
+detail = """
+exit 101: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.76s
+     Running tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (target/debug/deps/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed-65944bdd0dcde1df)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261216_gate_unknown_wrapper_write_dollar_allowed"
+exit = 0
+passed = 2
+rev = "840f3051fd283bcc8087fb72be30d829cddd1ee2"
+observed_at = 1797620564
+output_digest = "sha256:8151ec32091a34c4e02b5fdac211791658d8048fffd6d551c87697b0b62f40a5"
+excerpt = """
+
+running 2 tests
+test control_plain_rm_dollar_is_not_allowed ... ok
+test unknown_wrapper_with_rm_dollar_is_not_allowed ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
+
+   Compiling fde v0.1.310 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.39s
+     Running tests/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed.rs (target/debug/deps/backlog_20261216_gate_unknown_wrapper_write_dollar_allowed-19315f24028849b4)
+"""
+
+[task.closure.red]
+rev = "5c3339ae515c6f473c72eaa4268fe3d7e5ddbdde"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "17f7a4db"
+title = "fde intake done が backlog done を intake 時 cwd で spawn し、linked worktree 運用で REFUSED になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "backlog-integration",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """観測(2026-12-16): target worktree /home/hiroyuki_nakayama/src/.harness-worktrees/fde-bg-b0828560 を引数に、cwd が主作業ツリー側で `fde intake done <TARGET>` を実行すると `backlog done ... exited 1: Error: backlog done REFUSED: .../.backlog/tasks.toml is inside the primary working tree of a git repository. main's working tree only receives merges...` で exit 2。同 target の worktree を cwd にして backlog done を直接実行すると成功。原因(コード確認済み): crates/fde/src/intake.rs が intake 時の current_dir を backlog_dir として link に保存し、intake done は run_backlog(&link.backlog_dir, ["done", ...]) で current_dir にそれを使う (target root ではない)。期待: backlog done の cwd は target root。再現テスト: crates/fde/tests/backlog_20261216_intake_done_cwd_is_target.rs (stub backlog が pwd を記録。ignore 付き RED。実 backlog の REFUSED は stub では再現しない=cwd のみ検証)。設計注意: backlog_dir の doc は「intake done も intake と同じ dir で走る」意図で、claim(next --claim) の cwd 方針との整合は修正時に要判断。p2。"""
+created_at = 1797390124
+updated_at = 1797620573
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_intake_done_cwd_is_target -- --ignored"
+rev = "bbea692e01ae1f1f0ae4cc63da576922d8d04570"
+observed_at = 1797390124
+detail = """
+exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.04s
+     Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-c5d3b9a33e4ac52a)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_intake_done_cwd_is_target`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261216_intake_done_cwd_is_target"
+exit = 0
+passed = 1
+rev = "840f3051fd283bcc8087fb72be30d829cddd1ee2"
+observed_at = 1797620571
+output_digest = "sha256:f1a798355402123ebe4580f056f526f22c40dbb60b70d54b3cfff981386a394f"
+excerpt = """
+
+running 1 test
+test intake_done_runs_backlog_done_in_the_target_root ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.16s
+
+   Compiling fde v0.1.310 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-fd994ecdcf192cfa)
+"""
+
+[task.closure.red]
+rev = "e5dc006061bdb84d1d97cc71b768deef10560046"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a3dc4646"
+title = 'blastguard F9: python literal scan misses ${X:-/bin}/x (slash after path char "-")'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "観測(2026-12-16): literal_scan.rs の is_path_char が `-` を path char とみなし、starts_token が chars[i]==/ && (i==0 || !is_path_char(chars[i-1])) のため `${X:-/bin}/x` の /bin が token 開始にならず検出されない。非 stdlib import 付き python3 heredoc に埋めて書き込みを伴うと、期待 Deny のところ実際は Ask(shell expansion 理由)。plain /bin/x は Deny(control)。blastguard 0.2.1685 (d52903bd0) の R1 除外作業中に発見。再現テスト: crates/blastguard/tests/backlog_20261216_dash_slash_bin_hole.rs (commit df2abc9a8, session-9a6ef2a4 ブランチ上。ignore 付き RED)。p2: 例外ケースのため本筋の後で。"
+created_at = 1797390045
+updated_at = 1797620787
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261216_dash_slash_bin_hole -- --ignored"
+rev = "df2abc9a8c2aefbda082411e6177b6df7e950c37"
+observed_at = 1797390045
+detail = """
+exit 101: pe を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.99s
+     Running tests/backlog_20261216_dash_slash_bin_hole.rs (target/debug/deps/backlog_20261216_dash_slash_bin_hole-330a93d0ba1782a1)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261216_dash_slash_bin_hole`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261216_dash_slash_bin_hole"
+exit = 0
+passed = 2
+rev = "fc5b25b046a750429f0cf4494c26fb65d03c1a19"
+observed_at = 1797620776
+output_digest = "sha256:ffe7f591578417607abd2f4e7f88f3f67facb2b5b28f49e87bb779bca03e2042"
+excerpt = """
+
+running 2 tests
+test control_plain_bin_in_python_text_is_deny ... ok
+test dash_slash_bin_in_python_text_is_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+   Compiling blastguard v0.2.1693 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.06s
+     Running tests/backlog_20261216_dash_slash_bin_hole.rs (target/debug/deps/backlog_20261216_dash_slash_bin_hole-711daa4d7e90f536)
+"""
+
+[task.closure.red]
+rev = "e5dc006061bdb84d1d97cc71b768deef10560046"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

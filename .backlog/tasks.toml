@@ -220,3 +220,43 @@ exit 101:   Compiling fde v0.1.311 (/Users/yuki/src/.harness-worktrees/session-e
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.36s
      Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-87529551e6b0b3bf)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_intake_done_cwd_is_target`"""
+
+[[task]]
+id = "cd8e9b98"
+title = "blastguard: setting credential.*helper to any value (incl. '!cmd', git -c) is Allow, which drops the push-grant helper"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = """
+Observed 2026-12-19 (session efe84509, blastguard 0.2.1694/0.2.1695 binary, probe via PreToolUse JSON): these are all ALLOW:
+  git config credential.helper foo
+  git config credential.helper '!evil'
+  git config --global credential.helper '!evil'
+  git -c credential.helper='!evil' push
+  git config --replace-all credential.https://github.com.helper foo
+Control: git config alias.x '!touch /tmp/zz' is also Allow (consistent with the 2026-12-08 mission ruling: only KEEP rules decide).
+Why it matters: replacing the repo-local credential helper with any other value drops fde's push-grant helper (docs/specs/push-grant.md 3b-1), the same hazard as unset/remove (39e48b05, which IS denied). A '!cmd' helper also runs an arbitrary command on the next push.
+docs/specs/push-grant.md 3b-1 previously claimed these sets are denied by the exec-ban (by code reading only); corrected on 2026-12-19 (f8a5b4e9a).
+Design question (spec, needs a decision): the 2026-11-07 ruling allows known-safe helper values (osxkeychain/store/cache/manager/manager-core), yet a plain set of even a known-safe value REPLACES the fde helper. Options: (a) deny every write of credential.*helper in the repo-local config except appending fde's own helper; (b) deny only non-known-safe values (does not protect the grant); (c) accept and rely on the pre-push grant hook alone.
+Repro: crates/blastguard/tests/backlog_20261219_credential_config_holes.rs h2_replace_all_abbrev (ignored; its reason text is stale and says abbreviation)."""
+created_at = 1797622122
+updated_at = 1797622122
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261219_credential_config_holes h2_replace_all_abbrev -- --ignored"
+rev = "eace1fdce5a576ae1f7a43c5015f2a398ead69cf"
+observed_at = 1797622122
+detail = """
+exit 101: tguard v0.2.1695 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running tests/backlog_20261219_credential_config_holes.rs (target/debug/deps/backlog_20261219_credential_config_holes-1be5770ebaf4388e)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261219_credential_config_holes`"""

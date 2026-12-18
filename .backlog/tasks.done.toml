@@ -115217,3 +115217,86 @@ rev = "c867c1ade8b99d3bff6553de94fe113517e39f5c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "cd8e9b98"
+title = "blastguard: setting credential.*helper to any value (incl. '!cmd', git -c) is Allow, which drops the push-grant helper"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = """
+Observed 2026-12-19 (session efe84509, blastguard 0.2.1694/0.2.1695 binary, probe via PreToolUse JSON): these are all ALLOW:
+  git config credential.helper foo
+  git config credential.helper '!evil'
+  git config --global credential.helper '!evil'
+  git -c credential.helper='!evil' push
+  git config --replace-all credential.https://github.com.helper foo
+Control: git config alias.x '!touch /tmp/zz' is also Allow (consistent with the 2026-12-08 mission ruling: only KEEP rules decide).
+Why it matters: replacing the repo-local credential helper with any other value drops fde's push-grant helper (docs/specs/push-grant.md 3b-1), the same hazard as unset/remove (39e48b05, which IS denied). A '!cmd' helper also runs an arbitrary command on the next push.
+docs/specs/push-grant.md 3b-1 previously claimed these sets are denied by the exec-ban (by code reading only); corrected on 2026-12-19 (f8a5b4e9a).
+Design question (spec, needs a decision): the 2026-11-07 ruling allows known-safe helper values (osxkeychain/store/cache/manager/manager-core), yet a plain set of even a known-safe value REPLACES the fde helper. Options: (a) deny every write of credential.*helper in the repo-local config except appending fde's own helper; (b) deny only non-known-safe values (does not protect the grant); (c) accept and rely on the pre-push grant hook alone.
+Repro: crates/blastguard/tests/backlog_20261219_credential_config_holes.rs h2_replace_all_abbrev (ignored; its reason text is stale and says abbreviation)."""
+created_at = 1797622122
+updated_at = 1797622836
+weight = 0.0
+issue_number = 2175
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2175"
+issue_closed_at = 1797622840
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261219_credential_config_holes h2_replace_all_abbrev -- --ignored"
+rev = "eace1fdce5a576ae1f7a43c5015f2a398ead69cf"
+observed_at = 1797622122
+detail = """
+exit 101: tguard v0.2.1695 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running tests/backlog_20261219_credential_config_holes.rs (target/debug/deps/backlog_20261219_credential_config_holes-1be5770ebaf4388e)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261219_credential_config_holes`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261219_credential_helper_set_local"
+exit = 0
+passed = 12
+rev = "81c6135bb632d57a8a95111eb0546da8507915ac"
+observed_at = 1797622824
+output_digest = "sha256:a8f685947b69dd59c90bb6beb69425625fb20690a55d89612c147ce15f9eb018"
+excerpt = """
+
+running 12 tests
+test ctl_get_helper_stays_allow ... ok
+test ctl_global_known_safe_stays_allow ... ok
+test red_explicit_local_osxkeychain ... ok
+test ctl_unrelated_key_stays_allow ... ok
+test red_local_add ... ok
+test red_local_set_bang_cmd ... ok
+test red_local_replace_all ... ok
+test ctl_unset_helper_is_not_allow ... ok
+test red_local_set_url_scoped ... ok
+test red_local_set_store ... ok
+test red_local_set_foo ... ok
+test red_local_set_subcommand ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s
+
+   Compiling blastguard v0.2.1697 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.98s
+     Running tests/backlog_20261219_credential_helper_set_local.rs (target/debug/deps/backlog_20261219_credential_helper_set_local-322492d702d7dd51)
+"""
+
+[task.closure.red]
+rev = "be4cdd610140e7f41227c9f52c88f28c4639b78d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

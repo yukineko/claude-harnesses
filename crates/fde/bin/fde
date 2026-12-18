@@ -35,8 +35,61 @@ esac
 ext=""
 [ "$os" = windows ] && ext=".exe"
 
+# X.Y.Z with decimal numeric parts only.
+fde_is_ver() {
+  case "$1" in
+    ""|*[!0-9.]*|.*|*.|*..*) return 1 ;;
+    *.*.*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# fde_ver_gt A B: numeric dotted comparison (0.1.99 < 0.1.100), true iff A > B.
+fde_ver_gt() {
+  a="$1"; b="$2"
+  while [ -n "$a" ] || [ -n "$b" ]; do
+    ah="${a%%.*}"; bh="${b%%.*}"
+    [ -n "$ah" ] || ah=0
+    [ -n "$bh" ] || bh=0
+    ah="$(expr "$ah" + 0)"; bh="$(expr "$bh" + 0)"
+    [ "$ah" -gt "$bh" ] && return 0
+    [ "$ah" -lt "$bh" ] && return 1
+    case "$a" in *.*) a="${a#*.}" ;; *) a="" ;; esac
+    case "$b" in *.*) b="${b#*.}" ;; *) b="" ;; esac
+  done
+  return 1
+}
+
+# Stale-version advisory (backlog 0e4309c8). A session's PATH pins the plugin
+# version dir that was current at session start, so after a rollout this
+# launcher can be the stale one. If a newer sibling version dir exists in the
+# same cache, name both versions on stderr.
+#
+# NON-VERDICT: this notice is not a gate decision and never changes the exit
+# code or stdout of fde. Its only consumer is a human reading stderr
+# (CLAUDE.md §1: consumers enumerated). An unreadable cache or a non-version
+# sibling name prints nothing, and the bundled binary is exec'd regardless.
+fde_stale_notice() {
+  verdir="$(dirname -- "$root")"
+  cache="$(dirname -- "$verdir")"
+  cur="$(basename -- "$verdir")"
+  fde_is_ver "$cur" || return 0
+  newest="$cur"
+  for d in "$cache"/*; do
+    [ -d "$d" ] || continue
+    v="$(basename -- "$d")"
+    fde_is_ver "$v" || continue
+    if fde_ver_gt "$v" "$newest"; then newest="$v"; fi
+  done
+  if [ "$newest" != "$cur" ]; then
+    echo "fde: running stale version $cur; newer $newest is installed in $cache (restart the session to pick it up)" >&2
+  fi
+  return 0
+}
+
 binary="$root/fde-$os-$arch$ext"
 if [ -x "$binary" ]; then
+  fde_stale_notice || true
   exec "$binary" "$@"
 fi
 

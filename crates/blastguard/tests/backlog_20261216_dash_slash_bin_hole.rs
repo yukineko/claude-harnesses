@@ -34,7 +34,6 @@ fn program(needle: &str, imports: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(a3dc4646): F9 `${X:-/bin}/x` (slash after path char '-') is not detected by the literal scan"]
 fn dash_slash_bin_in_python_text_is_deny() {
     for needle in ["${X:-/bin}/x", "${X:-/usr/bin}/x", "${X:-/bin/sh}"] {
         let cmd = program(needle, "import json\nimport yaml");

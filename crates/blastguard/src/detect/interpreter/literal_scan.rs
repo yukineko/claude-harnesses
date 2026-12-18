@@ -118,7 +118,12 @@ fn system_path_in_with(program: &str, skip_plugin_root: bool) -> Option<String> 
     let var: Vec<char> = PLUGIN_ROOT_VAR.chars().collect();
     let mut i = 0;
     while i < chars.len() {
-        let starts_token = chars[i] == '/' && (i == 0 || !is_path_char(chars[i - 1]));
+        // A `/` right after a parameter-expansion default operator (`:-` `:=` `:+` `:?`) also
+        // starts a token: `${X:-/bin}` spells the path `/bin` although `-` is a path char.
+        let after_expansion_op =
+            i >= 2 && chars[i - 2] == ':' && matches!(chars[i - 1], '-' | '=' | '+' | '?');
+        let starts_token =
+            chars[i] == '/' && (i == 0 || !is_path_char(chars[i - 1]) || after_expansion_op);
         if !starts_token {
             i += 1;
             continue;

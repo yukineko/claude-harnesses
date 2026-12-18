@@ -114833,3 +114833,198 @@ rev = "e5dc006061bdb84d1d97cc71b768deef10560046"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ff353353"
+title = "fde: t11_r2_completion の 2 テスト(two_type_assumptions_are_undetermined / unknown_type_value_is_undetermined)が begin exit 2 の前提で落ちる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "観測日 2026-12-16。S8/S9 修正の実装 agent と統合後の関連テスト実行で観測。2 テストとも crates/fde/tests/change_support/mod.rs:335 の前提(begin が exit 0)で panic。実装 agent は自分の変更を外しても同じ 2 件が落ちると報告(main の先行修正で begin が type 不正を exit 2 にした影響と推測するが未検証)。期待: 現行の begin の仕様に合わせてテストを直すか、report 側の判定不能の表示を突く別の経路に直す。"
+created_at = 1797401269
+updated_at = 1797621638
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test t11_r2_completion"
+rev = "852e2a53fa523cb07daac08668cdeb2e084620b6"
+observed_at = 1797401269
+detail = """
+exit 101: 退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.82s
+     Running tests/t11_r2_completion.rs (target/debug/deps/t11_r2_completion-91a5dd56004ebc19)
+error: test failed, to rerun pass `-p fde --test t11_r2_completion`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test t11_r2_completion"
+exit = 0
+passed = 22
+rev = "875912ca01b19db0ef9cc53f5a4861b257d64918"
+observed_at = 1797621631
+output_digest = "sha256:4a059bd90e67f4007731dfdad1d2d10ab7de78fb1d45c591b196b7945eaf911a"
+excerpt = """
+
+running 22 tests
+test existing_requires_the_smoke_green ... ok
+test evidence_verify_agrees_with_report_for_new_without_smoke ... ok
+test new_with_smoke_red_only_is_not_complete ... ok
+test new_with_smoke_pass_only_is_not_complete ... ok
+test control_typed_spec_report_does_not_print_the_no_type_line ... ok
+test control_harness_without_smoke_is_complete ... ok
+test new_with_smoke_red_green_is_complete ... ok
+test control_typed_review_entry_does_not_carry_the_no_type_line ... ok
+test new_without_smoke_requirement_is_not_complete ... ok
+test no_type_verify_is_also_zero ... ok
+test smoke_bad_value_is_undetermined_even_for_a_complete_harness_spec ... ok
+test smoke_required_must_be_a_bool ... ok
+test no_type_without_smoke_is_complete_and_report_says_so ... ok
+test no_type_review_entry_carries_the_same_line ... ok
+test smoke_required_true_still_requires_it ... ok
+test smoke_required_false_lets_new_complete_without_a_smoke_requirement ... ok
+test smoke_unknown_key_is_undetermined ... ok
+test stall_control_new_with_smoke_green_is_complete ... ok
+test stall_does_not_treat_new_without_smoke_green_as_complete ... ok
+test unknown_type_value_is_undetermined ... ok
+test two_type_assumptions_are_undetermined ... ok
+test web_requires_the_smoke_green ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.53s
+
+   Compiling fde v0.1.313 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.04s
+     Running tests/t11_r2_completion.rs (target/debug/deps/t11_r2_completion-0abc69e323f07c70)
+"""
+
+[task.closure.red]
+rev = "e06e3a6298f628e2d1ff3c178f3196ab32948798"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "37783a4e"
+title = "fde SKILL.md が 68KB で Read が中間を省略する (S1)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "観測日 2026-12-16、DoD-C1 run-log 詰まり S1。SKILL.md 0.1.288 は 538 行 / 68KB で 1 回の Read で全文を取れず（中間が elided）、全文厳守の運用と読込み手段が噛み合わない。sed -n の小刻み読み約 15 回で補った。構造分割（本体＋参照ファイル）が候補。repro: crates/fde/tests/backlog_20261216_skill_md_shape.rs の skill_md_fits_one_read（閾値 40KB は repro 用）"
+created_at = 1797397141
+updated_at = 1797621640
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_skill_md_shape skill_md_fits_one_read -- --ignored"
+rev = "04a50f846dace58852cea9bf0aa4bfa9cbb76990"
+observed_at = 1797397141
+detail = """
+exit 101: : systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.22s
+     Running tests/backlog_20261216_skill_md_shape.rs (target/debug/deps/backlog_20261216_skill_md_shape-da69790b9634d39d)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_skill_md_shape`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261216_skill_md_shape"
+exit = 0
+passed = 1
+rev = "875912ca01b19db0ef9cc53f5a4861b257d64918"
+observed_at = 1797621639
+output_digest = "sha256:01ce1725d80af953c917242f6e46eef281254af52b9595911e639eae9ef547af"
+excerpt = """
+
+running 2 tests
+test skill_md_has_web_without_webqa_form ... ignored, RED(a507efeb): no standard substitute CMD / unmeasured form for web without webqa
+test skill_md_fits_one_read ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.313 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/backlog_20261216_skill_md_shape.rs (target/debug/deps/backlog_20261216_skill_md_shape-7f954bf532023c5b)
+"""
+
+[task.closure.red]
+rev = "453aad90b6b092815d9a181494de0dbe42f61267"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e6d01a9f"
+title = "blastguard: python exec/eval path of literal scan gets no expansion context, so b0828560 condition (2a) is never judged"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "観測日 2026-12-16。literal_scan.rs の b0828560 修正 (${CLAUDE_PLUGIN_ROOT} 除外: (1) python (2a) 展開されない引用文脈 (2b) 最上位 (3) シェル起動・展開呼び出しなし (4) .. なし、判定不能は除外しない) について、python stdin の exec/eval 経路 (payload.rs:625 付近、has_dynamic_code_execution 真で literal scan) は Expansion を受け取らず Unknown 固定のため (2a) が判定されない。bg-b0828560 spec R2 の (2a) 落ちる確認が観測できなかった (未解決事項)。RED: 引用符付き heredoc python3 - で import yaml + exec(open(CLAUDE_PLUGIN_ROOT/bin/x ...)) は R1 の意味では除外のはずが Deny (実測済み)。回帰ガード: 引用符なし heredoc は Deny/Ask。修正方向: payload.rs:625 経路に Expansion を渡す。"
+created_at = 1797390978
+updated_at = 1797621651
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx -- --ignored"
+rev = "fd59ce45b59feed8045d8a22135e1fa97763a424"
+observed_at = 1797390978
+detail = """
+exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.41s
+     Running tests/backlog_20261216_exec_path_lacks_expansion_ctx.rs (target/debug/deps/backlog_20261216_exec_path_lacks_expansion_ctx-87850f3c4ef9494a)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261216_exec_path_lacks_expansion_ctx"
+exit = 0
+passed = 2
+rev = "875912ca01b19db0ef9cc53f5a4861b257d64918"
+observed_at = 1797621641
+output_digest = "sha256:d0de9abcc25a999b0a7e20711042cfa46adbc5d048f87af17cfcf3066217b5fb"
+excerpt = """
+
+running 2 tests
+test unquoted_heredoc_exec_plugin_root_bin_is_not_allow ... ok
+test quoted_heredoc_exec_plugin_root_bin_is_not_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+   Compiling blastguard v0.2.1694 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.84s
+     Running tests/backlog_20261216_exec_path_lacks_expansion_ctx.rs (target/debug/deps/backlog_20261216_exec_path_lacks_expansion_ctx-34b890cb87ee1248)
+"""
+
+[task.closure.red]
+rev = "453aad90b6b092815d9a181494de0dbe42f61267"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

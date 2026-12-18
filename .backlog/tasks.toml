@@ -248,6 +248,8 @@ Repro: crates/blastguard/tests/backlog_20261219_credential_config_holes.rs h2_re
 created_at = 1797622122
 updated_at = 1797622122
 weight = 0.0
+issue_number = 2175
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2175"
 rev = 0
 
 [task.repro]

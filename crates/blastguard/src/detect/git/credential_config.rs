@@ -27,14 +27,31 @@ pub(super) fn stops_credential_config(args: &[&str], read_only: bool) -> bool {
         })
         .collect();
     let first = words.first().map(String::as_str);
-    let edits = words.iter().any(|t| t == "--edit" || t == "-e") || first == Some("edit");
-    let mentions = words.iter().any(|t| t.starts_with("credential."));
+    let edits = words.iter().any(|t| long_opt(t, "--edit") || t == "-e") || first == Some("edit");
+    // bf9741d0: the bare section name `credential` (`--remove-section
+    // credential`) names every helper at once.
+    let mentions = words
+        .iter()
+        .any(|t| t == "credential" || t.starts_with("credential."));
     let removing = words.iter().any(|t| {
-        matches!(
-            t.as_str(),
-            "--unset" | "--unset-all" | "--remove-section" | "--replace-all"
-        )
+        [
+            "--unset",
+            "--unset-all",
+            "--remove-section",
+            "--replace-all",
+        ]
+        .iter()
+        .any(|full| long_opt(t, full))
     }) || matches!(first, Some("unset" | "remove-section"));
     let blanks = words.iter().any(|t| t.is_empty());
     edits || (mentions && !read_only && (removing || blanks))
+}
+
+/// ebb70da7: git's option parser accepts any unique prefix of a long option
+/// (`--unset-a`, `--remove-sec`, `--replace-a`). Match `word` as `full` or as
+/// a prefix of it of at least 3 characters (`--` plus one letter). An
+/// ambiguous prefix (`--un`) also matches: git would refuse it, and matching
+/// errs to the restrictive side.
+fn long_opt(word: &str, full: &str) -> bool {
+    word.len() >= 3 && full.starts_with(word)
 }

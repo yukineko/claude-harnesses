@@ -255,17 +255,37 @@ fn smoke_bad_value_is_undetermined_even_for_a_complete_harness_spec() {
 
 // ---------------------------------------------------------------- type doubts
 
+// `fde begin` now refuses a bad `type:` at registration (exit 2,
+// `begin_type_refusal`), so these specs can no longer be registered as-is
+// (ff353353). To keep judging the REPORT path, register a valid spec, then
+// replace it with the bad one and re-ratify (fingerprint matches again), so
+// only the type doubt remains for `fde report`.
+fn ratified_then_retyped(bad: &change_support::Spec) -> change_support::Ch {
+    let ch = target(&["R1"], Some("new"), &[]);
+    ch.done("R1", "a");
+    ch.set_spec(bad);
+    assert_code(&ch.ratify(), 0, "premise: re-ratify the edited spec");
+    ch
+}
+
 #[test]
 fn unknown_type_value_is_undetermined() {
-    let ch = target(&["R1"], Some("banana"), &[]);
-    ch.done("R1", "a");
-    assert_code(&ch.report(), 2, "type: banana");
+    let ch = ratified_then_retyped(&spec(&["R1"], Some("banana"), &[]));
+    let out = ch.report();
+    assert_code(&out, 2, "type: banana");
+    assert!(show(&out).contains("banana"), "{}", show(&out));
 }
 
 #[test]
 fn two_type_assumptions_are_undetermined() {
-    let s = spec(&["R1"], Some("new"), &[]).add_assumption("A3", "type: harness");
-    let ch = change_support::Ch::new(change_support::Mode::Delegated, &s);
-    ch.done("R1", "a");
-    assert_code(&ch.report(), 2, "two type assumptions");
+    let ch = ratified_then_retyped(
+        &spec(&["R1"], Some("new"), &[]).add_assumption("A3", "type: harness"),
+    );
+    let out = ch.report();
+    assert_code(&out, 2, "two type assumptions");
+    assert!(
+        show(&out).contains("2 `type:` assumptions"),
+        "{}",
+        show(&out)
+    );
 }

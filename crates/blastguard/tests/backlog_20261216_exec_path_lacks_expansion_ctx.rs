@@ -36,7 +36,6 @@ fn exec_program(quote: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(e6d01a9f): python exec/eval path of literal scan gets no expansion ctx, (2a) never judged (backlog id pending)"]
 fn quoted_heredoc_exec_plugin_root_bin_is_not_deny() {
     let cmd = exec_program("'EOF'");
     let d = scoped(&cmd);

@@ -40,34 +40,6 @@ exit 101: mpiling blastguard v0.2.1673 (/Users/yuki/src/harness-wt/distill-113/c
 error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""
 
 [[task]]
-id = "0e4309c8"
-title = "fde S2: セッション PATH の版固定で rollout / reload 後も古い fde launcher が呼ばれる (launcher に新しい兄弟版の検出が無い)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "観測日 2026-12-16、DoD-C1 run1 S2。セッションの PATH に plugin のセッション開始時の版ディレクトリ（例 ~/.claude/plugins/cache/yukineko/fde/0.1.276/bin）が固定され、rollout と reload-plugins の後も古い fde が呼ばれることがある（その後の reload-plugins で 0.1.288 から 0.1.292 へは更新された）。harness 側の方向性: (a) bin/fde launcher が自身の版ディレクトリより新しい兄弟版が同じ cache にあることを検出して stderr に両版を明示する、(b) 版に依存しない安定 launcher パスを用意して SKILL.md がそれを使う、(c) SKILL/hook が実行中版と配布版の不一致を検出して警告。hook の stderr は非表示なので (a) 単独では不十分かもしれず、可視化経路の設計が要る。再現（(a) の形）: crates/fde/tests/backlog_20261216_launcher_stale_version_detect.rs。"
-created_at = 1797403226
-updated_at = 1797403226
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_20261216_launcher_stale_version_detect -- --ignored"
-rev = "7147414337e1a7f92d81594dff462e3da15bb7f6"
-observed_at = 1797403226
-detail = """
-exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.56s
-     Running tests/backlog_20261216_launcher_stale_version_detect.rs (target/debug/deps/backlog_20261216_launcher_stale_version_detect-5c389350150721ea)
-error: test failed, to rerun pass `-p fde --test backlog_20261216_launcher_stale_version_detect`"""
-
-[[task]]
 id = "02a0a3a8"
 title = "fde intake done: backlog done must run in a linked worktree of the store-owning repo (refile of 17f7a4db; target.root fix regressed external targets)"
 project = "/Users/yuki/src/harness"

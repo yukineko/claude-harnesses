@@ -115357,3 +115357,61 @@ rev = "0de3dbd638aa90b0ee34388733fec257a64f6fc2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0e4309c8"
+title = "fde S2: セッション PATH の版固定で rollout / reload 後も古い fde launcher が呼ばれる (launcher に新しい兄弟版の検出が無い)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "観測日 2026-12-16、DoD-C1 run1 S2。セッションの PATH に plugin のセッション開始時の版ディレクトリ（例 ~/.claude/plugins/cache/yukineko/fde/0.1.276/bin）が固定され、rollout と reload-plugins の後も古い fde が呼ばれることがある（その後の reload-plugins で 0.1.288 から 0.1.292 へは更新された）。harness 側の方向性: (a) bin/fde launcher が自身の版ディレクトリより新しい兄弟版が同じ cache にあることを検出して stderr に両版を明示する、(b) 版に依存しない安定 launcher パスを用意して SKILL.md がそれを使う、(c) SKILL/hook が実行中版と配布版の不一致を検出して警告。hook の stderr は非表示なので (a) 単独では不十分かもしれず、可視化経路の設計が要る。再現（(a) の形）: crates/fde/tests/backlog_20261216_launcher_stale_version_detect.rs。"
+created_at = 1797403226
+updated_at = 1797623517
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_launcher_stale_version_detect -- --ignored"
+rev = "7147414337e1a7f92d81594dff462e3da15bb7f6"
+observed_at = 1797403226
+detail = """
+exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.56s
+     Running tests/backlog_20261216_launcher_stale_version_detect.rs (target/debug/deps/backlog_20261216_launcher_stale_version_detect-5c389350150721ea)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_launcher_stale_version_detect`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261216_launcher_stale_version_detect"
+exit = 0
+passed = 2
+rev = "bfef6a690f5321a3dbb05bf454969a840b4392d5"
+observed_at = 1797623512
+output_digest = "sha256:ebf864922bf78741b2497cc9312c56cdff19508495555123869e5c5bb5710274"
+excerpt = """
+
+running 2 tests
+test launcher_is_silent_without_a_newer_sibling ... ok
+test launcher_reports_a_newer_sibling_version_dir ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+   Compiling fde v0.1.316 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.83s
+     Running tests/backlog_20261216_launcher_stale_version_detect.rs (target/debug/deps/backlog_20261216_launcher_stale_version_detect-2ec7fe765000045a)
+"""
+
+[task.closure.red]
+rev = "dd5361931c31815ff0bde1ac9b976a395679a552"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

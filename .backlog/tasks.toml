@@ -291,6 +291,8 @@ The RED test fixture also needs fixing: crates/fde/tests/backlog_20261216_intake
 created_at = 1797621012
 updated_at = 1797621012
 weight = 0.0
+issue_number = 2174
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2174"
 rev = 0
 
 [task.repro]

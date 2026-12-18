@@ -54,7 +54,6 @@ exit "$rc"
 }
 
 #[test]
-#[ignore = "RED(17f7a4db): `fde intake done` spawns `backlog done` in the cwd recorded at intake, not in the target"]
 fn intake_done_runs_backlog_done_in_the_target_root() {
     let e = typed_engagement(&[("R1", "the fixture does one thing")]);
     let s = Stub::new();

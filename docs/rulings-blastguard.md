@@ -908,3 +908,14 @@ Follow-up same day (verbatim): 「mergeの必要がないという判断でも�
 **How to apply:** S4 (owned by this session, split with harness-5a) implements 2. Item 1 belongs to the `=cmd` fix on fix/bg-zsh-equals-20261118. See [[script-quarantine-plugin]], [[blastguard-ast-structural-direction]].
 
 SUPERSEDED IN PART 2026-11-30: user ruling 「zshでは危険だがbashでは安全ならすべてDeny」 — a construct that is dangerous under zsh but safe under bash is Deny everywhere (no shell-scope modelling): `=word` at a write/delete target or command word, zsh glob qualifiers, `>!`, etc. → Deny "rewrite literal", including inside `bash -c`. See [[blastguard-d1-discard-functions-rules-only]].
+
+### credential-helper-local-set-deny
+
+- source: AskUserQuestion in session efe84509, 2026-12-19 (backlog cd8e9b98)
+- description: every repo-local write of `credential.*helper` through `git config` is non-allow, whatever the value; `--global`/`--system` keep the 2026-11-07 known-safe list
+- enforcing rule/test: rule `git-credential-config-deny` (`crates/blastguard/src/detect/git/credential_config.rs`), `crates/blastguard/tests/backlog_20261219_credential_helper_set_local.rs`
+
+User ruling 2026-12-19 (chosen option, verbatim): 「repo-local の set を全部止める」 — asked because a set of the repo-local credential helper, even to a known-safe value (`store`, `osxkeychain`), replaces fde's push-grant helper (docs/specs/push-grant.md §3b-1), while the 2026-11-07 "Allow known-safe values" ruling allowed such sets.
+
+**Why:** observed 2026-12-19 that `git config credential.helper foo` / `'!evil'` were Allow; any replacement drops the push-grant helper, the same hazard as `--unset` (39e48b05).
+**How to apply:** narrows the 2026-11-07 known-safe list for credential.helper to `--global`/`--system` scope only. `git -c credential.helper=...` was not part of the question; it stays an open hole (not decided).

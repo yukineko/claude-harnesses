@@ -11,12 +11,17 @@
 //! These are phrase checks on paragraphs, which prove the words are present, not that the
 //! prose is right.
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::PathBuf;
 
 fn read(rel: &str) -> String {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
-    fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()))
+    skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display())),
+    )
 }
 
 fn paragraphs(text: &str) -> Vec<String> {

@@ -10,6 +10,9 @@ mod common;
 mod deliver_support;
 mod forget2_support;
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -32,7 +35,9 @@ fn crate_dir() -> PathBuf {
 
 fn read(rel: &str) -> String {
     let p = crate_dir().join(rel);
-    fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()))
+    skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display())),
+    )
 }
 
 fn lines(s: &str) -> Vec<&str> {

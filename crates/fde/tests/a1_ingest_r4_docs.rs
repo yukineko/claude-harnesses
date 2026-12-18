@@ -2,9 +2,14 @@
 //! 文言の存在検査のみ（手順が守られるかは検査しない。仮定 A6）。読めなければ panic。
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 fn read(rel: &str) -> String {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(rel);
-    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()))
+    skill_doc::expand(
+        &std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display())),
+    )
 }
 
 /// `## (a) 把握` 見出しから次の `## ` 見出し直前までを切り出す。

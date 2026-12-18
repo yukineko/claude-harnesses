@@ -3,6 +3,9 @@
 //! `fde ingest check` の引用行書式（質問行の直下かつ行頭）が `--help` と SKILL.md に明記されている。
 //! Run: `cargo test -p fde --features test-grant-dir --test backlog_20261216_ingest_quote_format`
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
@@ -29,7 +32,9 @@ fn ingest_check_help_states_quote_line_format() {
 #[test]
 fn skill_md_ingest_check_paragraph_states_quote_line_format() {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/fde/SKILL.md");
-    let md = fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()));
+    let md = skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display())),
+    );
     let lines: Vec<&str> = md.lines().collect();
     let idx = lines
         .iter()

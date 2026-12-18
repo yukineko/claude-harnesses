@@ -12,6 +12,9 @@
 //! NOT proven: that the model obeys the prose, or that `fde intake` refuses
 //! (that is stage4_p8_spec_type.rs).
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -19,7 +22,9 @@ const TYPES: [&str; 5] = ["existing", "new", "legacy", "web", "harness"];
 
 fn read(rel: &str) -> String {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
-    fs::read_to_string(&p).unwrap_or_else(|e| panic!("{} must exist: {e}", p.display()))
+    skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("{} must exist: {e}", p.display())),
+    )
 }
 
 /// Lines from the first line starting with `start` up to (not including) the next

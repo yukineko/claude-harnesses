@@ -9,12 +9,17 @@
 //!
 //! Run: `cargo test -p fde --test t10_r4_docs`
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::PathBuf;
 
 fn read(rel_from_manifest: &str) -> String {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel_from_manifest);
-    fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display()))
+    skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {e}", p.display())),
+    )
 }
 
 fn assert_has(rel: &str, word: &str) {

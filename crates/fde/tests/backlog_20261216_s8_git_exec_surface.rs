@@ -16,6 +16,9 @@
 
 mod common;
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::path::Path;
 use std::process::Output;
 
@@ -150,7 +153,7 @@ fn guard_simple_git_reads_stay_allowed() {
 #[test]
 fn skill_md_documents_git_rule_for_unratified_targets() {
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("skills/fde/SKILL.md");
-    let md = std::fs::read_to_string(&p).expect("read SKILL.md");
+    let md = skill_doc::expand(&std::fs::read_to_string(&p).expect("read SKILL.md"));
     for w in ["git status", "--no-show-signature", "外部コマンド"] {
         assert!(md.contains(w), "SKILL.md must mention {w:?}");
     }

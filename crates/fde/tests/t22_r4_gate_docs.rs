@@ -16,6 +16,9 @@
 
 mod common;
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -202,7 +205,9 @@ fn r4_gate_does_not_allow_export_with_chained_write_into_target() {
 
 fn read(rel: &str) -> String {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
-    fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()))
+    skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display())),
+    )
 }
 
 /// 空行で区切った段落のうち、全 needle を含むものがあるか。

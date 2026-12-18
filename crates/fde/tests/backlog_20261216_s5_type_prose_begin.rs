@@ -16,6 +16,9 @@
 mod common;
 mod stage3_p8_support;
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 
 use common::{code, show, snapshot_files, stderr, Engagement};
@@ -162,7 +165,9 @@ fn prose_type_assumption_intake_stays_exit_1_and_registers_nothing() {
 #[test]
 fn fde_skill_documents_the_canonical_type_form() {
     let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/fde/SKILL.md");
-    let md = fs::read_to_string(&p).unwrap_or_else(|e| panic!("{} must exist: {e}", p.display()));
+    let md = skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("{} must exist: {e}", p.display())),
+    );
     let ok = md
         .lines()
         .any(|l| l.contains("正規形") && l.contains("type: web") && l.contains("statement 全体"));

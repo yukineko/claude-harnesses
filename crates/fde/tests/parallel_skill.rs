@@ -3,6 +3,9 @@
 //! orchestrator follows them.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -10,7 +13,9 @@ const RULE: &str = "並列に実行できる資源と作業があるときは、
 
 fn skill() -> String {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills/fde/SKILL.md");
-    fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()))
+    skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display())),
+    )
 }
 
 /// Text from the first occurrence of `from` up to (excluding) the first `to` after it.

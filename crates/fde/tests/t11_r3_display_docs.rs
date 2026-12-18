@@ -13,6 +13,9 @@ mod common;
 mod deliver_support;
 mod t11_completion_support;
 
+#[path = "common/skill_doc.rs"]
+mod skill_doc;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -21,7 +24,9 @@ use t11_completion_support::*;
 
 fn crate_file(rel: &str) -> String {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
-    fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display()))
+    skill_doc::expand(
+        &fs::read_to_string(&p).unwrap_or_else(|e| panic!("cannot read {}: {e}", p.display())),
+    )
 }
 
 fn lines_with<'a>(text: &'a str, id: &str) -> Vec<&'a str> {

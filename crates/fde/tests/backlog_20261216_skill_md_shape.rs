@@ -23,7 +23,6 @@ fn skill() -> String {
 const MAX_SKILL_BYTES: usize = 40_000;
 
 #[test]
-#[ignore = "RED(37783a4e): SKILL.md is 68KB and Read elides its middle"]
 fn skill_md_fits_one_read() {
     let n = skill().len();
     assert!(

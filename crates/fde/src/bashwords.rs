@@ -463,7 +463,8 @@ const KEYWORDS: &[&str] = &[
 /// Commands treated as write-capable (their arguments may be written, moved,
 /// deleted, extracted or executed). `sed` only with an in-place flag. A
 /// command not listed here (and not a wrapper / keyword / unresolvable
-/// command word) is treated as read-only.
+/// command word) is treated as read-only, except an unknown command whose later
+/// argv has a WRITERS name and an unresolvable word (see `command_writes`).
 const WRITERS: &[&str] = &[
     "touch", "cp", "rm", "mv", "tee", "dd", "ln", "mkdir", "rmdir", "truncate", "install", "chmod",
     "chown", "chgrp", "rsync", "scp", "unlink", "shred", "mkfifo", "mknod", "patch", "tar",
@@ -721,7 +722,12 @@ fn command_writes(cmd: &Word, rest: Vec<&Word>) -> bool {
                 || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
         })
     } else {
-        false
+        // Unknown command (possibly a wrapper of a writer, fde-gate-fp R5): later
+        // argv holding a WRITERS name AND an unresolvable word is write-capable.
+        // Deliberately narrow: an unknown command + `$` alone stays read-only.
+        rest.iter()
+            .any(|w| w.expansion.is_none() && WRITERS.contains(&literal(w).as_str()))
+            && rest.iter().any(|w| w.expansion.is_some())
     }
 }
 

@@ -1615,3 +1615,8 @@ reason = "Section 0 (rulings 2026-12-11), step 1: runs the whole pipeline over e
 path = "crates/blastguard/src/retro_cli.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Section 0 background: the `blastguard retro` report CLI (argument parsing and the transcript scan run), moved out of main.rs to keep it under the size cap; it holds no verdict."
+
+[[spec]]
+path = "crates/blastguard/src/detect/git/credential_config.rs"
+doc = "docs/specs/push-grant.md"
+reason = "Section 3b-1: the detector that denies git config unset/remove-section/replace-all/edit and empty sets of credential.* (closed hole 39e48b05), and the remaining holes bf9741d0 / ebb70da7."

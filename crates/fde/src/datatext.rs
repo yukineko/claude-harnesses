@@ -7,6 +7,10 @@
 //! * the body (and terminator line) of a quoted here-document (`<<'X'`,
 //!   `<<"X"`, `<<-'X'`) opened by such a segment.
 //!
+//! * likewise for the exact two-word command `backlog add` (backlog 9d3aebd5): an
+//!   allowlist entry, like `echo`, because `backlog add` only stores its text.
+//!   Any other command (unknown ones included) keeps its text and stays denied.
+//!
 //! Anything that may be executed keeps its text, so the caller still sees it:
 //! a segment of any other command (`sh -c '..'`, `eval`, `bash <<'X'`), a
 //! segment whose output is piped on (`cat <<'X' | sh`), any `$(`, backtick,
@@ -37,11 +41,12 @@ impl Seg {
         !self.unsafe_
             && !self.piped
             && !poisoned
-            && self
+            && (self
                 .strip
                 .split_whitespace()
                 .next()
                 .is_some_and(|w| NONEXEC.contains(&w))
+                || self.strip.split_whitespace().take(2).eq(["backlog", "add"]))
     }
 }
 
@@ -276,6 +281,7 @@ mod tests {
         assert!(!kept("echo 'run fde forget later'"));
         assert!(!kept("echo \"run fde forget later\""));
         assert!(!kept("printf '%s' \"fde forget\" > f"));
+        assert!(!kept("backlog add --notes 'see fde forget later'"));
     }
 
     #[test]
@@ -293,5 +299,9 @@ mod tests {
         assert!(kept("echo ok; fde forget"));
         assert!(kept("echo x | sh -c 'fde forget'"));
         assert!(kept("echo 'fde forget' | sh"));
+        assert!(kept("backlog add --notes \"$(fde forget)\""));
+        assert!(kept("backlog add --notes 'x' | sh -c 'fde forget'"));
+        assert!(kept("backlog list --notes 'fde forget'"));
+        assert!(kept("somecmd --notes 'fde forget'"));
     }
 }

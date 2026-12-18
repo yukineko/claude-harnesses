@@ -89,6 +89,8 @@ notes = "Observed: all 5 forms (-c credential.helper=x / '!evil' / empty / crede
 created_at = 1797626369
 updated_at = 1797626369
 weight = 0.0
+issue_number = 2176
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2176"
 rev = 0
 
 [task.repro]

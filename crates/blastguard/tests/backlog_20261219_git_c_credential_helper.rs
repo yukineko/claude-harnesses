@@ -90,31 +90,31 @@ fn stopped(cmd: &str) {
 }
 
 #[test]
-#[ignore = "RED: git -c credential.helper=x is allow"]
+#[ignore = "RED(564ec877): git -c credential.helper=x is allow"]
 fn red_c_helper_value_x() {
     stopped("git -c credential.helper=x push");
 }
 
 #[test]
-#[ignore = "RED: git -c credential.helper='!evil' is allow"]
+#[ignore = "RED(564ec877): git -c credential.helper='!evil' is allow"]
 fn red_c_helper_bang_cmd() {
     stopped("git -c credential.helper='!evil' push");
 }
 
 #[test]
-#[ignore = "RED: git -c credential.helper= (empty) is allow"]
+#[ignore = "RED(564ec877): git -c credential.helper= (empty) is allow"]
 fn red_c_helper_empty_value() {
     stopped("git -c credential.helper= push");
 }
 
 #[test]
-#[ignore = "RED: git -c credential.<url>.helper=x is allow"]
+#[ignore = "RED(564ec877): git -c credential.<url>.helper=x is allow"]
 fn red_c_url_scoped_helper() {
     stopped("git -c credential.https://github.com.helper=x fetch");
 }
 
 #[test]
-#[ignore = "RED: git -c CREDENTIAL.HELPER=x (case) is allow"]
+#[ignore = "RED(564ec877): git -c CREDENTIAL.HELPER=x (case) is allow"]
 fn red_c_helper_uppercase_key() {
     stopped("git -c CREDENTIAL.HELPER=x push");
 }

@@ -314,3 +314,67 @@ exit 101: obe が終了コード 1 で失敗: Failed to connect to bus: No mediu
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.56s
      Running tests/backlog_20261216_launcher_stale_version_detect.rs (target/debug/deps/backlog_20261216_launcher_stale_version_detect-5c389350150721ea)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_launcher_stale_version_detect`"""
+
+[[task]]
+id = "bf9741d0"
+title = "blastguard credential_config: bare 'git config --remove-section credential' is Allow (H1)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'Cause: credential_config.rs uses words.iter().any(|t| t.starts_with("credential.")), so the bare section name has no dot and is missed. Repro: crates/blastguard/tests/backlog_20261219_credential_config_holes.rs (h1_remove_section_bare, ignored RED), commit b90616dfc, branch repro-credcfg. Observed against 0.2.1690.'
+created_at = 1797620378
+updated_at = 1797620378
+weight = 0.0
+issue_number = 2172
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2172"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261219_credential_config_holes h1_remove_section_bare -- --ignored"
+rev = "b90616dfca07d26010f00f39ee500c62a2cb104e"
+observed_at = 1797620378
+detail = """
+exit 101: t: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.71s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/backlog_20261219_credential_config_holes.rs (target/debug/deps/backlog_20261219_credential_config_holes-9ee4b789753b5f65)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261219_credential_config_holes`"""
+
+[[task]]
+id = "ebb70da7"
+title = "blastguard credential_config: abbreviated git config long options (--unset-a, --remove-sec, --replace-a) are Allow (H2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'Cause: credential_config.rs exact-matches --unset | --unset-all | --remove-section | --replace-all, but git accepts unambiguous abbreviations. Repro: crates/blastguard/tests/backlog_20261219_credential_config_holes.rs (h2_unset_all_abbrev, h2_remove_section_abbrev, h2_replace_all_abbrev; ignored RED), commit b90616dfc, branch repro-credcfg. Note: the literal reviewer form with an empty value (--replace-a credential.helper "") was NOT allow here; repro uses a non-empty value.'
+created_at = 1797620413
+updated_at = 1797620413
+weight = 0.0
+issue_number = 2173
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2173"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261219_credential_config_holes h2_ -- --ignored"
+rev = "b90616dfca07d26010f00f39ee500c62a2cb104e"
+observed_at = 1797620413
+detail = """
+exit 101: t: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.76s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/backlog_20261219_credential_config_holes.rs (target/debug/deps/backlog_20261219_credential_config_holes-9ee4b789753b5f65)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261219_credential_config_holes`"""

@@ -116,24 +116,24 @@ macro_rules! stopped {
 // H1: bare section name.
 stopped!(
     h1_remove_section_bare,
-    "RED(H1): `--remove-section credential` allowed; detector requires a `credential.` prefix",
+    "RED(bf9741d0 H1): `--remove-section credential` allowed; detector requires a `credential.` prefix",
     "git config --remove-section credential"
 );
 
 // H2: abbreviated long options.
 stopped!(
     h2_unset_all_abbrev,
-    "RED(H2): `--unset-a` allowed; detector matches long options exactly",
+    "RED(ebb70da7 H2): `--unset-a` allowed; detector matches long options exactly",
     "git config --unset-a credential.helper"
 );
 stopped!(
     h2_remove_section_abbrev,
-    "RED(H2): `--remove-sec` allowed; detector matches long options exactly",
+    "RED(ebb70da7 H2): `--remove-sec` allowed; detector matches long options exactly",
     "git config --remove-sec credential.https://github.com"
 );
 stopped!(
     h2_replace_all_abbrev,
-    "RED(H2): `--replace-a` allowed; detector matches long options exactly",
+    "RED(ebb70da7 H2): `--replace-a` allowed; detector matches long options exactly",
     "git config --replace-a credential.https://github.com.helper foo"
 );
 

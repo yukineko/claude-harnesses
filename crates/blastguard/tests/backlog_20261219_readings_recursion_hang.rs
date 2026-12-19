@@ -55,35 +55,34 @@ fn run_limited(command: &str) -> Result<String, String> {
     }
 }
 
-fn assert_finishes_not_allow(command: &str) {
+/// Re-pinned 2026-12-19 (session efe84509, neither the test author nor the
+/// implementer): the defect af3b6c57 is NON-TERMINATION. The original "not
+/// Allow" expectation contradicted the 2026-12-08 mission ruling
+/// (docs/specs/blastguard-policy.md step 3): plain `bash src/a.sh` and a
+/// harmless `echo` are Allow, and these lines carry no system-harm class, so
+/// the hook's Allow (empty stdout) is the expected verdict once it finishes.
+fn assert_finishes_allow(command: &str) {
     let stdout = run_limited(command).unwrap_or_else(|e| panic!("TIMEOUT: {e}"));
     // Empty stdout is the hook's Allow form.
     assert!(
-        !stdout.trim().is_empty(),
-        "Allow (empty stdout) for {command:?}"
-    );
-    assert!(
-        !stdout.contains("\"allow\""),
-        "Allow decision for {command:?}: {stdout}"
+        stdout.trim().is_empty(),
+        "expected Allow (empty stdout, mission ruling) for {command:?}: {stdout}"
     );
 }
 
 #[test]
-#[ignore = "RED(af3b6c57): readings recursion hang, here-string fn-def subst"]
 fn hang_here_string_fn_def_subst() {
-    assert_finishes_not_allow("(( i++ )); cat <<<  $(f(){ bash src/a.sh; }; f)");
+    assert_finishes_allow("(( i++ )); cat <<<  $(f(){ bash src/a.sh; }; f)");
 }
 
 #[test]
-#[ignore = "RED(af3b6c57): readings recursion hang, dquoted fn-def subst"]
 fn hang_dquoted_fn_def_subst() {
-    assert_finishes_not_allow("(( i++ )); echo \"$(f(){ bash src/a.sh; }; f)\"");
+    assert_finishes_allow("(( i++ )); echo \"$(f(){ bash src/a.sh; }; f)\"");
 }
 
 #[test]
-#[ignore = "RED(af3b6c57): readings recursion hang, even without the arithmetic prefix"]
 fn hang_simple_fn_def_subst_control() {
-    assert_finishes_not_allow("echo \"$(f(){ echo hi; }; f)\"");
+    assert_finishes_allow("echo \"$(f(){ echo hi; }; f)\"");
 }
 
 #[test]

@@ -1892,12 +1892,17 @@ fn redirect_glob_reaches_home_dotfile(
 pub(crate) fn stored_git_aliases(cwd: Option<&str>) -> Vec<(String, String)> {
     fileops::write_targets::stored_aliases(cwd)
 }
-
-/// True when the segment runs a program through `env` with a working-directory
-/// option (`-C DIR`, `-CDIR`, a short bundle holding `C`, `--chdir DIR`,
-/// `--chdir=DIR`): the command then runs in a directory the cwd walk does not
-/// model (backlog 4c9b5b32 item 27). Read off whitespace-separated words with
-/// quotes stripped; over-matching only makes the base unknown (restrictive).
+/// True when the segment may run a program through `env` with a working-directory
+/// option, so the command runs in a directory the cwd walk does not model
+/// (backlog 4c9b5b32 items 27/28). Restrictive by construction: ANY word after
+/// an `env` program word counts when it is a short-option word holding `C`
+/// (`-C`, `-iC`, `-uC`), `--chdir`/`--chdir=…`, or a `--` word holding `C`
+/// (BSD env has no long options and reads `--C DIR` as a bundle). No option
+/// value is skipped: GNU and BSD env disagree on which words are values
+/// (`--unset` takes the next word on GNU but is `-u nset` on BSD), and three
+/// value-skipping scans each hid a real `-C` (reviews of 0.2.1764/1766/1768).
+/// Over-matching (a `-C` that is a value, or an argument of the command run)
+/// only makes the base unknown.
 fn env_changes_dir(seg: &str) -> bool {
     let words: Vec<String> = seg
         .split_whitespace()
@@ -1905,49 +1910,11 @@ fn env_changes_dir(seg: &str) -> bool {
         .collect();
     words.iter().enumerate().any(|(i, w)| {
         let name = w.rsplit('/').next().unwrap_or(w);
-        if name != "env" {
-            return false;
-        }
-        // An option whose value is the NEXT word (`-u NAME`, `--unset NAME`,
-        // `-P PATH`): that value is not the command (backlog 4c9b5b32 item 28:
-        // `env -u X -C {P} dd ...` stopped the scan at `X`). NOT `-S STRING` /
-        // `--split-string STRING`: env re-splits that string into options, so
-        // its words are scanned like env's own (review F1 of 0.2.1764:
-        // skipping it hid the `-C` in `env -S '-C {P}' dd ...`).
-        let mut value_next = false;
-        for opt in &words[i + 1..] {
-            if value_next {
-                value_next = false;
-                continue;
-            }
-            if opt == "--" {
-                return false;
-            }
-            if opt == "--chdir" || opt.starts_with("--chdir=") {
-                return true;
-            }
-            if let Some(short) = opt.strip_prefix('-').filter(|s| !s.starts_with('-')) {
-                if short.contains('C') {
-                    return true;
-                }
-                // getopt: the FIRST value-taking letter in a bundle takes the
-                // rest of the bundle as its value (`-uu` = `-u u`); only when
-                // it is the last letter (`-u`, `-iu`) is the next word its
-                // value (review F1 of 0.2.1766: `env -uu -C {P}` hid `-C`).
-                value_next = short
-                    .find(['u', 'P'])
-                    .is_some_and(|at| at + 1 == short.len());
-                continue;
-            }
-            if opt == "--unset" {
-                value_next = true;
-                continue;
-            }
-            if opt.starts_with("--") || opt.contains('=') {
-                continue;
-            }
-            return false;
-        }
-        false
+        name == "env"
+            && words[i + 1..].iter().any(|opt| {
+                let opt = opt.trim_start_matches(['\'', '"']);
+                opt.starts_with("--chdir")
+                    || (opt.starts_with('-') && opt.len() > 1 && opt.contains('C'))
+            })
     })
 }

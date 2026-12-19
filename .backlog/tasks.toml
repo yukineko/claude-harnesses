@@ -65,13 +65,15 @@ Update 2026-12-20 (later 12): item 27 FIXED for `env -C`/`--chdir`/`-iC`/`comman
 30. (review F4, UNVERIFIED p2) `env -S '-C {P} rm -rf .git'` from own worktree is Allow on 0.2.1760 and 0.2.1762 while `env -C {P} rm -rf .git` is Deny. Cause not traced.
 Update 2026-12-20 (later 13): items 28 and 30 FIXED, pushed 9ad97aa8f (blastguard 0.2.1770). Three pre-push holds on value-skipping scans (0.2.1764 -S string, 0.2.1766 -uu bundle, 0.2.1768 BSD --unset = -u nset) -> env_changes_dir now skips no values: any word after env that is a short-option word holding C, --chdir..., or a -- word holding C makes the base unknown. REDs 37792d96b, 27d75d43d, 960bce072, 516d18a59 (separate agents). Review 9ad9: 0 deny->allow, 64 benign rows unchanged.
 31. (review 9ad9 F3, p2, pre-existing) quoting evasions of the env chdir scan still chdir on macOS and are Allow: env \-C, env \-\C, env $'-C', env -$'\x43', env -S $'-C ...', env -$(echo C). Fix direction: judge words after shell unquoting (the AST words), or treat any non-literal word after env as possible -C.
-32. (review 9ad9 F4, p2, pre-existing) env program-word obfuscation: \env -C, e''nv -C, e\nv -C, /usr/bin/e''nv -C are Allow (command/exec/nice/sudo/xargs//usr/bin/env wrappers are caught). Same fix direction as 31.'''
+32. (review 9ad9 F4, p2, pre-existing) env program-word obfuscation: \env -C, e''nv -C, e\nv -C, /usr/bin/e''nv -C are Allow (command/exec/nice/sudo/xargs//usr/bin/env wrappers are caught). Same fix direction as 31.
+Update 2026-12-20 (later 14): items 31/32 FIXED, pushed d7aa21377 (blastguard 0.2.1772; RED 198867d88; words matched with \ quote $ removed).
+33. (review d7aa G3, p2, pre-existing) still Allow in plain repo Q and chdir on macOS /usr/bin/env: env $'\055C' P, env $'\x2dC' P, env $'\x2d\x43' P, env ${A:--C} P (dd of=.git/info/lnkcfg). Fix: any word after env whose raw text contains $ or a backtick counts as a possible -C, dash or not.'''
 created_at = 1797676908
-updated_at = 1797721933
+updated_at = 1797722648
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 18
+rev = 19
 
 [task.repro]
 outcome = "reproduced"

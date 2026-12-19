@@ -8,7 +8,7 @@
 //!
 //! Each observation is an [`Obs`]: `Known(T)` or `Unknown(why)`. `Unknown` is
 //! never folded into an empty/clean value here — it reaches [`Outcome::Undetermined`]
-//! unless a *determined* allow (stale registration, circuit trip, ...) or a
+//! unless a *determined* allow (empty queue, circuit trip, ...) or a
 //! determined block (known remaining work) already decides the stop.
 //!
 //! User ruling 2026-11-21: a /flow driver never stops until the problem is
@@ -142,15 +142,11 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
             )])
         }
         Obs::Known(Liveness::Absent) => return Outcome::AllowSilent,
-        Obs::Known(Liveness::Stale) => {
-            return Outcome::Allow(format!(
-            "fde stop-gate (P-driver): this session's /flow driver registration for {project} is \
-                 STALE (heartbeat past the TTL), so the gate is not blocking this stop. If \
-                 /flow is still meant to be driving, re-register (`backlog driver register`); \
-                 otherwise run Step 4 (`backlog driver unregister`) to remove the record."
-        ))
-        }
-        Obs::Known(Liveness::Live) => {}
+        // A STALE registration of the stopping session is still this session's: staleness reaps
+        // dead sessions, and a session that is stopping is alive (user 2026-12-20:
+        // 「明示的にとめてもらわない限りとまらなくていい」). It is judged exactly like a live one;
+        // with no work left the stop is allowed below, as for a live driver.
+        Obs::Known(Liveness::Stale | Liveness::Live) => {}
     }
 
     let next = probes.next(project);
@@ -359,14 +355,39 @@ mod tests {
         assert_eq!(f.calls, vec!["liveness"]);
     }
 
-    #[test]
-    fn stale_registration_allows_with_message() {
-        let mut f = Fake {
+    // 2026-12-20 ruling: the stopping session is alive by definition, so a
+    // STALE self-registration with remaining work must still block.
+    fn stale(next: Obs<Option<Task>>, claims: Obs<Vec<String>>) -> Fake {
+        Fake {
             live: Some(Obs::Known(Liveness::Stale)),
+            next: Some(next),
+            claims: Some(claims),
+            holder: Some(Obs::Known(Holder::Unclaimed)),
+            circuit: Some(Obs::Known(Circuit::Continue)),
             ..Fake::default()
-        };
+        }
+    }
+
+    #[test]
+    fn stale_registration_with_next_task_blocks() {
+        let mut f = stale(Obs::Known(task()), Obs::Known(vec![]));
         let o = decide_project("s", "/p", &mut f);
-        assert!(matches!(o, Outcome::Allow(m) if m.contains("STALE")));
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn stale_registration_with_claims_blocks() {
+        let mut f = stale(Obs::Known(None), Obs::Known(vec!["t9".into()]));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn stale_registration_without_work_does_not_block() {
+        let mut f = stale(Obs::Known(None), Obs::Known(vec![]));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(!matches!(o, Outcome::Block(_)), "got {o:?}");
+        assert!(matches!(o, Outcome::Allow(_)), "got {o:?}");
     }
 
     #[test]

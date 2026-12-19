@@ -29,8 +29,10 @@
 //! Piece 4 (D-1 / D-5): a second predicate, P-driver (`crate::p_driver`, flow's
 //! Stop gate moved here), is evaluated on every stop and combined with P-report
 //! by [`combine`]: any block blocks; P-driver undeterminable is a visible
-//! UNCHECKED allow that never hides a P-report block. P-driver blocks even on
-//! an explicit user stop (flow had no such exemption).
+//! UNCHECKED allow that never hides a P-report block. An explicit user stop
+//! turns a P-driver block into a visible allow (user 2026-12-20:
+//! 「明示的にとめてもらわない限りとまらなくていい」; flow had no such exemption),
+//! running background tasks do not.
 //!
 //! Pieces 2 and 3 (D-2): a human-only unratified target (or an unreadable
 //! `target.toml`) and an explicit user stop in the transcript allow with a
@@ -317,16 +319,36 @@ pub fn evaluate(
     Outcome::Allow
 }
 
+/// The P-driver outcome after the stop's own context (user ruling 2026-12-20:
+/// 「明示的にとめてもらわない限りとまらなくていい」): an explicit user stop in the
+/// transcript (`user_stop`) is the only way a P-driver `Block` becomes an allow,
+/// and it is a visible one (a `systemMessage`). Running background tasks do NOT
+/// soften a P-driver block (fde-t14 R1 `p_driver_block_beats_advisory`): the
+/// session keeps working while they run. Every other outcome passes through
+/// unchanged.
+pub fn driver_with_stop_context(driver: Driver, user_stop: bool, background: usize) -> Driver {
+    let _ = background;
+    match driver {
+        Driver::Block(r) if user_stop => Driver::Allow(format!(
+            "fde stop-gate (P-driver): the user explicitly asked to stop, so this stop is \
+             allowed although work remains:\n{r}"
+        )),
+        other => other,
+    }
+}
+
 /// Combine P-report with P-driver (D-1: any predicate that blocks blocks;
 /// each predicate keeps its own undeterminable handling).
 ///
-/// * P-driver `Block` blocks regardless of P-report (and regardless of an
-///   explicit user stop, which only softens P-report: flow had no such
-///   exemption); a P-report block or undetermined reason is kept in the reason.
+/// * P-driver `Block` blocks regardless of P-report (and of running background
+///   tasks); only an explicit user stop softens it, applied beforehand by
+///   [`driver_with_stop_context`]. A P-report block or undetermined reason is
+///   kept in the reason.
 /// * P-driver undeterminable is an UNCHECKED allow message; it never hides a
 ///   P-report block and never turns a P-report block into an allow.
-/// * P-driver allow messages (stale registration, claimed elsewhere, circuit
-///   trip, empty queue) are appended as a `systemMessage` when nothing blocks.
+/// * P-driver allow messages (claimed elsewhere, circuit trip, empty queue,
+///   explicit user stop) are appended as a `systemMessage` when
+///   nothing blocks.
 pub fn combine(report: Outcome, driver: Driver) -> Outcome {
     let (d_block, d_msg) = match driver {
         Driver::Block(r) => (Some(r), None),
@@ -514,6 +536,7 @@ pub fn run() -> ! {
         // Piece 4: P-driver runs on every stop (also when P-report could not be
         // evaluated), and the two are combined (D-1).
         let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
+        let driver = driver_with_stop_context(driver, user_stop, background);
         let driver_unchecked = matches!(driver, Driver::Undetermined(_));
         let outcome = combine(outcome, driver);
         // P-branch (2026-12-15 "stop only at the goal"): a session that owns a
@@ -682,5 +705,50 @@ mod combine_tests {
             combine_condukt(Outcome::Allow, Condukt::AllowSilent),
             Outcome::Allow
         );
+    }
+}
+
+#[cfg(test)]
+mod driver_stop_context_tests {
+    use super::*;
+
+    fn blk() -> Driver {
+        Driver::Block("work remains".into())
+    }
+
+    #[test]
+    fn user_stop_turns_block_into_allow_saying_so() {
+        for bg in [0usize, 3] {
+            match driver_with_stop_context(blk(), true, bg) {
+                Driver::Allow(m) => assert!(m.contains("explicit"), "msg: {m}"),
+                other => panic!("expected Allow, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn background_tasks_do_not_soften_p_driver_block() {
+        assert_eq!(driver_with_stop_context(blk(), false, 2), blk());
+    }
+
+    #[test]
+    fn no_stop_no_background_keeps_block() {
+        assert_eq!(driver_with_stop_context(blk(), false, 0), blk());
+    }
+
+    #[test]
+    fn non_block_inputs_pass_through_for_all_flags() {
+        let ins = [
+            Driver::AllowSilent,
+            Driver::Allow("a".into()),
+            Driver::Undetermined(vec!["u".into()]),
+        ];
+        for d in ins {
+            for us in [false, true] {
+                for bg in [0usize, 1, 5] {
+                    assert_eq!(driver_with_stop_context(d.clone(), us, bg), d);
+                }
+            }
+        }
     }
 }

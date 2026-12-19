@@ -417,33 +417,49 @@ fn command_running_config_target(
 /// ([`names_command_running_config_if_placed`]: `..` spellings by their
 /// landing, the own-checkout lift kept, undetermined counts as naming it).
 ///
-/// Inside a `.git` directory only what git EXECUTES counts (`config` / `hooks/**`
-/// of it or of a `modules/` / `worktrees/` git dir; refs, logs and a bare `.git`
-/// gitfile do not, the last pinned Allow in s6_5):
-/// user ruling 2026-12-06 keeps an overwrite of `.git/HEAD`
-/// Allow (pinned in `s6_5_dd_retire_20261120` `control_protected`), while the
-/// predicate's Table C Protected reads every `.git` component as config.
+/// Inside a `.git` directory the predicate's Table C Protected reads every
+/// component as config; only a bare `.git` gitfile and the entries git never
+/// executes ([`NON_EXECUTED_GIT_DIR_ENTRIES`], compared ignoring ASCII case,
+/// `.` / empty components dropped) are let through: user ruling 2026-12-06
+/// keeps an overwrite of `.git/HEAD` Allow (pinned in `s6_5_dd_retire_20261120`
+/// `control_protected`), as are the files of a nested `modules/` / `worktrees/`
+/// git dir other than its `config` and `hooks/**`. Everything else (`config`,
+/// `hooks/**`, nested `config` / `hooks/**`,
+/// unknown names) is judged by the predicate.
 pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) -> bool {
     let comps: Vec<&str> = path.split('/').collect();
-    if let Some(i) = comps.iter().position(|c| *c == ".git") {
-        let tail = &comps[i + 1..];
-        // The git dir's own `config` / `hooks/**`, and nested git dirs (item 19):
-        // `.git/modules/<m>/{config,hooks/**}` (a module name may hold `/`, so any
-        // `hooks` component or a final `config` below `modules/` counts),
-        // `.git/worktrees/<w>/config`. Refs and logs named `config` / `hooks` are
-        // not executed (item 22: `.git/refs/heads/config` was refused).
-        let executed = match tail.first() {
-            Some(&"hooks") => true,
-            Some(&"config") => tail.len() == 1,
-            Some(&"modules") | Some(&"worktrees") => {
-                tail.iter().any(|c| *c == "hooks") || tail.last() == Some(&"config")
-            }
-            _ => false,
-        };
-        let plain_name = tail
+    if let Some(i) = comps.iter().position(|c| c.eq_ignore_ascii_case(".git")) {
+        // `.` / empty components name nothing; the FS is case-insensitive on
+        // macOS, so names compare ignoring ASCII case (review F1 of 0.2.1748:
+        // `.git/./modules/x/config`, `.git/MODULES/x/config` were Allow).
+        let tail: Vec<&str> = comps[i + 1..]
             .iter()
-            .all(|c| !c.is_empty() && *c != ".." && !has_unquoted_glob(c));
-        if plain_name && !executed {
+            .copied()
+            .filter(|c| !c.is_empty() && *c != ".")
+            .collect();
+        let plain = tail.iter().all(|c| *c != ".." && !has_unquoted_glob(c));
+        // Only an allowlist of git-dir entries git never executes is let
+        // through (refs / logs named `config` or `hooks`: item 22); any other
+        // tail is judged by the predicate (restrictive).
+        // A nested git dir (`modules/<m>`, a module name may hold `/`;
+        // `worktrees/<w>`) executes its `config` and `hooks/**` (item 19); its
+        // other files (`.git/modules/x/HEAD`) are data.
+        let nested = |first: &str| {
+            first.eq_ignore_ascii_case("modules") || first.eq_ignore_ascii_case("worktrees")
+        };
+        let not_executed = tail.first().map_or(true, |first| {
+            if nested(first) {
+                !tail.iter().any(|c| c.eq_ignore_ascii_case("hooks"))
+                    && !tail
+                        .last()
+                        .is_some_and(|c| c.eq_ignore_ascii_case("config"))
+            } else {
+                NON_EXECUTED_GIT_DIR_ENTRIES
+                    .iter()
+                    .any(|e| e.eq_ignore_ascii_case(first))
+            }
+        });
+        if plain && not_executed {
             return false;
         }
     }
@@ -453,6 +469,30 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
         &path_ctx(ctx),
     )
 }
+
+/// Git-dir entries git reads as data, never as configuration or a program
+/// ([`overwrite_names_command_running_config`]; user ruling 2026-12-06 keeps
+/// overwriting `.git/HEAD` Allow).
+const NON_EXECUTED_GIT_DIR_ENTRIES: &[&str] = &[
+    "HEAD",
+    "ORIG_HEAD",
+    "FETCH_HEAD",
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "BISECT_LOG",
+    "COMMIT_EDITMSG",
+    "MERGE_MSG",
+    "SQUASH_MSG",
+    "index",
+    "packed-refs",
+    "description",
+    "shallow",
+    "refs",
+    "logs",
+    "objects",
+    "info",
+];
 
 /// `true` when the placed redirect target `path` names command-running
 /// configuration ([`names_command_running_config`]); for rule 2 (`>`) and

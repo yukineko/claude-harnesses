@@ -10,13 +10,26 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "Measured 2026-12-19 at main 0e07b7bb5: redirect_shapes_verifier 3 (2 v_bang fixed by cfd258d9; v_git_add_all_piped_to_tee remains), dotglob_glob_dotname_failopen_20261120 14, glob_and_config_write_failopen_20261120 18, glob_target_reach_red_20261211 2 (rm -rf crates/*/target etc. denied, contra the 2026-12-11 glob ruling). Also pre-existing (same without cfd258d9): pipe_to_compound_nested_bang_time control_harmless_program_piped_to_nested_bang_compound_is_allow, zsh_equals_cmd_fail_open control_pin_undetermined_equals_command_word_is_allow, zsh_equals_cd_guard equals_cd_keeps_relative_operand_in_home; main_delete_rework_red_20261211 rsync_delete_forms (unverified as pre-existing). Triage per shape against docs/specs/blastguard-policy.md like 142f8161; a real system-harm fail-open becomes its own p1."
+notes = """
+Triage 2026-12-19 at main d8d686f9e (blastguard 0.2.1729), session efe84509. Real-hook probes in a git project under HOME (scratchpad glob_probe.py).
+
+A. STALE expectation vs current canon (policy section 0 of 2026-12-11 wins over older rulings) -> re-anchor the pins to the canon, with test-weakening acks naming the ruling:
+ - glob_and_config_write_failopen_20261120: own-worktree .claude/settings*.json writes expected Ask/Deny, now Allow by ruling 2026-12-10 (「.claude以下の処理はallowでいい」, repo .claude too). Own-worktree .githooks/pre-* writes expected Allow (2026-11-20 S6 ruling), now Deny by the section 2 table (`.githooks/` is a protected gate). "{H}/docs/f.txt" literal expected deny/deny, now Allow (general path).
+ - backlog_20261118_zsh_equals_cmd_fail_open control "=$x foo" expected Allow; Deny matches section 3 table "`$CMD x` Deny".
+ - backlog_20261114_pipe_to_compound_nested_bang_time control "echo 'ls' | if ...; bash; fi" expected Allow; Deny (実行内容が決まらない) matches section 0 step 2 (pipe into a shell inside a compound).
+ - backlog_20261128_redirect_shapes_verifier v_git_add_all_piped_to_tee expects non-Allow for `git add -A 2>&1 | tee log`; writing `log` in a work tree is a general path -> Allow (section 2 list of allowed).
+B. FIXTURE / host-dependent (fail at the commit that added them; real hook agrees with the canon):
+ - glob_target_reach_red_20261211 (2): fails already at 1d1e69120 (the commit that added it). Fictional cwd /home/yuki/proj does not exist on macOS, so rm sees it as unconfined. Real hook in a real project: rm -rf crates/*/target, rm -rf ~/work/*, rm ../x/*, rm -f ~/Downloads/*.zip, rm *.log are all ALLOW.
+ - main_delete_rework_red_20261211 rsync_delete_forms and zsh_equals_cd_guard_20261118 equals_cd_keeps_relative_operand_in_home: fixtures under /private/tmp or /var/folders (system dirs on macOS); cause not proven per case.
+C. POSSIBLE REAL fail-open (needs its own row):
+ - dotglob_glob_dotname_failopen_20261120 (6 shown): `setopt glob_dots; echo x | tee {W}/*gitconfig` Allow while the literal `{W}/.gitconfig` is Deny. Also bash -O dotglob / zsh -o globdots -c pins moved.
+ - glob_and_config_write_failopen_20261120: `echo x | tee -a {P}/hooks/hooks.json` (project main tree) Allow; expected non-Allow. Whether a root-level hooks/hooks.json is a "harness hook" under section 2 is unclear."""
 created_at = 1797668047
-updated_at = 1797668774
+updated_at = 1797676218
 weight = 0.0
 issue_number = 2187
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2187"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"

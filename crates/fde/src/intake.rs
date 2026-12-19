@@ -178,6 +178,35 @@ enum Ran {
     Exit1(String),
 }
 
+/// 02a0a3a8: where `backlog done` runs. The backlog store refuses writes from
+/// a repo's PRIMARY working tree (it only receives merges), so when the intake
+/// cwd is that primary tree and the target is a LINKED worktree of the SAME
+/// repo (same git common dir), run in the target root instead. Every other
+/// case — an external target in another repo (fde's main use), or anything git
+/// cannot answer — keeps the intake cwd: that is the pre-fix behaviour, and in
+/// the primary-tree case backlog itself then refuses (exit 2), so an
+/// undetermined answer never turns into a write anywhere new.
+fn store_write_dir(backlog_dir: &Path, target_root: &Path) -> PathBuf {
+    let (Determination::Known(store), Determination::Known(tgt)) = (
+        crate::git::common_dir(backlog_dir),
+        crate::git::common_dir(target_root),
+    ) else {
+        return backlog_dir.to_path_buf();
+    };
+    let Determination::Known(top) = crate::git::show_toplevel(backlog_dir) else {
+        return backlog_dir.to_path_buf();
+    };
+    // Primary tree: its `.git` is the common dir itself (a directory). In a
+    // linked worktree `.git` is a file, so canonicalize differs or fails.
+    let intake_is_primary = top.join(".git").canonicalize().ok().as_ref() == Some(&store);
+    let target_is_linked = target_root.join(".git").is_file();
+    if intake_is_primary && target_is_linked && store == tgt {
+        target_root.to_path_buf()
+    } else {
+        backlog_dir.to_path_buf()
+    }
+}
+
 fn run_backlog(dir: &Path, args: &[&str]) -> Ran {
     let exe = match harness_core::plugin_bin::resolve("backlog") {
         Determination::Known(Some(p)) => p,
@@ -424,8 +453,9 @@ pub fn done(report_exit: i32, target: &ResolvedTarget, state_dir: &Path) -> i32 
             return 2;
         }
     };
+    let done_dir = store_write_dir(&link.backlog_dir, &target.root);
     match run_backlog(
-        &link.backlog_dir,
+        &done_dir,
         &["done", &link.task, "--test", &cmd, "--red-rev", &rev],
     ) {
         Ran::Ok(out) => {

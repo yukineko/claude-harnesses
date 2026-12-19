@@ -1916,10 +1916,11 @@ fn env_changes_dir(seg: &str) -> bool {
         let name = w.rsplit('/').next().unwrap_or(w);
         name == "env"
             && words[i + 1..].iter().any(|(raw, opt)| {
-                opt.starts_with("--chdir")
-                    || (opt.starts_with('-')
-                        && opt.len() > 1
-                        && (opt.contains('C') || raw.contains(['$', '`'])))
+                // Any expanding word may become `-C`, literal dash or not
+                // (`$'\055C'`, `${A:--C}`; backlog 4c9b5b32 item 33).
+                raw.contains(['$', '`'])
+                    || opt.starts_with("--chdir")
+                    || (opt.starts_with('-') && opt.len() > 1 && opt.contains('C'))
             })
     })
 }

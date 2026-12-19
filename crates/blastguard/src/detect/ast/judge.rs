@@ -607,6 +607,21 @@ pub(crate) fn names_command_running_config_if_placed(
     let Ok(abs) = absolute_spelling(target, cwd, ctx) else {
         return true;
     };
+    // A wildcard spelling writes to every EXISTING path it matches (backlog
+    // 4c9b5b32 item 14: `tee {P}/hooks/hooks.js*` was Allow); with no match the
+    // shell writes the literal name (bash) or nothing (zsh), judged as spelled.
+    // An expansion that cannot be established is restrictive.
+    if crate::detect::has_glob_meta(&abs) {
+        match protected::operand::expand_glob_path(&abs) {
+            None => return true,
+            Some(hits) if !hits.is_empty() => {
+                return hits
+                    .into_iter()
+                    .any(|h| names_command_running_config_if_placed(&Value::Literal(h), cwd, ctx))
+            }
+            Some(_) => {}
+        }
+    }
     let dotdot = abs.split('/').any(|c| c == "..");
     let landing = match protected::physical_landing(&abs, None) {
         Some(Determination::Known(real)) => Some(real),

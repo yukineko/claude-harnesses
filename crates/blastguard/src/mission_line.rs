@@ -229,6 +229,10 @@ fn command_may_run_text(words: &[String], with_interp: bool) -> bool {
     let Some(first) = words.first() else {
         return false;
     };
+    // A plain in-place `s///` on a literal non-code file runs no text (backlog d5cddd53).
+    if crate::detect::sed_in_place::is_plain_sed_in_place(words) {
+        return false;
+    }
     if first == "$?" {
         return true;
     }
@@ -291,9 +295,10 @@ fn untrusted(whole: &str, listed: Option<&[DirCmd]>) -> Trust {
     }
     if whole.contains("<<")
         && listed.iter().any(|c| {
-            c.words
-                .first()
-                .is_some_and(|f| !HEREDOC_DATA.contains(&base_word(f)))
+            c.words.first().is_some_and(|f| {
+                !HEREDOC_DATA.contains(&base_word(f))
+                    && !crate::detect::sed_in_place::is_plain_sed_in_place(&c.words)
+            })
         })
     {
         return Trust::Shell;

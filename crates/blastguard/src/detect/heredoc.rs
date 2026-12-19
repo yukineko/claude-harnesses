@@ -1700,7 +1700,7 @@ pub(crate) fn is_data_file_target(target: &str) -> bool {
 
 /// True when the unquoted target word `inner` is a literal path: non-empty,
 /// with no expansion, glob, escape, quote or shell operator in it.
-fn is_data_file_target_shape(inner: &str) -> bool {
+pub(super) fn is_data_file_target_shape(inner: &str) -> bool {
     !inner.is_empty()
         && !inner.contains([
             '$', '`', '\\', '\'', '"', '*', '?', '[', ']', '{', '}', '(', ')', '<', '>', '|', ';',

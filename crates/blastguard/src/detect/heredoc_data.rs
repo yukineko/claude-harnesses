@@ -1552,7 +1552,7 @@ fn sed_substitutes_only(args: &[&str]) -> bool {
 /// command: `<d>` an ASCII punctuation character other than `\`, a `\`
 /// escaping the next character, no newline anywhere, and the flags only `g`,
 /// `p`, `I` and digits (never `e`, `w`, `m`, `M`, nor a second command).
-fn single_plain_substitution(script: &str) -> bool {
+pub(super) fn single_plain_substitution(script: &str) -> bool {
     let mut chars = script.chars();
     if chars.next() != Some('s') {
         return false;

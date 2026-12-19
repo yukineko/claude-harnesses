@@ -1620,3 +1620,8 @@ reason = "Section 0 background: the `blastguard retro` report CLI (argument pars
 path = "crates/blastguard/src/detect/git/credential_config.rs"
 doc = "docs/specs/push-grant.md"
 reason = "Section 3b-1: the detector that denies git config unset/remove-section/replace-all/edit and empty sets of credential.* (closed hole 39e48b05), and the remaining holes bf9741d0 / ebb70da7."
+
+[[spec]]
+path = "crates/blastguard/src/detect/lookup_shell.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 / 3-step judgement (resolve more, never guard more): resolves an explicit command-lookup change to a shell (alias NAME=bash, hash -p /bin/bash NAME) so a heredoc or pipe fed to NAME is judged like the plain shell-fed form (4edcc9cf). PATH-only changes are deliberately not modelled (D record d7101a29)."

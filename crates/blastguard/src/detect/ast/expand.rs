@@ -250,6 +250,15 @@ pub struct PolicyCmd {
     pub cwd: harness_core::verdict::Determination<String>,
 }
 
+impl PolicyCmd {
+    /// `cwd` is undetermined only because no `cd` applies (the command runs in the hook's cwd),
+    /// not because a `cd` could not be placed.
+    pub fn cwd_is_hook_cwd(&self) -> bool {
+        matches!(&self.cwd, harness_core::verdict::Determination::Undetermined(why)
+            if why.as_str() == HOOK_CWD)
+    }
+}
+
 /// [`expand_command`] with write-redirect targets kept apart from read redirects. Same parse,
 /// same evaluator, same `Err` on an unreadable line (the caller decides what that means).
 pub fn policy_commands(src: &str, env: &HookEnv) -> Result<Vec<PolicyCmd>, ExpandError> {

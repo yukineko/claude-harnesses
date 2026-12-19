@@ -333,12 +333,17 @@ fn check_command(
         let real = views.last().copied().unwrap_or(&c.argv[..]);
         let raws = raw_of(c, real);
         let targets = target_words(real, raws);
+        // The glob is resolved against the cwd the command runs in (backlog 4c9b5b32 item 8:
+        // `cd ~ && tee .zsh*` was resolved against the payload cwd and reached ~/.zshrc unseen).
+        // A cwd changed by the line drops the own-worktree lift (item 7: the lift was observed for
+        // the payload cwd only); a cwd the text cannot place resolves as unknown (restrictive).
+        let (glob_env, glob_own) = cwd_env_for(c, env, own_wt);
         let hit = real.iter().enumerate().any(|(i, w)| {
             is_glob(w)
                 && targets.iter().any(|t| std::ptr::eq(*t, w))
                 && raws
                     .get(i)
-                    .is_some_and(|r| glob_reaches_protected(r, env, own_wt))
+                    .is_some_and(|r| glob_reaches_protected(r, &glob_env, glob_own))
         });
         if hit {
             let head = real.iter().find_map(known).unwrap_or("(command)");
@@ -383,6 +388,36 @@ fn check_command(
 ///
 /// When HOME or the cwd needed for the resolution is unknown, or the word starts with `~user`,
 /// the place cannot be determined and the answer is `true` (restrictive, CLAUDE.md section 3).
+/// The environment a glob target of `c` is resolved in, and the own-worktree lift that still
+/// applies:
+/// * no `cd` applies (the evaluator's `HOOK_CWD` marker): the hook's env and lift, unchanged;
+/// * a literal `cd` placed it at an absolute path: that path as the cwd, no lift unless it is the
+///   hook's own cwd;
+/// * anything else (a `cd` the text cannot place, a non-absolute result): cwd `None`, which
+///   [`glob_reach`] answers as "reaches" (restrictive, CLAUDE.md section 3), and no lift.
+fn cwd_env_for<'a>(
+    c: &PolicyCmd,
+    env: &HookEnv,
+    own_wt: Option<&'a str>,
+) -> (HookEnv, Option<&'a str>) {
+    use harness_core::verdict::Determination;
+    let mut e = env.clone();
+    if c.cwd_is_hook_cwd() {
+        return (e, own_wt);
+    }
+    match &c.cwd {
+        Determination::Known(dir) if dir.starts_with('/') => {
+            let same = env.cwd.as_deref() == Some(dir.as_str());
+            e.cwd = Some(dir.clone());
+            (e, if same { own_wt } else { None })
+        }
+        _ => {
+            e.cwd = None;
+            (e, None)
+        }
+    }
+}
+
 fn glob_reaches_protected(raw: &str, env: &HookEnv, own_wt: Option<&str>) -> bool {
     glob_reach(raw, env, false, own_wt)
 }

@@ -48,13 +48,17 @@ Update 2026-12-20 (later 7): pushed d54d920b3 (blastguard 0.2.1750).
 - item 22 FIXED (RED 5004d0015; 0.2.1748 was HELD by review F1 for `.git/./modules/x/config` / `.git/MODULES/x/config` Deny->Allow, fixed in 0.2.1750 with RED cad51858c: the dd `.git` carve-out is now an allowlist NON_EXECUTED_GIT_DIR_ENTRIES, ASCII-case-insensitive, `.`/empty dropped).
 - item 24 NOT REPRODUCED: 11 dd targets that should reach protected_disarm / protected_tree / home_asset are all non-Allow (some other layer catches them); kept as regression guard crates/blastguard/tests/dd_dark_protected_classes_20261220.rs (12513b908). `dd of={H}/.aws/credentials` is Allow (not in IRREPLACEABLE_HOME_DIRS; policy not checked).
 25. (review of 0.2.1750 F3, unprobed) symlinks planted under allowlisted git-dir entries (`.git/refs/<link> -> ../hooks`) were not probed for dd; `.git/lnk/x` (symlink to hooks) is Deny.
-Remaining open in this task: 1 (macro file, human call), 2-residual, 3, 4, 6, 15, 16, 17, 18, 20, 23, 25."""
+Remaining open in this task: 1 (macro file, human call), 2-residual, 3, 4, 6, 15, 16, 17, 18, 20, 23, 25.
+Update 2026-12-20 (later 8):
+- item 15 NOT REPRODUCED: truncating tee through a symlinked dir onto {P}/hooks is already non-Allow; tee onto {P}/.claude/settings*.json is Allow by ruling 2026-12-10 (repo .claude/** lifted). Regression guard tests/tee_symlink_dir_settings_20261220.rs (5a9577fb8).
+- item 16 NOT REPRODUCED: glob writes via symlinks (tgit/conf*, tohk/hooks.js*, tossh/id*, cd tossh, same-line ln -s) in `echo x | tee` form are non-Allow; `touch` of an existing file is Allow by policy even literally (touch {P}/hooks/hooks.json, touch {H}/.ssh/id_ed25519), so the touch globs are not bugs. Regression guard tests/glob_symlink_targets_20261220.rs (2060454bc).
+Remaining open: 1 (macro file, human call), 2-residual, 3, 4, 6, 17, 18, 20, 23, 25."""
 created_at = 1797676908
-updated_at = 1797714815
+updated_at = 1797716247
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 11
+rev = 12
 
 [task.repro]
 outcome = "reproduced"

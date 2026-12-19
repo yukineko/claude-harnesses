@@ -93,6 +93,8 @@ notes = "See the full triage text added by backlog edit."
 created_at = 1797676908
 updated_at = 1797676908
 weight = 0.0
+issue_number = 2197
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
 rev = 0
 
 [task.repro]

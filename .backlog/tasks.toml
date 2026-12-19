@@ -62,3 +62,34 @@ exit 101: ished in 0.82s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.65s
      Running tests/review14b_sed_w_gaps_20261219.rs (target/debug/deps/review14b_sed_w_gaps_20261219-01ce662e27096c9b)
 error: test failed, to rerun pass `-p blastguard --test review14b_sed_w_gaps_20261219`"""
+
+[[task]]
+id = "3a3558ac"
+title = "blastguard: brace redirect over the 64-alternative limit - system prefix Allow, harmless HOME suffix Deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Review 14b BR-3 (fail-open: /{etc,x}/{1..100}) and BR-4 (FP: ~/work/{1..100}.txt judged as ~/.zshrc) on 0be89327. Open question for a ruling: ~/{1..100}/.zshrc. RED: review14b_brace_limit_20261219.rs (196d38ffe)."
+created_at = 1797671359
+updated_at = 1797671359
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test review14b_brace_limit_20261219"
+rev = "196d38ffef5f0b01ed5522af50830890cc1d5aa1"
+observed_at = 1797671359
+detail = """
+exit 101: ed in 0.72s
+
+   Compiling blastguard v0.2.1724 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running tests/review14b_brace_limit_20261219.rs (target/debug/deps/review14b_brace_limit_20261219-08cf3f2cdef15bc1)
+error: test failed, to rerun pass `-p blastguard --test review14b_brace_limit_20261219`"""

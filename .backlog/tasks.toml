@@ -46,6 +46,8 @@ notes = "Review 14 F1 (2026-12-19), pre-existing. zsh brace expansion + multios 
 created_at = 1797670056
 updated_at = 1797670056
 weight = 0.0
+issue_number = 2189
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2189"
 rev = 0
 
 [task.repro]

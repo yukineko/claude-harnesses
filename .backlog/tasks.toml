@@ -45,6 +45,8 @@ notes = "Observed 2026-12-19 live: sed -i with an s||| expression containing a .
 created_at = 1797667245
 updated_at = 1797667245
 weight = 0.0
+issue_number = 2184
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2184"
 rev = 0
 
 [task.repro]

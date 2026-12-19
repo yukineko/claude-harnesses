@@ -75,6 +75,8 @@ notes = "Observed 2026-12-19 (142f8161): replacing hostile!(target_glob, ...) wi
 created_at = 1797667259
 updated_at = 1797667259
 weight = 0.0
+issue_number = 2185
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2185"
 rev = 0
 
 [task.repro]

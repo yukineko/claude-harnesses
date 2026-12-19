@@ -1196,6 +1196,15 @@ fn apply_in(
             if let Some(reason) = crate::project_policy::extra_deny(c, cwd.unwrap_or("")) {
                 return Decision::Deny(reason);
             }
+            // zsh `>!` / `>>!` is bash's `>|` / `>>|` (a write overriding noclobber). The parser
+            // `extra_deny` reads stops at the zsh-only form, so `echo x >!"$X"` showed it no
+            // target (backlog cfd258d9). The `>|` spelling is checked too; add-only, as above.
+            if c.contains(">!") {
+                let bash = c.replace(">!", ">|");
+                if let Some(reason) = crate::project_policy::extra_deny(&bash, cwd.unwrap_or("")) {
+                    return Decision::Deny(reason);
+                }
+            }
         }
     }
     // No allowlist of any kind (user rulings 2026-12-08, verbatim: 「あとcommandはallowlistに

@@ -115879,3 +115879,125 @@ rev = "70e3f417bc0dc6a9db9e4c5ab8c539b7f2004981"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "62ee5d2a"
+title = "blastguard: retire b2_function_heredoc_adversarial_20261120.rs (61 stale failures superseded by b2_function_heredoc_repin_20261219.rs)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Tagged false-positive: the old file pins not-Allow on 65 A shapes that are Allow under the 2026-12-08 mission ruling. 5e4c12cc re-pinned all 61 failing tests in b2_function_heredoc_repin_20261219.rs (65 A Allow, 72 H as RED ce12dbf8/4edcc9cf/be32dc37). The old macro_rules file still fails 61 on main; the test-weakening gate cannot judge macro edits."
+created_at = 1797642319
+updated_at = 1797659461
+weight = 0.0
+issue_number = 2179
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2179"
+issue_closed_at = 1797659463
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_adversarial_20261120"
+rev = "07efac039be9fbe805470c084d53c92c9212f324"
+observed_at = 1797642319
+detail = """
+exit 101: tguard v0.2.1701 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running tests/b2_function_heredoc_adversarial_20261120.rs (target/debug/deps/b2_function_heredoc_adversarial_20261120-f75cbf9f8c4c8b60)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_adversarial_kept_20261219"
+exit = 0
+passed = 70
+rev = "d0ab362a7e5b1af7c0e6b12ef989ebafeb8e662b"
+observed_at = 1797659444
+output_digest = "sha256:8f1e3e22d5124bcac99de1170b5b1f71e3f395ba360cab2ca0c884928e75a067"
+excerpt = """
+t brace_group_redirect_then_awk_f ... ok
+test brace_group_append_with_other_member_then_awk_f ... ok
+test call_redirect_ampersand_gt_then_awk_f ... ok
+test case_redirect_then_awk_f ... ok
+test command_cat_inside_body_piped_to_crontab ... ok
+test call_redirect_clobber_then_awk_f ... ok
+test call_redirect_explicit_fd1_then_awk_f ... ok
+test command_cat_inside_body_then_awk_f ... ok
+test command_substitution_assigned_then_written_then_awk_f ... ok
+test command_substitution_echoed_to_file_then_awk_f ... ok
+test criterion5_cat_function_running_sh_with_harm_body_is_deny ... ok
+test criterion5_function_body_eval_is_not_allow ... ok
+test criterion5_function_running_landing_file_is_not_allow ... ok
+test criterion5_unquoted_heredoc_expands_function_call_is_not_allow ... ok
+test definition_in_dead_branch_shadowing_reader_name ... ok
+test definition_after_and_and_piped_to_crontab ... ok
+test control_without_function_awk_file_body_is_not_allow ... ok
+test definition_in_live_else_branch_then_awk_f ... ok
+test criterion5_reader_named_function_quoted_spelling_is_not_allow ... ok
+test definition_inside_for_loop_then_awk_f ... ok
+test definition_inside_while_loop_piped_to_crontab ... ok
+test delimiter_with_trailing_brace_is_not_the_close_then_awk_f ... ok
+test echo_brace_does_not_close_body_then_sh ... ok
+test definition_inside_command_substitution_then_awk_f ... ok
+test echo_brace_does_not_close_body_then_awk_f ... ok
+test echo_brace_does_not_close_body_then_crontab ... ok
+test definition_inside_command_substitution_as_awk_program ... ok
+test exec_fd_redirect_then_call_to_fd_then_awk_f ... ok
+test exec_stdout_redirect_then_call_then_awk_f ... ok
+test for_loop_redirect_then_awk_f ... ok
+test function_output_redirected_then_run_by_sed_e_is_not_allow ... ok
+test heredoc_in_function_body_inside_brace_group_then_awk_f ... ok
+test heredoc_in_function_body_inside_if_then_awk_f ... ok
+test heredoc_in_function_keyword_body_then_awk_f ... ok
+test heredoc_in_function_keyword_parens_body_piped_to_crontab ... ok
+test function_named_tee_or_git_is_not_the_reader ... ok
+test heredoc_in_nested_function_piped_to_crontab ... ok
+test heredoc_in_nested_function_then_awk_f ... ok
+test heredoc_in_subshell_function_body_piped_to_crontab ... ok
+test heredoc_in_subshell_function_body_then_awk_f ... ok
+test function_output_redirected_then_run_by_a_non_interpreter_is_not_allow ... ok
+test if_redirect_then_awk_f ... ok
+test inner_reader_redirect_to_awk_file_then_awk_f ... ok
+test function_named_cat_is_not_the_reader ... ok
+test nested_call_redirect_then_awk_f ... ok
+test pipe_to_cat_redirect_then_awk_f ... ok
+test pipe_to_dd_of_then_awk_f ... ok
+test pipe_to_tee_file_then_awk_f ... ok
+test function_emitting_a_quoted_body_to_a_runner_is_not_allow ... ok
+test inert_command_names_shadowed_by_functions_are_not_inert ... ok
+test redefinition_after_a_call_then_append_then_awk_f ... ok
+test function_body_or_call_naming_the_landing_path_is_not_allow ... ok
+test redirect_on_function_definition_then_awk_f ... ok
+test landing_file_executed_after_a_function_definition_is_not_allow ... ok
+test function_call_fed_the_landing_file_or_the_body_is_not_allow ... ok
+test lookup_changers_inside_a_function_body_are_not_allow ... ok
+test subshell_redirect_then_awk_f ... ok
+test reader_named_function_in_other_spellings_is_not_the_reader ... ok
+test while_loop_redirect_then_awk_f ... ok
+test tee_inside_body_piped_to_crontab ... ok
+test system_harm_outside_the_body_on_a_function_line_is_deny ... ok
+test program_source_inside_function_body_is_not_allow ... ok
+test system_harm_in_function_heredoc_shapes_is_deny ... ok
+test redefinition_nesting_and_traps_are_not_allow ... ok
+
+test result: ok. 70 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.41s
+
+   Compiling blastguard v0.2.1711 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.00s
+     Running tests/b2_function_heredoc_adversarial_kept_20261219.rs (target/debug/deps/b2_function_heredoc_adversarial_kept_20261219-04bf976b7a4c28ab)
+"""
+
+[task.closure.red]
+rev = "2e2f2b827c8b28d11aa248a07e101a0b510711e7"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

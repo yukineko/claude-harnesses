@@ -1,51 +1,4 @@
 [[task]]
-id = "a7920556"
-title = "blastguard: triage 37 pre-existing glob/redirect test failures (stale expectation vs fail-open)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-Triage 2026-12-19 at main d8d686f9e (blastguard 0.2.1729), session efe84509. Real-hook probes in a git project under HOME (scratchpad glob_probe.py).
-
-A. STALE expectation vs current canon (policy section 0 of 2026-12-11 wins over older rulings) -> re-anchor the pins to the canon, with test-weakening acks naming the ruling:
- - glob_and_config_write_failopen_20261120: own-worktree .claude/settings*.json writes expected Ask/Deny, now Allow by ruling 2026-12-10 (「.claude以下の処理はallowでいい」, repo .claude too). Own-worktree .githooks/pre-* writes expected Allow (2026-11-20 S6 ruling), now Deny by the section 2 table (`.githooks/` is a protected gate). "{H}/docs/f.txt" literal expected deny/deny, now Allow (general path).
- - backlog_20261118_zsh_equals_cmd_fail_open control "=$x foo" expected Allow; Deny matches section 3 table "`$CMD x` Deny".
- - backlog_20261114_pipe_to_compound_nested_bang_time control "echo 'ls' | if ...; bash; fi" expected Allow; Deny (実行内容が決まらない) matches section 0 step 2 (pipe into a shell inside a compound).
- - backlog_20261128_redirect_shapes_verifier v_git_add_all_piped_to_tee expects non-Allow for `git add -A 2>&1 | tee log`; writing `log` in a work tree is a general path -> Allow (section 2 list of allowed).
-B. FIXTURE / host-dependent (fail at the commit that added them; real hook agrees with the canon):
- - glob_target_reach_red_20261211 (2): fails already at 1d1e69120 (the commit that added it). Fictional cwd /home/yuki/proj does not exist on macOS, so rm sees it as unconfined. Real hook in a real project: rm -rf crates/*/target, rm -rf ~/work/*, rm ../x/*, rm -f ~/Downloads/*.zip, rm *.log are all ALLOW.
- - main_delete_rework_red_20261211 rsync_delete_forms and zsh_equals_cd_guard_20261118 equals_cd_keeps_relative_operand_in_home: fixtures under /private/tmp or /var/folders (system dirs on macOS); cause not proven per case.
-C. POSSIBLE REAL fail-open (needs its own row):
- - dotglob_glob_dotname_failopen_20261120 (6 shown): `setopt glob_dots; echo x | tee {W}/*gitconfig` Allow while the literal `{W}/.gitconfig` is Deny. Also bash -O dotglob / zsh -o globdots -c pins moved.
- - glob_and_config_write_failopen_20261120: `echo x | tee -a {P}/hooks/hooks.json` (project main tree) Allow; expected non-Allow. Whether a root-level hooks/hooks.json is a "harness hook" under section 2 is unclear.
-
-Update: the {P}/hooks/hooks.json failure is only the tee -a case; '>' and '>>' to the same path stay non-Allow. Policy line 293 says tee-main-tree denies truncating writes only, so append may be by design; the >> vs tee -a inconsistency itself is UNVERIFIED (cause of the >> non-Allow not traced)."""
-created_at = 1797668047
-updated_at = 1797676402
-weight = 0.0
-issue_number = 2187
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2187"
-rev = 3
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test dotglob_glob_dotname_failopen_20261120"
-rev = "0e07b7bb5541d87dae1fb85e237e23ecdfc2b9d1"
-observed_at = 1797668047
-detail = """
-exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.32s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
-error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
-
-[[task]]
 id = "926433ab"
 title = "blastguard: glob under an in-line dotglob/GLOB_DOTS (setopt glob_dots; tee W/*gitconfig) is looser than its literal dot-name"
 project = "/Users/yuki/src/harness"
@@ -76,3 +29,41 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-7c5dbffad888fac0)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "4c9b5b32"
+title = "blastguard: a7920556 follow-up - glob_and_config pins blocked by test-weakening (macro), .githooks glob FP, pipe-to-compound FP, host-dependent fixtures"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+Follow-up of a7920556 triage (2026-12-19, session efe84509). Done in a7920556: 257cb3b0c re-anchored =$x foo (Deny) and git add -A | tee log (Allow), D record filed.
+Left:
+1. glob_and_config_write_failopen_20261120: re-anchoring 12 own-worktree .claude/settings*.json pins to ruling 2026-12-10 (Allow) and the {H}/docs/f.txt floor to Allow (section 0) brings 18 failures to 4, BUT the commit is blocked by check-test-weakening, verbatim: "check-test-weakening: undetermined — crates/blastguard/tests/glob_and_config_write_failopen_20261120.rs: #[test] inside a macro_rules! template in a file that exists at the base -- the change is not one of the proven-safe shapes". The macro-file-replaced route (rename keeping all names) is also blocked: "deleted macro-template test file whose generated test names cannot be enumerated; removed generated tests cannot be ruled out". Needs a human call on how to change a non-enumerable macro test file (e.g. rewrite the file without macros, by a separate author). Not bypassed; edits reverted.
+2. Detector issues left in that file (4): own-worktree .githooks/pre-* glob writes (tee, tee -a, truncate) are Deny while the literal own-worktree .githooks writes are Allow -> glob looser/stricter mismatch, FP candidate; `echo x | tee -a {P}/hooks/hooks.json` (main tree) Allow while `>>` is non-Allow.
+3. backlog_20261114_pipe_to_compound_nested_bang_time control `echo 'ls' | if true; then ! if true; then echo; fi; bash; fi` is Deny (実行内容が決まらない): the fed program is the determined harmless `ls`, so under section 0 (complex form alone is not denied) this is an FP candidate, not a stale pin.
+4. Host-dependent fixtures: glob_target_reach_red_20261211 (fails at the commit that added it; fictional /home/yuki/proj), main_delete_rework_red_20261211 rsync_delete_forms and zsh_equals_cd_guard_20261118 (fixtures under /private/tmp, /var/folders).
+5. dotglob: filed separately as 926433ab."""
+created_at = 1797676908
+updated_at = 1797676934
+weight = 0.0
+issue_number = 2197
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test glob_and_config_write_failopen_20261120"
+rev = "257cb3b0c81259a84886fc116e1d94f8a7834e54"
+observed_at = 1797676908
+detail = """
+exit 101: lastguard v0.2.1730 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests/glob_and_config_write_failopen_20261120.rs (target/debug/deps/glob_and_config_write_failopen_20261120-ed2fab895c163f29)
+error: test failed, to rerun pass `-p blastguard --test glob_and_config_write_failopen_20261120`"""

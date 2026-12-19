@@ -60,6 +60,20 @@ fn table() -> Option<&'static Table> {
     T.get_or_init(|| toml::from_str(BUNDLED).ok()).as_ref()
 }
 
+/// The home init files and the directories (as `/`-joined component sequences) this table
+/// protects, for [`crate::detect`]'s over-limit brace reading. `None`: the table failed to load.
+pub(crate) fn protected_name_entries() -> Option<Vec<String>> {
+    let p = &table()?.protected;
+    Some(
+        p.home_files
+            .iter()
+            .chain(&p.git_hook_dirs)
+            .chain(&p.main_only_dirs)
+            .cloned()
+            .collect(),
+    )
+}
+
 /// The reason of an added Deny, `None` when no write operand of the command is protected.
 pub fn deny(cmd: &str, cwd: &str) -> Option<String> {
     let Some(t) = table() else {

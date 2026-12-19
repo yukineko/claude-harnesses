@@ -421,6 +421,11 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         return Some("blastguard's complex-form table cannot be loaded; refusing".to_string());
     };
     let refuse = |why: &str| Some(format!("{} [{why}]", t.reason));
+    // A redirect target that is a brace word past the expansion bound and may spell a
+    // protected path (review 14c F1, J1): complex AND dangerous, so refused here.
+    if let Some(why) = super::brace_reach::refusal(cmd) {
+        return refuse(why);
+    }
     let script = match ast::analyze_with_function_definitions(cmd) {
         // a panic of the parser is a failure of the hook's own reading: refuse (policy: panic = Deny)
         Analysis::Undetermined(ast::Cause::Panic) => {

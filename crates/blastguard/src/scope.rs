@@ -494,7 +494,7 @@ const TEMP_ROOTS: &[&str] = &["/tmp", "/var/tmp", "/private/tmp", "/private/var/
 /// directory (`$TMPDIR`, `/var/folders/…`) and `/var/tmp` both live under it,
 /// and both are legitimate scratch space. `/dev` is not here either — the
 /// redirect rule's own safe list already names `/dev/null` and friends.
-const SYSTEM_DIRS: &[&str] = &[
+pub(crate) const SYSTEM_DIRS: &[&str] = &[
     "/bin",
     "/boot",
     "/etc",

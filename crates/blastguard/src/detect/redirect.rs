@@ -426,9 +426,10 @@ pub(super) fn redirect_target_candidates(
                 .flat_map(|w| redirect_target_candidates_one(cmd, seg_idx, seg_cwds, w))
                 .collect(),
             // The reduction did not read the word (it found no brace group the
-            // bounded expander did): fail closed when the fixed prefix is HOME,
-            // by judging the target as a home init file.
-            None if home_prefixed(&raw) => vec![BRACE_UNKNOWN_HOME_STAND_IN.to_string()],
+            // bounded expander did). The word is NOT claimed to be any path
+            // here: a HOME-prefixed one is refused as a complex form by
+            // [`super::brace_reach`] (policy section 0 step 2), which also reads
+            // every over-limit word the per-group candidates above cannot cover.
             None => redirect_target_candidates_one(cmd, seg_idx, seg_cwds, raw),
         },
     }
@@ -437,11 +438,7 @@ pub(super) fn redirect_target_candidates(
 /// Most alternatives one brace redirect target is expanded to.
 const BRACE_TARGET_MAX: usize = 64;
 
-/// Judged in place of a HOME-prefixed brace target whose expansion exceeds
-/// [`BRACE_TARGET_MAX`]: some alternative may be a home shell-init file.
-const BRACE_UNKNOWN_HOME_STAND_IN: &str = "~/.zshrc";
-
-fn home_prefixed(raw: &str) -> bool {
+pub(super) fn home_prefixed(raw: &str) -> bool {
     let w = raw.trim_start_matches(['"', '\'']);
     if w == "~" || w.starts_with("~/") || w == "$HOME" || w.starts_with("$HOME/") {
         return true;
@@ -466,7 +463,7 @@ fn home_prefixed(raw: &str) -> bool {
 /// The words the shell passes for a redirect word with brace groups: comma
 /// lists (via the segment expander) and `{a..c}` / `{1..3}` sequences, at most
 /// [`BRACE_TARGET_MAX`]. `Err(())`: past the bound.
-fn expand_redirect_braces(raw: &str) -> Result<Vec<String>, ()> {
+pub(super) fn expand_redirect_braces(raw: &str) -> Result<Vec<String>, ()> {
     use super::rm::{expand_braces_in_word, BraceWord};
     if !raw.contains('{') {
         return Ok(vec![raw.to_string()]);
@@ -489,9 +486,9 @@ fn expand_redirect_braces(raw: &str) -> Result<Vec<String>, ()> {
 /// `{x..y}` / `{x..y..step}` groups of one word (integers or single ASCII
 /// letters). A `{...}` that is not a sequence group stays as written.
 fn expand_sequence_groups(w: &str) -> Result<Vec<String>, ()> {
+    let live = live_open_braces(w);
     let mut from = 0;
-    while let Some(off) = w.get(from..).and_then(|s| s.find('{')) {
-        let i = from + off;
+    while let Some(i) = live.iter().copied().find(|&p| p >= from) {
         let Some(close) = w.get(i + 1..).and_then(|s| s.find('}')) else {
             break;
         };
@@ -512,6 +509,27 @@ fn expand_sequence_groups(w: &str) -> Result<Vec<String>, ()> {
         from = i + 1;
     }
     Ok(vec![w.to_string()])
+}
+
+/// Byte offsets of the `{` the shell would expand: not backslash-escaped, not
+/// inside single or double quotes (review 14c F4: `~/\{1..100}` is one literal
+/// name, and expanding it over-limit denied it as `~/.zshrc`).
+fn live_open_braces(w: &str) -> Vec<usize> {
+    let mut out = Vec::new();
+    let mut quote: Option<char> = None;
+    let mut it = w.char_indices();
+    while let Some((i, c)) = it.next() {
+        match (quote, c) {
+            (None, '\\') | (Some('"'), '\\') => {
+                it.next();
+            }
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(q), _) if c == q => quote = None,
+            (None, '{') => out.push(i),
+            _ => {}
+        }
+    }
+    out
 }
 
 fn sequence_items(inner: &str) -> Result<Option<Vec<String>>, ()> {
@@ -560,9 +578,20 @@ fn sequence_items(inner: &str) -> Result<Option<Vec<String>>, ()> {
 
 /// One piece of a brace word: literal text, or a brace group with the
 /// alternatives worth judging ([`reduced_group_alternatives`]).
-enum BracePiece {
+pub(super) enum BracePiece {
     Lit(String),
-    Group(Vec<String>),
+    /// `alts`: spellings the group really produces (an over-limit numeric run is
+    /// reduced to its two ends). `may_be_empty`: the group is a numeric run at the
+    /// top component of an absolute path, whose digits are NOT interchangeable
+    /// with "nothing" -- no alternative spells the empty run, but the target's place
+    /// is undetermined. That spelling is an over-approximation: it is never judged
+    /// as a candidate path (it would claim a write the line does not make, review
+    /// 14c J1) and is read only by [`super::brace_reach`], which refuses the form
+    /// under policy section 0 step 2.
+    Group {
+        alts: Vec<String>,
+        may_be_empty: bool,
+    },
 }
 
 /// The spellings to judge for a brace word whose full expansion is past
@@ -580,12 +609,17 @@ enum BracePiece {
 /// stands (prefix, directory, name), and a target whose every alternative stays a
 /// plain file under a non-protected dir stays unprotected. Bounded by the sum
 /// of the groups' alternatives.
+///
+/// This judges only spellings the word really has. A JOINT choice across
+/// several groups is not enumerated past the bound: [`super::brace_reach`]
+/// answers "can ANY combination spell something protected" with a
+/// polynomial automaton pass and refuses the form (review 14c F1).
 fn reduced_brace_words(raw: &str) -> Option<Vec<String>> {
     let pieces = parse_brace_pieces(raw);
     let groups: Vec<&Vec<String>> = pieces
         .iter()
         .filter_map(|p| match p {
-            BracePiece::Group(g) => Some(g),
+            BracePiece::Group { alts, .. } => Some(alts),
             BracePiece::Lit(_) => None,
         })
         .collect();
@@ -602,7 +636,7 @@ fn reduced_brace_words(raw: &str) -> Option<Vec<String>> {
         for p in &pieces {
             match p {
                 BracePiece::Lit(s) => out.push_str(s),
-                BracePiece::Group(alts) => {
+                BracePiece::Group { alts, .. } => {
                     out.push_str(&alts[choice[g]]);
                     g += 1;
                 }
@@ -650,13 +684,36 @@ fn reduced_brace_words(raw: &str) -> Option<Vec<String>> {
 /// group (no matching `}`, a single alternative, not a sequence) is literal text,
 /// as the shell leaves it. Nested groups flatten into the outer group's
 /// alternatives.
-fn parse_brace_pieces(w: &str) -> Vec<BracePiece> {
+pub(super) fn parse_brace_pieces(w: &str) -> Vec<BracePiece> {
     let chars: Vec<char> = w.chars().collect();
     let mut pieces: Vec<BracePiece> = Vec::new();
     let mut lit = String::new();
     let mut i = 0;
+    // The quote the scan is inside: the shell brace-expands neither a quoted `{`
+    // nor an escaped one (review 14c F4: `~/\{1..100}` is one literal name).
+    let mut quote: Option<char> = None;
     while i < chars.len() {
+        if let Some(q) = quote {
+            lit.push(chars[i]);
+            if chars[i] == '\\' && q == '"' {
+                if let Some(&n) = chars.get(i + 1) {
+                    lit.push(n);
+                }
+                i += 2;
+                continue;
+            }
+            if chars[i] == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
         match chars[i] {
+            '"' | '\'' => {
+                quote = Some(chars[i]);
+                lit.push(chars[i]);
+                i += 1;
+            }
             '\\' => {
                 lit.push('\\');
                 if let Some(&n) = chars.get(i + 1) {
@@ -671,20 +728,19 @@ fn parse_brace_pieces(w: &str) -> Vec<BracePiece> {
                     continue;
                 };
                 let inner: String = chars[i + 1..j].iter().collect();
-                if let Some(mut alts) = reduced_group_alternatives(&inner) {
+                if let Some(alts) = reduced_group_alternatives(&inner) {
                     // A digit run is interchangeable in a path component EXCEPT
                     // when the component is the top-level entry of an absolute
                     // path (`/{1..100}etc/x`): the target's whole place is then
-                    // undetermined, so it is also judged as if the run were
-                    // empty (a judgement, not an observation: over-approximates
-                    // by one spelling, only for an over-limit sequence there).
-                    if is_numeric_sequence(&inner) && in_top_component(&pieces, &lit) {
-                        alts.push(String::new());
-                    }
+                    // undetermined, so the run is also read as empty -- but only
+                    // by `brace_reach` (a refusal of the form), never as a
+                    // spelling to judge (J1: no alternative spells `/etc/x`).
+                    let may_be_empty =
+                        is_numeric_sequence(&inner) && in_top_component(&pieces, &lit);
                     if !lit.is_empty() {
                         pieces.push(BracePiece::Lit(std::mem::take(&mut lit)));
                     }
-                    pieces.push(BracePiece::Group(alts));
+                    pieces.push(BracePiece::Group { alts, may_be_empty });
                     i = j + 1;
                 } else {
                     lit.push('{');
@@ -718,7 +774,9 @@ fn in_top_component(pieces: &[BracePiece], lit: &str) -> bool {
     for p in pieces {
         match p {
             BracePiece::Lit(s) => before.push_str(s),
-            BracePiece::Group(g) => before.push_str(g.first().map_or("", String::as_str)),
+            BracePiece::Group { alts, .. } => {
+                before.push_str(alts.first().map_or("", String::as_str));
+            }
         }
     }
     before.push_str(lit);
@@ -1428,9 +1486,23 @@ mod brace_reduce_tests {
     }
 
     #[test]
-    fn a_numeric_run_in_the_top_component_may_also_be_empty() {
+    fn a_numeric_run_in_the_top_component_is_never_judged_as_empty() {
         let w = reduced_brace_words("/{1..100}etc/x").unwrap();
-        assert!(w.contains(&"/etc/x".to_string()));
+        assert!(!w.contains(&"/etc/x".to_string()), "{w:?}");
+        assert_eq!(w, ["/1etc/x", "/100etc/x"]);
+    }
+
+    #[test]
+    fn an_escaped_or_quoted_brace_is_not_expanded() {
+        assert!(super::expand_redirect_braces("~/\\{1..100}").unwrap().len() == 1);
+        assert!(super::expand_redirect_braces("~/'{1..100}'").unwrap().len() == 1);
+        assert!(
+            super::expand_redirect_braces("~/\"{1..100}\"")
+                .unwrap()
+                .len()
+                == 1
+        );
+        assert!(super::expand_redirect_braces("~/{1..100}").is_err());
     }
 
     #[test]

@@ -85,7 +85,7 @@ const ALLOW_GLOBS: &[&str] = &[
 /// supersedes). `Ctx::in_worktree_checkout` answers `false` for any entry, so
 /// every caller of the lift (Write/Edit, redirects, `sed -i`, cp/mv, tee, ...)
 /// inherits the carve-out.
-const PROTECTED_GLOBS: &[&str] = &[
+pub(crate) const PROTECTED_GLOBS: &[&str] = &[
     // ---- `.claude/**` is NOT protected (user ruling 2026-12-10: 「.claude以下の処理はallowでいい」,
     // scope ~/.claude and repo .claude) ----
     // ---- git hook paths ----

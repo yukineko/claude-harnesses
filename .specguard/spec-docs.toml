@@ -1557,6 +1557,11 @@ doc = "docs/specs/blastguard-policy.md"
 reason = "Section 0 (ruling 2026-12-11), step 2 of the three-step verdict: a complex or undeterminable line is Deny only when a destructive word may reach a protected target or what runs is undetermined; complexity alone is Allow."
 
 [[spec]]
+path = "crates/blastguard/src/detect/brace_reach.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "Section 0 step 2 (complex form that may harm): a redirect brace word past the expansion bound whose JOINT group choice may spell a protected path is refused with the complex-form reason, not claimed as a write to a named path; matched by a polynomial automaton pass, never the product (review 14c F1/J1)."
+
+[[spec]]
 path = "crates/blastguard/src/detect/interpreter/literal_scan.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Section 3 literal scan of inline interpreter programs, narrowed by the 2026-12-11 ruling: Deny only when a section 2 path and a destructive/write/exec verb are both in the program text."

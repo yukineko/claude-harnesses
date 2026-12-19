@@ -31,13 +31,17 @@ Update 2026-12-20 (later 2): item 2 FIXED in blastguard 0.2.1738 (RED c16049218 
 13. fde stop_intent (0.1.326) review findings left open, p2/p3: F2 `、` ends a sentence, so 「bash が終了して、エラーになる」「hookが止めて、それが原因で失敗した」「このループは止めて」 still read as a stop; F3 prose/prefix negation ("the hook should halt.", "I never said please stop.", 「もし問題があれば止めて」); F4 plain requests missed (restrictive side): 「止めてほしい」「止めといて」「止めてー」「stop!」「ストップ」「やめよう」. Belongs to fde, not blastguard; file separately with a RED when picked up.
 Update 2026-12-20 (later 3): review F2 (p1, truncating tee onto main config via `..`) FIXED in blastguard 0.2.1740 (RED 40497d021, fix 163a0e370, pushed b4b498164).
 14. Still open, pre-existing p2, RED pinned in crates/blastguard/tests/tee_dotdot_main_config_20261220.rs (3 tests red on main by design): `echo x | xargs tee {P}/hooks/hooks.json`, `dd of={P}/hooks/hooks.json if=/dev/null` (also with `..`), `echo x | tee {P}/hooks/hooks.js*` are Allow.
-15. (review of 0.2.1740, V4, pre-existing p2) truncating `tee {T}/lnkhooks/hooks.json` (scratch symlink to {P}/hooks) is Allow while `tee -a` on it is Deny; truncating `tee {P}/.claude/settings.json` is Allow while `tee -a` on it is Deny. Needs RED + fix."""
+15. (review of 0.2.1740, V4, pre-existing p2) truncating `tee {T}/lnkhooks/hooks.json` (scratch symlink to {P}/hooks) is Allow while `tee -a` on it is Deny; truncating `tee {P}/.claude/settings.json` is Allow while `tee -a` on it is Deny. Needs RED + fix.
+Update 2026-12-20 (later 4): item 11 FIXED in blastguard 0.2.1742 (RED 0abaa8817, fix e53eeb02b, pushed ff9e9c08d): glob_reach also judges the canonicalised glob directory.
+16. (review of 0.2.1742, pre-existing p2, Allow on base and new) glob writes through symlinks still Allow: `touch tgit/hoo*` (symlink to {P}/.git), `touch tohk/hooks.js*` (symlink to {P}/hooks; cf. item 14), `touch tossh/id*` / `cd tossh && touch id*` (symlink to ~/.ssh), `ln -s ~ l && touch l/.z*` (symlink made earlier on the same line).
+17. (same review, UNVERIFIED p3) glob_reach: if canonicalize() fails on an EXISTING directory (unreadable ancestor) it falls back to the lexical answer, which can be Allow; CLAUDE.md section 3 says undetermined -> restrictive. Needs a RED (permission fixture) + fix.
+18. (same review, p3) `touch tov/*.txt` with tov -> a dir under real $TMPDIR (/var/folders/...) became Deny (consistent with the literal spelling, which was already Deny). Pre-existing p3: `touch $TMPDIR/foo/*.txt`, `rm -rf $TMPDIR/foo/*` Allow (a non-HOME variable is read as a relative dir)."""
 created_at = 1797676908
-updated_at = 1797710693
+updated_at = 1797711351
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 7
+rev = 8
 
 [task.repro]
 outcome = "reproduced"

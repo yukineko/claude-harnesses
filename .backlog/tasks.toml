@@ -45,6 +45,8 @@ notes = "Observed denies after export PATH=/opt/bin:$PATH or PATH=... prefix: gi
 created_at = 1797652463
 updated_at = 1797652463
 weight = 0.0
+issue_number = 2180
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2180"
 rev = 0
 
 [task.repro]

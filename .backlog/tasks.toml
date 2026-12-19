@@ -10,7 +10,7 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = """
+notes = '''
 Follow-up of a7920556 triage (2026-12-19, session efe84509). Done in a7920556: 257cb3b0c re-anchored =$x foo (Deny) and git add -A | tee log (Allow), D record filed.
 Left:
 1. glob_and_config_write_failopen_20261120: re-anchoring 12 own-worktree .claude/settings*.json pins to ruling 2026-12-10 (Allow) and the {H}/docs/f.txt floor to Allow (section 0) brings 18 failures to 4, BUT the commit is blocked by check-test-weakening, verbatim: "check-test-weakening: undetermined — crates/blastguard/tests/glob_and_config_write_failopen_20261120.rs: #[test] inside a macro_rules! template in a file that exists at the base -- the change is not one of the proven-safe shapes". The macro-file-replaced route (rename keeping all names) is also blocked: "deleted macro-template test file whose generated test names cannot be enumerated; removed generated tests cannot be ruled out". Needs a human call on how to change a non-enumerable macro test file (e.g. rewrite the file without macros, by a separate author). Not bypassed; edits reverted.
@@ -62,13 +62,16 @@ Hard links under an allowlisted .git entry are invisible to canonicalize (known 
 Update 2026-12-20 (later 12): item 27 FIXED for `env -C`/`--chdir`/`-iC`/`command env`/`/usr/bin/env`/`nice env` in 0.2.1762 (RED a088f0924, pushed d55f441e0; segment running env with a chdir option gets after_unknown_cd).
 28. (review of 0.2.1762 F2, p2, open) env_changes_dir stops at the first non-option word, so `env -u X -C {P} dd of=.git/info/lnkcfg` and `env -u X --chdir={P} ...` (session in plain repo Q) stay Allow. Fix: skip the value of value-taking options (-u/--unset, -S, -P, -C itself). Needs RED.
 29. (review F3, p2, pre-existing) with an unknown base, relative operands whose name is not itself protected stay Allow: `env -C /etc rm -f hosts`, `env -C {P} cp /etc/hosts .git/config`, `env -C {P} touch hooks/hooks.json` (absolute spellings and `cd /etc && rm -f hosts` are Deny). Overlaps item 26.
-30. (review F4, UNVERIFIED p2) `env -S '-C {P} rm -rf .git'` from own worktree is Allow on 0.2.1760 and 0.2.1762 while `env -C {P} rm -rf .git` is Deny. Cause not traced."""
+30. (review F4, UNVERIFIED p2) `env -S '-C {P} rm -rf .git'` from own worktree is Allow on 0.2.1760 and 0.2.1762 while `env -C {P} rm -rf .git` is Deny. Cause not traced.
+Update 2026-12-20 (later 13): items 28 and 30 FIXED, pushed 9ad97aa8f (blastguard 0.2.1770). Three pre-push holds on value-skipping scans (0.2.1764 -S string, 0.2.1766 -uu bundle, 0.2.1768 BSD --unset = -u nset) -> env_changes_dir now skips no values: any word after env that is a short-option word holding C, --chdir..., or a -- word holding C makes the base unknown. REDs 37792d96b, 27d75d43d, 960bce072, 516d18a59 (separate agents). Review 9ad9: 0 deny->allow, 64 benign rows unchanged.
+31. (review 9ad9 F3, p2, pre-existing) quoting evasions of the env chdir scan still chdir on macOS and are Allow: env \-C, env \-\C, env $'-C', env -$'\x43', env -S $'-C ...', env -$(echo C). Fix direction: judge words after shell unquoting (the AST words), or treat any non-literal word after env as possible -C.
+32. (review 9ad9 F4, p2, pre-existing) env program-word obfuscation: \env -C, e''nv -C, e\nv -C, /usr/bin/e''nv -C are Allow (command/exec/nice/sudo/xargs//usr/bin/env wrappers are caught). Same fix direction as 31.'''
 created_at = 1797676908
-updated_at = 1797719945
+updated_at = 1797721933
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 17
+rev = 18
 
 [task.repro]
 outcome = "reproduced"

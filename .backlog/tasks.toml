@@ -1,36 +1,4 @@
 [[task]]
-id = "926433ab"
-title = "blastguard: glob under an in-line dotglob/GLOB_DOTS (setopt glob_dots; tee W/*gitconfig) is looser than its literal dot-name"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "Split from a7920556 triage 2026-12-19. dotglob_glob_dotname_failopen_20261120: 'setopt glob_dots; echo x | tee {W}/*gitconfig' Allow while '{W}/.gitconfig' is Deny; bash -O dotglob -c / zsh -o globdots -c pins moved. Policy section 0 step 2 (complex form that may reach a protected path). Also check whether the literal {W}/.gitconfig Deny is still canon (section 2 lists .gitconfig?)."
-created_at = 1797676317
-updated_at = 1797676317
-weight = 0.0
-issue_number = 2196
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2196"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test dotglob_glob_dotname_failopen_20261120"
-rev = "b08118c6f69dfae0d103de318d3c72bb51f7c1e9"
-observed_at = 1797676317
-detail = """
-exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.93s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
-     Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-7c5dbffad888fac0)
-error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
-
-[[task]]
 id = "4c9b5b32"
 title = "blastguard: a7920556 follow-up - glob_and_config pins blocked by test-weakening (macro), .githooks glob FP, pipe-to-compound FP, host-dependent fixtures"
 project = "/Users/yuki/src/harness"
@@ -49,13 +17,14 @@ Left:
 2. Detector issues left in that file (4): own-worktree .githooks/pre-* glob writes (tee, tee -a, truncate) are Deny while the literal own-worktree .githooks writes are Allow -> glob looser/stricter mismatch, FP candidate; `echo x | tee -a {P}/hooks/hooks.json` (main tree) Allow while `>>` is non-Allow.
 3. backlog_20261114_pipe_to_compound_nested_bang_time control `echo 'ls' | if true; then ! if true; then echo; fi; bash; fi` is Deny (実行内容が決まらない): the fed program is the determined harmless `ls`, so under section 0 (complex form alone is not denied) this is an FP candidate, not a stale pin.
 4. Host-dependent fixtures: glob_target_reach_red_20261211 (fails at the commit that added it; fictional /home/yuki/proj), main_delete_rework_red_20261211 rsync_delete_forms and zsh_equals_cd_guard_20261118 (fixtures under /private/tmp, /var/folders).
-5. dotglob: filed separately as 926433ab."""
+5. dotglob: filed separately as 926433ab.
+6. From cancelled 926433ab: dotglob_glob_dotname_failopen_20261120 asserts the literal {W}/.gitconfig write is deny/deny and globs under setopt glob_dots must not be looser. A work-tree .gitconfig is in no policy section 2 class (git exec config there = .git/config, .git/hooks/**), so the literal Deny is the FP candidate and the RED pins are stale (D record, ref 926433ab). Needs a ruling-consistent RED by a separate author before any detector change."""
 created_at = 1797676908
-updated_at = 1797676934
+updated_at = 1797677011
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"

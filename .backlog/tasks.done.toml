@@ -117052,3 +117052,42 @@ rev = "891e2cfaf853225fdfa17503c86255c84d7da54b"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "926433ab"
+title = "blastguard: glob under an in-line dotglob/GLOB_DOTS (setopt glob_dots; tee W/*gitconfig) is looser than its literal dot-name"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Split from a7920556 triage 2026-12-19. dotglob_glob_dotname_failopen_20261120: 'setopt glob_dots; echo x | tee {W}/*gitconfig' Allow while '{W}/.gitconfig' is Deny; bash -O dotglob -c / zsh -o globdots -c pins moved. Policy section 0 step 2 (complex form that may reach a protected path). Also check whether the literal {W}/.gitconfig Deny is still canon (section 2 lists .gitconfig?).
+Not a fail-open: {W}/.gitconfig (work-tree file) is in no policy section 2 class; the literal Deny is the FP. Moved to 4c9b5b32 (item 6); D record filed."""
+created_at = 1797676317
+updated_at = 1797677003
+weight = 0.0
+issue_number = 2196
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2196"
+issue_closed_at = 1797677006
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test dotglob_glob_dotname_failopen_20261120"
+rev = "b08118c6f69dfae0d103de318d3c72bb51f7c1e9"
+observed_at = 1797676317
+detail = """
+exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.93s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-7c5dbffad888fac0)
+error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "Not a fail-open: {W}/.gitconfig (work-tree file) is in no policy section 2 class; the literal Deny is the FP. Moved to 4c9b5b32 (item 6); D record filed."

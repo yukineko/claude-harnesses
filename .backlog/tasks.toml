@@ -14,6 +14,8 @@ notes = "Found by review 13 (2026-12-19). Policy §0 (~line 64) names ~/.bash* a
 created_at = 1797667221
 updated_at = 1797667221
 weight = 0.0
+issue_number = 2183
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2183"
 rev = 0
 
 [task.repro]

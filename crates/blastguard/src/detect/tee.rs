@@ -423,7 +423,7 @@ fn command_running_config_target(
 /// `.` / empty components dropped) are let through: user ruling 2026-12-06
 /// keeps an overwrite of `.git/HEAD` Allow (pinned in `s6_5_dd_retire_20261120`
 /// `control_protected`), as are the files of a nested `modules/` / `worktrees/`
-/// git dir other than its `config` and `hooks/**`. Everything else (`config`,
+/// git dir other than its `config` / `config.worktree` and `hooks/**`. Everything else (`config`,
 /// `hooks/**`, nested `config` / `hooks/**`,
 /// unknown names) is judged by the predicate.
 pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) -> bool {
@@ -452,7 +452,12 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
                 !tail.iter().any(|c| c.eq_ignore_ascii_case("hooks"))
                     && !tail
                         .last()
-                        .is_some_and(|c| c.eq_ignore_ascii_case("config"))
+                        // `config.worktree` is read as config under
+                        // extensions.worktreeConfig (item 23).
+                        .is_some_and(|c| {
+                            c.eq_ignore_ascii_case("config")
+                                || c.eq_ignore_ascii_case("config.worktree")
+                        })
             } else {
                 NON_EXECUTED_GIT_DIR_ENTRIES
                     .iter()

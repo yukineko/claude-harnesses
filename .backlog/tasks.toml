@@ -74,13 +74,14 @@ Update 2026-12-20 (later 15): item 33 FIXED, pushed 385c297b5 (blastguard 0.2.17
 (review 385c H4, info) env prefix changes protected-writer verdicts inconsistently (bare `tee .claude/settings.json` Allow per ruling 2026-12-10; `touch .githooks/pre-commit` from Q Deny vs `env FOO=$X cp a .githooks/pre-commit` Allow). Overlaps item 26/29.
 Update 2026-12-20 (later 16): items 34/35 FIXED, pushed c96746ba0 (blastguard 0.2.1776; RED a520e5b3f): env NAME=$X keeps the base (is_literal_assignment); a brace line also judges its expanded command and returns its Deny (the brace Deny alone is dropped by mission). Pre-existing brace reds (identical on base): backlog_20261114_brace_group_feeder_piped_to_bash_fp (2), backlog_20261128_detector_brace_command_position_system_harm (1), brace_group_feeder_adversarial_20261120 (1), brace_group_guard_20261113 (1) -> item 37.
 36. (review c967 F4, p3 FP) `env {A,B}=$X tee out.log` allow -> deny (a brace word after env counts as possible -C even inside an assignment NAME). Exotic; restrictive side.
-37. Pre-existing red brace tests listed above: triage whether pins are stale (ruling 2026-12-08 refuses unquoted brace expansion) or detector bugs. Needs a separate-author look.'''
+37. Pre-existing red brace tests listed above: triage whether pins are stale (ruling 2026-12-08 refuses unquoted brace expansion) or detector bugs. Needs a separate-author look.
+38. Pre-existing env reds (identical on main before 0.2.1762): cd_and_chain_equivalence g3/g6, env_exec_vars_675eb991 (2), env_exec_vars_followup_675eb991 (2), env_split_string_comment_collapse_20261113 (2). Triage stale pin vs detector bug by a separate author.'''
 created_at = 1797676908
-updated_at = 1797724312
+updated_at = 1797724359
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 21
+rev = 22
 
 [task.repro]
 outcome = "reproduced"

@@ -1908,7 +1908,15 @@ fn env_changes_dir(seg: &str) -> bool {
         if name != "env" {
             return false;
         }
+        // An option whose value is the NEXT word (`-u NAME`, `--unset NAME`,
+        // `-P PATH`, `-S STRING`): that value is not the command (backlog
+        // 4c9b5b32 item 28: `env -u X -C {P} dd ...` stopped the scan at `X`).
+        let mut value_next = false;
         for opt in &words[i + 1..] {
+            if value_next {
+                value_next = false;
+                continue;
+            }
             if opt == "--" {
                 return false;
             }
@@ -1919,6 +1927,13 @@ fn env_changes_dir(seg: &str) -> bool {
                 if short.contains('C') {
                     return true;
                 }
+                // A bundle ending in a value-taking letter with no attached
+                // value (`-u`, `-iu`) takes the next word.
+                value_next = short.ends_with(['u', 'P', 'S']);
+                continue;
+            }
+            if opt == "--unset" || opt == "--split-string" {
+                value_next = true;
                 continue;
             }
             if opt.starts_with("--") || opt.contains('=') {

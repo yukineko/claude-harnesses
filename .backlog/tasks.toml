@@ -1,1 +1,93 @@
-task = []
+[[task]]
+id = "5866c8af"
+title = "blastguard: glob write target ~/.bash* or HOME/.bash* is Allow (shell init overwrite)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Found by review 13 (2026-12-19). Policy §0 (~line 64) names ~/.bash* and the HOME-var form as dotfile-glob forms that must Deny; ~/.* and tee ~/.bash* already deny. Pre-existing. RED: glob_write_target_home_dotfile_failopen_20261219.rs (5775bf3f9)."
+created_at = 1797667221
+updated_at = 1797667221
+weight = 0.0
+issue_number = 2183
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2183"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test glob_write_target_home_dotfile_failopen_20261219"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667221
+detail = """
+exit 101: /yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
+     Running tests/glob_write_target_home_dotfile_failopen_20261219.rs (target/debug/deps/glob_write_target_home_dotfile_failopen_20261219-e476884543e9480b)
+error: test failed, to rerun pass `-p blastguard --test glob_write_target_home_dotfile_failopen_20261219`"""
+
+[[task]]
+id = "fa345302"
+title = "blastguard: sed -i script text mentioning .git/hooks is taken as the write target (FP)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-19 live: sed -i with an s||| expression containing a .git/hooks path, editing src/x.rs, denied as 'sed -i target targets a protected gate/config path'. Control (real .git/hooks target) stays not-Allow. RED: sed_expr_protected_path_fp_20261219.rs (5775bf3f9)."
+created_at = 1797667245
+updated_at = 1797667245
+weight = 0.0
+issue_number = 2184
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2184"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test sed_expr_protected_path_fp_20261219"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667245
+detail = """
+exit 101:  Compiling blastguard v0.2.1715 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/sed_expr_protected_path_fp_20261219.rs (target/debug/deps/sed_expr_protected_path_fp_20261219-88b2fc32f1c2404d)
+error: test failed, to rerun pass `-p blastguard --test sed_expr_protected_path_fp_20261219`"""
+
+[[task]]
+id = "130b35c7"
+title = "check-test-weakening: invocation-to-explicit of hostile!(target_glob) is Undetermined"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test-weakening",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-19 (142f8161): replacing hostile!(target_glob, ...) with a same-named explicit #[test] fn was Undetermined, while the same shape for later_cat_dev_tcp passed; worked around via the macro-file-replaced route. Hypothesis (unverified): /* inside the string literal. RED: scripts/test_check_test_weakening_target_glob_20261219.py (5775bf3f9)."
+created_at = 1797667259
+updated_at = 1797667259
+weight = 0.0
+issue_number = 2185
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2185"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_target_glob_20261219.py -q"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667259
+detail = """
+exit 1: tion counting included), so removed generated tests cannot be ruled out
+
+scripts/test_check_test_weakening_target_glob_20261219.py:123: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_test_weakening_target_glob_20261219.py::TargetGlob::test_target_glob_invocation_to_same_named_explicit_test_passes
+1 failed, 1 passed in 1.17s"""

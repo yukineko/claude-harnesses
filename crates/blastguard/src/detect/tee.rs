@@ -464,7 +464,11 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
                     .any(|e| e.eq_ignore_ascii_case(first))
             }
         });
-        if plain && not_executed {
+        // The carve-out holds only where the write physically lands on that same
+        // entry: a symlink under an allowlisted entry (`.git/info/lnk -> ../config`,
+        // item 25) lands elsewhere and goes to the predicate, as does a landing
+        // that cannot be resolved (restrictive).
+        if plain && not_executed && lands_as_spelled(&comps[..=i], &tail, path) {
             return false;
         }
     }
@@ -473,6 +477,36 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
         &legacy_cwd(ctx),
         &path_ctx(ctx),
     )
+}
+
+/// True when `path` (spelled as the git dir `git_dir` + `tail`) physically
+/// lands on `<canonical git_dir>/<tail>`: no symlink below the git dir moves
+/// it. A missing final component is judged by its parent; any other
+/// resolution error is `false` (undetermined, restrictive; CLAUDE.md section 3).
+fn lands_as_spelled(git_dir: &[&str], tail: &[&str], path: &str) -> bool {
+    use std::io::ErrorKind;
+    use std::path::{Path, PathBuf};
+    let Ok(git_real) = std::fs::canonicalize(git_dir.join("/")) else {
+        return false;
+    };
+    let mut expected = git_real.clone();
+    expected.extend(tail);
+    let real: PathBuf = match std::fs::canonicalize(path) {
+        Ok(r) => r,
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            let p = Path::new(path);
+            let (Some(parent), Some(name)) = (p.parent(), p.file_name()) else {
+                return false;
+            };
+            match std::fs::canonicalize(parent) {
+                Ok(r) => r.join(name),
+                Err(e) if e.kind() == ErrorKind::NotFound => return true,
+                Err(_) => return false,
+            }
+        }
+        Err(_) => return false,
+    };
+    real == expected
 }
 
 /// Git-dir entries git reads as data, never as configuration or a program

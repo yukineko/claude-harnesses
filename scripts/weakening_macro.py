@@ -285,6 +285,34 @@ def _single_plain_arm(masked_def: str, colon: bool = False, multi: bool = False)
     return True, pos
 
 
+def _comment_start_or_unsure(raw: str, s: int, e: int) -> bool:
+    """False ONLY when every `//` / `/*` in `raw[s:e]` was proven to sit inside
+    a plain `"..."` string literal (backslash escapes honoured). True when a
+    comment start occurs outside every string, and also whenever the scan
+    cannot be sure (a `'` -- char literal or lifetime -- a raw-string opener
+    `r"` / `r#`, or an unterminated string): fail closed to the old reading."""
+    i, end = s, min(e, len(raw))
+    while i < end:
+        c = raw[i]
+        if c == "/" and raw[i + 1:i + 2] in ("/", "*"):
+            return True
+        if c == "'":
+            return True
+        if c == '"':
+            if i > s and raw[i - 1] in "r#":
+                return True
+            j = i + 1
+            while j < end and raw[j] != '"':
+                j += 2 if raw[j] == "\\" else 1
+            if j >= end:
+                return True
+            i = j
+        elif c == "r" and raw[i + 1:i + 2] == "#":
+            return True
+        i += 1
+    return False
+
+
 def _invocation_key(raw: str, masked: str, s: int, e: int, name: str, pos):
     """Diff key of one template invocation: `("inv", template, test_name)` when
     the argument at `pos` (split at depth-0 commas of the masked argument list)
@@ -296,8 +324,11 @@ def _invocation_key(raw: str, masked: str, s: int, e: int, name: str, pos):
     # that the masked text blanked) can hide or swallow argument text under a
     # textual reading, so such an invocation is keyed by its EXACT text: any
     # change to it is a removal, never an "other argument edit".
+    # Backlog 130b35c7: a `/*` / `//` INSIDE a plain string literal argument
+    # (`"cat > {DIR}/src/*.rs"`) is blanked too, but is not a comment; only a
+    # start outside every string, or one the scan cannot place, counts.
     if any(raw[i] == "/" and masked[i] != "/" and raw[i + 1:i + 2] in ("/", "*")
-           for i in range(s, min(e, len(raw)) - 1)):
+           for i in range(s, min(e, len(raw)) - 1)) and _comment_start_or_unsure(raw, s, e):
         pos = None
     if pos is not None:
         m = _INVOKE_RE.match(masked, s)

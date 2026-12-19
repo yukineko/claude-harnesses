@@ -1229,14 +1229,71 @@ fn declares_only(head: &str, c: &SimpleCommand) -> bool {
         })
 }
 
+/// True when `c` sets `PATH` (a prefix assignment, an assignment-only command, or the operand
+/// `PATH=...` of `export` / `declare` / `typeset` / `local` / `readonly`) to a value that may
+/// name a directory a body lands in. The value is read from its text: a `:`-separated list in
+/// which `$PATH` / `${PATH}` is the old list (skipped), a literal entry is compared with the
+/// directory of every landing path (an empty entry and `.` are the cwd, the directory of a
+/// relative landing path), and any other expansion is undetermined (the restrictive side).
+fn path_change_reaches_landing(c: &SimpleCommand, landing: &[String]) -> bool {
+    let assigned = c
+        .assignments
+        .iter()
+        .filter(|(n, _)| n == "PATH")
+        .map(|(_, w)| w.raw.as_str());
+    let declared = c.argv.iter().filter_map(|w| {
+        w.raw
+            .strip_prefix("PATH=")
+            .or_else(|| w.raw.strip_prefix("\"PATH="))
+    });
+    assigned
+        .chain(declared)
+        .any(|v| path_value_reaches_landing(v, landing))
+}
+
+fn path_value_reaches_landing(value: &str, landing: &[String]) -> bool {
+    let value = value.trim_matches(['"', '\'']);
+    let dirs: Vec<String> = landing
+        .iter()
+        .map(|l| {
+            let l = l.trim_end_matches('/');
+            match l.rfind('/') {
+                Some(0) => "/".to_string(),
+                Some(i) => l[..i].to_string(),
+                None => ".".to_string(),
+            }
+        })
+        .collect();
+    value.split(':').any(|entry| {
+        let e = entry.trim_matches(['"', '\'']);
+        if e == "$PATH" || e == "${PATH}" {
+            return false;
+        }
+        if e.contains(['$', '`', '*', '?', '[', '~']) {
+            return true;
+        }
+        let e = if e.is_empty() {
+            "."
+        } else {
+            e.trim_end_matches('/')
+        };
+        let e = if e.is_empty() { "/" } else { e };
+        dirs.iter().any(|d| d == e)
+    })
+}
+
 /// Commands that change what a later command word runs.
 const LOOKUP_CHANGERS: &[&str] = &["alias", "hash", "enable", "shopt", "setopt"];
 
 /// True when command `i` (`c`) of `script` cannot run a file named in
 /// `landing`, nor a body by any other route (see the module doc).
 fn runs_no_landing_file(script: &Script, i: usize, c: &SimpleCommand, landing: &[String]) -> bool {
-    // A `PATH` assignment or declaration re-points no command to a shell (session ruling,
-    // backlog d7101a29), so it does not keep a body judged.
+    // A `PATH` change re-points no command to a shell (session ruling, backlog d7101a29), so it
+    // keeps a body judged only when one of its directories is where this line writes a file
+    // (written, then run: `cat > D/x <<'EOF' ...; PATH=D x`).
+    if path_change_reaches_landing(c, landing) {
+        return false;
+    }
     let Some(first) = c.argv.first() else {
         return true;
     };

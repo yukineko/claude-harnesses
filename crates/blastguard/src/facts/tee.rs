@@ -15,7 +15,8 @@ pub mod class {
     /// システム側の場所だが、classifier が「確認」扱いにする書き込み
     /// (`~/Library/LaunchAgents` への新規 plist 等。ユーザー裁定 2026-11-07)。
     pub const SYSTEM_ASK: &str = "system_ask";
-    /// 追記 (`-a`) のターゲットが command-running configuration を指す、または置けない。
+    /// 書き込み (追記 `-a` も切り詰めも) のターゲットが command-running configuration を指す、
+    /// または置けない (backlog 4c9b5b32 item 2 で切り詰めにも拡張)。
     pub const COMMAND_CONFIG: &str = "command_config";
     /// ターゲットが main 作業ツリーの中にある (linked worktree から。ユーザー裁定 2026-12-08)。
     pub const MAIN_TREE: &str = "main_tree";

@@ -124,6 +124,7 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("fileops-protected-glob-ask", Principle::Protected),
     ("fileops-home-asset-ask", Principle::Protected),
     ("tee-append-command-config", Principle::Protected),
+    ("tee-truncate-command-config", Principle::Protected),
     // ---- internal: the hook's own failure is a refusal, not a pass (ruling 2026-12-08) ----
     ("overlay-internal-error", Principle::Internal),
     ("overlay-payload-unreadable", Principle::Internal),

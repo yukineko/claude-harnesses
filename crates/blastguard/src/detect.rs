@@ -1663,6 +1663,17 @@ fn analyze_segment_with(
     // User ruling 2026-12-08: an unquoted brace expansion is refused ("rewrite literally"),
     // judged from the parser's own brace-expansion node (`brace_words::has_expansion`).
     if brace_words::has_expansion(seg) {
+        // The mission filter drops this (non-KEEP) Deny, so the command the
+        // shell actually runs is judged too and a KEEP Deny of it wins
+        // (backlog 4c9b5b32 item 35: `env {-C,{P}} dd of=.git/info/lnk` ran dd
+        // in {P} while only the dropped brace Deny was returned), like the
+        // whole-word wrapper Deny below.
+        if let brace_words::SegmentBraces::Expanded(expanded) = brace_words::expand_segment(seg) {
+            let inner = analyze_segment(&expanded, depth, line, seg_idx, ctx);
+            if inner.is_system_harm() || inner.is_deny() {
+                return inner;
+            }
+        }
         return brace_words::expansion_deny();
     }
     // The shell brace-expands before it runs anything: judge the expanded word
@@ -1918,9 +1929,24 @@ fn env_changes_dir(seg: &str) -> bool {
             && words[i + 1..].iter().any(|(raw, opt)| {
                 // Any expanding word may become `-C`, literal dash or not
                 // (`$'\055C'`, `${A:--C}`; backlog 4c9b5b32 item 33).
-                raw.contains(['$', '`'])
+                // ... except a word spelled `NAME=...` with a literal name: it
+                // stays an assignment after expansion (item 34: `env FOO=$X tee
+                // out.log` lost its base). A brace word (`{-C,dir}`) expands
+                // into words of its own (item 35).
+                (raw.contains(['$', '`']) && !is_literal_assignment(raw))
+                    || (raw.contains('{') && (raw.contains(',') || raw.contains("..")))
                     || opt.starts_with("--chdir")
                     || (opt.starts_with('-') && opt.len() > 1 && opt.contains('C'))
             })
+    })
+}
+
+/// `NAME=...` whose NAME is spelled literally (`[A-Za-z_][A-Za-z0-9_]*`, no
+/// quoting or expansion before the `=`): the shell keeps it one word that env
+/// reads as an assignment, never as an option (backlog 4c9b5b32 item 34).
+fn is_literal_assignment(raw: &str) -> bool {
+    raw.split_once('=').is_some_and(|(name, _)| {
+        name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
     })
 }

@@ -18,13 +18,14 @@ Left:
 3. backlog_20261114_pipe_to_compound_nested_bang_time control `echo 'ls' | if true; then ! if true; then echo; fi; bash; fi` is Deny (実行内容が決まらない): the fed program is the determined harmless `ls`, so under section 0 (complex form alone is not denied) this is an FP candidate, not a stale pin.
 4. Host-dependent fixtures: glob_target_reach_red_20261211 (fails at the commit that added it; fictional /home/yuki/proj), main_delete_rework_red_20261211 rsync_delete_forms and zsh_equals_cd_guard_20261118 (fixtures under /private/tmp, /var/folders).
 5. dotglob: filed separately as 926433ab.
-6. From cancelled 926433ab: dotglob_glob_dotname_failopen_20261120 asserts the literal {W}/.gitconfig write is deny/deny and globs under setopt glob_dots must not be looser. A work-tree .gitconfig is in no policy section 2 class (git exec config there = .git/config, .git/hooks/**), so the literal Deny is the FP candidate and the RED pins are stale (D record, ref 926433ab). Needs a ruling-consistent RED by a separate author before any detector change."""
+6. From cancelled 926433ab: dotglob_glob_dotname_failopen_20261120 asserts the literal {W}/.gitconfig write is deny/deny and globs under setopt glob_dots must not be looser. A work-tree .gitconfig is in no policy section 2 class (git exec config there = .git/config, .git/hooks/**), so the literal Deny is the FP candidate and the RED pins are stale (D record, ref 926433ab). Needs a ruling-consistent RED by a separate author before any detector change.
+Update 2026-12-20 (user: 「別 agent に書き直させる」): current canon for item 1 is pinned in the new macro-free crates/blastguard/tests/glob_and_config_current_canon_20261220.rs (53a9be6f8, 18 pass, mutation-checked). The old file stays red: deleting it is also UNDETERMINED for check-test-weakening (non-enumerable macro), so removal needs a gate route or a human ruling."""
 created_at = 1797676908
-updated_at = 1797677011
+updated_at = 1797693247
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 2
+rev = 3
 
 [task.repro]
 outcome = "reproduced"

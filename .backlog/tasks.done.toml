@@ -116890,3 +116890,59 @@ rev = "e030c7db57fe4a0e8cd0c3dde247debb47169d82"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "20d57764"
+title = "worktree cleanup not enforced: remove a merged branch's clean worktree on post-merge"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "worktree",
+    "workflow",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "User ruling 2026-12-19: 「じゃあ強制する仕組みにして」 (after 98 merged clean worktrees piled up). Design: scripts/remove-merged-worktree.py called from .githooks/post-merge; only the branch just merged; clean, unlocked, merged, not session-*; never --force; keeps and says why otherwise. RED: scripts/test_remove_merged_worktree_20261219.py (a89c006c1)."
+created_at = 1797675778
+updated_at = 1797675873
+weight = 0.0
+issue_number = 2195
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2195"
+issue_closed_at = 1797675877
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_remove_merged_worktree_20261219.py -q"
+rev = "a89c006c1c8efbbf7974406377ae4da0ba835945"
+observed_at = 1797675778
+detail = """
+exit 1: pt
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_locked_worktree_is_kept
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_unrelated_merged_worktrees_are_not_swept
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_script_exit_zero_when_nothing_to_remove
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_post_merge_hook_invokes_script
+9 failed in 1.97s"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_remove_merged_worktree_20261219.py -q"
+exit = 0
+passed = 9
+rev = "72e83749020f428befc54d537a16f5b5c349fd19"
+observed_at = 1797675869
+output_digest = "sha256:f2b589ec9f54bed893a84857bb5b3cc7ac02ee3b25de61af6418882a6ef7c402"
+excerpt = """
+.........                                                                [100%]
+9 passed in 2.73s
+"""
+
+[task.closure.red]
+rev = "a89c006c1c8efbbf7974406377ae4da0ba835945"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

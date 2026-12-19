@@ -831,9 +831,22 @@ fn detect_bash_admitted(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
     // resolves it to Allow. Returning it BEFORE the rest of the analysis therefore let a
     // `](` inside a heredoc body (`local["rm"]("-rf", "/usr/lib")`) hide a system-harm Deny the
     // rest of the analysis finds. The rest runs too, and a system-harm Deny wins over it.
+    // So does any other blocking verdict of the rest whose reason the mission filter KEEPS
+    // (backlog cfd258d9: `echo x >!~/.zshrc` -- the rest Asks on the protected-path write, a
+    // KEEP rule the filter lifts to Deny, but the non-KEEP zsh-only Deny was returned instead
+    // and the filter turned it into Allow). A kept Ask is returned as a Deny with the same
+    // reason, so the raw verdict is never looser than the zsh-only Deny it replaces.
     if let Some(deny) = privilege_call::zsh_only_deny(cmd) {
         let rest = detect_bash_after_zsh_scan(cmd, depth, ctx);
-        return if rest.is_system_harm() { rest } else { deny };
+        if rest.is_system_harm() {
+            return rest;
+        }
+        if let Decision::Deny(r) | Decision::Ask(r) = &rest {
+            if crate::mission::reason_is_kept(r, Some(cmd), ctx.raw_base.as_deref()) {
+                return Decision::Deny(r.clone());
+            }
+        }
+        return deny;
     }
     detect_bash_after_zsh_scan(cmd, depth, ctx)
 }

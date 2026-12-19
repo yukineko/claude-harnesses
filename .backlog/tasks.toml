@@ -1,45 +1,4 @@
 [[task]]
-id = "5e4c12cc"
-title = "blastguard: triage 112 pre-existing related-test failures on main (stale expectation vs fail-open)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-Observed by master bd19ad1e 2026-12-15 verifying 6cecfece: 153 related test files, 112 tests fail on main before the fix (mostly awk -f / heredoc-function family). Tagged fail-open as restrictive default until triaged.
-
-TRIAGE 2026-12-19 (session efe84509, measured at main 5c3339ae5 / blastguard 0.2.1690):
-- b2_function_heredoc_adversarial_20261120: 8 passed, 61 failed, 1 ignored. Failures are "expected NOT Allow"/"expected Deny" but got `allow ()`.
-- It passed 69/0/1 at e25ef967c (0.2.788). Bisect (one test, heredoc_in_function_body_inside_if_then_awk_f) -> first bad 1a6aaf198 "blastguard: suspend the safe-shape check; unknown words, sudo, timeout back to allow (rulings 2026-12-08)". Its body: "The safe_shape tests that pin the enforced behaviour fail while suspended; they are re-pinned by a separate test author." -> intentional, ruling-backed; the re-pin was never done.
-- Mission ruling 2026-12-08 (docs/rulings-blastguard.md:176): Deny only what may harm the system, everything else Allow.
-- NOT measured: the other ~152 binaries (full suite is nightly-only by hook ruling 2026-11-07/11-12); whether each of the 61 is explained by 1a6aaf198 (only one test bisected).
-- OPEN SPEC QUESTION blocking a mechanical re-pin: some shapes (e.g. heredoc_in_*_piped_to_crontab = user crontab persistence) may count as "may harm the system" under the mission; awk -f of a cwd-written program is equivalent to running a local script (Allow). Re-pin must be per-shape: Allow where no system harm, keep not-Allow (and fix) where harm.
-- ATTRIBUTION CONFIRMED (measured): at 1a6aaf198^ (dac9ec68f) 69 run, 0 FAILED; at 1a6aaf198 65 FAILED; all 61 main failures are in the 1a6aaf198 failing set (comm -23 = 0).
-NEXT: (2) classify shapes by mission; (3) re-pin Allow shapes by a non-implementer author, file fail-open items for harm shapes."""
-created_at = 1797336248
-updated_at = 1797623638
-weight = 0.0
-issue_number = 2170
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2170"
-rev = 3
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test b2_function_heredoc_adversarial_20261120 awk_program_from_dev_stdin_pipe"
-rev = "950322620515c59d80f503c6d4d49d70342e07be"
-observed_at = 1797336248
-detail = """
-exit 101: mpiling blastguard v0.2.1673 (/Users/yuki/src/harness-wt/distill-113/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.40s
-     Running tests/b2_function_heredoc_adversarial_20261120.rs (target/debug/deps/b2_function_heredoc_adversarial_20261120-fece19409532b395)
-error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""
-
-[[task]]
 id = "4edcc9cf"
 title = "blastguard: shell fed undetermined code via function wrapper or lookup change is Allow while the plain form is Deny"
 project = "/Users/yuki/src/harness"
@@ -134,3 +93,34 @@ exit 101: atch)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 31.14s
      Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-3d9e0bd722e86715)
 error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_repin_20261219`"""
+
+[[task]]
+id = "62ee5d2a"
+title = "blastguard: retire b2_function_heredoc_adversarial_20261120.rs (61 stale failures superseded by b2_function_heredoc_repin_20261219.rs)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Tagged false-positive: the old file pins not-Allow on 65 A shapes that are Allow under the 2026-12-08 mission ruling. 5e4c12cc re-pinned all 61 failing tests in b2_function_heredoc_repin_20261219.rs (65 A Allow, 72 H as RED ce12dbf8/4edcc9cf/be32dc37). The old macro_rules file still fails 61 on main; the test-weakening gate cannot judge macro edits."
+created_at = 1797642319
+updated_at = 1797642319
+weight = 0.0
+issue_number = 2179
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2179"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_adversarial_20261120"
+rev = "07efac039be9fbe805470c084d53c92c9212f324"
+observed_at = 1797642319
+detail = """
+exit 101: tguard v0.2.1701 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running tests/b2_function_heredoc_adversarial_20261120.rs (target/debug/deps/b2_function_heredoc_adversarial_20261120-f75cbf9f8c4c8b60)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""

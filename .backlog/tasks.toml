@@ -28,3 +28,32 @@ exit 101: /yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
      Running tests/glob_write_target_home_dotfile_failopen_20261219.rs (target/debug/deps/glob_write_target_home_dotfile_failopen_20261219-e476884543e9480b)
 error: test failed, to rerun pass `-p blastguard --test glob_write_target_home_dotfile_failopen_20261219`"""
+
+[[task]]
+id = "fa345302"
+title = "blastguard: sed -i script text mentioning .git/hooks is taken as the write target (FP)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-19 live: sed -i with an s||| expression containing a .git/hooks path, editing src/x.rs, denied as 'sed -i target targets a protected gate/config path'. Control (real .git/hooks target) stays not-Allow. RED: sed_expr_protected_path_fp_20261219.rs (5775bf3f9)."
+created_at = 1797667245
+updated_at = 1797667245
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test sed_expr_protected_path_fp_20261219"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667245
+detail = """
+exit 101:  Compiling blastguard v0.2.1715 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/sed_expr_protected_path_fp_20261219.rs (target/debug/deps/sed_expr_protected_path_fp_20261219-88b2fc32f1c2404d)
+error: test failed, to rerun pass `-p blastguard --test sed_expr_protected_path_fp_20261219`"""

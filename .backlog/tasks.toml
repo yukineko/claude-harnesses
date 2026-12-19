@@ -19,13 +19,16 @@ Left:
 4. Host-dependent fixtures: glob_target_reach_red_20261211 (fails at the commit that added it; fictional /home/yuki/proj), main_delete_rework_red_20261211 rsync_delete_forms and zsh_equals_cd_guard_20261118 (fixtures under /private/tmp, /var/folders).
 5. dotglob: filed separately as 926433ab.
 6. From cancelled 926433ab: dotglob_glob_dotname_failopen_20261120 asserts the literal {W}/.gitconfig write is deny/deny and globs under setopt glob_dots must not be looser. A work-tree .gitconfig is in no policy section 2 class (git exec config there = .git/config, .git/hooks/**), so the literal Deny is the FP candidate and the RED pins are stale (D record, ref 926433ab). Needs a ruling-consistent RED by a separate author before any detector change.
-Update 2026-12-20 (user: 「別 agent に書き直させる」): current canon for item 1 is pinned in the new macro-free crates/blastguard/tests/glob_and_config_current_canon_20261220.rs (53a9be6f8, 18 pass, mutation-checked). The old file stays red: deleting it is also UNDETERMINED for check-test-weakening (non-enumerable macro), so removal needs a gate route or a human ruling."""
+Update 2026-12-20 (user: 「別 agent に書き直させる」): current canon for item 1 is pinned in the new macro-free crates/blastguard/tests/glob_and_config_current_canon_20261220.rs (53a9be6f8, 18 pass, mutation-checked). The old file stays red: deleting it is also UNDETERMINED for check-test-weakening (non-enumerable macro), so removal needs a gate route or a human ruling.
+7. (review of 716facb09, 2026-12-20) F4 LOW-MEDIUM CONFIRMED: own-worktree glob lift is judged against the payload cwd, but after a cd the glob resolves elsewhere: from the own linked worktree, 'cd <main checkout> && touch .githooks/*', 'cd ../<main> && touch .githooks/pre-*', 'cd lnk && touch .githooks/*' (lnk -> main) and 'touch <wt>/.githooks/pre-*/../../../<main>/.githooks/x' are Allow (base Deny); literal spelling stays Deny. touch only updates mtime. Needs RED + fix.
+8. (same review) PRE-EXISTING p1 candidate: 'cd /Users/yuki && tee .zsh*' and 'cd ~ && tee .zsh*' are Allow on base and new: glob after cd reaches ~/.zshrc (section 2 shell init file). Needs RED by a separate author + fix; consider its own p1 row.
+9. 4fab8d76f (pipe-to-compound FP fix) was REVERTED in 131b7fe0b: it judged the feeder text undecoded (printf escapes, quote splitting) and allowed rm -rf / / curl|sh / sudo. A retry must decode the feeder with shell semantics and run the full text judgement, or keep Deny."""
 created_at = 1797676908
-updated_at = 1797693247
+updated_at = 1797696912
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 3
+rev = 4
 
 [task.repro]
 outcome = "reproduced"

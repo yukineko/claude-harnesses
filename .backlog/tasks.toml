@@ -77,6 +77,8 @@ notes = "Measured 2026-12-19 at main 0e07b7bb5: redirect_shapes_verifier 3, dotg
 created_at = 1797668047
 updated_at = 1797668047
 weight = 0.0
+issue_number = 2187
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2187"
 rev = 0
 
 [task.repro]

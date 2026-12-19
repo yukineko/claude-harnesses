@@ -29,8 +29,10 @@
 //! Piece 4 (D-1 / D-5): a second predicate, P-driver (`crate::p_driver`, flow's
 //! Stop gate moved here), is evaluated on every stop and combined with P-report
 //! by [`combine`]: any block blocks; P-driver undeterminable is a visible
-//! UNCHECKED allow that never hides a P-report block. P-driver blocks even on
-//! an explicit user stop (flow had no such exemption).
+//! UNCHECKED allow that never hides a P-report block. An explicit user stop
+//! turns a P-driver block into a visible allow (user 2026-12-20:
+//! 「明示的にとめてもらわない限りとまらなくていい」; flow had no such exemption),
+//! running background tasks do not.
 //!
 //! Pieces 2 and 3 (D-2): a human-only unratified target (or an unreadable
 //! `target.toml`) and an explicit user stop in the transcript allow with a
@@ -317,26 +319,36 @@ pub fn evaluate(
     Outcome::Allow
 }
 
+/// The P-driver outcome after the stop's own context (user ruling 2026-12-20:
+/// 「明示的にとめてもらわない限りとまらなくていい」): an explicit user stop in the
+/// transcript (`user_stop`) is the only way a P-driver `Block` becomes an allow,
+/// and it is a visible one (a `systemMessage`). Running background tasks do NOT
+/// soften a P-driver block (fde-t14 R1 `p_driver_block_beats_advisory`): the
+/// session keeps working while they run. Every other outcome passes through
+/// unchanged.
+pub fn driver_with_stop_context(driver: Driver, user_stop: bool, background: usize) -> Driver {
+    let _ = background;
+    match driver {
+        Driver::Block(r) if user_stop => Driver::Allow(format!(
+            "fde stop-gate (P-driver): the user explicitly asked to stop, so this stop is \
+             allowed although work remains:\n{r}"
+        )),
+        other => other,
+    }
+}
+
 /// Combine P-report with P-driver (D-1: any predicate that blocks blocks;
 /// each predicate keeps its own undeterminable handling).
 ///
-/// * P-driver `Block` blocks regardless of P-report (and regardless of an
-///   explicit user stop, which only softens P-report: flow had no such
-///   exemption); a P-report block or undetermined reason is kept in the reason.
+/// * P-driver `Block` blocks regardless of P-report (and of running background
+///   tasks); only an explicit user stop softens it, applied beforehand by
+///   [`driver_with_stop_context`]. A P-report block or undetermined reason is
+///   kept in the reason.
 /// * P-driver undeterminable is an UNCHECKED allow message; it never hides a
 ///   P-report block and never turns a P-report block into an allow.
-/// * P-driver allow messages (stale registration, claimed elsewhere, circuit
-///   trip, empty queue) are appended as a `systemMessage` when nothing blocks.
-/// The P-driver outcome after the stop's own context (user ruling 2026-12-20:
-/// 「明示的にとめてもらわない限りとまらなくていい」): an explicit user stop in the
-/// transcript (`user_stop`) and running background tasks (`background`, whose
-/// completion notification resumes the session) are the only ways a P-driver
-/// `Block` becomes an allow. STUB: returns `driver` unchanged.
-pub fn driver_with_stop_context(driver: Driver, user_stop: bool, background: usize) -> Driver {
-    let _ = (user_stop, background);
-    driver
-}
-
+/// * P-driver allow messages (claimed elsewhere, circuit trip, empty queue,
+///   explicit user stop) are appended as a `systemMessage` when
+///   nothing blocks.
 pub fn combine(report: Outcome, driver: Driver) -> Outcome {
     let (d_block, d_msg) = match driver {
         Driver::Block(r) => (Some(r), None),

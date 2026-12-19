@@ -8,7 +8,7 @@
 //!
 //! Each observation is an [`Obs`]: `Known(T)` or `Unknown(why)`. `Unknown` is
 //! never folded into an empty/clean value here — it reaches [`Outcome::Undetermined`]
-//! unless a *determined* allow (stale registration, circuit trip, ...) or a
+//! unless a *determined* allow (empty queue, circuit trip, ...) or a
 //! determined block (known remaining work) already decides the stop.
 //!
 //! User ruling 2026-11-21: a /flow driver never stops until the problem is
@@ -142,15 +142,11 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
             )])
         }
         Obs::Known(Liveness::Absent) => return Outcome::AllowSilent,
-        Obs::Known(Liveness::Stale) => {
-            return Outcome::Allow(format!(
-            "fde stop-gate (P-driver): this session's /flow driver registration for {project} is \
-                 STALE (heartbeat past the TTL), so the gate is not blocking this stop. If \
-                 /flow is still meant to be driving, re-register (`backlog driver register`); \
-                 otherwise run Step 4 (`backlog driver unregister`) to remove the record."
-        ))
-        }
-        Obs::Known(Liveness::Live) => {}
+        // A STALE registration of the stopping session is still this session's: staleness reaps
+        // dead sessions, and a session that is stopping is alive (user 2026-12-20:
+        // 「明示的にとめてもらわない限りとまらなくていい」). It is judged exactly like a live one;
+        // with no work left the stop is allowed below, as for a live driver.
+        Obs::Known(Liveness::Stale | Liveness::Live) => {}
     }
 
     let next = probes.next(project);

@@ -427,7 +427,19 @@ fn command_running_config_target(
 /// `hooks/**`, nested `config` / `hooks/**`,
 /// unknown names) is judged by the predicate.
 pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) -> bool {
-    let comps: Vec<&str> = path.split('/').collect();
+    // A relative operand is placed at the command's own cwd (`cd {P} && dd
+    // of=.git/...`; review F2 of 0.2.1758), never the hook process's cwd; with
+    // no known base the carve-out below does not apply (restrictive).
+    let abs = if path.starts_with('/') {
+        Some(path.to_string())
+    } else {
+        ctx.raw_base
+            .as_deref()
+            .filter(|b| b.starts_with('/'))
+            .map(|b| format!("{}/{path}", b.trim_end_matches('/')))
+    };
+    let spelled = abs.as_deref().unwrap_or("");
+    let comps: Vec<&str> = spelled.split('/').collect();
     if let Some(i) = comps.iter().position(|c| c.eq_ignore_ascii_case(".git")) {
         // `.` / empty components name nothing; the FS is case-insensitive on
         // macOS, so names compare ignoring ASCII case (review F1 of 0.2.1748:
@@ -468,7 +480,8 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
         // entry: a symlink under an allowlisted entry (`.git/info/lnk -> ../config`,
         // item 25) lands elsewhere and goes to the predicate, as does a landing
         // that cannot be resolved (restrictive).
-        if plain && not_executed && lands_as_spelled(&comps[..=i], &tail, path) {
+        if abs.is_some() && plain && not_executed && lands_as_spelled(&comps[..=i], &tail, spelled)
+        {
             return false;
         }
     }
@@ -481,8 +494,11 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
 
 /// True when `path` (spelled as the git dir `git_dir` + `tail`) physically
 /// lands on `<canonical git_dir>/<tail>`: no symlink below the git dir moves
-/// it. A missing final component is judged by its parent; any other
-/// resolution error is `false` (undetermined, restrictive; CLAUDE.md section 3).
+/// it. `path` must be absolute (the caller places a relative operand at the
+/// command's cwd). A final component that does not exist at all is judged by
+/// its parent; an existing leaf, a dangling symlink included, must resolve.
+/// Any other resolution error is `false` (undetermined, restrictive; CLAUDE.md
+/// section 3). Hard links are invisible to this check (known limit).
 fn lands_as_spelled(git_dir: &[&str], tail: &[&str], path: &str) -> bool {
     use std::io::ErrorKind;
     use std::path::{Path, PathBuf};
@@ -491,8 +507,13 @@ fn lands_as_spelled(git_dir: &[&str], tail: &[&str], path: &str) -> bool {
     };
     let mut expected = git_real.clone();
     expected.extend(tail);
-    let real: PathBuf = match std::fs::canonicalize(path) {
-        Ok(r) => r,
+    let real: PathBuf = match std::fs::symlink_metadata(path) {
+        // The leaf exists (a symlink too, dangling included: review F1 of
+        // 0.2.1758): it must resolve, or the landing is undetermined.
+        Ok(_) => match std::fs::canonicalize(path) {
+            Ok(r) => r,
+            Err(_) => return false,
+        },
         Err(e) if e.kind() == ErrorKind::NotFound => {
             let p = Path::new(path);
             let (Some(parent), Some(name)) = (p.parent(), p.file_name()) else {

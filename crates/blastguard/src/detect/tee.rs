@@ -417,8 +417,9 @@ fn command_running_config_target(
 /// ([`names_command_running_config_if_placed`]: `..` spellings by their
 /// landing, the own-checkout lift kept, undetermined counts as naming it).
 ///
-/// Inside a `.git` directory only what git EXECUTES counts (a final `config`,
-/// any `hooks` component; a bare `.git` gitfile does not, pinned Allow in s6_5):
+/// Inside a `.git` directory only what git EXECUTES counts (`config` / `hooks/**`
+/// of it or of a `modules/` / `worktrees/` git dir; refs, logs and a bare `.git`
+/// gitfile do not, the last pinned Allow in s6_5):
 /// user ruling 2026-12-06 keeps an overwrite of `.git/HEAD`
 /// Allow (pinned in `s6_5_dd_retire_20261120` `control_protected`), while the
 /// predicate's Table C Protected reads every `.git` component as config.
@@ -426,9 +427,19 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
     let comps: Vec<&str> = path.split('/').collect();
     if let Some(i) = comps.iter().position(|c| *c == ".git") {
         let tail = &comps[i + 1..];
-        // Nested git dirs execute too (item 19): `.git/modules/<m>/hooks/**`,
-        // `.git/modules/<m>/config`, `.git/worktrees/<w>/config`.
-        let executed = tail.iter().any(|c| *c == "hooks") || tail.last() == Some(&"config");
+        // The git dir's own `config` / `hooks/**`, and nested git dirs (item 19):
+        // `.git/modules/<m>/{config,hooks/**}` (a module name may hold `/`, so any
+        // `hooks` component or a final `config` below `modules/` counts),
+        // `.git/worktrees/<w>/config`. Refs and logs named `config` / `hooks` are
+        // not executed (item 22: `.git/refs/heads/config` was refused).
+        let executed = match tail.first() {
+            Some(&"hooks") => true,
+            Some(&"config") => tail.len() == 1,
+            Some(&"modules") | Some(&"worktrees") => {
+                tail.iter().any(|c| *c == "hooks") || tail.last() == Some(&"config")
+            }
+            _ => false,
+        };
         let plain_name = tail
             .iter()
             .all(|c| !c.is_empty() && *c != ".." && !has_unquoted_glob(c));

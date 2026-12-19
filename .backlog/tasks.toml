@@ -43,13 +43,18 @@ Update 2026-12-20 (later 5): item 14 FIXED in blastguard 0.2.1743 (fix 767980f79
 Update 2026-12-20 (later 6): item 19 FIXED in blastguard 0.2.1745 (RED 8c83b3a78, fix 450b85592, pushed 3c0b0c689).
 22. (review of 0.2.1745 F3, p3 FP) dd onto a branch ref named hooks/config (`.git/refs/heads/config`, `refs/heads/hk/hooks/x`) and trailing-slash `{P}/.git/` became Deny (tee was already Deny there). Fix: restrict the executed test to the git-dir layout (`[modules/<m>/...|worktrees/<w>/]` + `config` / `hooks/**`), not any component.
 23. (F4, p3, pre-existing) dd Allow onto `.git/config.worktree`, `.git/worktrees/x/config.worktree` (read as config with extensions.worktreeConfig), `~/.claude/settings.json`, `~/.config/git/config`.
-24. (found while fixing 19, p2) dd_stage's protected_disarm_deny / protected_tree_deny / home_asset_deny return classes that no rule matches for tool `dd` (fileops-protected-* tool_any lacks dd): those hits are dark (fall to Allow). Needs RED + a dd rule or class mapping; check ruling 2026-12-06 (.git/HEAD Allow) first."""
+24. (found while fixing 19, p2) dd_stage's protected_disarm_deny / protected_tree_deny / home_asset_deny return classes that no rule matches for tool `dd` (fileops-protected-* tool_any lacks dd): those hits are dark (fall to Allow). Needs RED + a dd rule or class mapping; check ruling 2026-12-06 (.git/HEAD Allow) first.
+Update 2026-12-20 (later 7): pushed d54d920b3 (blastguard 0.2.1750).
+- item 22 FIXED (RED 5004d0015; 0.2.1748 was HELD by review F1 for `.git/./modules/x/config` / `.git/MODULES/x/config` Deny->Allow, fixed in 0.2.1750 with RED cad51858c: the dd `.git` carve-out is now an allowlist NON_EXECUTED_GIT_DIR_ENTRIES, ASCII-case-insensitive, `.`/empty dropped).
+- item 24 NOT REPRODUCED: 11 dd targets that should reach protected_disarm / protected_tree / home_asset are all non-Allow (some other layer catches them); kept as regression guard crates/blastguard/tests/dd_dark_protected_classes_20261220.rs (12513b908). `dd of={H}/.aws/credentials` is Allow (not in IRREPLACEABLE_HOME_DIRS; policy not checked).
+25. (review of 0.2.1750 F3, unprobed) symlinks planted under allowlisted git-dir entries (`.git/refs/<link> -> ../hooks`) were not probed for dd; `.git/lnk/x` (symlink to hooks) is Deny.
+Remaining open in this task: 1 (macro file, human call), 2-residual, 3, 4, 6, 15, 16, 17, 18, 20, 23, 25."""
 created_at = 1797676908
-updated_at = 1797713654
+updated_at = 1797714815
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 10
+rev = 11
 
 [task.repro]
 outcome = "reproduced"

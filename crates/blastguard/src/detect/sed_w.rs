@@ -14,7 +14,12 @@
 
 /// Quote-removed words of one `sed` invocation's arguments (`rest` is
 /// whitespace-split with quotes attached, so a quoted script spans words).
-fn lex_words(rest: &[&str]) -> Vec<String> {
+///
+/// `$'…'` is decoded as bash's ANSI-C quoting (the decoder of `git.rs`), so
+/// `$'w\t/etc/x'` reads as `w<TAB>/etc/x`. A `$'…'` that cannot be decoded keeps
+/// its raw body and sets `undecoded`; the caller then judges every path-like
+/// token after a `w`/`W` ([`loose_targets`]).
+fn lex_words(rest: &[&str], undecoded: &mut bool) -> Vec<String> {
     let line = rest.join(" ");
     let mut words: Vec<String> = Vec::new();
     let mut cur = String::new();
@@ -22,6 +27,27 @@ fn lex_words(rest: &[&str]) -> Vec<String> {
     let mut chars = line.chars();
     while let Some(c) = chars.next() {
         match c {
+            '$' if chars.clone().next() == Some('\'') => {
+                started = true;
+                let rem: Vec<char> = chars.clone().collect();
+                if let Some(end) = super::git::read_ansi_c(&rem, 1, &mut cur) {
+                    for _ in 0..end {
+                        chars.next();
+                    }
+                } else {
+                    *undecoded = true;
+                    // Raw body up to the closing `'` (an escaped quote does not close).
+                    let mut j = 1;
+                    while j < rem.len() && rem[j] != '\'' {
+                        j += if rem[j] == '\\' { 2 } else { 1 };
+                    }
+                    let stop = j.min(rem.len());
+                    cur.extend(&rem[1..stop]);
+                    for _ in 0..(stop + 1).min(rem.len()) {
+                        chars.next();
+                    }
+                }
+            }
             '\'' => {
                 started = true;
                 for q in chars.by_ref() {
@@ -300,10 +326,94 @@ fn name_candidates(name: &str, out: &mut Vec<String>) {
     }
 }
 
+/// The command `: > NAME` for one `w` file name, so that [`super::fileops::analyze_sed`]
+/// can judge the name exactly as a redirect target. A name made only of word
+/// characters, `~`, `$`, glob and brace characters stays unquoted (so `~` and
+/// `$HOME` are read as the redirect gate reads them); anything with a shell
+/// metacharacter is single-quoted so it stays one literal word.
+pub(super) fn redirect_probe(name: &str) -> String {
+    let plain = !name.is_empty()
+        && !name.starts_with('-')
+        && !name.contains(|c: char| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    ';' | '&' | '|' | '<' | '>' | '(' | ')' | '\'' | '"' | '`' | '\\' | '!' | '#'
+                )
+        });
+    if plain {
+        format!(": > {name}")
+    } else {
+        format!(": > '{}'", name.replace('\'', "'\\''"))
+    }
+}
+
+/// The verdict a redirect to `name` gets, or `None` when every layer allows it.
+/// Three layers judge a redirect: the line rules ([`super::detect_bash`]) and
+/// two line-level AST layers that run at the top level only (Table B and the
+/// deny-target table), so all three are asked. When more than one blocks, a
+/// verdict the mission filter keeps wins over one it would give up (a rule's
+/// own reason can differ: `echo x > ~/.ssh/id_rsa` is kept through the
+/// deny-target table's reason, not the line rule's).
+pub(super) fn redirect_verdict(
+    name: &str,
+    depth: usize,
+    ctx: &super::Ctx<'_>,
+) -> Option<super::Decision> {
+    let line = redirect_probe(name);
+    let verdicts = [
+        super::ast::deny_target_verdict(&line, ctx.scope),
+        super::ast::table_b_verdict(&line, ctx.scope),
+        super::detect_bash(&line, depth + 1, ctx),
+    ];
+    let blocking: Vec<super::Decision> = verdicts
+        .into_iter()
+        .filter(|v| !matches!(v, super::Decision::Allow))
+        .collect();
+    let kept = blocking.iter().position(|v| match v {
+        super::Decision::Deny(r) | super::Decision::Ask(r) => {
+            crate::mission::reason_is_kept(r, Some(&line), ctx.raw_base.as_deref())
+        }
+        super::Decision::Allow => false,
+    });
+    let idx = kept.unwrap_or(0);
+    blocking.into_iter().nth(idx)
+}
+
+/// Over-approximation for a script that could not be decoded: every path-like
+/// token (it holds a `/` or starts with `~`, `.` or `$`) that follows a `w`/`W`
+/// letter, split on whitespace, `;`, `}` and a literal backslash.
+fn loose_targets(text: &str, out: &mut Vec<String>) {
+    let chars: Vec<char> = text.chars().collect();
+    for (k, c) in chars.iter().enumerate() {
+        if (*c != 'w' && *c != 'W')
+            || (k > 0 && (chars[k - 1].is_ascii_alphanumeric() || chars[k - 1] == '_'))
+        {
+            continue;
+        }
+        let tail: String = chars[k + 1..].iter().collect();
+        for tok in tail.split(|c: char| c.is_whitespace() || matches!(c, ';' | '}' | '\\')) {
+            if (tok.contains('/') || tok.starts_with(['~', '.', '$']))
+                && !out.iter().any(|o| o == tok)
+            {
+                out.push(tok.to_string());
+            }
+        }
+    }
+}
+
 /// Files written by `w`/`W` commands in the scripts of one `sed` invocation.
 pub(super) fn sed_w_targets(rest: &[&str]) -> Vec<String> {
-    let words = lex_words(rest);
+    let mut undecoded = false;
+    let words = lex_words(rest, &mut undecoded);
     let mut out = Vec::new();
+    if undecoded {
+        // Fail closed: the script text could not be read, so every path-like
+        // token after any `w`/`W` anywhere is a candidate target.
+        for w in &words {
+            loose_targets(w, &mut out);
+        }
+    }
     for script in script_texts(&words) {
         let mut names = Vec::new();
         if walk_script(&script, &mut names).is_none() {
@@ -345,5 +455,17 @@ mod tests {
     #[test]
     fn unreadable_script_falls_back_to_token_scan() {
         assert_eq!(t(&["'s/a/b/Q", "w", "/etc/x'", "f"]), ["/etc/x"]);
+    }
+
+    #[test]
+    fn ansi_c_escapes_are_decoded_before_the_script_is_read() {
+        assert_eq!(t(&["$'w\\t/etc/x'", "f"]), ["/etc/x"]);
+        assert_eq!(t(&["-e", "$'p\\nw", "/etc/x'", "f"]), ["/etc/x"]);
+    }
+
+    #[test]
+    fn undecodable_ansi_c_judges_every_path_after_a_w() {
+        // `\xZZ` has no hex digits: the script cannot be decoded.
+        assert!(t(&["$'p\\xZZ;w", "/etc/x'", "f"]).contains(&"/etc/x".to_string()));
     }
 }

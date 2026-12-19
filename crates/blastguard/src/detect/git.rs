@@ -1933,7 +1933,7 @@ fn read_double_quoted(chars: &[char], mut i: usize, out: &mut String) -> Option<
 /// just past the closing quote, or `None` when undeterminable (no closing
 /// quote, a numeric escape without digits, an invalid code point, `\c` at the
 /// end).
-fn read_ansi_c(chars: &[char], mut i: usize, out: &mut String) -> Option<usize> {
+pub(super) fn read_ansi_c(chars: &[char], mut i: usize, out: &mut String) -> Option<usize> {
     // Up to `max` digits of `radix` starting at `chars[*i]`; None if none.
     fn digits(chars: &[char], i: &mut usize, radix: u32, max: usize) -> Option<u32> {
         let mut v: u32 = 0;

@@ -25,13 +25,16 @@ Update 2026-12-20 (user: 「別 agent に書き直させる」): current canon f
 9. 4fab8d76f (pipe-to-compound FP fix) was REVERTED in 131b7fe0b: it judged the feeder text undecoded (printf escapes, quote splitting) and allowed rm -rf / / curl|sh / sudo. A retry must decode the feeder with shell semantics and run the full text judgement, or keep Deny.
 10. (2026-12-20 probe, blastguard 0.2.1736 debug build, session cwd = own linked worktree, {P} = the project main checkout) item 2 measured: `echo x > {P}/hooks/hooks.json` DENY and `echo x >> {P}/hooks/hooks.json` DENY, but `echo x | tee {P}/hooks/hooks.json`, `echo x | tee -a {P}/hooks/hooks.json` and `tee -a {P}/hooks/hooks.json < /dev/null` are ALLOW. Relative `echo x | tee -a hooks/hooks.json` (own worktree) is DENY. So tee onto the MAIN checkout's command-running config by absolute path is a fail-open vs the redirect (section 2: protected gate/config). Needs RED by a separate author + fix. Probe: scratchpad hj_probe.py.
 Update 2026-12-20 (later): items 7 and 8 are FIXED in blastguard 0.2.1736 (RED 8ddef667a by a separate agent, fix d96596129, pushed 89454ed0c, canary rolled out). The pre-push reviewer probed ~65 forms (base vs new): item 7 forms (cd <main> && touch .githooks/*, cd lnk && ..., cd ../../proj && ...) Allow -> Deny; no new fail-open, no new FP on normal forms.
-11. (review of 0.2.1736, F3, pre-existing, p2) a glob after cd into a symlink to HOME is still Allow on base and new: `cd homelnk && tee .zsh*`, `cd homelnk && touch .z*`, `tee homelnk/.zsh*` (literal `tee homelnk/.zshrc` is Deny). The cwd after cd is lexical; symlinks are not resolved. Needs RED by a separate author + fix."""
+11. (review of 0.2.1736, F3, pre-existing, p2) a glob after cd into a symlink to HOME is still Allow on base and new: `cd homelnk && tee .zsh*`, `cd homelnk && touch .z*`, `tee homelnk/.zsh*` (literal `tee homelnk/.zshrc` is Deny). The cwd after cd is lexical; symlinks are not resolved. Needs RED by a separate author + fix.
+Update 2026-12-20 (later 2): item 2 FIXED in blastguard 0.2.1738 (RED c16049218 by a separate agent, fix 1ff5bc38d): tee truncation onto command-running config is now judged (rule tee-truncate-command-config); tee-main-tree no longer shadows the config rule. Relative own-worktree `tee -a hooks/hooks.json` is Allow by the 2026-11-20 own-worktree lift (the earlier probe's Deny was a fixture artefact).
+12. Pre-existing on main 2389cc0ed: crates/blastguard/tests/s6_6_tee_retire_20261120.rs control_non_literal and own_worktree_config_lift_is_allow fail (measured 2026-12-20 on main and on 0.2.1738 alike). Triage needed: stale pin vs detector regression.
+13. fde stop_intent (0.1.326) review findings left open, p2/p3: F2 `、` ends a sentence, so 「bash が終了して、エラーになる」「hookが止めて、それが原因で失敗した」「このループは止めて」 still read as a stop; F3 prose/prefix negation ("the hook should halt.", "I never said please stop.", 「もし問題があれば止めて」); F4 plain requests missed (restrictive side): 「止めてほしい」「止めといて」「止めてー」「stop!」「ストップ」「やめよう」. Belongs to fde, not blastguard; file separately with a RED when picked up."""
 created_at = 1797676908
-updated_at = 1797708586
+updated_at = 1797709634
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 5
+rev = 6
 
 [task.repro]
 outcome = "reproduced"

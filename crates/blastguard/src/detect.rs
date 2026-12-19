@@ -1520,6 +1520,15 @@ cannot tell whether it is a protected gate/config file or a system directory"
             CwdState::Known(dir) => ctx.after_cd(dir),
             CwdState::Unknown => ctx.after_unknown_cd(),
         };
+        // `env -C DIR cmd` / `env --chdir=DIR cmd` runs `cmd` in DIR, which the
+        // cwd walk does not model: a relative operand of `cmd` has no known base
+        // (backlog 4c9b5b32 item 27: `env -C {P} dd of=.git/info/lnk` was placed
+        // at the session cwd). Restrictive: the base is unknown for the segment.
+        let seg_ctx = if env_changes_dir(&seg) {
+            seg_ctx.after_unknown_cd()
+        } else {
+            seg_ctx
+        };
         // A view that does not line up with this segment would mean the two
         // splitters disagree; judge the raw segment exactly as before rather
         // than a view of some other text.
@@ -1882,4 +1891,41 @@ fn redirect_glob_reaches_home_dotfile(
 /// mission filter, which reads the verb a line runs.
 pub(crate) fn stored_git_aliases(cwd: Option<&str>) -> Vec<(String, String)> {
     fileops::write_targets::stored_aliases(cwd)
+}
+
+/// True when the segment runs a program through `env` with a working-directory
+/// option (`-C DIR`, `-CDIR`, a short bundle holding `C`, `--chdir DIR`,
+/// `--chdir=DIR`): the command then runs in a directory the cwd walk does not
+/// model (backlog 4c9b5b32 item 27). Read off whitespace-separated words with
+/// quotes stripped; over-matching only makes the base unknown (restrictive).
+fn env_changes_dir(seg: &str) -> bool {
+    let words: Vec<String> = seg
+        .split_whitespace()
+        .map(|w| w.trim_matches(|c| c == '\'' || c == '"').to_string())
+        .collect();
+    words.iter().enumerate().any(|(i, w)| {
+        let name = w.rsplit('/').next().unwrap_or(w);
+        if name != "env" {
+            return false;
+        }
+        for opt in &words[i + 1..] {
+            if opt == "--" {
+                return false;
+            }
+            if opt == "--chdir" || opt.starts_with("--chdir=") {
+                return true;
+            }
+            if let Some(short) = opt.strip_prefix('-').filter(|s| !s.starts_with('-')) {
+                if short.contains('C') {
+                    return true;
+                }
+                continue;
+            }
+            if opt.starts_with("--") || opt.contains('=') {
+                continue;
+            }
+            return false;
+        }
+        false
+    })
 }

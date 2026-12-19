@@ -79,6 +79,8 @@ notes = "Review 14b BR-3 (fail-open: /{etc,x}/{1..100}) and BR-4 (FP: ~/work/{1.
 created_at = 1797671359
 updated_at = 1797671359
 weight = 0.0
+issue_number = 2192
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2192"
 rev = 0
 
 [task.repro]

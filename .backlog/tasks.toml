@@ -76,3 +76,32 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-7c5dbffad888fac0)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "4c9b5b32"
+title = "blastguard: a7920556 follow-up - glob_and_config pins blocked by test-weakening (macro), .githooks glob FP, pipe-to-compound FP, host-dependent fixtures"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "See the full triage text added by backlog edit."
+created_at = 1797676908
+updated_at = 1797676908
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test glob_and_config_write_failopen_20261120"
+rev = "257cb3b0c81259a84886fc116e1d94f8a7834e54"
+observed_at = 1797676908
+detail = """
+exit 101: lastguard v0.2.1730 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests/glob_and_config_write_failopen_20261120.rs (target/debug/deps/glob_and_config_write_failopen_20261120-ed2fab895c163f29)
+error: test failed, to rerun pass `-p blastguard --test glob_and_config_write_failopen_20261120`"""

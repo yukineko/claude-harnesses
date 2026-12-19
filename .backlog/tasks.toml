@@ -55,13 +55,16 @@ Update 2026-12-20 (later 8):
 Remaining open: 1 (macro file, human call), 2-residual, 3, 4, 6, 17, 18, 20, 23, 25.
 26. (review of 801fb283f F3, doc) docs/rulings-blastguard.md:128 (2026-11-20) still says own-worktree .claude/settings*.json stays Ask/Deny, not marked superseded by policy.md:176 (ruling 2026-12-10, .claude/** not protected). Also: is `touch` onto an existing protected/hook file meant to be Allow? needs a ruling or a RED.
 Update 2026-12-20 (later 9): item 23 FIXED in blastguard 0.2.1754 (RED 9a016e814, fix 167f847d3, pushed ae409f979): only dd onto a nested `.git/worktrees|modules/<x>/config.worktree` was Allow (top-level config.worktree and tee/>/cp forms were already non-Allow). Remaining open: 1 (human call), 2-residual, 3, 4, 6, 17, 18, 20, 25, 26.
-Update 2026-12-20 (later 10): item 17 NOT REPRODUCED (guard tests/glob_reach_canonicalize_fail_20261220.rs a758a5158: tee forms Deny; touch on an ELOOP/EACCES glob dir pinned observed-Allow as harmless, D record). item 20 NOT A BUG per ruling text (only `cp f .git/HEAD` is named; guard tests/git_head_overwrite_ruling_20261220.rs fb0dede0a; tee/>/xargs tee onto {P}/.git/HEAD kept Deny, D record). Remaining open: 1 (human call), 2-residual, 3, 4, 6, 18, 25, 26."""
+Update 2026-12-20 (later 10): item 17 NOT REPRODUCED (guard tests/glob_reach_canonicalize_fail_20261220.rs a758a5158: tee forms Deny; touch on an ELOOP/EACCES glob dir pinned observed-Allow as harmless, D record). item 20 NOT A BUG per ruling text (only `cp f .git/HEAD` is named; guard tests/git_head_overwrite_ruling_20261220.rs fb0dede0a; tee/>/xargs tee onto {P}/.git/HEAD kept Deny, D record). Remaining open: 1 (human call), 2-residual, 3, 4, 6, 18, 25, 26.
+Update 2026-12-20 (later 11): item 25 FIXED: 0.2.1758 (RED e4b9a13b8, pushed 3587072aa; dd .git allowlist carve-out requires the landing to equal <canonical .git>/<tail>) + 0.2.1760 (RED 3fb695824, pushed 6c0516ce7; review F1 dangling symlink leaf, F2 relative operand after cd placed at ctx.raw_base). The 0.2.1758 commit message wrongly claimed a cwd mismatch resolves restrictively (corrected in 0.2.1760).
+27. (review of 0.2.1760 F6, p1, pre-existing, open) `env -C {P} dd if=/dev/null of=.git/info/lnkcfg` (and refs/heads/dang) with session cwd a plain repo Q is Allow: `env -C` / `--chdir` does not update ctx.raw_base, so the relative operand is placed at Q while dd runs at P. Fix: treat env -C / --chdir like an unknown cd (raw_base None) or place at its argument. Needs RED.
+Hard links under an allowlisted .git entry are invisible to canonicalize (known limit, UNVERIFIED)."""
 created_at = 1797676908
-updated_at = 1797717291
+updated_at = 1797719258
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 15
+rev = 16
 
 [task.repro]
 outcome = "reproduced"

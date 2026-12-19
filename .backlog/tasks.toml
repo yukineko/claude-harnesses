@@ -61,3 +61,33 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "cfd258d9"
+title = "blastguard: zsh clobber redirect >! to a shell init file (HOME/.zshrc) is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = 'Found in a7920556 triage 2026-12-19 at main f9228522f: backlog_20261128_redirect_shapes_verifier v_bang_attached_target_is_not_allow (echo x >!<home>/.zshrc -> allow) and v_bang_undeterminable_target_is_at_least_ask (echo x >!"$X" -> allow). Shell init overwrite is §2 system harm; >| is presumably handled, >! is not.'
+created_at = 1797668152
+updated_at = 1797668152
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261128_redirect_shapes_verifier v_bang"
+rev = "b38cd0fbfd8f1d915f33e6d9599876bc47f6577e"
+observed_at = 1797668152
+detail = """
+exit 101: AILED. 0 passed; 2 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.68s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_20261128_redirect_shapes_verifier.rs (target/debug/deps/backlog_20261128_redirect_shapes_verifier-9756070e99d90c0a)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_redirect_shapes_verifier`"""

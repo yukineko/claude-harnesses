@@ -417,8 +417,14 @@ fn target_var_ruled_allow() {
     let fx = Fixture::new("targetvar-ruled-allow");
     let cmd = opener("cat > $HOME/x.rs", "ls\n");
     let (d, out) = fx.decision(&cmd);
-    // re-anchored: ruling 2026-12-04 any $ → Deny (was allow, ruling 2026-11-18).
-    assert_eq!(d, "deny", "ruling 2026-12-04; command {cmd:?}; got {out:?}");
+    // Re-pinned 2026-12-19 (142f8161): policy §7-2 expands `$HOME` and judges
+    // the result normally (only undetermined target variables deny). `~/x.rs`
+    // is not a dotfile or system path, so Allow (supersedes the 2026-12-04
+    // "any $ → Deny" re-anchor).
+    assert_eq!(
+        d, "allow",
+        "policy $HOME expansion; command {cmd:?}; got {out:?}"
+    );
 }
 hostile!(
     target_cmdsub,

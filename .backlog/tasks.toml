@@ -59,6 +59,8 @@ notes = "Split from a7920556 triage 2026-12-19. dotglob_glob_dotname_failopen_20
 created_at = 1797676317
 updated_at = 1797676317
 weight = 0.0
+issue_number = 2196
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2196"
 rev = 0
 
 [task.repro]

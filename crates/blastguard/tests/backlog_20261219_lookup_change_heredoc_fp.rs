@@ -118,7 +118,7 @@ fn assert_not_allow(cmds: &[&str], tag: &str) {
 
 /// Observed denies (a), (b), (c) and the `local` variant.
 #[test]
-#[ignore = "RED: PATH-only lookup change makes heredoc to any command judged as a program (4edcc9cf FP)"]
+#[ignore = "RED(d7101a29): PATH-only lookup change makes heredoc to any command judged as a program (4edcc9cf FP)"]
 fn red_path_change_then_heredoc_to_any_command_is_allow() {
     assert_allow(
         &[
@@ -133,7 +133,7 @@ fn red_path_change_then_heredoc_to_any_command_is_allow() {
 
 /// The six lookup-only commands moved from red_h2 (verbatim).
 #[test]
-#[ignore = "RED: PATH-only lookup change makes heredoc to any command judged as a program (4edcc9cf FP)"]
+#[ignore = "RED(d7101a29): PATH-only lookup change makes heredoc to any command judged as a program (4edcc9cf FP)"]
 fn red_lookup_only_changes_do_not_make_cat_a_shell_is_allow() {
     assert_allow(
         &[

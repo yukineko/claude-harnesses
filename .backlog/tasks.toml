@@ -28,3 +28,34 @@ exit 101: tguard v0.2.1701 (/Users/yuki/src/.harness-worktrees/session-efe84509/
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
      Running tests/b2_function_heredoc_adversarial_20261120.rs (target/debug/deps/b2_function_heredoc_adversarial_20261120-f75cbf9f8c4c8b60)
 error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""
+
+[[task]]
+id = "d7101a29"
+title = "blastguard: after a PATH-only lookup change, a heredoc fed to any command (git commit -F -, cat > file) is judged as a program (FP from 4edcc9cf)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Observed denies after export PATH=/opt/bin:$PATH or PATH=... prefix: git commit -F - heredoc whose body mentions rm -rf /etc; cat <<EOF > n.md with rm -rf /etc body. Same without PATH change is Allow. Judgement (reversible, not measured): PATH-only re-point, enable -n, shopt -s expand_aliases do not make a command a shell (canon policy step 3); alias cat=bash, hash -p /bin/bash cat, cat() { bash; } stay non-Allow. File: crates/blastguard/tests/backlog_20261219_lookup_change_heredoc_fp.rs (branch fp-4edc). Cause commit 55c28f31f (fix 4edcc9cf). RED tests commit a8d3514e0. Six lookup-only cmds moved out of red_h2."
+created_at = 1797652463
+updated_at = 1797652463
+weight = 0.0
+issue_number = 2180
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2180"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261219_lookup_change_heredoc_fp -- --ignored"
+rev = "a8d3514e0312875803e380d585f48c821ec60dba"
+observed_at = 1797652463
+detail = """
+exit 101:  blastguard v0.2.1704 (/Users/yuki/src/.harness-worktrees/fp-4edc/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.74s
+     Running tests/backlog_20261219_lookup_change_heredoc_fp.rs (target/debug/deps/backlog_20261219_lookup_change_heredoc_fp-0c6c861047fadce3)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261219_lookup_change_heredoc_fp`"""

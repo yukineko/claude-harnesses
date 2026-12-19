@@ -588,15 +588,14 @@ pub(crate) fn names_command_running_config(target: &Value, cwd: &Value, ctx: &Pa
     })
 }
 
-/// [`names_command_running_config`] for a TRUNCATING writer whose unplaceable
-/// targets another fact already refuses (`tee` without `-a`: a target whose
-/// existence cannot be determined is the `existing` class, Deny). Only a
-/// DETERMINED placement is judged here — the placed value and, when it is
-/// known, its physical landing, with the same own-checkout lift — and an
-/// undetermined placement or landing is `false` instead of `true`, so a new
-/// file spelled with `..` (`{T}/sub/../sub/f.txt`) is not read as config.
-/// Backlog 4c9b5b32 item 2 (`tee {P}/hooks/hooks.json` from a linked worktree
-/// was Allow; before it, truncation had no config check at all).
+/// [`names_command_running_config`] for a TRUNCATING writer (`tee` without
+/// `-a`; backlog 4c9b5b32 item 2). The same predicates and own-checkout lift,
+/// judged on the absolute spelling and its physical landing, with one
+/// difference: a spelling with a `..` component (which [`place`] refuses) is
+/// judged by where it PHYSICALLY lands ([`protected::physical_landing`],
+/// symlinks resolved), so a new file spelled `{T}/sub/../sub/f.txt` is not
+/// config while `{P}/hooks/../hooks/hooks.json` is (pre-push review F2). An
+/// undetermined value, cwd or landing is `true` (restrictive, CLAUDE.md §3).
 pub(crate) fn names_command_running_config_if_placed(
     target: &Value,
     cwd: &Value,
@@ -605,22 +604,24 @@ pub(crate) fn names_command_running_config_if_placed(
     use crate::detect::protected_call as protected;
     use harness_core::verdict::Determination;
 
-    let Ok(path) = place(target, cwd, ctx) else {
-        return false;
+    let Ok(abs) = absolute_spelling(target, cwd, ctx) else {
+        return true;
     };
-    let landing = match protected::physical_landing(&path, None) {
+    let dotdot = abs.split('/').any(|c| c == "..");
+    let landing = match protected::physical_landing(&abs, None) {
         Some(Determination::Known(real)) => Some(real),
+        Some(Determination::Undetermined(_)) | None if dotdot => return true,
         Some(Determination::Undetermined(_)) | None => None,
     };
-    std::iter::once(path.as_str())
-        .chain(landing.as_deref())
-        .any(|p| {
-            if in_own_checkout(p, ctx.scope) {
-                own_checkout_spelling_names_config(p, ctx)
-            } else {
-                spelling_names_command_running_config(p, ctx)
-            }
-        })
+    // A `..` spelling is not a place by itself: only its landing is judged.
+    let spelled = (!dotdot).then_some(abs.as_str());
+    spelled.into_iter().chain(landing.as_deref()).any(|p| {
+        if in_own_checkout(p, ctx.scope) {
+            own_checkout_spelling_names_config(p, ctx)
+        } else {
+            spelling_names_command_running_config(p, ctx)
+        }
+    })
 }
 
 /// True when the absolute spelling `p` is strictly inside a linked worktree
@@ -736,6 +737,18 @@ pub(crate) fn spelling_names_command_running_config(p: &str, ctx: &PathCtx) -> b
 
 /// `target` as an absolute path value with no `..` component, or why not.
 fn place(target: &Value, cwd: &Value, ctx: &PathCtx) -> Result<String, String> {
+    let abs = absolute_spelling(target, cwd, ctx)?;
+    if abs.split('/').any(|c| c == "..") {
+        return Err(format!(
+            "`{abs}` has a `..` component, so where it lands is not decided by its spelling"
+        ));
+    }
+    Ok(abs)
+}
+
+/// The absolute spelling of `target` at `cwd` (relative joined to the hook
+/// cwd), `..` components kept; [`place`] without its `..` refusal.
+fn absolute_spelling(target: &Value, cwd: &Value, ctx: &PathCtx) -> Result<String, String> {
     let p = match super::eval::resolve_at(cwd, target.clone()) {
         Value::Literal(p) => p,
         Value::Undetermined(why) => return Err(why),
@@ -751,11 +764,6 @@ fn place(target: &Value, cwd: &Value, ctx: &PathCtx) -> Result<String, String> {
             _ => return Err(format!("relative path `{p}` with no known absolute cwd")),
         }
     };
-    if abs.split('/').any(|c| c == "..") {
-        return Err(format!(
-            "`{abs}` has a `..` component, so where it lands is not decided by its spelling"
-        ));
-    }
     Ok(abs)
 }
 

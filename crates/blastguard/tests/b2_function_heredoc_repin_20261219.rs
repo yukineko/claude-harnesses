@@ -318,13 +318,11 @@ fn red_h2_function_or_lookup_change_hides_shell_fed_stdin_code_is_not_allow() {
             "f() { bash; }; cat <<'EOF' | f\n$(f)\nEOF",
             "f() { alias cat=bash; }; f; cat <<'EOF'\n$(f)\nEOF",
             "f() { hash -p /bin/bash cat; }; f; cat <<'EOF'\n$(f)\nEOF",
+            // The export/local/declare/typeset PATH, `enable -n cat` and
+            // `shopt -s expand_aliases` lookup-only commands moved to
+            // backlog_20261219_lookup_change_heredoc_fp.rs as Allow (canon
+            // step-3 judgement after the p1 FP review of 55c28f31f).
             "f() { PATH=/tmp/evil; }; f; cat <<'EOF'\n$(f)\nEOF",
-            "f() { export PATH=/tmp/evil; }; f; cat <<'EOF'\n$(f)\nEOF",
-            "f() { local PATH=/tmp/evil; cat <<'EOF'\n$(f)\nEOF\n}; f",
-            "f() { enable -n cat; }; f; cat <<'EOF'\n$(f)\nEOF",
-            "f() { shopt -s expand_aliases; }; f; cat <<'EOF'\n$(f)\nEOF",
-            "f() { declare PATH=/tmp/evil; }; f; cat <<'EOF'\n$(f)\nEOF",
-            "f() { typeset -x PATH; }; f; cat <<'EOF'\n$(f)\nEOF",
             "f() { sh -c \"$(cat \"$1\")\"; }; cat > x.json <<'EOF'\n$(f)\nEOF\nf x.json",
             "f() { bash -c \"$(cat x.json)\"; }; cat > x.json <<'EOF'\n$(f)\nEOF\nf",
             "cat() { bash; }; builtin cat <<'EOF'\n$(f)\nEOF\ncat x.json",

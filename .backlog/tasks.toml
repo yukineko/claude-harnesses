@@ -1,35 +1,4 @@
 [[task]]
-id = "5866c8af"
-title = "blastguard: glob write target ~/.bash* or HOME/.bash* is Allow (shell init overwrite)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Found by review 13 (2026-12-19). Policy §0 (~line 64) names ~/.bash* and the HOME-var form as dotfile-glob forms that must Deny; ~/.* and tee ~/.bash* already deny. Pre-existing. RED: glob_write_target_home_dotfile_failopen_20261219.rs (5775bf3f9)."
-created_at = 1797667221
-updated_at = 1797667221
-weight = 0.0
-issue_number = 2183
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2183"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test glob_write_target_home_dotfile_failopen_20261219"
-rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
-observed_at = 1797667221
-detail = """
-exit 101: /yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
-     Running tests/glob_write_target_home_dotfile_failopen_20261219.rs (target/debug/deps/glob_write_target_home_dotfile_failopen_20261219-e476884543e9480b)
-error: test failed, to rerun pass `-p blastguard --test glob_write_target_home_dotfile_failopen_20261219`"""
-
-[[task]]
 id = "d5cddd53"
 title = "blastguard: .rs heredoc doc text then sed -i denies as recursive rm of the main checkout"
 project = "/Users/yuki/src/harness"
@@ -60,3 +29,35 @@ exit 101: . 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/backlog_20261120_rs_heredoc_doc_then_sed_fp.rs (target/debug/deps/backlog_20261120_rs_heredoc_doc_then_sed_fp-c2203f3e8e2e9532)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp`"""
+
+[[task]]
+id = "a7920556"
+title = "blastguard: triage 37 pre-existing glob/redirect test failures (stale expectation vs fail-open)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Measured 2026-12-19 at main 0e07b7bb5: redirect_shapes_verifier 3, dotglob_glob_dotname_failopen_20261120 14, glob_and_config_write_failopen_20261120 18, glob_target_reach_red_20261211 2 failed. Same before/after 5866c8af (per its implementer). The 5866c8af implementer reported 77 in a wider set; recount. Triage per shape against docs/specs/blastguard-policy.md like 142f8161; any real system-harm fail-open becomes its own p1."
+created_at = 1797668047
+updated_at = 1797668047
+weight = 0.0
+issue_number = 2187
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2187"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test dotglob_glob_dotname_failopen_20261120"
+rev = "0e07b7bb5541d87dae1fb85e237e23ecdfc2b9d1"
+observed_at = 1797668047
+detail = """
+exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.32s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
+error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""

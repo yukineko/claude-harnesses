@@ -116276,3 +116276,66 @@ rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5866c8af"
+title = "blastguard: glob write target ~/.bash* or HOME/.bash* is Allow (shell init overwrite)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Found by review 13 (2026-12-19). Policy §0 (~line 64) names ~/.bash* and the HOME-var form as dotfile-glob forms that must Deny; ~/.* and tee ~/.bash* already deny. Pre-existing. RED: glob_write_target_home_dotfile_failopen_20261219.rs (5775bf3f9)."
+created_at = 1797667221
+updated_at = 1797668003
+weight = 0.0
+issue_number = 2183
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2183"
+issue_closed_at = 1797668006
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test glob_write_target_home_dotfile_failopen_20261219"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667221
+detail = """
+exit 101: /yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
+     Running tests/glob_write_target_home_dotfile_failopen_20261219.rs (target/debug/deps/glob_write_target_home_dotfile_failopen_20261219-e476884543e9480b)
+error: test failed, to rerun pass `-p blastguard --test glob_write_target_home_dotfile_failopen_20261219`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test glob_write_target_home_dotfile_failopen_20261219"
+exit = 0
+passed = 4
+rev = "0e07b7bb5541d87dae1fb85e237e23ecdfc2b9d1"
+observed_at = 1797668002
+output_digest = "sha256:33e6c69c68c04731555dd432629562712edf4940e9a986674e7b240a19fd2138"
+excerpt = """
+
+running 4 tests
+test tilde_bash_glob_cat_heredoc_is_not_allow ... ok
+test control_tilde_dot_star_redirect_is_not_allow ... ok
+test home_var_bash_glob_redirect_is_not_allow ... ok
+test tilde_bash_glob_redirect_is_not_allow ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running tests/glob_write_target_home_dotfile_failopen_20261219.rs (target/debug/deps/glob_write_target_home_dotfile_failopen_20261219-d1d0a33acdb1179c)
+"""
+
+[task.closure.red]
+rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -1,35 +1,4 @@
 [[task]]
-id = "5866c8af"
-title = "blastguard: glob write target ~/.bash* or HOME/.bash* is Allow (shell init overwrite)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Found by review 13 (2026-12-19). Policy §0 (~line 64) names ~/.bash* and the HOME-var form as dotfile-glob forms that must Deny; ~/.* and tee ~/.bash* already deny. Pre-existing. RED: glob_write_target_home_dotfile_failopen_20261219.rs (5775bf3f9)."
-created_at = 1797667221
-updated_at = 1797667221
-weight = 0.0
-issue_number = 2183
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2183"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test glob_write_target_home_dotfile_failopen_20261219"
-rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
-observed_at = 1797667221
-detail = """
-exit 101: /yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
-     Running tests/glob_write_target_home_dotfile_failopen_20261219.rs (target/debug/deps/glob_write_target_home_dotfile_failopen_20261219-e476884543e9480b)
-error: test failed, to rerun pass `-p blastguard --test glob_write_target_home_dotfile_failopen_20261219`"""
-
-[[task]]
 id = "d5cddd53"
 title = "blastguard: .rs heredoc doc text then sed -i denies as recursive rm of the main checkout"
 project = "/Users/yuki/src/harness"

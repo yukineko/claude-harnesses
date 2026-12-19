@@ -116157,3 +116157,122 @@ rev = "3c8b0a32ad8814e1aba1708ec5304014eac4b331"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "fa345302"
+title = "blastguard: sed -i script text mentioning .git/hooks is taken as the write target (FP)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-19 live: sed -i with an s||| expression containing a .git/hooks path, editing src/x.rs, denied as 'sed -i target targets a protected gate/config path'. Control (real .git/hooks target) stays not-Allow. RED: sed_expr_protected_path_fp_20261219.rs (5775bf3f9)."
+created_at = 1797667245
+updated_at = 1797667852
+weight = 0.0
+issue_number = 2184
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2184"
+issue_closed_at = 1797667855
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test sed_expr_protected_path_fp_20261219"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667245
+detail = """
+exit 101:  Compiling blastguard v0.2.1715 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/sed_expr_protected_path_fp_20261219.rs (target/debug/deps/sed_expr_protected_path_fp_20261219-88b2fc32f1c2404d)
+error: test failed, to rerun pass `-p blastguard --test sed_expr_protected_path_fp_20261219`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test sed_expr_protected_path_fp_20261219"
+exit = 0
+passed = 4
+rev = "565c8b1959eca584ee4e4938a63c20298b85f51b"
+observed_at = 1797667833
+output_digest = "sha256:4b009cea53eb748b5ea5018b51d76fb152b96fb4f9e9a4bb85eb5e3f712138c6"
+excerpt = """
+
+running 4 tests
+test sed_expression_with_cd_prefix_is_allow ... ok
+test sed_expression_mentioning_git_hooks_slash_delimiter_is_allow ... ok
+test sed_expression_mentioning_git_hooks_is_allow ... ok
+test control_sed_in_place_on_git_hooks_file_is_not_allow ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.73s
+
+   Compiling blastguard v0.2.1716 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.73s
+     Running tests/sed_expr_protected_path_fp_20261219.rs (target/debug/deps/sed_expr_protected_path_fp_20261219-1970c7f09d167cf8)
+"""
+
+[task.closure.red]
+rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "130b35c7"
+title = "check-test-weakening: invocation-to-explicit of hostile!(target_glob) is Undetermined"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test-weakening",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Observed 2026-12-19 (142f8161): replacing hostile!(target_glob, ...) with a same-named explicit #[test] fn was Undetermined, while the same shape for later_cat_dev_tcp passed; worked around via the macro-file-replaced route. Hypothesis (unverified): /* inside the string literal. RED: scripts/test_check_test_weakening_target_glob_20261219.py (5775bf3f9)."
+created_at = 1797667259
+updated_at = 1797667858
+weight = 0.0
+issue_number = 2185
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2185"
+issue_closed_at = 1797667860
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_target_glob_20261219.py -q"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667259
+detail = """
+exit 1: tion counting included), so removed generated tests cannot be ruled out
+
+scripts/test_check_test_weakening_target_glob_20261219.py:123: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_test_weakening_target_glob_20261219.py::TargetGlob::test_target_glob_invocation_to_same_named_explicit_test_passes
+1 failed, 1 passed in 1.17s"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_target_glob_20261219.py -q"
+exit = 0
+passed = 2
+rev = "565c8b1959eca584ee4e4938a63c20298b85f51b"
+observed_at = 1797667856
+output_digest = "sha256:d3fb20c5270d991949cf4daeffc4f7eb7880512170818e9e1292f3854b13515e"
+excerpt = """
+..                                                                       [100%]
+2 passed in 1.22s
+"""
+
+[task.closure.red]
+rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

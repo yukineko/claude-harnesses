@@ -37,9 +37,11 @@
 //!    block on a `role: "user"` turn — never a `tool_result` block), if it
 //!    matches an explicit stop instruction (e.g. "止めて", "stop").
 //!
-//! This is a bounded, best-effort heuristic, not NLP — it cannot detect
-//! negation at a distance (e.g. "やめてほしくない", "I don't want you to
-//! stop") and does not try to. It deliberately matches only imperative/
+//! This is a bounded, best-effort heuristic, not NLP. Negation right after a
+//! stop form is excused only for a fixed list of continuations
+//! ([`negated_after`]: 「やめてほしくない」, 「とめてもらわない限り」,
+//! 「止めてと言うまで」, ...); negation further away (e.g. "I don't want you to
+//! stop", 「止めて…とは思わない」) is still read as a stop. It deliberately matches only imperative/
 //! declarative/dictionary stop *forms* (e.g. "止めて", "止める" — never the
 //! bare stem "止め" alone), which sidesteps the most common false positive:
 //! Japanese verb negation replaces the dictionary ending ("止め-る" →
@@ -82,8 +84,32 @@ fn matches_stop_pattern(s: &str) -> bool {
     re.find_iter(s).any(|m| {
         let is_to_me = m.as_str().starts_with("とめ");
         let after_ma = s[..m.start()].ends_with('ま');
-        !(is_to_me && after_ma)
+        !(is_to_me && after_ma) && !negated_after(&s[m.end()..])
     })
+}
+
+/// The text right after a stop form negates or defers it rather than asking for
+/// a stop: 「とめてもらわない限り」, 「止めてもらうまで」, 「やめてほしくない」,
+/// 「止めてと言うまで」, 「とめてくれとは言っていない」. Since an explicit stop lets a
+/// /flow driver stop (stop_gate `driver_with_stop_context`), a misread here is a
+/// fail-open; only these fixed continuations are excused, so an unlisted
+/// continuation still counts as a stop.
+fn negated_after(rest: &str) -> bool {
+    const CONT: &[&str] = &[
+        "もらわ",
+        "もらうまで",
+        "くれるまで",
+        "ほしくな",
+        "欲しくな",
+        "くれとは",
+        "とは言",
+        "と言うまで",
+        "って言うまで",
+        "と言われるまで",
+        "と言ってな",
+        "と言っていな",
+    ];
+    CONT.iter().any(|c| rest.starts_with(c))
 }
 
 fn is_exact_stop_answer(s: &str) -> bool {

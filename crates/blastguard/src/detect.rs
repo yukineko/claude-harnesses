@@ -1161,11 +1161,17 @@ fn detect_bash_rules_after_source(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Dec
                 if let Some(why) =
                     crate::main_tree::refusal(ctx.scope, &located, ctx.raw_base.as_deref(), false)
                 {
-                    return protected_call::judge(
+                    // Deferred, not returned: a later alternative of the same word
+                    // (`/{1,}etc/x` expands to `/1etc/x` THEN `/etc/x`) may be a
+                    // system-directory Deny, which the mission filter keeps while it
+                    // gives this refusal up. Returning here let the first spelling
+                    // hide the second. The fold below returns it after the scan.
+                    line_level_asks.push(protected_call::judge(
                         "redirect",
                         crate::facts::protected::class::MAIN_TREE_REFUSAL,
                         format!("redirect: {why}"),
-                    );
+                    ));
+                    continue;
                 }
                 // An unquoted glob is not one absent path: placed by its parent
                 // (literal-dir glob ruling 2026-11-19, as `tee`; 2e704124).

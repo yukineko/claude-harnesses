@@ -417,10 +417,20 @@ pub(super) fn redirect_target_candidates(
             .into_iter()
             .flat_map(|w| redirect_target_candidates_one(cmd, seg_idx, seg_cwds, w))
             .collect(),
-        // Not established (past the bound): fail closed when the fixed prefix
-        // is HOME, by judging the target as a home init file.
-        Err(()) if home_prefixed(&raw) => vec![BRACE_UNKNOWN_HOME_STAND_IN.to_string()],
-        Err(()) => redirect_target_candidates_one(cmd, seg_idx, seg_cwds, raw),
+        // Past the bound: do not give up. Judge the reduced alternatives
+        // ([`reduced_brace_words`]): every spelling a protected path can come
+        // from, and none of the interchangeable digit runs.
+        Err(()) => match reduced_brace_words(&raw) {
+            Some(words) => words
+                .into_iter()
+                .flat_map(|w| redirect_target_candidates_one(cmd, seg_idx, seg_cwds, w))
+                .collect(),
+            // The reduction did not read the word (it found no brace group the
+            // bounded expander did): fail closed when the fixed prefix is HOME,
+            // by judging the target as a home init file.
+            None if home_prefixed(&raw) => vec![BRACE_UNKNOWN_HOME_STAND_IN.to_string()],
+            None => redirect_target_candidates_one(cmd, seg_idx, seg_cwds, raw),
+        },
     }
 }
 
@@ -546,6 +556,256 @@ fn sequence_items(inner: &str) -> Result<Option<Vec<String>>, ()> {
         }
     }
     Ok(None)
+}
+
+/// One piece of a brace word: literal text, or a brace group with the
+/// alternatives worth judging ([`reduced_group_alternatives`]).
+enum BracePiece {
+    Lit(String),
+    Group(Vec<String>),
+}
+
+/// The spellings to judge for a brace word whose full expansion is past
+/// [`BRACE_TARGET_MAX`] (review 14b BR-3/BR-4). `None`: no brace group was read.
+///
+/// Each group is reduced to representative alternatives: a comma list keeps
+/// EVERY alternative (the author wrote each one: `{etc,x}`), an alphabetic
+/// sequence keeps every letter (`/{a..z}tc/x` reaches `etc`), a numeric
+/// sequence keeps its two end values (a digit run is interchangeable in a path
+/// component: no protected name hangs on which digits it holds). When the
+/// product of those alternatives fits [`BRACE_TARGET_MAX`] it is judged whole;
+/// otherwise each group's alternatives are judged independently in their
+/// position, the other groups at their first alternative. So a target is judged
+/// protected when any ONE group's choice can make it so wherever the group
+/// stands (prefix, directory, name), and a target whose every alternative stays a
+/// plain file under a non-protected dir stays unprotected. Bounded by the sum
+/// of the groups' alternatives.
+fn reduced_brace_words(raw: &str) -> Option<Vec<String>> {
+    let pieces = parse_brace_pieces(raw);
+    let groups: Vec<&Vec<String>> = pieces
+        .iter()
+        .filter_map(|p| match p {
+            BracePiece::Group(g) => Some(g),
+            BracePiece::Lit(_) => None,
+        })
+        .collect();
+    if groups.is_empty() {
+        return None;
+    }
+    let product = groups
+        .iter()
+        .try_fold(1usize, |acc, g| acc.checked_mul(g.len()))
+        .unwrap_or(usize::MAX);
+    let spell = |choice: &[usize]| -> String {
+        let mut g = 0;
+        let mut out = String::new();
+        for p in &pieces {
+            match p {
+                BracePiece::Lit(s) => out.push_str(s),
+                BracePiece::Group(alts) => {
+                    out.push_str(&alts[choice[g]]);
+                    g += 1;
+                }
+            }
+        }
+        out
+    };
+    let mut words: Vec<String> = Vec::new();
+    let mut push = |w: String| {
+        if !words.contains(&w) {
+            words.push(w);
+        }
+    };
+    if product <= BRACE_TARGET_MAX {
+        let mut choice = vec![0usize; groups.len()];
+        loop {
+            push(spell(&choice));
+            let mut k = 0;
+            while k < choice.len() {
+                choice[k] += 1;
+                if choice[k] < groups[k].len() {
+                    break;
+                }
+                choice[k] = 0;
+                k += 1;
+            }
+            if k == choice.len() {
+                break;
+            }
+        }
+    } else {
+        push(spell(&vec![0usize; groups.len()]));
+        for (i, g) in groups.iter().enumerate() {
+            for a in 1..g.len() {
+                let mut choice = vec![0usize; groups.len()];
+                choice[i] = a;
+                push(spell(&choice));
+            }
+        }
+    }
+    Some(words)
+}
+
+/// Split a brace word into literal text and brace groups. A `{` that opens no
+/// group (no matching `}`, a single alternative, not a sequence) is literal text,
+/// as the shell leaves it. Nested groups flatten into the outer group's
+/// alternatives.
+fn parse_brace_pieces(w: &str) -> Vec<BracePiece> {
+    let chars: Vec<char> = w.chars().collect();
+    let mut pieces: Vec<BracePiece> = Vec::new();
+    let mut lit = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                lit.push('\\');
+                if let Some(&n) = chars.get(i + 1) {
+                    lit.push(n);
+                }
+                i += 2;
+            }
+            '{' => {
+                let Some(j) = matching_brace(&chars, i) else {
+                    lit.push('{');
+                    i += 1;
+                    continue;
+                };
+                let inner: String = chars[i + 1..j].iter().collect();
+                if let Some(mut alts) = reduced_group_alternatives(&inner) {
+                    // A digit run is interchangeable in a path component EXCEPT
+                    // when the component is the top-level entry of an absolute
+                    // path (`/{1..100}etc/x`): the target's whole place is then
+                    // undetermined, so it is also judged as if the run were
+                    // empty (a judgement, not an observation: over-approximates
+                    // by one spelling, only for an over-limit sequence there).
+                    if is_numeric_sequence(&inner) && in_top_component(&pieces, &lit) {
+                        alts.push(String::new());
+                    }
+                    if !lit.is_empty() {
+                        pieces.push(BracePiece::Lit(std::mem::take(&mut lit)));
+                    }
+                    pieces.push(BracePiece::Group(alts));
+                    i = j + 1;
+                } else {
+                    lit.push('{');
+                    i += 1;
+                }
+            }
+            c => {
+                lit.push(c);
+                i += 1;
+            }
+        }
+    }
+    if !lit.is_empty() {
+        pieces.push(BracePiece::Lit(lit));
+    }
+    pieces
+}
+
+/// `{N..M}` / `{N..M..S}` with integer ends.
+fn is_numeric_sequence(inner: &str) -> bool {
+    let ends: Vec<&str> = inner.split("..").collect();
+    (ends.len() == 2 || ends.len() == 3)
+        && ends[0].parse::<i64>().is_ok()
+        && ends[1].parse::<i64>().is_ok()
+}
+
+/// Is the text before the group (`pieces` then `lit`, earlier groups at their
+/// first alternative) an absolute path's `/` plus part of its first component?
+fn in_top_component(pieces: &[BracePiece], lit: &str) -> bool {
+    let mut before = String::new();
+    for p in pieces {
+        match p {
+            BracePiece::Lit(s) => before.push_str(s),
+            BracePiece::Group(g) => before.push_str(g.first().map_or("", String::as_str)),
+        }
+    }
+    before.push_str(lit);
+    before
+        .strip_prefix('/')
+        .is_some_and(|rest| !rest.contains('/'))
+}
+
+/// The index of the `}` closing the `{` at `chars[open]`, skipping escapes.
+fn matching_brace(chars: &[char], open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut i = open;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 1,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The alternatives worth judging for the group body `inner` (between `{`
+/// and `}`), or `None` when it is not a group (one alternative, no sequence).
+fn reduced_group_alternatives(inner: &str) -> Option<Vec<String>> {
+    let chars: Vec<char> = inner.chars().collect();
+    let mut parts: Vec<String> = vec![String::new()];
+    let (mut depth, mut i) = (0usize, 0);
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => {
+                if let Some(last) = parts.last_mut() {
+                    last.push('\\');
+                    if let Some(&n) = chars.get(i + 1) {
+                        last.push(n);
+                    }
+                }
+                i += 2;
+                continue;
+            }
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(String::new());
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
+        if let Some(last) = parts.last_mut() {
+            last.push(chars[i]);
+        }
+        i += 1;
+    }
+    if parts.len() > 1 {
+        let mut alts: Vec<String> = Vec::new();
+        for part in parts {
+            let reduced = reduced_brace_words(&part).unwrap_or_else(|| vec![part]);
+            for r in reduced {
+                if !alts.contains(&r) {
+                    alts.push(r);
+                }
+            }
+        }
+        return Some(alts);
+    }
+    let ends: Vec<&str> = inner.split("..").collect();
+    if ends.len() != 2 && ends.len() != 3 {
+        return None;
+    }
+    if ends[0].parse::<i64>().is_ok() && ends[1].parse::<i64>().is_ok() {
+        let mut alts = vec![ends[0].to_string()];
+        if ends[1] != ends[0] {
+            alts.push(ends[1].to_string());
+        }
+        return Some(alts);
+    }
+    // An alphabetic sequence is at most 58 letters; one that is not read as
+    // such is not a group (the shell does not expand it either).
+    sequence_items(inner).ok().flatten()
 }
 
 fn redirect_target_candidates_one(
@@ -1148,4 +1408,40 @@ pub(super) fn is_angle_placeholder_close(bytes: &[u8], gt: usize) -> bool {
     }
     // Require ≥1 identifier char between the `<` and the `>`.
     k < gt && k > 0 && bytes[k - 1] == b'<'
+}
+
+#[cfg(test)]
+mod brace_reduce_tests {
+    use super::reduced_brace_words;
+
+    #[test]
+    fn a_comma_group_keeps_every_alternative_in_its_position() {
+        let w = reduced_brace_words("/{etc,x}/{1..100}").unwrap();
+        assert!(w.contains(&"/etc/1".to_string()) && w.contains(&"/x/1".to_string()));
+        assert!(w.len() <= 4);
+    }
+
+    #[test]
+    fn a_numeric_run_is_two_ends_and_never_empty_below_the_top_component() {
+        let w = reduced_brace_words("~/work/{1..100}.txt").unwrap();
+        assert_eq!(w, ["~/work/1.txt", "~/work/100.txt"]);
+    }
+
+    #[test]
+    fn a_numeric_run_in_the_top_component_may_also_be_empty() {
+        let w = reduced_brace_words("/{1..100}etc/x").unwrap();
+        assert!(w.contains(&"/etc/x".to_string()));
+    }
+
+    #[test]
+    fn a_large_product_is_judged_per_group_not_dropped() {
+        let w = reduced_brace_words("/{etc,x}/{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}").unwrap();
+        assert!(w.iter().any(|s| s.starts_with("/etc/")));
+        assert!(w.len() < 20);
+    }
+
+    #[test]
+    fn a_word_without_a_group_is_not_read() {
+        assert!(reduced_brace_words("${HOME}/x").is_none());
+    }
 }

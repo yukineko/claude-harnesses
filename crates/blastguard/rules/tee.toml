@@ -8,7 +8,7 @@
 #                    指さない (既存分類器の確定結果)。true のとき classes は空
 #   tee.no_targets   ファイルオペランドが無い
 #   tee.classes      ターゲット分類の和集合:
-#                    protected / system / system_ask / command_config(追記のみ) /
+#                    protected / system / system_ask / command_config /
 #                    existing, glob_placed, glob_unplaced(非追記のみ)
 #
 # 旧実装の順序は「known_allow -> protected -> system -> 追記 -> 切り詰め」。deny 優先の
@@ -36,6 +36,11 @@ reason   = "tee target is inside the main checkout; from a linked worktree the m
 tool = "tee"
 "tee.known_allow" = false
 "tee.classes_any" = ["main_tree"]
+# A main-tree target that is also command-running config is judged by the
+# command-config rules (kept by the mission as Protected); this Main rule's
+# Deny is dropped by the mission unless `.git` is touched, so matching it
+# first would hide the config refusal (backlog 4c9b5b32 item 2).
+"tee.classes_not" = ["command_config"]
 
 # 追記なしの tee は対象を切り詰めて上書きする。存在する対象は害ではない (ユーザー裁定
 # 2026-12-08、policy §1) が、存在の有無を確定できない対象 (または glob が置けて
@@ -92,6 +97,18 @@ reason   = "tee -a appends to command-running configuration (a hook wiring file,
 [rule.match]
 tool = "tee"
 "tee.append" = true
+"tee.known_allow" = false
+"tee.classes_any" = ["command_config"]
+
+# 切り詰め (上書き) 先が command-running configuration か、置けない (backlog 4c9b5b32 item 2:
+# main checkout の hooks/hooks.json への `tee` が Allow だった。`>` / `>>` / `tee -a` と揃える)。
+[[rule]]
+id       = "tee-truncate-command-config"
+decision = "ask"
+reason   = "tee overwrites command-running configuration (a hook wiring file, a plugin hook, a gate script) or a target that cannot be placed and so may name it; the written content replaces a hook entry or a gate command, so blastguard cannot tell whether this strengthens or disarms it and refuses to guess"
+[rule.match]
+tool = "tee"
+"tee.append" = false
 "tee.known_allow" = false
 "tee.classes_any" = ["command_config"]
 

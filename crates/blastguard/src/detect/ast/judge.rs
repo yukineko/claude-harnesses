@@ -588,6 +588,41 @@ pub(crate) fn names_command_running_config(target: &Value, cwd: &Value, ctx: &Pa
     })
 }
 
+/// [`names_command_running_config`] for a TRUNCATING writer whose unplaceable
+/// targets another fact already refuses (`tee` without `-a`: a target whose
+/// existence cannot be determined is the `existing` class, Deny). Only a
+/// DETERMINED placement is judged here — the placed value and, when it is
+/// known, its physical landing, with the same own-checkout lift — and an
+/// undetermined placement or landing is `false` instead of `true`, so a new
+/// file spelled with `..` (`{T}/sub/../sub/f.txt`) is not read as config.
+/// Backlog 4c9b5b32 item 2 (`tee {P}/hooks/hooks.json` from a linked worktree
+/// was Allow; before it, truncation had no config check at all).
+pub(crate) fn names_command_running_config_if_placed(
+    target: &Value,
+    cwd: &Value,
+    ctx: &PathCtx,
+) -> bool {
+    use crate::detect::protected_call as protected;
+    use harness_core::verdict::Determination;
+
+    let Ok(path) = place(target, cwd, ctx) else {
+        return false;
+    };
+    let landing = match protected::physical_landing(&path, None) {
+        Some(Determination::Known(real)) => Some(real),
+        Some(Determination::Undetermined(_)) | None => None,
+    };
+    std::iter::once(path.as_str())
+        .chain(landing.as_deref())
+        .any(|p| {
+            if in_own_checkout(p, ctx.scope) {
+                own_checkout_spelling_names_config(p, ctx)
+            } else {
+                spelling_names_command_running_config(p, ctx)
+            }
+        })
+}
+
 /// True when the absolute spelling `p` is strictly inside a linked worktree
 /// checkout ([`SafeRoots::classify_worktree_checkout_value`] `Inside`) that
 /// is the session's own: the session cwd is that checkout or inside it, or

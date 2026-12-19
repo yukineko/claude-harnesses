@@ -117,8 +117,8 @@ pub(super) use eval::with_hook_dir;
 /// legacy `tee` arm's append check (`detect/tee.rs`), which also judges a
 /// relative spelling with no known base lexically.
 pub(super) use judge::{
-    classify, names_command_running_config, spelling_names_command_running_config, Effect,
-    PathClass, PathCtx,
+    classify, names_command_running_config, names_command_running_config_if_placed,
+    spelling_names_command_running_config, Effect, PathClass, PathCtx,
 };
 
 use std::ops::Range;

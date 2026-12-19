@@ -11,8 +11,8 @@
 
 use super::ast::targets::tied_b1_targets;
 use super::ast::{
-    classify, names_command_running_config, spelling_names_command_running_config, Effect,
-    PathClass, PathCtx, Value,
+    classify, names_command_running_config, names_command_running_config_if_placed,
+    spelling_names_command_running_config, Effect, PathClass, PathCtx, Value,
 };
 use super::protected_call::system_landing_block;
 use super::rm::has_unquoted_glob;
@@ -236,11 +236,17 @@ fn tee_facts(rest: &[&str], ctx: &Ctx<'_>) -> TeeFacts {
     {
         add(class::MAIN_TREE);
     }
-    if append {
-        if append_command_running_config(rest, &targets, ctx).is_some() {
-            add(class::COMMAND_CONFIG);
-        }
+    // Append and truncate alike (backlog 4c9b5b32 item 2: `tee {P}/hooks/hooks.json`
+    // overwrote the main checkout's hook wiring unseen while `>` / `>>` / `tee -a` refused).
+    let effect = if append {
+        Effect::Append
     } else {
+        Effect::Truncate
+    };
+    if command_running_config_target(rest, &targets, effect, ctx).is_some() {
+        add(class::COMMAND_CONFIG);
+    }
+    if !append {
         for t in &targets {
             // Ruling 2026-12-08: an existing target is not harm in itself (the
             // Edit/Write tools overwrite it unasked; docs/specs/blastguard-policy.md
@@ -369,23 +375,30 @@ fn allow_cell(effect: Effect, target: &Value, cwd: &Value, ctx: &Ctx<'_>) -> boo
     ) && !names_command_running_config(target, cwd, &pctx)
 }
 
-/// The first `tee -a` target that names command-running configuration
-/// ([`names_command_running_config`]), as shown in the reason. The targets
-/// are the AST's tied `tee` Append targets (quote removal, same-line
-/// assignments resolved); when the command is not tied, each legacy operand
-/// is read with one level of quoting removed ([`first_shell_word`]), and a
-/// word with an expansion is `Undetermined` — which the predicate answers
-/// as naming it (fail-closed).
-fn append_command_running_config(
+/// The first `tee` target of `effect` (`-a` Append, else Truncate) that names
+/// command-running configuration ([`names_command_running_config`]), as shown
+/// in the reason. The targets are the AST's tied `tee` targets of that effect
+/// (quote removal, same-line assignments resolved); when the command is not
+/// tied, each legacy operand is read with one level of quoting removed
+/// ([`first_shell_word`]), and a word with an expansion is `Undetermined` —
+/// which the predicate answers as naming it (fail-closed).
+fn command_running_config_target(
     rest: &[&str],
     legacy_targets: &[&str],
+    effect: Effect,
     ctx: &Ctx<'_>,
 ) -> Option<String> {
+    // A truncation's unplaceable target is already refused as `existing`, so it
+    // is judged only where placed ([`names_command_running_config_if_placed`]).
+    let names = |target: &Value, cwd: &Value| match effect {
+        Effect::Append => appends_onto_config(target, cwd, ctx),
+        _ => names_command_running_config_if_placed(target, cwd, &path_ctx(ctx)),
+    };
     if let Some(tied) = tied_b1_targets("tee", rest) {
         return tied
             .iter()
-            .filter(|t| t.effect == Effect::Append)
-            .find(|t| appends_onto_config(&t.target, &t.cwd, ctx))
+            .filter(|t| t.effect == effect)
+            .find(|t| names(&t.target, &t.cwd))
             .map(|t| shown(&t.target));
     }
     let cwd = legacy_cwd(ctx);
@@ -394,7 +407,7 @@ fn append_command_running_config(
             Some(w) if !raw.contains(['$', '`']) => Value::Literal(w),
             _ => Value::Undetermined(format!("`{raw}` is not determined by its text")),
         };
-        appends_onto_config(&value, &cwd, ctx).then(|| (*raw).to_string())
+        names(&value, &cwd).then(|| (*raw).to_string())
     })
 }
 

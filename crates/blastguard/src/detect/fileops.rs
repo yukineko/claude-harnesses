@@ -1169,10 +1169,15 @@ pub(super) fn analyze_perl_in_place(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
 /// toward keeping candidates: BSD's `sed -i '' SCRIPT FILE` takes a separate
 /// suffix argument (the empty word is skipped by `positional_operands`), GNU's
 /// `-i.bak` attaches it, and any doubt about `-e`/`-f` keeps the script judged.
-pub(super) fn analyze_sed(rest: &[&str], depth: usize, ctx: &Ctx<'_>) -> Decision {
+pub(super) fn analyze_sed(
+    rest: &[&str],
+    seg: Option<&str>,
+    depth: usize,
+    ctx: &Ctx<'_>,
+) -> Decision {
     // The `w FILE` command (and `s///w FILE`) writes FILE with or without `-i`
     // (backlog 15adfd9c): a write target judged like a redirect target.
-    for file in super::sed_w::sed_w_targets(rest) {
+    for file in super::sed_w::sed_w_targets(rest, seg) {
         // Review 14b BR-1: the name is judged as the target of `: > FILE`, with
         // every axis the redirect gets (see `sed_w::redirect_verdict`). The checks
         // below stay as a floor: this can only add a verdict.

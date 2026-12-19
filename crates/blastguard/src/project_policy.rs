@@ -336,6 +336,7 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
     let real = views.last().copied().unwrap_or(&c.argv[..]);
     let raws = raw_of(c, real);
     let target_vars = c.write_targets.iter().any(is_undetermined_var)
+        || sed_w_name_is_variable(real, raws)
         || target_words(real, raws).iter().any(|w| {
             is_undetermined_var(w)
                 && !real
@@ -619,6 +620,23 @@ fn is_fresh_temp_operand(w: &WordVal, raw: &str) -> bool {
             && !n.starts_with(|c: char| c.is_ascii_digit())
             && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
     })
+}
+
+/// `sed "w $T" f`: the `w` / `W` command (or `s///w`) names a file, which is a target path
+/// like a redirect's (review 14c F3, section 7 item 2). It is undetermined when the command
+/// has a word the line does not determine AND a `w` file name in the script text holds a
+/// `$` expansion. A wholly undetermined script (`sed "$S" f`) names no `w` file in its text and
+/// is NOT this rule's (it needs a ruling); a variable bound on the line leaves the words
+/// determined, so this stays quiet.
+fn sed_w_name_is_variable(real: &[WordVal], raws: &[String]) -> bool {
+    let Some(name) = real.first().and_then(known).map(basename) else {
+        return false;
+    };
+    if !matches!(name, "sed" | "gsed") || !real.iter().skip(1).any(is_undetermined_var) {
+        return false;
+    }
+    let args: Vec<&str> = raws.iter().skip(1).map(String::as_str).collect();
+    crate::detect::w_names_use_variable(&args)
 }
 
 /// A word with no determined value that is not a glob / brace (those have their own rules).

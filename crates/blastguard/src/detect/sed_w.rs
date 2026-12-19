@@ -19,8 +19,7 @@
 /// `$'w\t/etc/x'` reads as `w<TAB>/etc/x`. A `$'…'` that cannot be decoded keeps
 /// its raw body and sets `undecoded`; the caller then judges every path-like
 /// token after a `w`/`W` ([`loose_targets`]).
-fn lex_words(rest: &[&str], undecoded: &mut bool) -> Vec<String> {
-    let line = rest.join(" ");
+fn lex_words(line: &str, undecoded: &mut bool) -> Vec<String> {
     let mut words: Vec<String> = Vec::new();
     let mut cur = String::new();
     let mut started = false;
@@ -307,6 +306,43 @@ fn fallback_targets(script: &str, out: &mut Vec<String>) {
     }
 }
 
+/// Over-approximate read for a script the walker could not read: for every real line,
+/// skip blanks / `;` / `{` and an address (digits, `$`, `,`, `~`, `+`, `!`, a `/re/` or
+/// `\cREc` regex), and when `w` / `W` follows, the rest of the line is a file name.
+fn line_start_targets(script: &str, out: &mut Vec<String>) {
+    for line in script.split('\n') {
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0;
+        loop {
+            while i < chars.len() && (chars[i].is_whitespace() || matches!(chars[i], ';' | '{')) {
+                i += 1;
+            }
+            match chars.get(i) {
+                Some(c) if c.is_ascii_digit() || matches!(c, '$' | ',' | '~' | '+' | '!') => i += 1,
+                Some('/') => match skip_delimited(&chars, i + 1, '/') {
+                    Some(n) => i = n,
+                    None => break,
+                },
+                Some('\\') => match chars
+                    .get(i + 1)
+                    .and_then(|&d| skip_delimited(&chars, i + 2, d))
+                {
+                    Some(n) => i = n,
+                    None => break,
+                },
+                _ => break,
+            }
+            while matches!(chars.get(i), Some('I' | 'M')) {
+                i += 1;
+            }
+        }
+        if matches!(chars.get(i), Some('w' | 'W')) {
+            let (name, _) = rest_of_line(&chars, i + 1);
+            out.push(name);
+        }
+    }
+}
+
 /// The file candidates a `w` argument may name: the whole rest of the line (what
 /// sed uses) and its first piece before `;`, `}` or whitespace (what a reader of
 /// `w FILE; p` assumes). Both are judged.
@@ -403,11 +439,36 @@ fn loose_targets(text: &str, out: &mut Vec<String>) {
 }
 
 /// Files written by `w`/`W` commands in the scripts of one `sed` invocation.
-pub(super) fn sed_w_targets(rest: &[&str]) -> Vec<String> {
+///
+/// `source` is the segment text `rest` was whitespace-split from. The script is read off
+/// it so a quoted script keeps its REAL newlines (review 14c F2): GNU sed ends an `a`/`i`/`c`
+/// text line and an `r` / `w` file name at the newline, and the whitespace re-join turned
+/// every newline into a space, so `a text<NL>w /etc/x` read as one `a` text. When the
+/// tokens are not slices of `source` (or there is none) the newlines are lost and cannot
+/// be recovered; the script is then not trusted to have been read (fail closed: every
+/// path-like token after any `w`/`W` is judged, as for an undecodable script).
+pub(super) fn sed_w_targets(rest: &[&str], source: Option<&str>) -> Vec<String> {
+    targets(rest, source, true)
+}
+
+/// Does a `w` / `W` file name of the sed words `raws` (quotes still attached, as the
+/// policy's raw word text has them) hold a `$` expansion or a backtick? Such a name is a
+/// target path whose value the line does not give (review 14c F3; policy section 7 item
+/// 2). The caller decides whether the variable is bound on the line.
+pub(crate) fn w_names_use_variable(raws: &[&str]) -> bool {
+    targets(raws, None, false)
+        .iter()
+        .any(|n| n.contains(['$', '`']))
+}
+
+fn targets(rest: &[&str], source: Option<&str>, fail_closed_on_loss: bool) -> Vec<String> {
+    let faithful = super::payload::faithful_tail(source, rest, 0);
+    let lost = faithful.is_none() && super::payload::word_separators_lost(source, rest, 0);
+    let line = faithful.map_or_else(|| rest.join(" "), str::to_string);
     let mut undecoded = false;
-    let words = lex_words(rest, &mut undecoded);
+    let words = lex_words(&line, &mut undecoded);
     let mut out = Vec::new();
-    if undecoded {
+    if undecoded || (lost && fail_closed_on_loss) {
         // Fail closed: the script text could not be read, so every path-like
         // token after any `w`/`W` anywhere is a candidate target.
         for w in &words {
@@ -418,6 +479,9 @@ pub(super) fn sed_w_targets(rest: &[&str]) -> Vec<String> {
         let mut names = Vec::new();
         if walk_script(&script, &mut names).is_none() {
             fallback_targets(&script, &mut names);
+            // The walker could not tell where the commands are: any line that
+            // starts with an optional address and then `w` / `W` is one.
+            line_start_targets(&script, &mut names);
         }
         for n in &names {
             name_candidates(n, &mut out);
@@ -430,8 +494,14 @@ pub(super) fn sed_w_targets(rest: &[&str]) -> Vec<String> {
 mod tests {
     use super::sed_w_targets;
 
+    /// The legacy reading of whitespace-split words: no source text, no loss rule.
     fn t(args: &[&str]) -> Vec<String> {
-        sed_w_targets(args)
+        super::targets(args, None, false)
+    }
+
+    /// Reading off a source segment, as the hook does.
+    fn tin(source: &str, args: &[&str]) -> Vec<String> {
+        sed_w_targets(args, Some(source))
     }
 
     #[test]
@@ -467,5 +537,46 @@ mod tests {
     fn undecodable_ansi_c_judges_every_path_after_a_w() {
         // `\xZZ` has no hex digits: the script cannot be decoded.
         assert!(t(&["$'p\\xZZ;w", "/etc/x'", "f"]).contains(&"/etc/x".to_string()));
+    }
+
+    /// The tokens as the hook has them: slices of the segment text.
+    fn from_source(source: &str) -> Vec<String> {
+        let toks: Vec<&str> = source.split_whitespace().collect();
+        tin(source, &toks)
+    }
+
+    #[test]
+    fn a_w_on_the_line_after_a_text_or_r_line_is_a_command() {
+        // review 14c F2: the newline was lost, so the w read as part of the text.
+        assert_eq!(from_source("'a text\nw /etc/x' f"), ["/etc/x"]);
+        assert_eq!(from_source("'a\\\ntext\nw /etc/x' f"), ["/etc/x"]);
+        assert_eq!(from_source("'i\\\ntext\nw /etc/x' f"), ["/etc/x"]);
+        assert_eq!(from_source("'c\\\ntext\nw /etc/x' f"), ["/etc/x"]);
+        assert_eq!(from_source("'r /dev/null\nw /etc/x' f"), ["/etc/x"]);
+        assert_eq!(from_source("'2,3 w /etc/x' f"), ["/etc/x"]);
+    }
+
+    #[test]
+    fn a_w_inside_a_continued_text_is_still_text() {
+        assert!(from_source("'a text\\\nw /etc/x' f").is_empty());
+        assert!(from_source("'a\\\nw /etc/x' f").is_empty());
+        assert!(from_source("'a w /etc/x' f").is_empty());
+        assert!(from_source("'r other.txt' f").is_empty());
+        assert!(from_source("'a hello' f").is_empty());
+    }
+
+    #[test]
+    fn newlines_that_cannot_be_recovered_fail_closed() {
+        // tokens that are not slices of the source: the re-join lost the newlines.
+        let toks = ["'a", "text", "w", "/etc/x'", "f"];
+        assert!(tin("unrelated text", &toks).contains(&"/etc/x".to_string()));
+        assert!(sed_w_targets(&toks, None).contains(&"/etc/x".to_string()));
+    }
+
+    #[test]
+    fn an_unreadable_script_judges_every_line_that_starts_with_w() {
+        // `s/a/b/Q` cannot be walked; the w line is found by its line start.
+        let got = from_source("'s/a/b/Q\n3!w x.log' f");
+        assert!(got.contains(&"x.log".to_string()), "{got:?}");
     }
 }

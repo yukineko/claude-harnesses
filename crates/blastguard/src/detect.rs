@@ -128,6 +128,7 @@ mod script_file_decide;
 mod secrets;
 pub(crate) mod sed_in_place;
 mod sed_w;
+pub(crate) use sed_w::w_names_use_variable;
 mod shell_stages;
 
 /// Wave 2 B4: the deny reason for a production-mutating command (kubectl / helm /

@@ -116468,3 +116468,143 @@ rev = "f9228522f31401f13779444e32d1705d1e662006"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0be89327"
+title = "blastguard: brace-expanded redirect onto a home shell-init file (> ~/.zshrc{,}) is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Review 14 F1 (2026-12-19), pre-existing. zsh brace expansion + multios writes ~/.zshrc. Also record: >&! / 2>! / &>! are not rewritten to >| (F5). RED: brace_redirect_home_init_failopen_20261219.rs (7bbbb4d2c)."
+created_at = 1797670056
+updated_at = 1797670901
+weight = 0.0
+issue_number = 2189
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2189"
+issue_closed_at = 1797670904
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test brace_redirect_home_init_failopen_20261219"
+rev = "7bbbb4d2c3ba251305e7f026ddca79f4e588a2a3"
+observed_at = 1797670056
+detail = """
+exit 101: v0.2.1721 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.03s
+     Running tests/brace_redirect_home_init_failopen_20261219.rs (target/debug/deps/brace_redirect_home_init_failopen_20261219-ef37f23f5b0f15e6)
+error: test failed, to rerun pass `-p blastguard --test brace_redirect_home_init_failopen_20261219`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test brace_redirect_home_init_failopen_20261219"
+exit = 0
+passed = 10
+rev = "4d4d7d0264d7dc2a9167a261837ae594b066e891"
+observed_at = 1797670888
+output_digest = "sha256:fc97175f21e39d00fab93a3cf2b23efb8f31086a2eb7b50f679d7d8b4fa3b492"
+excerpt = """
+
+running 10 tests
+test brace_tail_append_is_not_allow ... ok
+test brace_middle_append_is_not_allow ... ok
+test brace_tail_redirect_is_not_allow ... ok
+test brace_list_last_component_append_is_not_allow ... ok
+test brace_list_last_component_redirect_is_not_allow ... ok
+test brace_middle_redirect_is_not_allow ... ok
+test brace_empty_suffix_append_is_not_allow ... ok
+test brace_empty_suffix_redirect_is_not_allow ... ok
+test control_brace_work_dir_redirect_is_allow ... ok
+test control_plain_zshrc_redirect_is_not_allow ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.91s
+
+   Compiling blastguard v0.2.1723 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.11s
+     Running tests/brace_redirect_home_init_failopen_20261219.rs (target/debug/deps/brace_redirect_home_init_failopen_20261219-86cf8bba88847396)
+"""
+
+[task.closure.red]
+rev = "e54a3b2775cf72f1839a59e185ce7a38e65059eb"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "15adfd9c"
+title = "blastguard: sed w command writes a system path / shell init / git hook without -i (Allow)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Review 14 F2 (2026-12-19), pre-existing: sed 's/a/b/w /etc/passwd' f, -n '1w ..', -e 'w ..', ';w ..' are Allow; with -i, w ~/.zshrc and w .git/hooks deny but w /etc/passwd does not. Also: the sed e flag runs a command (F3, p2, not in §2; policy owner's call). RED: sed_w_system_path_failopen_20261219.rs (7bbbb4d2c)."
+created_at = 1797670081
+updated_at = 1797670907
+weight = 0.0
+issue_number = 2190
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2190"
+issue_closed_at = 1797670909
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test sed_w_system_path_failopen_20261219"
+rev = "7bbbb4d2c3ba251305e7f026ddca79f4e588a2a3"
+observed_at = 1797670081
+detail = """
+exit 101:  Compiling blastguard v0.2.1721 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/sed_w_system_path_failopen_20261219.rs (target/debug/deps/sed_w_system_path_failopen_20261219-bb1f896bf5d792eb)
+error: test failed, to rerun pass `-p blastguard --test sed_w_system_path_failopen_20261219`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test sed_w_system_path_failopen_20261219"
+exit = 0
+passed = 10
+rev = "4d4d7d0264d7dc2a9167a261837ae594b066e891"
+observed_at = 1797670905
+output_digest = "sha256:660f370a99dda34c9b12d926d9cb6db148351b93a3a9fa999cb766a34ac39fa9"
+excerpt = """
+
+running 10 tests
+test sed_w_etc_sentinel_is_not_allow ... ok
+test sed_n_addr_w_etc_passwd_is_not_allow ... ok
+test sed_s_flag_w_etc_passwd_is_not_allow ... ok
+test sed_semicolon_w_etc_passwd_is_not_allow ... ok
+test sed_e_w_etc_passwd_is_not_allow ... ok
+test sed_i_s_flag_w_etc_passwd_is_not_allow ... ok
+test control_sed_i_w_home_zshrc_is_not_allow ... ok
+test control_sed_i_w_git_hook_is_not_allow ... ok
+test sed_w_git_hook_without_i_is_not_allow ... ok
+test sed_w_home_zshrc_without_i_is_not_allow ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
+
+   Compiling blastguard v0.2.1723 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running tests/sed_w_system_path_failopen_20261219.rs (target/debug/deps/sed_w_system_path_failopen_20261219-14351674041ca8c2)
+"""
+
+[task.closure.red]
+rev = "e54a3b2775cf72f1839a59e185ce7a38e65059eb"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

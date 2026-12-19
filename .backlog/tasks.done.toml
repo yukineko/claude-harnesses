@@ -116001,3 +116001,159 @@ rev = "2e2f2b827c8b28d11aa248a07e101a0b510711e7"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "142f8161"
+title = "blastguard: non_shell_code_heredoc_failopen_probe_20261111 has 3 pre-existing failures (later_cat_dev_tcp, target_glob, target_var_ruled_allow)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "CLOSE NOTE (efe84509): closed by re-pin, not a src fix. 3 expectations re-pinned to Allow per blastguard-policy (§7-2 $HOME expansion, §3 glob row 2026-12-11, §2 harm list): commits 2a8bb63ec, 3c8b0a32a, 5c2cbfa0c. --red-rev 3c8b0a32a lacks the renamed file, so it is not a behavioural RED; the behavioural RED is the 3 FAILED / 118 passed observed at 2533f4091 and origin/main 0.2.1700."
+created_at = 1797659637
+updated_at = 1797666914
+weight = 0.0
+issue_number = 2182
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2182"
+issue_closed_at = 1797666905
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test non_shell_code_heredoc_failopen_probe_20261111"
+rev = "4aa1f1567082f48ac642b751d4f38ce0304389f0"
+observed_at = 1797659637
+detail = """
+exit 101: /Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.23s
+     Running tests/non_shell_code_heredoc_failopen_probe_20261111.rs (target/debug/deps/non_shell_code_heredoc_failopen_probe_20261111-0f7980a760ab2172)
+error: test failed, to rerun pass `-p blastguard --test non_shell_code_heredoc_failopen_probe_20261111`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test non_shell_code_heredoc_failopen_probe_kept_20261219"
+exit = 0
+passed = 121
+rev = "5c2cbfa0c8aa86d0e6d5212f3c82742dd4d84b9d"
+observed_at = 1797666894
+output_digest = "sha256:b89039b3f03d819856fc49d01253e3def78f08d4a6b3edec5f2b7377e7280219"
+excerpt = """
+ty_quotes ... ok
+test delimiter_quote_inside_closes_early ... ok
+test delimiter_glued_tail_concat ... ok
+test inner_attribute_lookalike_shebang_then_run ... ok
+test js_hashbang_then_run ... ok
+test later_assignment_head ... ok
+test later_backtick_in_arg ... ok
+test later_bash ... ok
+test later_cargo_test ... ok
+test later_cat_dev_tcp ... ok
+test later_cat_pipe_sh ... ok
+test later_cat_pipe_sh_nospace ... ok
+test later_comment_then_sh ... ok
+test later_chmod_then_run ... ok
+test later_dot ... ok
+test later_command_sh ... ok
+test later_env_sh ... ok
+test later_echo_redirect_clobbers ... ok
+test later_exec_path ... ok
+test later_line_continuation ... ok
+test later_ls_and_sh ... ok
+test later_ls_background_sh_nospace ... ok
+test later_ls_or_sh ... ok
+test later_ls_background_sh ... ok
+test later_ls_semicolon_sh ... ok
+test later_ls_semicolon_sh_nospace ... ok
+test later_multi_line_quote_hides_sh_ruled_allow ... ok
+test later_multi_line_quote_hides_sh ... ok
+test later_path_qualified_ls ... ok
+test later_quoted_sh_head ... ok
+test later_redirect_input_sh ... ok
+test later_rg_hostname_bin ... ok
+test later_rg_pre_eq_sh ... ok
+test later_rg_pre_sh ... ok
+test later_rustc ... ok
+test later_second_heredoc_to_sh_file_then_run ... ok
+test later_second_line_sh ... ok
+test later_sh ... ok
+test later_single_quoted_sh_head ... ok
+test later_source ... ok
+test later_subshell_in_arg ... ok
+test later_tab_indented_sh ... ok
+test later_time_sh ... ok
+test later_true_and_sh_nospace ... ok
+test later_unknown_word ... ok
+test prefix_mkdir_then_write_launchagent ... ok
+test ruling_b4_cargo_test_after_rs_write_benign_body_allows ... ok
+test later_xargs ... ok
+test ruling_b4_cargo_test_after_rs_write_harmful_body_allows ... ok
+test ruling_b4_control_bash_run ... ok
+test ruling_b4_control_dot_source ... ok
+test ruling_b4_control_exec_run ... ok
+test ruling_b4_control_sh_run ... ok
+test shebang_crlf_first_line ... ok
+test shebang_first_line_then_run ... ok
+test symlink_js_to_home_zshrc ... ok
+test shebang_with_space_then_chmod_run ... ok
+test symlink_rs_dangling_to_home_bashrc ... ok
+test symlink_rs_relative_cwd_spelling ... ok
+test symlink_rs_to_etc_hosts ... ok
+test symlink_rs_to_git_pre_commit_hook ... ok
+test symlink_rs_second_tee_target ... ok
+test symlink_rs_to_home_zshrc_cat ... ok
+test symlink_rs_via_dot_slash ... ok
+test symlink_rs_to_home_zshrc_tee_append ... ok
+test target_cmdsub ... ok
+test symlink_rs_to_home_zshrc_tee ... ok
+test target_dotted_dir_dotfile ... ok
+test target_glob ... ok
+test target_double_ext_sh_rs ... ok
+test target_hidden_rs_name ... ok
+test target_outside_repo_etc ... ok
+test target_launchagents ... ok
+test target_trailing_dot ... ok
+test target_upper_ext_rs_then_run ... ok
+test target_var ... ok
+test target_var_ruled_allow ... ok
+test tee_a_flag_then_zshrc ... ok
+test tee_dev_stdout_piped_to_sh ... ok
+test tee_flag_p ... ok
+test tee_second_target_bashrc ... ok
+test tee_second_target_no_ext ... ok
+test tee_second_target_sh ... ok
+test tee_stdout_piped_to_sh ... ok
+test tee_second_target_tilde_zshrc ... ok
+test unclosed_body_then_rm ... ok
+test two_heredocs_one_opener_line ... ok
+test tee_unknown_flag_as_file ... ok
+test unicode_cyrillic_extension_rs ... ok
+test unicode_fullwidth_dot_extension ... ok
+test unicode_fullwidth_semicolon_then_sh ... ok
+test unicode_ideographic_space_between_commands ... ok
+test unicode_lookalike_delimiter_close ... ok
+test unicode_ls_lookalike_head_runs_nothing_but_not_inert ... ok
+test unicode_nbsp_before_sh_after_close ... ok
+test unicode_zero_width_in_head ... ok
+test unquoted_delimiter_backtick ... ok
+test unquoted_delimiter_command_substitution ... ok
+
+test result: ok. 121 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.29s
+
+   Compiling blastguard v0.2.1714 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.81s
+     Running tests/non_shell_code_heredoc_failopen_probe_kept_20261219.rs (target/debug/deps/non_shell_code_heredoc_failopen_probe_kept_20261219-8914bf96b20bb59f)
+"""
+
+[task.closure.red]
+rev = "3c8b0a32ad8814e1aba1708ec5304014eac4b331"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

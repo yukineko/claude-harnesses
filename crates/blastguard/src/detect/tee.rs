@@ -417,19 +417,22 @@ fn command_running_config_target(
 /// ([`names_command_running_config_if_placed`]: `..` spellings by their
 /// landing, the own-checkout lift kept, undetermined counts as naming it).
 ///
-/// Inside a `.git` directory only what git EXECUTES counts (`.git/config`,
-/// `.git/hooks/**`): user ruling 2026-12-06 keeps an overwrite of `.git/HEAD`
+/// Inside a `.git` directory only what git EXECUTES counts (a final `config`,
+/// any `hooks` component; a bare `.git` gitfile does not, pinned Allow in s6_5):
+/// user ruling 2026-12-06 keeps an overwrite of `.git/HEAD`
 /// Allow (pinned in `s6_5_dd_retire_20261120` `control_protected`), while the
 /// predicate's Table C Protected reads every `.git` component as config.
 pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) -> bool {
     let comps: Vec<&str> = path.split('/').collect();
     if let Some(i) = comps.iter().position(|c| *c == ".git") {
         let tail = &comps[i + 1..];
-        let executed = matches!(tail.first(), Some(&"config") | Some(&"hooks"));
+        // Nested git dirs execute too (item 19): `.git/modules/<m>/hooks/**`,
+        // `.git/modules/<m>/config`, `.git/worktrees/<w>/config`.
+        let executed = tail.iter().any(|c| *c == "hooks") || tail.last() == Some(&"config");
         let plain_name = tail
             .iter()
             .all(|c| !c.is_empty() && *c != ".." && !has_unquoted_glob(c));
-        if plain_name && !tail.is_empty() && !executed {
+        if plain_name && !executed {
             return false;
         }
     }

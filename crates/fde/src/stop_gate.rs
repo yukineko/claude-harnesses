@@ -327,6 +327,16 @@ pub fn evaluate(
 ///   P-report block and never turns a P-report block into an allow.
 /// * P-driver allow messages (stale registration, claimed elsewhere, circuit
 ///   trip, empty queue) are appended as a `systemMessage` when nothing blocks.
+/// The P-driver outcome after the stop's own context (user ruling 2026-12-20:
+/// 「明示的にとめてもらわない限りとまらなくていい」): an explicit user stop in the
+/// transcript (`user_stop`) and running background tasks (`background`, whose
+/// completion notification resumes the session) are the only ways a P-driver
+/// `Block` becomes an allow. STUB: returns `driver` unchanged.
+pub fn driver_with_stop_context(driver: Driver, user_stop: bool, background: usize) -> Driver {
+    let _ = (user_stop, background);
+    driver
+}
+
 pub fn combine(report: Outcome, driver: Driver) -> Outcome {
     let (d_block, d_msg) = match driver {
         Driver::Block(r) => (Some(r), None),
@@ -514,6 +524,7 @@ pub fn run() -> ! {
         // Piece 4: P-driver runs on every stop (also when P-report could not be
         // evaluated), and the two are combined (D-1).
         let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
+        let driver = driver_with_stop_context(driver, user_stop, background);
         let driver_unchecked = matches!(driver, Driver::Undetermined(_));
         let outcome = combine(outcome, driver);
         // P-branch (2026-12-15 "stop only at the goal"): a session that owns a

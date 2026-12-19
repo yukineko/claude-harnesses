@@ -28,13 +28,16 @@ Update 2026-12-20 (later): items 7 and 8 are FIXED in blastguard 0.2.1736 (RED 8
 11. (review of 0.2.1736, F3, pre-existing, p2) a glob after cd into a symlink to HOME is still Allow on base and new: `cd homelnk && tee .zsh*`, `cd homelnk && touch .z*`, `tee homelnk/.zsh*` (literal `tee homelnk/.zshrc` is Deny). The cwd after cd is lexical; symlinks are not resolved. Needs RED by a separate author + fix.
 Update 2026-12-20 (later 2): item 2 FIXED in blastguard 0.2.1738 (RED c16049218 by a separate agent, fix 1ff5bc38d): tee truncation onto command-running config is now judged (rule tee-truncate-command-config); tee-main-tree no longer shadows the config rule. Relative own-worktree `tee -a hooks/hooks.json` is Allow by the 2026-11-20 own-worktree lift (the earlier probe's Deny was a fixture artefact).
 12. Pre-existing on main 2389cc0ed: crates/blastguard/tests/s6_6_tee_retire_20261120.rs control_non_literal and own_worktree_config_lift_is_allow fail (measured 2026-12-20 on main and on 0.2.1738 alike). Triage needed: stale pin vs detector regression.
-13. fde stop_intent (0.1.326) review findings left open, p2/p3: F2 `、` ends a sentence, so 「bash が終了して、エラーになる」「hookが止めて、それが原因で失敗した」「このループは止めて」 still read as a stop; F3 prose/prefix negation ("the hook should halt.", "I never said please stop.", 「もし問題があれば止めて」); F4 plain requests missed (restrictive side): 「止めてほしい」「止めといて」「止めてー」「stop!」「ストップ」「やめよう」. Belongs to fde, not blastguard; file separately with a RED when picked up."""
+13. fde stop_intent (0.1.326) review findings left open, p2/p3: F2 `、` ends a sentence, so 「bash が終了して、エラーになる」「hookが止めて、それが原因で失敗した」「このループは止めて」 still read as a stop; F3 prose/prefix negation ("the hook should halt.", "I never said please stop.", 「もし問題があれば止めて」); F4 plain requests missed (restrictive side): 「止めてほしい」「止めといて」「止めてー」「stop!」「ストップ」「やめよう」. Belongs to fde, not blastguard; file separately with a RED when picked up.
+Update 2026-12-20 (later 3): review F2 (p1, truncating tee onto main config via `..`) FIXED in blastguard 0.2.1740 (RED 40497d021, fix 163a0e370, pushed b4b498164).
+14. Still open, pre-existing p2, RED pinned in crates/blastguard/tests/tee_dotdot_main_config_20261220.rs (3 tests red on main by design): `echo x | xargs tee {P}/hooks/hooks.json`, `dd of={P}/hooks/hooks.json if=/dev/null` (also with `..`), `echo x | tee {P}/hooks/hooks.js*` are Allow.
+15. (review of 0.2.1740, V4, pre-existing p2) truncating `tee {T}/lnkhooks/hooks.json` (scratch symlink to {P}/hooks) is Allow while `tee -a` on it is Deny; truncating `tee {P}/.claude/settings.json` is Allow while `tee -a` on it is Deny. Needs RED + fix."""
 created_at = 1797676908
-updated_at = 1797709634
+updated_at = 1797710693
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 6
+rev = 7
 
 [task.repro]
 outcome = "reproduced"

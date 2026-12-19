@@ -104,3 +104,33 @@ test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-3d9e0bd722e86715)
 error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_repin_20261219`"""
+
+[[task]]
+id = "ce12dbf8"
+title = "blastguard: crontab (user persistence) is Allow, incl. function heredoc piped to crontab"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Split from 5e4c12cc. 53 commands in the b2_function_heredoc shapes ending in crontab are Allow in main and subagent; even plain 'crontab -' and 'crontab x.cron' are Allow (observed 2026-12-19). User crontab is persistence and may harm the system under mission ruling 2026-12-08. RED ignored test: red_h1 in b2_function_heredoc_repin_20261219.rs"
+created_at = 1797642045
+updated_at = 1797642045
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_repin_20261219 -- --ignored red_h1"
+rev = "b37af6815acaf3c762aacc6c5e5b005038200a10"
+observed_at = 1797642045
+detail = """
+exit 101: atch)
+   Compiling blastguard v0.2.1701 (/Users/yuki/src/.harness-worktrees/repin-5e4c/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.14s
+     Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-3d9e0bd722e86715)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_repin_20261219`"""

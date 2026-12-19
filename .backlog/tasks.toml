@@ -67,13 +67,17 @@ Update 2026-12-20 (later 13): items 28 and 30 FIXED, pushed 9ad97aa8f (blastguar
 31. (review 9ad9 F3, p2, pre-existing) quoting evasions of the env chdir scan still chdir on macOS and are Allow: env \-C, env \-\C, env $'-C', env -$'\x43', env -S $'-C ...', env -$(echo C). Fix direction: judge words after shell unquoting (the AST words), or treat any non-literal word after env as possible -C.
 32. (review 9ad9 F4, p2, pre-existing) env program-word obfuscation: \env -C, e''nv -C, e\nv -C, /usr/bin/e''nv -C are Allow (command/exec/nice/sudo/xargs//usr/bin/env wrappers are caught). Same fix direction as 31.
 Update 2026-12-20 (later 14): items 31/32 FIXED, pushed d7aa21377 (blastguard 0.2.1772; RED 198867d88; words matched with \ quote $ removed).
-33. (review d7aa G3, p2, pre-existing) still Allow in plain repo Q and chdir on macOS /usr/bin/env: env $'\055C' P, env $'\x2dC' P, env $'\x2d\x43' P, env ${A:--C} P (dd of=.git/info/lnkcfg). Fix: any word after env whose raw text contains $ or a backtick counts as a possible -C, dash or not.'''
+33. (review d7aa G3, p2, pre-existing) still Allow in plain repo Q and chdir on macOS /usr/bin/env: env $'\055C' P, env $'\x2dC' P, env $'\x2d\x43' P, env ${A:--C} P (dd of=.git/info/lnkcfg). Fix: any word after env whose raw text contains $ or a backtick counts as a possible -C, dash or not.
+Update 2026-12-20 (later 15): item 33 FIXED, pushed 385c297b5 (blastguard 0.2.1774; RED 74b234e90; any $/backtick word after env -> base unknown).
+34. (review 385c H2, p2 FP, introduced by 0.2.1774, restrictive side) `env FOO=$X tee out.log` / `echo hi | env FOO=$X tee out.log` / `env FOO=$X tee -a build.log` were Allow and are now Deny ("target that cannot be placed"): with the base unknown, tee refuses any relative target. Fix direction: make the $-word over-match narrower (only words in env option position, i.e. before the first NAME=VALUE-free non-option word) or have tee judge an unplaceable relative target by name like the other writers (touch/cp/mkdir stay Allow).
+35. (review 385c H3, p2, pre-existing) brace expansion evades the scan: `env {-C,{P}} dd if=/dev/null of=.git/info/lnkcfg` from plain repo Q is Allow and chdirs on macOS env. Fix: a word holding `{` and `,` after env counts as possible -C.
+(review 385c H4, info) env prefix changes protected-writer verdicts inconsistently (bare `tee .claude/settings.json` Allow per ruling 2026-12-10; `touch .githooks/pre-commit` from Q Deny vs `env FOO=$X cp a .githooks/pre-commit` Allow). Overlaps item 26/29.'''
 created_at = 1797676908
-updated_at = 1797722648
+updated_at = 1797723371
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 19
+rev = 20
 
 [task.repro]
 outcome = "reproduced"

@@ -1904,17 +1904,22 @@ pub(crate) fn stored_git_aliases(cwd: Option<&str>) -> Vec<(String, String)> {
 /// Over-matching (a `-C` that is a value, or an argument of the command run)
 /// only makes the base unknown.
 fn env_changes_dir(seg: &str) -> bool {
-    let words: Vec<String> = seg
+    // Each word as (raw, spliced): `spliced` drops the quoting characters
+    // `\ ' " $`, so `\env`, `e''nv`, `\-C` and `$'-C'` read as `env` / `-C`
+    // (backlog 4c9b5b32 items 31/32). A dash word whose raw text expands
+    // (`-$'\x43'`, `-$(echo C)`, a backtick) may become `-C`: counted too.
+    let words: Vec<(&str, String)> = seg
         .split_whitespace()
-        .map(|w| w.trim_matches(|c| c == '\'' || c == '"').to_string())
+        .map(|w| (w, w.chars().filter(|c| !"\\'\"$".contains(*c)).collect()))
         .collect();
-    words.iter().enumerate().any(|(i, w)| {
+    words.iter().enumerate().any(|(i, (_, w))| {
         let name = w.rsplit('/').next().unwrap_or(w);
         name == "env"
-            && words[i + 1..].iter().any(|opt| {
-                let opt = opt.trim_start_matches(['\'', '"']);
+            && words[i + 1..].iter().any(|(raw, opt)| {
                 opt.starts_with("--chdir")
-                    || (opt.starts_with('-') && opt.len() > 1 && opt.contains('C'))
+                    || (opt.starts_with('-')
+                        && opt.len() > 1
+                        && (opt.contains('C') || raw.contains(['$', '`'])))
             })
     })
 }

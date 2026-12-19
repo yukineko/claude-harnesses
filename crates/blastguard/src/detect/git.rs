@@ -1238,10 +1238,10 @@ fn git_state_probe_words(
 ) -> Probe {
     // Backlog fb338793: exec-capable shapes never reach the per-subcommand
     // arms (and so never the `_ => Allow` at the end). See `git_exec_ban`.
+    if credential_config::config_line_stops(rest) {
+        return Probe::seen(Seen::new(sc::CREDENTIAL_CONFIG)); // cd8e9b98, 564ec877
+    }
     if let Some(ban) = git_exec_ban(rest) {
-        if credential_config::config_line_stops(rest) {
-            return Probe::seen(Seen::new(sc::CREDENTIAL_CONFIG)); // cd8e9b98
-        }
         return Probe::seen(Seen::new(sc::EXEC_BAN).what(ban.lead));
     }
     let idx = match git_subcommand_index(rest) {

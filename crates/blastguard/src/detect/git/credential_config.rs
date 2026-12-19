@@ -66,9 +66,20 @@ pub(super) fn config_line_stops(rest: &[&str]) -> bool {
     let Some(i) = super::git_subcommand_index(rest) else {
         return false;
     };
+    // 564ec877 (user ruling 2026-12-19 「止める」): a global `-c
+    // credential[.<url>].helper=<any value>` swaps the helper for this git
+    // call, bypassing the push-grant helper, whatever the subcommand.
+    let inline_helper = super::git_global_config_assignments(&rest[..i])
+        .iter()
+        .any(|a| {
+            let key = a.split('=').next().unwrap_or("").trim();
+            let key = key.to_ascii_lowercase();
+            key.starts_with("credential.") && key.ends_with("helper")
+        });
     let args = &rest[i + 1..];
-    super::normalized_command(rest[i]) == "config"
-        && stops_credential_config(args, super::config_argv_is_read(args))
+    inline_helper
+        || (super::normalized_command(rest[i]) == "config"
+            && stops_credential_config(args, super::config_argv_is_read(args)))
 }
 
 /// ebb70da7: git's option parser accepts any unique prefix of a long option

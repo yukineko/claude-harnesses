@@ -156,8 +156,10 @@ helper を人間の global config に置いていた。**今は helper が repo-
     **repo-local の set は閉じた**（ユーザー裁定 2026-12-19「repo-local の set を全部止める」、backlog `cd8e9b98`、blastguard 0.2.1697）:
     `--global` / `--system` の付かない `git config` による `credential.*helper` の書き込みは、値に関わらず `git-credential-config-deny` が拒否する
     （exec-ban に当たる値でも、credential rule が先に判定する）。`backlog_20261219_credential_helper_set_local.rs` は 12 passed（2026-12-19 観測）。
-    **残る穴**: `git -c credential.helper=...`（その 1 回の git 呼び出しだけ helper を差し替える。裁定の対象外で未決）と、
-    `git config --global credential.helper '!evil'`（global の set は 2026-11-07 の known-safe 裁定の側。mission filter で allow）。この 2 経路は保証に数えない。
+    `git -c credential[.<url>].helper=<任意の値>`（その 1 回の git 呼び出しだけ helper を差し替える）も、ユーザー裁定 2026-12-19「止める」
+    （backlog `564ec877`、blastguard 0.2.1700）で値・subcommand に関わらず拒否する。`backlog_20261219_git_c_credential_helper.rs` は 9 passed（2026-12-19 観測）。
+    **残る穴**: `git config --global credential.helper '!evil'`（global の set は 2026-11-07 の known-safe 裁定の側。mission filter で allow）、
+    および `--config-env`・`GIT_CONFIG_*` 環境変数による注入（未テスト）。これらは保証に数えない。
   - **閉じた穴（backlog `72e50cf1` → `39e48b05`、`bf9741d0`、`ebb70da7`）**: `git config --local --unset(-all) credential.<url>.helper`・
     `--remove-section credential.<url>`・セクション名だけの `--remove-section credential`・`--edit`・`--replace-all` での空値の設定、
     および git が受け付ける長オプションの省略形（`--unset-a`・`--remove-sec` など）は、`crates/blastguard/src/detect/git/credential_config.rs`

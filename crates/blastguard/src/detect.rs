@@ -125,6 +125,7 @@ mod readings;
 mod readonly;
 mod script_file_decide;
 mod secrets;
+pub(crate) mod sed_in_place;
 mod shell_stages;
 
 /// Wave 2 B4: the deny reason for a production-mutating command (kubectl / helm /

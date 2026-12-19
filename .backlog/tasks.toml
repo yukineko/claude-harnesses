@@ -72,34 +72,3 @@ exit 101:   Compiling fde v0.1.311 (/Users/yuki/src/.harness-worktrees/session-e
     Finished `test` profile [unoptimized + debuginfo] target(s) in 5.36s
      Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-87529551e6b0b3bf)
 error: test failed, to rerun pass `-p fde --test backlog_20261216_intake_done_cwd_is_target`"""
-
-[[task]]
-id = "564ec877"
-title = "blastguard: git -c credential.helper=... (per-invocation helper override) is Allow; user ruling 2026-12-19 says stop it"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "blastguard",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "Observed: all 5 forms (-c credential.helper=x / '!evil' / empty / credential.<url>.helper / CREDENTIAL.HELPER) return allow. Ruling 2026-12-19: stop (deny or ask) whatever the value. Controls (-c user.name, -c core.pager, config --get, plain push) stay allow. --config-env not tested. Tests: crates/blastguard/tests/backlog_20261219_git_c_credential_helper.rs, commit beafc9902 on branch red-gitc."
-created_at = 1797626369
-updated_at = 1797626369
-weight = 0.0
-issue_number = 2176
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2176"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261219_git_c_credential_helper -- --ignored"
-rev = "beafc9902edec77bb492214d3883a2fc9b8aa81d"
-observed_at = 1797626369
-detail = """
-exit 101: ng blastguard v0.2.1698 (/Users/yuki/src/.harness-worktrees/red-gitc/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.20s
-     Running tests/backlog_20261219_git_c_credential_helper.rs (target/debug/deps/backlog_20261219_git_c_credential_helper-9ede74f3154186de)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261219_git_c_credential_helper`"""

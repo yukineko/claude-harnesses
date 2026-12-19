@@ -115415,3 +115415,72 @@ rev = "dd5361931c31815ff0bde1ac9b976a395679a552"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "564ec877"
+title = "blastguard: git -c credential.helper=... (per-invocation helper override) is Allow; user ruling 2026-12-19 says stop it"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Observed: all 5 forms (-c credential.helper=x / '!evil' / empty / credential.<url>.helper / CREDENTIAL.HELPER) return allow. Ruling 2026-12-19: stop (deny or ask) whatever the value. Controls (-c user.name, -c core.pager, config --get, plain push) stay allow. --config-env not tested. Tests: crates/blastguard/tests/backlog_20261219_git_c_credential_helper.rs, commit beafc9902 on branch red-gitc."
+created_at = 1797626369
+updated_at = 1797641578
+weight = 0.0
+issue_number = 2176
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2176"
+issue_closed_at = 1797641581
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261219_git_c_credential_helper -- --ignored"
+rev = "beafc9902edec77bb492214d3883a2fc9b8aa81d"
+observed_at = 1797626369
+detail = """
+exit 101: ng blastguard v0.2.1698 (/Users/yuki/src/.harness-worktrees/red-gitc/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.20s
+     Running tests/backlog_20261219_git_c_credential_helper.rs (target/debug/deps/backlog_20261219_git_c_credential_helper-9ede74f3154186de)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261219_git_c_credential_helper`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261219_git_c_credential_helper"
+exit = 0
+passed = 9
+rev = "74d01239d4f4810a0352c812ba5038ba7a4c5db9"
+observed_at = 1797641566
+output_digest = "sha256:4de452da9bba930c7698d1f1811bb5517c6ee7b61a2abb509c27282cf2d382a9"
+excerpt = """
+
+running 9 tests
+test ctl_c_unrelated_key_stays_allow ... ok
+test ctl_get_helper_stays_allow ... ok
+test red_c_helper_empty_value ... ok
+test ctl_plain_push_stays_allow ... ok
+test ctl_c_core_pager_stays_allow ... ok
+test red_c_helper_uppercase_key ... ok
+test red_c_helper_value_x ... ok
+test red_c_helper_bang_cmd ... ok
+test red_c_url_scoped_helper ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+
+   Compiling blastguard v0.2.1700 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.26s
+     Running tests/backlog_20261219_git_c_credential_helper.rs (target/debug/deps/backlog_20261219_git_c_credential_helper-8fb530e01cd74259)
+"""
+
+[task.closure.red]
+rev = "9b940ab5e54ecf0aee8ac0d21f3f10e5534eee89"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

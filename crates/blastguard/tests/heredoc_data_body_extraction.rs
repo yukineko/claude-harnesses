@@ -165,7 +165,7 @@ fn bodies_that_may_run_stay_judged() {
 /// change that points at no directory this line writes into re-points no
 /// command to a shell, so a quoted heredoc fed to `cat` stays data (policy
 /// step 3). The written-then-run case (PATH names a landing dir of this line)
-/// stays judged: `non_shell_code_heredoc_failopen_probe_20261111`
+/// stays judged: `non_shell_code_heredoc_failopen_probe_kept_20261219`
 /// `later_assignment_head`.
 #[test]
 fn path_change_without_landing_dir_keeps_bodies_data() {

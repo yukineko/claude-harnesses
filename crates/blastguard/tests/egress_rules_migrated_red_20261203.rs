@@ -26,7 +26,7 @@
 //! verdicts and must stay green through the migration):
 //! `tests/egress_exec_closure.rs`, `tests/high_blast_tier.rs`,
 //! `tests/heredoc_script_failopen_red_20261108.rs`,
-//! `tests/non_shell_code_heredoc_failopen_probe_20261111.rs`,
+//! `tests/non_shell_code_heredoc_failopen_probe_kept_20261219.rs`,
 //! `tests/violation_ledger_context_20261113.rs`, `tests/b2_function_heredoc_adversarial_20261120.rs`,
 //! the `backlog_20261114_*` procsub / here-string / fd-reader files, and
 //! `src/detect/tests.rs` (`invariance_the_pipe_egress_arm_still_asks_when_*`,

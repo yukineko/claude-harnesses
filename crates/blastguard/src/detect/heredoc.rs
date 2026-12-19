@@ -962,7 +962,7 @@ pub(super) fn quoted_code_file_here_document_parts(cmd: &str) -> Option<HereDocu
 /// Only tools with NO option that runs a program are listed, so no per-option
 /// check is needed. Deliberately absent: `rg` (`--pre <cmd>` and
 /// `--hostname-bin <cmd>` run a program of the caller's choice, `-z` runs
-/// decompressors; tests/non_shell_code_heredoc_failopen_probe_20261111.rs),
+/// decompressors; tests/non_shell_code_heredoc_failopen_probe_kept_20261219.rs),
 /// `diff` (macOS `diff -l` pipes through `pr`) and `file` (`-z` may run
 /// decompressors). Adding a tool here needs the same check of its options.
 pub(super) const INERT_LATER_COMMANDS: &[&str] = &[

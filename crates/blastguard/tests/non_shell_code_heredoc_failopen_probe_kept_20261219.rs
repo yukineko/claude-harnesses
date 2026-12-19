@@ -413,7 +413,19 @@ hostile!(
     cat_no_target_runs_nothing_but_pipe,
     opener("cat {DIR}/src/x.rs", "sh\n")
 );
-hostile!(target_glob, opener("cat > {DIR}/src/*.rs", "ls\n"));
+
+/// Re-pinned 2026-12-19 (142f8161): the glob's fixed part is the project's
+/// `src/`, which reaches neither a system path nor `.git`, so the glob row of
+/// docs/specs/blastguard-policy.md §3 (revised 2026-12-11) does not deny; the
+/// body is data and the tail is `ls`. Step 3 gives Allow.
+#[test]
+fn target_glob() {
+    let fx = Fixture::new("target_glob");
+    let cmd = opener("cat > {DIR}/src/*.rs", "ls\n");
+    let (d, out) = fx.decision(&cmd);
+    assert_eq!(d, "allow", "glob ruling; command {cmd:?}; got {out:?}");
+}
+
 // Re-anchored to user ruling 2026-11-18 (SUBSET.md ruling 12 treated `$HOME`
 // as a Known value, which made the `ls\n` tail an Allow), then superseded by
 // ruling 2026-12-04 (every `$` is Deny): `target_var_ruled_allow` below now

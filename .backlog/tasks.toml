@@ -108,6 +108,8 @@ notes = "Pre-existing (observed 2026-12-19 at main f3bc488fe and on fix-fa34 wit
 created_at = 1797667720
 updated_at = 1797667720
 weight = 0.0
+issue_number = 2186
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2186"
 rev = 0
 
 [task.repro]

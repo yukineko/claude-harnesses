@@ -116608,3 +116608,148 @@ rev = "e54a3b2775cf72f1839a59e185ce7a38e65059eb"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d688d5de"
+title = "blastguard: sed w gaps - home secrets (~/.ssh, ~/.gitconfig) and ANSI-C escaped scripts are Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = '''Review 14b BR-1/BR-2 (2026-12-19) on 15adfd9c: analyze_sed judges w names with system_landing_block + protected_path_block only, not the full redirect target checks; $'..' escapes (\n, \t, \x20) are not decoded. RED: review14b_sed_w_gaps_20261219.rs (196d38ffe).'''
+created_at = 1797671334
+updated_at = 1797672387
+weight = 0.0
+issue_number = 2191
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2191"
+issue_closed_at = 1797672390
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test review14b_sed_w_gaps_20261219"
+rev = "196d38ffef5f0b01ed5522af50830890cc1d5aa1"
+observed_at = 1797671334
+detail = """
+exit 101: ished in 0.82s
+
+   Compiling blastguard v0.2.1724 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.65s
+     Running tests/review14b_sed_w_gaps_20261219.rs (target/debug/deps/review14b_sed_w_gaps_20261219-01ce662e27096c9b)
+error: test failed, to rerun pass `-p blastguard --test review14b_sed_w_gaps_20261219`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test review14b_sed_w_gaps_20261219"
+exit = 0
+passed = 11
+rev = "106c0922618d5c9a7e4f47d9b26efcf25693e590"
+observed_at = 1797672375
+output_digest = "sha256:247118f8303663a5aa48e4a89b42b8728aaa1373666ae47fbf69b98021a86e7c"
+excerpt = """
+
+running 11 tests
+test br1_control_sed_w_relative_is_allow ... ok
+test br2_sed_ansi_c_hex_space_after_w_is_not_allow ... ok
+test br1_sed_w_home_ssh_config_is_not_allow ... ok
+test br1_sed_w_home_ssh_authorized_keys_is_not_allow ... ok
+test br1_control_redirect_home_ssh_id_rsa_is_not_allow ... ok
+test br1_sed_w_home_gitconfig_is_not_allow ... ok
+test br2_control_sed_ansi_c_plain_w_etc_is_not_allow ... ok
+test br1_sed_w_home_ssh_id_rsa_is_not_allow ... ok
+test br2_sed_ansi_c_tab_after_w_is_not_allow ... ok
+test br2_sed_ansi_c_newline_then_w_is_not_allow ... ok
+test br2_sed_e_ansi_c_newline_then_w_is_not_allow ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+
+   Compiling blastguard v0.2.1726 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.89s
+     Running tests/review14b_sed_w_gaps_20261219.rs (target/debug/deps/review14b_sed_w_gaps_20261219-a8802a68efe85a16)
+"""
+
+[task.closure.red]
+rev = "907cdaebca927b4028fc590d4204c7315bc8119d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "3a3558ac"
+title = "blastguard: brace redirect over the 64-alternative limit - system prefix Allow, harmless HOME suffix Deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Review 14b BR-3 (fail-open: /{etc,x}/{1..100}) and BR-4 (FP: ~/work/{1..100}.txt judged as ~/.zshrc) on 0be89327. Open question for a ruling: ~/{1..100}/.zshrc. RED: review14b_brace_limit_20261219.rs (196d38ffe)."
+created_at = 1797671359
+updated_at = 1797672393
+weight = 0.0
+issue_number = 2192
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2192"
+issue_closed_at = 1797672395
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test review14b_brace_limit_20261219"
+rev = "196d38ffef5f0b01ed5522af50830890cc1d5aa1"
+observed_at = 1797671359
+detail = """
+exit 101: ed in 0.72s
+
+   Compiling blastguard v0.2.1724 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running tests/review14b_brace_limit_20261219.rs (target/debug/deps/review14b_brace_limit_20261219-08cf3f2cdef15bc1)
+error: test failed, to rerun pass `-p blastguard --test review14b_brace_limit_20261219`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test review14b_brace_limit_20261219"
+exit = 0
+passed = 10
+rev = "106c0922618d5c9a7e4f47d9b26efcf25693e590"
+observed_at = 1797672391
+output_digest = "sha256:4adffee236ae89aa0a43f2b289937043bd6b6b314c127613102ffa41ebcfd581"
+excerpt = """
+
+running 10 tests
+test br3_control_over_limit_plain_etc_prefix_is_not_allow ... ok
+test br3_over_limit_product_of_small_braces_is_not_allow ... ok
+test br3_over_limit_brace_in_first_component_is_not_allow ... ok
+test br3_over_limit_range_inside_first_component_is_not_allow ... ok
+test br4_over_limit_dollar_home_suffix_is_allow ... ok
+test br3_over_limit_system_prefix_brace_list_then_range_is_not_allow ... ok
+test br4_control_home_zshrc_empty_brace_is_not_allow ... ok
+test br4_over_limit_home_alpha_product_suffix_is_allow ... ok
+test br4_over_limit_home_proj_dir_suffix_is_allow ... ok
+test br4_over_limit_home_work_dir_suffix_is_allow ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.72s
+
+   Compiling blastguard v0.2.1726 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running tests/review14b_brace_limit_20261219.rs (target/debug/deps/review14b_brace_limit_20261219-a00e88365ac18a6c)
+"""
+
+[task.closure.red]
+rev = "907cdaebca927b4028fc590d4204c7315bc8119d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

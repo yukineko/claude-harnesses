@@ -1930,9 +1930,13 @@ fn env_changes_dir(seg: &str) -> bool {
                 if short.contains('C') {
                     return true;
                 }
-                // A bundle ending in a value-taking letter with no attached
-                // value (`-u`, `-iu`) takes the next word.
-                value_next = short.ends_with(['u', 'P']);
+                // getopt: the FIRST value-taking letter in a bundle takes the
+                // rest of the bundle as its value (`-uu` = `-u u`); only when
+                // it is the last letter (`-u`, `-iu`) is the next word its
+                // value (review F1 of 0.2.1766: `env -uu -C {P}` hid `-C`).
+                value_next = short
+                    .find(['u', 'P'])
+                    .is_some_and(|at| at + 1 == short.len());
                 continue;
             }
             if opt == "--unset" {

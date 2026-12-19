@@ -42,3 +42,35 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "926433ab"
+title = "blastguard: glob under an in-line dotglob/GLOB_DOTS (setopt glob_dots; tee W/*gitconfig) is looser than its literal dot-name"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Split from a7920556 triage 2026-12-19. dotglob_glob_dotname_failopen_20261120: 'setopt glob_dots; echo x | tee {W}/*gitconfig' Allow while '{W}/.gitconfig' is Deny; bash -O dotglob -c / zsh -o globdots -c pins moved. Policy section 0 step 2 (complex form that may reach a protected path). Also check whether the literal {W}/.gitconfig Deny is still canon (section 2 lists .gitconfig?)."
+created_at = 1797676317
+updated_at = 1797676317
+weight = 0.0
+issue_number = 2196
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2196"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test dotglob_glob_dotname_failopen_20261120"
+rev = "b08118c6f69dfae0d103de318d3c72bb51f7c1e9"
+observed_at = 1797676317
+detail = """
+exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.93s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-7c5dbffad888fac0)
+error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""

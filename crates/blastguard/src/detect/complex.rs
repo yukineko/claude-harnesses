@@ -305,7 +305,16 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
             complex = true;
         }
     }
-    if let Context::Pipeline { pos, .. } = c.context {
+    // A command inside `( ... )` inherits the subshell's stdin, which may be a
+    // pipe (`... | (bash)`); the parse records only the innermost context, so a
+    // bare sink there is read as fed (restrictive; backlog 4c9b5b32 item 37:
+    // `{ printf 'rm -rf /e'; printf tc; } | (bash)` was Allow).
+    let fed_pos = match c.context {
+        Context::Pipeline { pos, .. } => Some(pos),
+        Context::Subshell => Some(1),
+        _ => None,
+    };
+    if let Some(pos) = fed_pos {
         // `env bash` / `sudo -u x sh`: behind a wrapper the sink is the first sink word after it.
         let sink_at = if t.pipe_sinks.iter().any(|s| s == name) || fns.iter().any(|f| f == name) {
             Some(0)

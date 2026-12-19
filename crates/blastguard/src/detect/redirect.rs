@@ -406,6 +406,154 @@ pub(super) fn redirect_target_candidates(
     seg_cwds: &[CwdState],
     raw: String,
 ) -> Vec<String> {
+    // zsh brace-expands a redirect word and (multios) writes EVERY alternative:
+    // `> ~/.zshrc{,}` writes ~/.zshrc. Each alternative is judged exactly as
+    // its literal spelling (backlog 0be89327).
+    match expand_redirect_braces(&raw) {
+        Ok(words) if words.len() == 1 && words[0] == raw => {
+            redirect_target_candidates_one(cmd, seg_idx, seg_cwds, raw)
+        }
+        Ok(words) => words
+            .into_iter()
+            .flat_map(|w| redirect_target_candidates_one(cmd, seg_idx, seg_cwds, w))
+            .collect(),
+        // Not established (past the bound): fail closed when the fixed prefix
+        // is HOME, by judging the target as a home init file.
+        Err(()) if home_prefixed(&raw) => vec![BRACE_UNKNOWN_HOME_STAND_IN.to_string()],
+        Err(()) => redirect_target_candidates_one(cmd, seg_idx, seg_cwds, raw),
+    }
+}
+
+/// Most alternatives one brace redirect target is expanded to.
+const BRACE_TARGET_MAX: usize = 64;
+
+/// Judged in place of a HOME-prefixed brace target whose expansion exceeds
+/// [`BRACE_TARGET_MAX`]: some alternative may be a home shell-init file.
+const BRACE_UNKNOWN_HOME_STAND_IN: &str = "~/.zshrc";
+
+fn home_prefixed(raw: &str) -> bool {
+    let w = raw.trim_start_matches(['"', '\'']);
+    if w == "~" || w.starts_with("~/") || w == "$HOME" || w.starts_with("$HOME/") {
+        return true;
+    }
+    if w.starts_with("${HOME}") {
+        return true;
+    }
+    // The scanner has usually expanded `~` already, to HOME as it spells it
+    // (possibly through a symlink): match the literal and the canonical spelling.
+    let Ok(h) = std::env::var("HOME") else {
+        return false;
+    };
+    if h.is_empty() {
+        return false;
+    }
+    let canon = std::fs::canonicalize(&h)
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_string));
+    w.starts_with(&h) || canon.is_some_and(|c| w.starts_with(&c))
+}
+
+/// The words the shell passes for a redirect word with brace groups: comma
+/// lists (via the segment expander) and `{a..c}` / `{1..3}` sequences, at most
+/// [`BRACE_TARGET_MAX`]. `Err(())`: past the bound.
+fn expand_redirect_braces(raw: &str) -> Result<Vec<String>, ()> {
+    use super::rm::{expand_braces_in_word, BraceWord};
+    if !raw.contains('{') {
+        return Ok(vec![raw.to_string()]);
+    }
+    let words = match expand_braces_in_word(raw) {
+        BraceWord::Unchanged => vec![raw.to_string()],
+        BraceWord::Words(w) => w,
+        BraceWord::TooMany => return Err(()),
+    };
+    let mut out = Vec::new();
+    for w in words {
+        out.extend(expand_sequence_groups(&w)?);
+        if out.len() > BRACE_TARGET_MAX {
+            return Err(());
+        }
+    }
+    Ok(out)
+}
+
+/// `{x..y}` / `{x..y..step}` groups of one word (integers or single ASCII
+/// letters). A `{...}` that is not a sequence group stays as written.
+fn expand_sequence_groups(w: &str) -> Result<Vec<String>, ()> {
+    let mut from = 0;
+    while let Some(off) = w.get(from..).and_then(|s| s.find('{')) {
+        let i = from + off;
+        let Some(close) = w.get(i + 1..).and_then(|s| s.find('}')) else {
+            break;
+        };
+        let j = i + 1 + close;
+        let inner = &w[i + 1..j];
+        if let Some(items) = sequence_items(inner)? {
+            let mut out = Vec::new();
+            for rest in expand_sequence_groups(&w[j + 1..])? {
+                for item in &items {
+                    out.push(format!("{}{}{}", &w[..i], item, rest));
+                    if out.len() > BRACE_TARGET_MAX {
+                        return Err(());
+                    }
+                }
+            }
+            return Ok(out);
+        }
+        from = i + 1;
+    }
+    Ok(vec![w.to_string()])
+}
+
+fn sequence_items(inner: &str) -> Result<Option<Vec<String>>, ()> {
+    let parts: Vec<&str> = inner.split("..").collect();
+    if parts.len() != 2 && parts.len() != 3 {
+        return Ok(None);
+    }
+    let step = match parts.get(2) {
+        None => 1i64,
+        Some(s) => match s.parse::<i64>() {
+            Ok(0) | Err(_) => return Ok(None),
+            Ok(n) => n.abs(),
+        },
+    };
+    let (a, b) = (parts[0], parts[1]);
+    let mut items = Vec::new();
+    if let (Ok(x), Ok(y)) = (a.parse::<i64>(), b.parse::<i64>()) {
+        let dir = if y >= x { 1 } else { -1 };
+        let mut n = x;
+        while (dir > 0 && n <= y) || (dir < 0 && n >= y) {
+            items.push(n.to_string());
+            if items.len() > BRACE_TARGET_MAX {
+                return Err(());
+            }
+            n += dir * step;
+        }
+        return Ok(Some(items));
+    }
+    let (mut ca, mut cb) = (a.chars(), b.chars());
+    if let (Some(x), None, Some(y), None) = (ca.next(), ca.next(), cb.next(), cb.next()) {
+        if x.is_ascii_alphabetic() && y.is_ascii_alphabetic() {
+            let (x, y) = (i64::from(u32::from(x)), i64::from(u32::from(y)));
+            let dir = if y >= x { 1 } else { -1 };
+            let mut n = x;
+            while (dir > 0 && n <= y) || (dir < 0 && n >= y) {
+                if let Some(c) = u32::try_from(n).ok().and_then(char::from_u32) {
+                    items.push(c.to_string());
+                }
+                n += dir * step;
+            }
+            return Ok(Some(items));
+        }
+    }
+    Ok(None)
+}
+
+fn redirect_target_candidates_one(
+    cmd: &str,
+    seg_idx: Option<usize>,
+    seg_cwds: &[CwdState],
+    raw: String,
+) -> Vec<String> {
     let resolved = seg_idx
         .and_then(|seg_idx| resolve_redirect_target_at(cmd, seg_idx, &raw))
         .unwrap_or_else(|| raw.clone());

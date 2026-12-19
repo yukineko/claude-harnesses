@@ -265,61 +265,9 @@ fn xargs_start(argv: &[ast::Word]) -> Option<&ast::Word> {
     None
 }
 
-/// Heads that never read stdin: between a literal feeder and a bare shell they leave the whole
-/// program for the shell.
-const NON_STDIN_READERS: &[&str] = &["true", "false", ":", "echo", "printf", "test", "["];
-
-/// Whether the bare shell `cmds[idx]` reads a program the line spells out: it sits in a compound
-/// command (`if` / `while` body, behind `!` / `time` too) that is the stage after ONE literal
-/// producer (`echo LIT | if ...; then bash; fi`; the AST drops a literal stdin inside a compound,
-/// where the commands share it) and every command
-/// of that stage before it is a [`NON_STDIN_READERS`] head (so none of them consumes a part of
-/// the program, which would change what the shell reads). Anything else -- a producer that is
-/// not one command, a reader or an unknown head in between, a stage that holds a nested
-/// pipeline or substitution (its commands carry another context) -- is `false` (restrictive).
-/// The feeder text is what `embedded_shell` reads and judges.
-fn sink_fed_literal(cmds: &[SimpleCommand], idx: usize, fns: &[String]) -> bool {
-    let Some(c) = cmds.get(idx) else {
-        return false;
-    };
-    // A plain `echo LIT | bash` (a literal stdin, no compound) is deliberately NOT read here:
-    // `tests/file_content_piped_to_shell_twins.rs` pins it as Deny (policy section 0 rule (b)).
-    let Context::Pipeline { pos, len } = c.context else {
-        return false;
-    };
-    if pos == 0 {
-        return false;
-    }
-    let same_stage = |m: &SimpleCommand, p: usize| matches!(m.context, Context::Pipeline { pos: q, len: l } if q == p && l == len);
-    let mut j = idx;
-    while j > 0 && same_stage(&cmds[j - 1], pos) {
-        j -= 1;
-        let m = &cmds[j];
-        let reader_free = m
-            .argv
-            .first()
-            .and_then(lit)
-            .is_some_and(|h| NON_STDIN_READERS.contains(&h) && !fns.iter().any(|f| f == h));
-        if !reader_free {
-            return false;
-        }
-    }
-    // No command of the stage before the shell: the shell is the stage itself (`echo LIT | bash`,
-    // `echo LIT | { bash; }`), which `tests/file_content_piped_to_shell_twins.rs` pins as Deny.
-    if j == idx {
-        return false;
-    }
-    let Some(k) = j.checked_sub(1) else {
-        return false;
-    };
-    same_stage(&cmds[k], pos - 1)
-        && (k == 0 || !same_stage(&cmds[k - 1], pos - 1))
-        && ast::literal_output(&cmds[k]).is_some()
-}
-
 /// `Some(true)` the command is a danger by itself (what runs is not determined), `Some(false)` it
 /// is only a complex form, `None` it is neither.
-fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String], fed: bool) -> Option<bool> {
+fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
     if matches!(c.context, Context::ProcessSubstitution) {
         return Some(false);
     }
@@ -376,13 +324,7 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String], fed: bool) -> Opt
                 None => w.raw.starts_with("<("),
             });
             if !has_script {
-                if !fed {
-                    return Some(true); // a bare sink runs its stdin
-                }
-                // The program on its stdin is a literal the line spells out through the
-                // compound it is piped into (`sink_fed_literal`): the ordinary rules judge that
-                // text, so here it is only a complex form.
-                complex = true;
+                return Some(true); // a bare sink runs its stdin
             }
         }
     }
@@ -495,7 +437,7 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         Analysis::Known(s) => s,
     };
     let mut complex = script.has_function_definition;
-    for (idx, c) in script.commands.iter().enumerate() {
+    for c in &script.commands {
         // `sh -c 'literal'`: the script is a line of its own
         if depth < 3 {
             if let Some(inner) = shell_c_literal(c) {
@@ -504,8 +446,7 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
                 }
             }
         }
-        let fed = !script.has_function_definition && sink_fed_literal(&script.commands, idx, fns);
-        match judge_command(t, c, fns, fed) {
+        match judge_command(t, c, fns) {
             Some(true) => return refuse("実行内容が決まらない"),
             Some(false) => complex = true,
             None => {}

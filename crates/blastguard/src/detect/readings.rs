@@ -148,6 +148,10 @@ pub(super) fn detect_bash_every_reading(c: &str, scope: &SafeRoots) -> Decision 
 }
 
 thread_local! {
+    /// The call-time texts [`every_reading_on_line`] is currently reading
+    /// (outermost first); see backlog af3b6c57.
+    static INLINED_TEXTS: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
     /// `Some(v)` while a Bash detection runs on this thread: `v` is
     /// [`super::payload::determined_output::resolution_fixed`] of the user's
     /// top-level line AND of every derived text [`detect_bash_every_reading`]
@@ -238,6 +242,27 @@ fn every_reading_on_line(c: &str, scope: &SafeRoots) -> Decision {
     // unresolved text and that text gets its own bindings resolved.
     if let ShellLexed::Text(inlined) = function_call_reading(c) {
         if inlined != c {
+            // Backlog af3b6c57: a call inside a command substitution is not
+            // replaced (the definition in the substitution stays), so reading
+            // the inlined text inlines the same call again and the text grows
+            // by one prefix per round, forever (each round refills the budget
+            // below). The inlining is complete in one pass, so a text this very
+            // reading produced is not inlined again: it is judged as it stands
+            // (`judged`), and it is already the call-time reading of the line.
+            let produced_here = INLINED_TEXTS.with(|s| s.borrow().iter().any(|t| t == c));
+            if produced_here {
+                return judged;
+            }
+            INLINED_TEXTS.with(|s| s.borrow_mut().push(inlined.clone()));
+            struct Pop;
+            impl Drop for Pop {
+                fn drop(&mut self) {
+                    INLINED_TEXTS.with(|s| {
+                        s.borrow_mut().pop();
+                    });
+                }
+            }
+            let _pop = Pop;
             ANALYSIS_BUDGET.with(|b| b.set(MAX_ANALYSIS_NODES));
             let at_call = detect_bash_every_reading(&inlined, scope);
             // The call-time reading goes first: it is the one that knows the

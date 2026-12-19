@@ -1,1 +1,30 @@
-task = []
+[[task]]
+id = "142f8161"
+title = "blastguard: non_shell_code_heredoc_failopen_probe_20261111 has 3 pre-existing failures (later_cat_dev_tcp, target_glob, target_var_ruled_allow)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-19 by review 12: identical 3 FAILED / 118 passed on origin/main 0.2.1700 and on 0.2.1710; not touched by 4edcc9cf/d7101a29/af3b6c57. Triage per shape against docs/specs/blastguard-policy.md (stale expectation vs real fail-open), like 5e4c12cc."
+created_at = 1797659637
+updated_at = 1797659637
+weight = 0.0
+issue_number = 2182
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2182"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test non_shell_code_heredoc_failopen_probe_20261111"
+rev = "4aa1f1567082f48ac642b751d4f38ce0304389f0"
+observed_at = 1797659637
+detail = """
+exit 101: /Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.23s
+     Running tests/non_shell_code_heredoc_failopen_probe_20261111.rs (target/debug/deps/non_shell_code_heredoc_failopen_probe_20261111-0f7980a760ab2172)
+error: test failed, to rerun pass `-p blastguard --test non_shell_code_heredoc_failopen_probe_20261111`"""

@@ -46,6 +46,8 @@ notes = "User ruling 2026-12-19: 「じゃあ強制する仕組みにして」 (
 created_at = 1797675778
 updated_at = 1797675778
 weight = 0.0
+issue_number = 2195
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2195"
 rev = 0
 
 [task.repro]

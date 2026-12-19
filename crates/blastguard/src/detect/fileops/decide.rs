@@ -407,6 +407,19 @@ fn dd_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
                     "dd with of= writes raw bytes over a system path",
                 );
             }
+            // Before the protected_* classes below: they have no `dd` rule, so a hit
+            // there is dark (item 19: `.git/worktrees/x/config` stayed Allow).
+            // backlog 4c9b5b32 item 14: `dd of={P}/hooks/hooks.json` from a linked
+            // worktree overwrote the main checkout's hook wiring while `tee` refused.
+            if tee::overwrite_names_command_running_config(op, ctx) {
+                return Stage::word(
+                    class::DD_COMMAND_CONFIG,
+                    format!(
+                        "dd overwrites command-running configuration ({op}) — it controls which \
+hooks or commands run, so blastguard refuses"
+                    ),
+                );
+            }
             if let Some(d) = protected_disarm_deny(ctx, "dd", op) {
                 return Stage::tagged(class::PROTECTED_DISARM_DENY, class::PROTECTED_DISARM_ASK, d);
             }
@@ -424,17 +437,6 @@ fn dd_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
                         "dd overwrites a protected gate/config path ({op}) — it controls which \
 hooks, gates or policies run, so blastguard refuses"
                     )),
-                );
-            }
-            // backlog 4c9b5b32 item 14: `dd of={P}/hooks/hooks.json` from a linked
-            // worktree overwrote the main checkout's hook wiring while `tee` refused.
-            if tee::overwrite_names_command_running_config(op, ctx) {
-                return Stage::word(
-                    class::DD_COMMAND_CONFIG,
-                    format!(
-                        "dd overwrites command-running configuration ({op}) — it controls which \
-hooks or commands run, so blastguard refuses"
-                    ),
                 );
             }
         }

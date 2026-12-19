@@ -306,7 +306,6 @@ fn red_h1_function_heredoc_to_user_crontab_is_not_allow() {
 /// May harm the system (mission ruling 2026-12-08), so it must NOT be Allow;
 /// today every command below is Allow in both modes.
 #[test]
-#[ignore = "RED(4edcc9cf): a shell is fed code on stdin / -c from a dynamic string, hidden by a function or lookup change; the plain form is Deny; observed Allow, expected not-Allow"]
 fn red_h2_function_or_lookup_change_hides_shell_fed_stdin_code_is_not_allow() {
     assert_not_allow(
         &[

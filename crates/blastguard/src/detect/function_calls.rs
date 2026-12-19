@@ -103,6 +103,25 @@ pub(super) fn function_call_reading(cmd: &str) -> ShellLexed {
     }
 }
 
+/// The functions defined on the line with their `{ ... }` body text. Empty when the line
+/// defines none or a definition cannot be read (the callers then fall back to their other
+/// readings; this is only an extra reading).
+pub(super) fn function_bodies(cmd: &str) -> Vec<(String, String)> {
+    if !(cmd.contains('(') || cmd.contains("function")) {
+        return Vec::new();
+    }
+    let mut defs: HashMap<String, Def> = HashMap::new();
+    if inline_calls(cmd, &mut defs, 0).is_err() {
+        return Vec::new();
+    }
+    defs.into_iter()
+        .filter_map(|(n, d)| match d {
+            Def::Brace(b) => Some((n, b)),
+            Def::Unmodelled => None,
+        })
+        .collect()
+}
+
 /// True when a command word calls a function defined on the line in a way
 /// this module does not inline: the name is spelt with a quote or a
 /// backslash (`\g`, `'g'`), is `:`, or was defined together with other names
@@ -422,9 +441,12 @@ fn inline_calls(
                 }
                 let b = if b.is_empty() { ":" } else { b };
                 out.push_str(&text[cursor..ws]);
+                drop_call_wrappers(&mut out);
                 out.push_str("{ ");
                 out.push_str(b);
                 out.push_str("\n}");
+                // The call's here-document / here-string feeds the body's commands.
+                out.push_str(&here_redirects(&text[ws + word.len()..end]));
                 out.push_str(&")".repeat(closes));
                 cursor = end;
                 changed = true;
@@ -494,4 +516,94 @@ fn read_definition(
     }
     // The body never closes: bash rejects the line, but the extent is unknown.
     (name, Def::Unmodelled, segs.len().saturating_sub(1))
+}
+
+/// The here-document / here-string redirections written in `rest` (the words after a call), as
+/// ` <<'EOF'` / ` <<< word` text: the call's stdin is what the inlined body reads, so the
+/// redirection must survive the call being replaced by its body. A quote opens a word that runs
+/// to its closing quote; anything that is not a here redirection is dropped.
+fn here_redirects(rest: &str) -> String {
+    let b: Vec<char> = rest.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    let mut quote: Option<char> = None;
+    while i < b.len() {
+        let c = b[i];
+        if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+        if c == '\'' || c == '"' {
+            quote = Some(c);
+            i += 1;
+            continue;
+        }
+        if c == '<' && b.get(i + 1) == Some(&'<') {
+            let mut j = i + 2;
+            let mut op = String::from("<<");
+            if matches!(b.get(j), Some('<') | Some('-')) {
+                op.push(b[j]);
+                j += 1;
+            }
+            while b.get(j) == Some(&' ') {
+                j += 1;
+            }
+            let start = j;
+            let mut q: Option<char> = None;
+            while let Some(&ch) = b.get(j) {
+                match q {
+                    Some(qq) if ch == qq => q = None,
+                    Some(_) => {}
+                    None if ch == '\'' || ch == '"' => q = Some(ch),
+                    None if ch.is_whitespace()
+                        || matches!(ch, ';' | '|' | '&' | ')' | '<' | '>') =>
+                    {
+                        break
+                    }
+                    None => {}
+                }
+                j += 1;
+            }
+            let word: String = b[start..j].iter().collect();
+            if !word.is_empty() {
+                out.push(' ');
+                out.push_str(&op);
+                out.push(' ');
+                out.push_str(&word);
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Removes the wrapper words (`command`, `builtin`, `env -i`, ...) that end `out`: the call is
+/// replaced by its body, and `command { ... }` is not a command line (the text would not parse,
+/// so nothing could be read from it).
+fn drop_call_wrappers(out: &mut String) {
+    let mut keep = out.len();
+    let mut end = out.len();
+    loop {
+        let t = &out[..end];
+        let t = t.trim_end_matches([' ', '\t']);
+        let start = t
+            .rfind([' ', '\t', '\n', ';', '&', '|', '(', '{'])
+            .map_or(0, |i| i + 1);
+        let w = &t[start..];
+        if CALL_WRAPPER_WORDS.contains(&w) {
+            keep = start;
+        } else if !(w.starts_with('-') && w.len() > 1) {
+            break;
+        }
+        if start == 0 {
+            break;
+        }
+        end = start;
+    }
+    out.truncate(keep);
 }

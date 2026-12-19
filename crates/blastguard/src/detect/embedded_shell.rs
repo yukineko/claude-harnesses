@@ -15,7 +15,10 @@
 //! judges those.
 
 use super::ast::{analyze, literal_output, program_source, Analysis, ProgramSource, StdinSource};
-use super::ast::{Context, Quoting, RedirOp, RedirTarget, SimpleCommand, Value, Word};
+use super::ast::{Context, Quoting, RedirOp, RedirTarget, Script, SimpleCommand, Value, Word};
+use super::function_calls::function_call_reading;
+use super::lookup_shell::{shell_function_names, Lookup};
+use super::shell_lex::ShellLexed;
 
 const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
 const SOURCERS: [&str; 2] = ["source", "."];
@@ -43,7 +46,7 @@ fn base(s: &str) -> &str {
 
 /// Index of the first word of `cmd` that names a shell (or `source` / `.`), possibly behind
 /// wrappers.
-fn shell_index(cmd: &SimpleCommand) -> Option<usize> {
+pub(super) fn shell_index(cmd: &SimpleCommand) -> Option<usize> {
     let Value::Literal(first) = &cmd.argv.first()?.value else {
         return None;
     };
@@ -269,9 +272,76 @@ fn stdin_text(command: &str, c: &SimpleCommand) -> Option<String> {
 
 /// The programs the line hands to a shell, in order, without duplicates.
 pub fn shell_programs(command: &str) -> Vec<String> {
+    let fns = shell_function_names(command);
+    let mut out = programs_of(command, &fns);
+    // A function body runs when the function is CALLED (backlog 4edcc9cf): the line spelt the way
+    // it runs (calls replaced by their bodies, with the call's here-document) hands a shell the
+    // same programs the body would hand it typed in place.
+    if let ShellLexed::Text(inlined) = function_call_reading(command) {
+        for p in programs_of(&inlined, &fns) {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// The text a command's stdin carries when the command is not itself redirected but sits inside a
+/// redirected group (`{ bash; } <<'EOF'`): the group's here-document / here-string. The
+/// smallest enclosing redirected group wins.
+fn group_stdin_text(command: &str, script: &Script, c: &SimpleCommand) -> Option<String> {
+    script
+        .commands
+        .iter()
+        .filter(|k| {
+            k.argv.is_empty()
+                && k.span.start <= c.span.start
+                && c.span.end <= k.span.end
+                && k.span != c.span
+        })
+        .min_by_key(|k| k.span.end - k.span.start)
+        .and_then(|k| stdin_text(command, k))
+}
+
+/// The program a command that a lookup change may have turned into a shell is fed on stdin.
+fn reread_program(
+    command: &str,
+    script: &Script,
+    lookup: &Lookup,
+    c: &SimpleCommand,
+) -> Option<String> {
+    let first = lit_text(c.argv.first()?)?;
+    let name = if WRAPPERS.contains(&base(first)) {
+        c.argv
+            .iter()
+            .skip(1)
+            .filter_map(lit_text)
+            .find(|s| !s.starts_with('-'))?
+    } else {
+        first
+    };
+    if !lookup.may_be_reread(name) {
+        return None;
+    }
+    if let StdinSource::Literal(b) = &c.stdin {
+        return Some(b.clone());
+    }
+    stdin_text(command, c).or_else(|| group_stdin_text(command, script, c))
+}
+
+fn lit_text(w: &Word) -> Option<&str> {
+    match &w.value {
+        Value::Literal(s) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
     let Analysis::Known(script) = analyze(command) else {
         return Vec::new();
     };
+    let lookup = Lookup::read(&script.commands).with_names(fns);
     let mut out: Vec<String> = Vec::new();
     let mut push = |s: String| {
         if !s.trim().is_empty() && !out.contains(&s) {
@@ -287,7 +357,14 @@ pub fn shell_programs(command: &str) -> Vec<String> {
                 continue;
             }
         }
-        let Some(i) = shell_index(c) else { continue };
+        let Some(i) = shell_index(c) else {
+            if !lookup.is_empty() {
+                if let Some(text) = reread_program(command, &script, &lookup, c) {
+                    push(text);
+                }
+            }
+            continue;
+        };
         let mut t = c.clone();
         t.argv = c.argv[i..].to_vec();
         let is_source =
@@ -316,7 +393,9 @@ pub fn shell_programs(command: &str) -> Vec<String> {
             Some(ProgramSource::InlineLiteral(b))
             | Some(ProgramSource::Stdin(StdinSource::Literal(b))) => push(b),
             Some(ProgramSource::Stdin(_)) => {
-                if let Some(text) = stdin_text(command, c) {
+                if let Some(text) =
+                    stdin_text(command, c).or_else(|| group_stdin_text(command, &script, c))
+                {
                     push(text);
                 }
             }

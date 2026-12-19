@@ -267,7 +267,7 @@ fn xargs_start(argv: &[ast::Word]) -> Option<&ast::Word> {
 
 /// `Some(true)` the command is a danger by itself (what runs is not determined), `Some(false)` it
 /// is only a complex form, `None` it is neither.
-fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
+fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
     if matches!(c.context, Context::ProcessSubstitution) {
         return Some(false);
     }
@@ -307,7 +307,7 @@ fn judge_command(t: &Table, c: &SimpleCommand) -> Option<bool> {
     }
     if let Context::Pipeline { pos, .. } = c.context {
         // `env bash` / `sudo -u x sh`: behind a wrapper the sink is the first sink word after it.
-        let sink_at = if t.pipe_sinks.iter().any(|s| s == name) {
+        let sink_at = if t.pipe_sinks.iter().any(|s| s == name) || fns.iter().any(|f| f == name) {
             Some(0)
         } else if t.pipe_wrappers.iter().any(|s| s == name) {
             c.argv
@@ -403,10 +403,20 @@ fn shell_c_literal(c: &SimpleCommand) -> Option<&str> {
 
 /// The refusal reason when `cmd` is a complex form AND shows a danger, else `None`.
 pub fn complex_form(cmd: &str) -> Option<String> {
-    complex_form_at(cmd, 0)
+    // A function whose body runs a shell is a pipe sink where it is called (`cat x | f`).
+    let fns = super::lookup_shell::shell_function_names(cmd);
+    if let Some(r) = complex_form_at(cmd, 0, &fns) {
+        return Some(r);
+    }
+    // A function body runs when the function is CALLED: the line spelt the way it runs (calls
+    // replaced by their bodies) gets the verdict the same text typed in place gets.
+    match super::function_calls::function_call_reading(cmd) {
+        super::shell_lex::ShellLexed::Text(inlined) => complex_form_at(&inlined, 0, &fns),
+        _ => None,
+    }
 }
 
-fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
+fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
     let Some(t) = table() else {
         return Some("blastguard's complex-form table cannot be loaded; refusing".to_string());
     };
@@ -426,12 +436,12 @@ fn complex_form_at(cmd: &str, depth: usize) -> Option<String> {
         // `sh -c 'literal'`: the script is a line of its own
         if depth < 3 {
             if let Some(inner) = shell_c_literal(c) {
-                if let Some(r) = complex_form_at(inner, depth + 1) {
+                if let Some(r) = complex_form_at(inner, depth + 1, fns) {
                     return Some(r);
                 }
             }
         }
-        match judge_command(t, c) {
+        match judge_command(t, c, fns) {
             Some(true) => return refuse("実行内容が決まらない"),
             Some(false) => complex = true,
             None => {}

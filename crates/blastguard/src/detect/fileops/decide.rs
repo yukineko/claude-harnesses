@@ -426,6 +426,17 @@ hooks, gates or policies run, so blastguard refuses"
                     )),
                 );
             }
+            // backlog 4c9b5b32 item 14: `dd of={P}/hooks/hooks.json` from a linked
+            // worktree overwrote the main checkout's hook wiring while `tee` refused.
+            if tee::overwrite_names_command_running_config(op, ctx) {
+                return Stage::word(
+                    class::DD_COMMAND_CONFIG,
+                    format!(
+                        "dd overwrites command-running configuration ({op}) — it controls which \
+hooks or commands run, so blastguard refuses"
+                    ),
+                );
+            }
         }
         Stage::clean()
     }

@@ -54,7 +54,9 @@ tool = "tee"
 "tee.append" = false
 "tee.known_allow" = false
 "tee.classes_any" = ["existing", "glob_placed"]
-"tee.classes_not" = ["protected", "system_ask"]
+# command_config は tee-truncate-command-config (mission で保たれる) に任せる。
+# ここで先に勝つと mission がこの deny を落として Allow になる (backlog 4c9b5b32 item 14)。
+"tee.classes_not" = ["protected", "system_ask", "command_config"]
 
 # 追記なしでファイルオペランドが無い形は何を切り詰めるか分からない。
 [[rule]]
@@ -102,9 +104,11 @@ tool = "tee"
 
 # 切り詰め (上書き) 先が command-running configuration か、置けない (backlog 4c9b5b32 item 2:
 # main checkout の hooks/hooks.json への `tee` が Allow だった。`>` / `>>` / `tee -a` と揃える)。
+# deny: tee-truncate-existing が command_config を譲るので、置けない対象の切り詰め
+# (CA-blastguard-009 `tee important.txt`、cwd 不明) が Deny のまま残るように (item 14)。
 [[rule]]
 id       = "tee-truncate-command-config"
-decision = "ask"
+decision = "deny"
 reason   = "tee overwrites command-running configuration (a hook wiring file, a plugin hook, a gate script) or a target that cannot be placed and so may name it; the written content replaces a hook entry or a gate command, so blastguard cannot tell whether this strengthens or disarms it and refuses to guess"
 [rule.match]
 tool = "tee"

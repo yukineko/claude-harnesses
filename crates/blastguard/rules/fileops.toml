@@ -122,6 +122,16 @@ reason   = "{fileops.detail}"
 tool = "dd"
 "fileops.classes" = ["dd_of_write"]
 
+# `dd of=` が command-running config (main checkout の hook 配線等) を上書きする。
+# tee の上書きと同じ判定 (backlog 4c9b5b32 item 14)。mission で落とされない Protected。
+[[rule]]
+id       = "fileops-dd-command-config"
+decision = "deny"
+reason   = "{fileops.detail}"
+[rule.match]
+tool = "dd"
+"fileops.classes" = ["dd_command_config"]
+
 # ---- ask ----
 
 [[rule]]

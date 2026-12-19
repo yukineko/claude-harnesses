@@ -55,6 +55,8 @@ pub mod class {
     pub const SHAPE_UNCONFINED: &str = "shape_unconfined";
     /// `dd` が `of=` を持つ (または `of=` になりうる語を持つ)。
     pub const DD_OF_WRITE: &str = "dd_of_write";
+    /// `dd of=` が command-running config (hook 配線等) を上書きする (backlog 4c9b5b32 item 14)。
+    pub const DD_COMMAND_CONFIG: &str = "dd_command_config";
     /// git の書き込み先 (`tool = "git"`): 書き込み先の値そのものが無い。
     pub const GIT_WRITE_NO_VALUE: &str = "git_write_no_value";
     /// git の書き込み先: 値が実行時にしか決まらない (展開を含む)。

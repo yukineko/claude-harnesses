@@ -22,7 +22,7 @@
 
 use crate::mission_line::LineCtx;
 use crate::model::Decision;
-use crate::ruleengine::{ask_rule_entries, ask_rule_id, deny_rule_entries};
+use crate::ruleengine::{ask_rule_entries, ask_rule_ids_for, deny_rule_entries};
 
 /// Why a rule is kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +125,7 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("fileops-home-asset-ask", Principle::Protected),
     ("tee-append-command-config", Principle::Protected),
     ("tee-truncate-command-config", Principle::Protected),
+    ("fileops-dd-command-config", Principle::Protected),
     // ---- internal: the hook's own failure is a refusal, not a pass (ruling 2026-12-08) ----
     ("overlay-internal-error", Principle::Internal),
     ("overlay-payload-unreadable", Principle::Internal),
@@ -1033,7 +1034,7 @@ fn keep_rule(id: &str, cmd: Option<&str>, cwd: Option<&str>) -> bool {
 /// wrapper verdict ("the Python program calls `open` on ...: <inner reason>"):
 /// the inner rule decides what the wrapper is about.
 fn producing_rules(reason: &str) -> Option<Vec<String>> {
-    let mut ids: Vec<String> = ask_rule_id(reason).into_iter().collect();
+    let mut ids: Vec<String> = ask_rule_ids_for(reason)?;
     let base = reason.rsplit_once("\n! ").map_or(reason, |(b, _)| b);
     for (r, v) in deny_rule_entries()? {
         if r == reason || r == base || (r.len() >= 24 && reason.contains(r.as_str())) {

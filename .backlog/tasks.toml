@@ -39,13 +39,17 @@ Update 2026-12-20 (later 4): item 11 FIXED in blastguard 0.2.1742 (RED 0abaa8817
 Update 2026-12-20 (later 5): item 14 FIXED in blastguard 0.2.1743 (fix 767980f79, pushed 2bdc090e5): dd config check (fileops-dd-command-config), glob tee expansion, tee-truncate-command-config deny, ask-id table multi-valued (xargs-payload-ask had overwritten the inner rule id -> mission dropped it).
 19. (review of 0.2.1743 F5, p2, not a regression) dd's `.git` carve-out counts only `.git/config` and `.git/hooks/**` as executed: `dd of={P}/.git/modules/x/hooks/pre-commit` and `dd of={P}/.git/worktrees/x/config` stay Allow while tee onto the module hook is Deny. Needs RED + fix (count any `hooks` component / final `config` under .git).
 20. (F4, p3, pre-existing, ruling conflict) ruling 2026-12-06 keeps a `.git/HEAD` overwrite Allow; dd/cp honour it but `tee {P}/.git/HEAD`, `echo x > {P}/.git/HEAD` are Deny (also with cwd in {P}), and since 0.2.1743 `echo x | xargs tee {P}/.git/HEAD` is Deny. Needs a ruling-consistent RED by a separate author.
-21. (F3, p3, info) a payload with NO cwd: `tee important.txt` resolves Deny at mission level since 0.2.1743 (was Allow); real hooks always send a cwd."""
+21. (F3, p3, info) a payload with NO cwd: `tee important.txt` resolves Deny at mission level since 0.2.1743 (was Allow); real hooks always send a cwd.
+Update 2026-12-20 (later 6): item 19 FIXED in blastguard 0.2.1745 (RED 8c83b3a78, fix 450b85592, pushed 3c0b0c689).
+22. (review of 0.2.1745 F3, p3 FP) dd onto a branch ref named hooks/config (`.git/refs/heads/config`, `refs/heads/hk/hooks/x`) and trailing-slash `{P}/.git/` became Deny (tee was already Deny there). Fix: restrict the executed test to the git-dir layout (`[modules/<m>/...|worktrees/<w>/]` + `config` / `hooks/**`), not any component.
+23. (F4, p3, pre-existing) dd Allow onto `.git/config.worktree`, `.git/worktrees/x/config.worktree` (read as config with extensions.worktreeConfig), `~/.claude/settings.json`, `~/.config/git/config`.
+24. (found while fixing 19, p2) dd_stage's protected_disarm_deny / protected_tree_deny / home_asset_deny return classes that no rule matches for tool `dd` (fileops-protected-* tool_any lacks dd): those hits are dark (fall to Allow). Needs RED + a dd rule or class mapping; check ruling 2026-12-06 (.git/HEAD Allow) first."""
 created_at = 1797676908
-updated_at = 1797712844
+updated_at = 1797713654
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 9
+rev = 10
 
 [task.repro]
 outcome = "reproduced"

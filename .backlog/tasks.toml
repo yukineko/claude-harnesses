@@ -134,3 +134,32 @@ exit 101: atch)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 31.14s
      Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-3d9e0bd722e86715)
 error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_repin_20261219`"""
+
+[[task]]
+id = "62ee5d2a"
+title = "blastguard: retire b2_function_heredoc_adversarial_20261120.rs (61 stale failures superseded by b2_function_heredoc_repin_20261219.rs)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Tagged false-positive: the old file pins not-Allow on 65 A shapes that are Allow under the 2026-12-08 mission ruling. 5e4c12cc re-pinned all 61 failing tests in b2_function_heredoc_repin_20261219.rs (65 A Allow, 72 H as RED ce12dbf8/4edcc9cf/be32dc37). The old macro_rules file still fails 61 on main; the test-weakening gate cannot judge macro edits."
+created_at = 1797642319
+updated_at = 1797642319
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_adversarial_20261120"
+rev = "07efac039be9fbe805470c084d53c92c9212f324"
+observed_at = 1797642319
+detail = """
+exit 101: tguard v0.2.1701 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running tests/b2_function_heredoc_adversarial_20261120.rs (target/debug/deps/b2_function_heredoc_adversarial_20261120-f75cbf9f8c4c8b60)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_adversarial_20261120`"""

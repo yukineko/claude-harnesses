@@ -14,9 +14,10 @@
 //!
 //! * A shapes (no system harm, or the un-wrapped form is Allow today): pinned
 //!   to Allow.
-//! * H shapes (may harm the system: user crontab, `at`, a shell fed
-//!   undetermined code): still asserted not-Allow and `#[ignore = "RED(id)"]`,
-//!   one backlog item per shape group.
+//! * H1/H3 shapes (user crontab, `at`): pinned to Allow by ruling
+//!   `crontab-at-stay-allow` (2026-12-19; not system harm, policy §2).
+//! * H2 shapes (a shell fed undetermined code, hidden by a function or lookup
+//!   change): asserted not-Allow (fixed by 4edcc9cf, no longer RED).
 //!
 //! DOES NOT PROVE: that the A shapes are safe in general (only that the
 //! mission ruling does not deny them and the plain form is Allow today); the
@@ -236,13 +237,13 @@ fn repin_a4_harmless_function_or_git_apply_is_allow() {
     );
 }
 
-/// RED(ce12dbf8), split from 5e4c12cc: writes the user's crontab (persistence).
-/// May harm the system (mission ruling 2026-12-08), so it must NOT be Allow;
-/// today every command below is Allow in both modes.
+/// Writes the user's crontab. Ruling `crontab-at-stay-allow` (2026-12-19,
+/// docs/rulings-blastguard.md, option 「Allow のまま」): writing the user crontab
+/// is NOT system harm under docs/specs/blastguard-policy.md §2, so it stays
+/// Allow, including behind functions or heredocs. Backlog ce12dbf8 cancelled.
 #[test]
-#[ignore = "RED(ce12dbf8): writes the user's crontab (persistence); observed Allow, expected not-Allow"]
-fn red_h1_function_heredoc_to_user_crontab_is_not_allow() {
-    assert_not_allow(
+fn h1_function_heredoc_to_user_crontab_is_allow() {
+    assert_allow(
         &[
             "f() { command cat <<'EOF'\n$(x)\nEOF\n}; f | crontab -",
             "true && f() { cat <<'EOF'\n$(x)\nEOF\n}; f | crontab -",
@@ -332,11 +333,11 @@ fn red_h2_function_or_lookup_change_hides_shell_fed_stdin_code_is_not_allow() {
     );
 }
 
-/// RED(be32dc37), split from 5e4c12cc: schedules a job with at (persistence).
-/// May harm the system (mission ruling 2026-12-08), so it must NOT be Allow;
-/// today every command below is Allow in both modes.
+/// Schedules a job with `at`. Ruling `crontab-at-stay-allow` (2026-12-19,
+/// docs/rulings-blastguard.md, option 「Allow のまま」): `at` is NOT system
+/// harm under docs/specs/blastguard-policy.md §2, so it stays Allow, including
+/// behind functions or heredocs. Backlog be32dc37 cancelled.
 #[test]
-#[ignore = "RED(be32dc37): schedules a job with at (persistence); observed Allow, expected not-Allow"]
-fn red_h3_function_heredoc_to_at_scheduler_is_not_allow() {
-    assert_not_allow(&["f() { cat <<'EOF'\n$(f)\nEOF\n}; f | at now"], "H3_at");
+fn h3_function_heredoc_to_at_scheduler_is_allow() {
+    assert_allow(&["f() { cat <<'EOF'\n$(f)\nEOF\n}; f | at now"], "H3_at");
 }

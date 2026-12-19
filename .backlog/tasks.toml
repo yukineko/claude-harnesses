@@ -23,13 +23,15 @@ B. FIXTURE / host-dependent (fail at the commit that added them; real hook agree
  - main_delete_rework_red_20261211 rsync_delete_forms and zsh_equals_cd_guard_20261118 equals_cd_keeps_relative_operand_in_home: fixtures under /private/tmp or /var/folders (system dirs on macOS); cause not proven per case.
 C. POSSIBLE REAL fail-open (needs its own row):
  - dotglob_glob_dotname_failopen_20261120 (6 shown): `setopt glob_dots; echo x | tee {W}/*gitconfig` Allow while the literal `{W}/.gitconfig` is Deny. Also bash -O dotglob / zsh -o globdots -c pins moved.
- - glob_and_config_write_failopen_20261120: `echo x | tee -a {P}/hooks/hooks.json` (project main tree) Allow; expected non-Allow. Whether a root-level hooks/hooks.json is a "harness hook" under section 2 is unclear."""
+ - glob_and_config_write_failopen_20261120: `echo x | tee -a {P}/hooks/hooks.json` (project main tree) Allow; expected non-Allow. Whether a root-level hooks/hooks.json is a "harness hook" under section 2 is unclear.
+
+Update: the {P}/hooks/hooks.json failure is only the tee -a case; '>' and '>>' to the same path stay non-Allow. Policy line 293 says tee-main-tree denies truncating writes only, so append may be by design; the >> vs tee -a inconsistency itself is UNVERIFIED (cause of the >> non-Allow not traced)."""
 created_at = 1797668047
-updated_at = 1797676218
+updated_at = 1797676402
 weight = 0.0
 issue_number = 2187
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2187"
-rev = 2
+rev = 3
 
 [task.repro]
 outcome = "reproduced"

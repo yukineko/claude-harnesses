@@ -29,3 +29,65 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "0be89327"
+title = "blastguard: brace-expanded redirect onto a home shell-init file (> ~/.zshrc{,}) is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Review 14 F1 (2026-12-19), pre-existing. zsh brace expansion + multios writes ~/.zshrc. Also record: >&! / 2>! / &>! are not rewritten to >| (F5). RED: brace_redirect_home_init_failopen_20261219.rs (7bbbb4d2c)."
+created_at = 1797670056
+updated_at = 1797670056
+weight = 0.0
+issue_number = 2189
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2189"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test brace_redirect_home_init_failopen_20261219"
+rev = "7bbbb4d2c3ba251305e7f026ddca79f4e588a2a3"
+observed_at = 1797670056
+detail = """
+exit 101: v0.2.1721 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.03s
+     Running tests/brace_redirect_home_init_failopen_20261219.rs (target/debug/deps/brace_redirect_home_init_failopen_20261219-ef37f23f5b0f15e6)
+error: test failed, to rerun pass `-p blastguard --test brace_redirect_home_init_failopen_20261219`"""
+
+[[task]]
+id = "15adfd9c"
+title = "blastguard: sed w command writes a system path / shell init / git hook without -i (Allow)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Review 14 F2 (2026-12-19), pre-existing: sed 's/a/b/w /etc/passwd' f, -n '1w ..', -e 'w ..', ';w ..' are Allow; with -i, w ~/.zshrc and w .git/hooks deny but w /etc/passwd does not. Also: the sed e flag runs a command (F3, p2, not in §2; policy owner's call). RED: sed_w_system_path_failopen_20261219.rs (7bbbb4d2c)."
+created_at = 1797670081
+updated_at = 1797670081
+weight = 0.0
+issue_number = 2190
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2190"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test sed_w_system_path_failopen_20261219"
+rev = "7bbbb4d2c3ba251305e7f026ddca79f4e588a2a3"
+observed_at = 1797670081
+detail = """
+exit 101:  Compiling blastguard v0.2.1721 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/sed_w_system_path_failopen_20261219.rs (target/debug/deps/sed_w_system_path_failopen_20261219-bb1f896bf5d792eb)
+error: test failed, to rerun pass `-p blastguard --test sed_w_system_path_failopen_20261219`"""

@@ -1050,6 +1050,7 @@ fn detect_bash_rules_after_source(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Dec
         // by the whole body; one the line's text and the AST evaluator cannot
         // place stays the raw token, keeping the pre-existing verdict (see
         // `redirect_target_candidates`).
+        let raw_spelled = raw_target.clone();
         for target in redirect_target_candidates(rcmd, seg_idx, &seg_cwds, raw_target) {
             // `..` kept for the symlink resolver (see `physical_redirect_spelling`).
             let physical = physical_redirect_spelling(seg_idx, &seg_cwds, &target);
@@ -1069,6 +1070,11 @@ fn detect_bash_rules_after_source(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Dec
                 return judge_observed(op_of(false), o);
             }
             if let Some(deny) = ast::redirect_glob_deny_target(&target, false, ctx.scope) {
+                return deny;
+            }
+            if let Some(deny) =
+                redirect_glob_reaches_home_dotfile("redirect", &raw_spelled, &target, ctx)
+            {
                 return deny;
             }
             // Command-running config the lifted protected axis does not stop
@@ -1316,6 +1322,7 @@ does not parse that body, but blastguard cannot show the program does not use it
             .as_ref()
             .and_then(|occ| occ.get(occurrence))
             .map(|(seg_idx, _)| *seg_idx);
+        let raw_spelled = raw_target.clone();
         for target in redirect_target_candidates(rcmd, seg_idx, &seg_cwds, raw_target) {
             let physical = physical_redirect_spelling(seg_idx, &seg_cwds, &target);
             let target = match place_redirect_target(rcmd, seg_idx, &seg_cwds, target) {
@@ -1334,6 +1341,11 @@ does not parse that body, but blastguard cannot show the program does not use it
                 return judge_observed(op_of(true), o);
             }
             if let Some(deny) = ast::redirect_glob_deny_target(&target, true, ctx.scope) {
+                return deny;
+            }
+            if let Some(deny) =
+                redirect_glob_reaches_home_dotfile("append redirect", &raw_spelled, &target, ctx)
+            {
                 return deny;
             }
             // ...and command-running config the lifted protected axis does not
@@ -1812,6 +1824,36 @@ mod hookspath_read_tests;
 
 #[cfg(test)]
 mod restore_content_tests;
+
+/// docs/specs/blastguard-policy.md section 0 (backlog 5866c8af): an unquoted glob in a redirect
+/// target denies when it can match a shell init dotfile directly under HOME (`> ~/.bash*`,
+/// `> $HOME/.bash*`), as the same glob does as a `tee` operand. The system / protected axes are
+/// judged on the placed target elsewhere in the redirect scan. `raw` is the spelled word (quoting decides whether it is a glob);
+/// `placed` is the same target with `~` / `$HOME` / the segment cwd resolved. A glob under a
+/// project directory (`src/*.rs`) is not touched.
+fn redirect_glob_reaches_home_dotfile(
+    action: &str,
+    raw: &str,
+    placed: &str,
+    ctx: &Ctx<'_>,
+) -> Option<Decision> {
+    if !has_unquoted_glob(raw) {
+        return None;
+    }
+    let mut env = crate::project_policy::hook_env(ctx.raw_base.as_deref().unwrap_or(""));
+    if ctx.raw_base.is_none() {
+        env.cwd = None;
+    }
+    crate::project_policy::glob_reaches_home_dotfile(placed, &env).then(|| {
+        protected_call::judge(
+            action,
+            crate::facts::protected::class::GLOB_PROTECTED,
+            format!(
+                "{action} target `{raw}` is an unquoted glob that can match a shell init dotfile under HOME, so blastguard refuses (spell the path literally)"
+            ),
+        )
+    })
+}
 
 /// The git aliases stored in config files (see `fileops::write_targets::stored_aliases`), for the
 /// mission filter, which reads the verb a line runs.

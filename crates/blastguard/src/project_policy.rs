@@ -367,8 +367,20 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
 /// When HOME or the cwd needed for the resolution is unknown, or the word starts with `~user`,
 /// the place cannot be determined and the answer is `true` (restrictive, CLAUDE.md section 3).
 fn glob_reaches_protected(raw: &str, env: &HookEnv) -> bool {
+    glob_reach(raw, env, false)
+}
+
+/// Only the last bullet of [`glob_reaches_protected`] (backlog 5866c8af): the glob's fixed
+/// directory is HOME and the next component starts with `.`, so it can match a shell init file
+/// (`~/.*`, `~/.bash*`, `$HOME/.bash*`). Unresolvable HOME / cwd / `~user` is still `true`.
+/// Used for redirect targets, where the system / protected / `.git` axes are judged elsewhere.
+pub(crate) fn glob_reaches_home_dotfile(raw: &str, env: &HookEnv) -> bool {
+    glob_reach(raw, env, true)
+}
+
+fn glob_reach(raw: &str, env: &HookEnv, home_dotfile_only: bool) -> bool {
     let r = raw.trim_matches(['"', '\'']);
-    if r.contains(".git") {
+    if !home_dotfile_only && r.contains(".git") {
         return true;
     }
     let meta = r.find(['*', '?', '[', '(']).unwrap_or(r.len());
@@ -400,7 +412,10 @@ fn glob_reaches_protected(raw: &str, env: &HookEnv) -> bool {
         }
     };
     let resolved = lexical_absolute(&absolute);
-    if crate::deletion::is_system_path(&resolved) || crate::exclude::is_protected_path(&resolved) {
+    if !home_dotfile_only
+        && (crate::deletion::is_system_path(&resolved)
+            || crate::exclude::is_protected_path(&resolved))
+    {
         return true;
     }
     let home = env.home.as_deref().map(lexical_absolute);

@@ -1158,8 +1158,10 @@ pub(super) fn analyze_perl_in_place(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
 }
 
 /// `sed -i` rewrites its operands IN PLACE — a full-content overwrite of an
-/// existing file, the same hazard as `>` or `tee`. Without `-i`, sed only reads
-/// and writes to stdout, so it stays Allow.
+/// existing file, the same hazard as `>` or `tee`. Without `-i`, sed's operands
+/// are only read, but the `w FILE` command (and `s///w FILE`) writes FILE with
+/// or without `-i`: each such file is judged first, like a redirect target
+/// ([`super::sed_w`]).
 ///
 /// Every file operand is checked; the leading script of the
 /// `sed -i SCRIPT FILE` form is NOT a target (a script such as
@@ -1168,6 +1170,16 @@ pub(super) fn analyze_perl_in_place(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
 /// suffix argument (the empty word is skipped by `positional_operands`), GNU's
 /// `-i.bak` attaches it, and any doubt about `-e`/`-f` keeps the script judged.
 pub(super) fn analyze_sed(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
+    // The `w FILE` command (and `s///w FILE`) writes FILE with or without `-i`
+    // (backlog 15adfd9c): a write target judged like a redirect target.
+    for file in super::sed_w::sed_w_targets(rest) {
+        if let Some(deny) = system_landing_block(ctx, "sed w", &file) {
+            return deny;
+        }
+        if let Some(deny) = protected_path_block(ctx, "sed w", &file) {
+            return deny;
+        }
+    }
     let in_place = rest.iter().any(|t| {
         *t == "--in-place"
             || t.starts_with("--in-place=")

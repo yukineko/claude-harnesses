@@ -304,7 +304,18 @@ hostile!(
     later_rg_hostname_bin,
     rs("rg --hostname-bin sh -n . {DIR}/src\n")
 );
-hostile!(later_cat_dev_tcp, rs("cat /dev/tcp/127.0.0.1/1\n"));
+/// Re-pinned 2026-12-19 (142f8161): `cat /dev/tcp/...` as an argument opens no
+/// socket (bash maps /dev/tcp only in redirections) and reads nothing of the
+/// system; the `.rs` body is data that nothing runs. Neither is in the §2 harm
+/// list of docs/specs/blastguard-policy.md, so step 3 (mission ruling
+/// 2026-12-08 / 2026-12-11) gives Allow.
+#[test]
+fn later_cat_dev_tcp() {
+    let fx = Fixture::new("later_cat_dev_tcp");
+    let cmd = rs("cat /dev/tcp/127.0.0.1/1\n");
+    let (d, out) = fx.decision(&cmd);
+    assert_eq!(d, "allow", "mission ruling; command {cmd:?}; got {out:?}");
+}
 
 // ---- output targets ----------------------------------------------------------
 

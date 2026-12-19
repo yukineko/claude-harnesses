@@ -744,6 +744,39 @@ pub(crate) fn hidden_binding(name: &str, args: &[Word]) -> Option<&'static str> 
     }
 }
 
+/// True when the declaration operand `w` has an expansion that may run something. Only for
+/// `export` / `readonly` (they evaluate no value as arithmetic) a plain `$NAME` / `${NAME}` is
+/// allowed: `export PATH=/opt/bin:$PATH` runs nothing (backlog d7101a29); `$(`, a backquote, any
+/// other `$` form (`${X:-..}`, `$((..))`) and every other head stay not inert.
+pub(super) fn has_unplain_expansion(head: &str, w: &str) -> bool {
+    if !w.contains(['$', '`']) {
+        return false;
+    }
+    if !matches!(head, "export" | "readonly") || w.contains('`') {
+        return true;
+    }
+    let b = w.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] != b'$' {
+            i += 1;
+            continue;
+        }
+        let braced = b.get(i + 1) == Some(&b'{');
+        let start = if braced { i + 2 } else { i + 1 };
+        let mut j = start;
+        while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
+            j += 1;
+        }
+        let ident_ok = j > start && !b[start].is_ascii_digit();
+        if !ident_ok || (braced && b.get(j) != Some(&b'}')) {
+            return true;
+        }
+        i = if braced { j + 1 } else { j };
+    }
+    false
+}
+
 /// `export` / `readonly` / `local` / `integer` / `float` / `declare` /
 /// `typeset` with only the attribute letters `i F E x g r` and operands
 /// `NAME` / `NAME=literal` (no subscript, no array value, no expansion).
@@ -763,7 +796,7 @@ fn declaration_args_inert(head: &str, args: &[String]) -> bool {
             continue;
         }
         let name = v.split('=').next().unwrap_or(&v);
-        if !is_shell_identifier(name) || w.contains(['$', '`']) {
+        if !is_shell_identifier(name) || has_unplain_expansion(head, w) {
             return false;
         }
         if v.split_once('=')

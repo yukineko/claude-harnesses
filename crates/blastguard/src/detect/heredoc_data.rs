@@ -614,7 +614,8 @@ fn names_landing_path(
         && (reads_only(head)
             || cargo_test_or_build(c)
             || rustfmt_formats_only(c)
-            || git_records_only(c))
+            || git_records_only(c)
+            || declares_only(head, c))
     {
         return Naming::Clear;
     }
@@ -1215,26 +1216,34 @@ fn unplaced_data_landing(r: &ast::Redirect) -> Option<&str> {
     }
 }
 
+/// `export NAME=v` / `readonly NAME=v` whose operands are names with plain `$NAME` expansions
+/// (`export PATH=/opt/bin:$PATH`): it binds variables and opens no file, so no word of it names a
+/// file the body lands in (backlog d7101a29).
+fn declares_only(head: &str, c: &SimpleCommand) -> bool {
+    matches!(head, "export" | "readonly")
+        && c.argv.len() > 1
+        && c.argv[1..].iter().all(|w| {
+            let name = w.raw.split('=').next().unwrap_or("");
+            super::vars::is_shell_identifier(name)
+                && !super::inert::has_unplain_expansion(head, &w.raw)
+        })
+}
+
 /// Commands that change what a later command word runs.
 const LOOKUP_CHANGERS: &[&str] = &["alias", "hash", "enable", "shopt", "setopt"];
 
 /// True when command `i` (`c`) of `script` cannot run a file named in
 /// `landing`, nor a body by any other route (see the module doc).
 fn runs_no_landing_file(script: &Script, i: usize, c: &SimpleCommand, landing: &[String]) -> bool {
-    if c.assignments.iter().any(|(n, _)| n == "PATH") {
-        return false;
-    }
+    // A `PATH` assignment or declaration re-points no command to a shell (session ruling,
+    // backlog d7101a29), so it does not keep a body judged.
     let Some(first) = c.argv.first() else {
         return true;
     };
     let Value::Literal(word) = &first.value else {
         return false;
     };
-    if LOOKUP_CHANGERS.contains(&word.as_str())
-        || c.argv
-            .iter()
-            .any(|w| matches!(&w.value, Value::Literal(s) if s == "PATH" || s.starts_with("PATH=")))
-    {
+    if LOOKUP_CHANGERS.contains(&word.as_str()) {
         return false;
     }
     let file_ok = |p: &str| file_not_reachable(script, i, p, landing);

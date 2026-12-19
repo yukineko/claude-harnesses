@@ -487,14 +487,34 @@ fn glob_reach(raw: &str, env: &HookEnv, home_dotfile_only: bool, own_wt: Option<
             return true;
         }
     }
+    // The glob expands in the directory the kernel reaches, symlinks followed (backlog
+    // 4c9b5b32 item 11: `cd homelnk && touch .z*` with `homelnk -> ~` reached ~/.zshrc
+    // while the lexical spelling did not). An existing directory is judged both as
+    // spelled and as resolved; a directory that does not exist matches nothing.
+    let real = std::fs::canonicalize(&resolved)
+        .ok()
+        .and_then(|p| p.to_str().map(str::to_string));
+    let places: Vec<&str> = std::iter::once(resolved.as_str())
+        .chain(real.as_deref())
+        .collect();
     if !home_dotfile_only
-        && (crate::deletion::is_system_path(&resolved)
-            || crate::exclude::is_protected_path(&resolved))
+        && places
+            .iter()
+            .any(|p| crate::deletion::is_system_path(p) || crate::exclude::is_protected_path(p))
     {
         return true;
     }
+    if !component.starts_with('.') {
+        return false;
+    }
     let home = env.home.as_deref().map(lexical_absolute);
-    home.as_deref() == Some(resolved.as_str()) && component.starts_with('.')
+    let real_home = home
+        .as_deref()
+        .and_then(|h| std::fs::canonicalize(h).ok())
+        .and_then(|p| p.to_str().map(str::to_string));
+    places
+        .iter()
+        .any(|p| home.as_deref() == Some(*p) || real_home.as_deref().is_some_and(|h| h == *p))
 }
 
 /// Whether every simple command of the line is a plain writer that neither links, moves, runs

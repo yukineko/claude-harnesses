@@ -1,36 +1,4 @@
 [[task]]
-id = "d5cddd53"
-title = "blastguard: .rs heredoc doc text then sed -i denies as recursive rm of the main checkout"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "Pre-existing (observed 2026-12-19 at main f3bc488fe and on fix-fa34 with and without its change): rs_heredoc_dangerous_doc_then_sed_is_allow and cd_prefixed_... fail; reason 'rm: a recursive rm of the main checkout's own files'. The rm is inside a //! doc line of a quoted heredoc written to tests/a.rs."
-created_at = 1797667720
-updated_at = 1797667720
-weight = 0.0
-issue_number = 2186
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2186"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp"
-rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
-observed_at = 1797667720
-detail = """
-exit 101: . 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/backlog_20261120_rs_heredoc_doc_then_sed_fp.rs (target/debug/deps/backlog_20261120_rs_heredoc_doc_then_sed_fp-c2203f3e8e2e9532)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp`"""
-
-[[task]]
 id = "a7920556"
 title = "blastguard: triage 37 pre-existing glob/redirect test failures (stale expectation vs fail-open)"
 project = "/Users/yuki/src/harness"
@@ -42,13 +10,13 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "Measured 2026-12-19 at main 0e07b7bb5: redirect_shapes_verifier 3, dotglob_glob_dotname_failopen_20261120 14, glob_and_config_write_failopen_20261120 18, glob_target_reach_red_20261211 2 failed. Same before/after 5866c8af (per its implementer). The 5866c8af implementer reported 77 in a wider set; recount. Triage per shape against docs/specs/blastguard-policy.md like 142f8161; any real system-harm fail-open becomes its own p1."
+notes = "Measured 2026-12-19 at main 0e07b7bb5: redirect_shapes_verifier 3 (2 v_bang fixed by cfd258d9; v_git_add_all_piped_to_tee remains), dotglob_glob_dotname_failopen_20261120 14, glob_and_config_write_failopen_20261120 18, glob_target_reach_red_20261211 2 (rm -rf crates/*/target etc. denied, contra the 2026-12-11 glob ruling). Also pre-existing (same without cfd258d9): pipe_to_compound_nested_bang_time control_harmless_program_piped_to_nested_bang_compound_is_allow, zsh_equals_cmd_fail_open control_pin_undetermined_equals_command_word_is_allow, zsh_equals_cd_guard equals_cd_keeps_relative_operand_in_home; main_delete_rework_red_20261211 rsync_delete_forms (unverified as pre-existing). Triage per shape against docs/specs/blastguard-policy.md like 142f8161; a real system-harm fail-open becomes its own p1."
 created_at = 1797668047
-updated_at = 1797668047
+updated_at = 1797668774
 weight = 0.0
 issue_number = 2187
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2187"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -61,35 +29,3 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
-
-[[task]]
-id = "cfd258d9"
-title = "blastguard: zsh clobber redirect >! to a shell init file (HOME/.zshrc) is Allow"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = 'Found in a7920556 triage 2026-12-19 at main f9228522f: backlog_20261128_redirect_shapes_verifier v_bang_attached_target_is_not_allow (echo x >!<home>/.zshrc -> allow) and v_bang_undeterminable_target_is_at_least_ask (echo x >!"$X" -> allow). Shell init overwrite is §2 system harm; >| is presumably handled, >! is not.'
-created_at = 1797668152
-updated_at = 1797668152
-weight = 0.0
-issue_number = 2188
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2188"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261128_redirect_shapes_verifier v_bang"
-rev = "b38cd0fbfd8f1d915f33e6d9599876bc47f6577e"
-observed_at = 1797668152
-detail = """
-exit 101: AILED. 0 passed; 2 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.68s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
-     Running tests/backlog_20261128_redirect_shapes_verifier.rs (target/debug/deps/backlog_20261128_redirect_shapes_verifier-9756070e99d90c0a)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261128_redirect_shapes_verifier`"""

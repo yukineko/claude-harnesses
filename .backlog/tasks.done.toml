@@ -116339,3 +116339,132 @@ rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d5cddd53"
+title = "blastguard: .rs heredoc doc text then sed -i denies as recursive rm of the main checkout"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Pre-existing (observed 2026-12-19 at main f3bc488fe and on fix-fa34 with and without its change): rs_heredoc_dangerous_doc_then_sed_is_allow and cd_prefixed_... fail; reason 'rm: a recursive rm of the main checkout's own files'. The rm is inside a //! doc line of a quoted heredoc written to tests/a.rs."
+created_at = 1797667720
+updated_at = 1797668757
+weight = 0.0
+issue_number = 2186
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2186"
+issue_closed_at = 1797668760
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp"
+rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
+observed_at = 1797667720
+detail = """
+exit 101: . 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261120_rs_heredoc_doc_then_sed_fp.rs (target/debug/deps/backlog_20261120_rs_heredoc_doc_then_sed_fp-c2203f3e8e2e9532)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp"
+exit = 0
+passed = 5
+rev = "139ff0dbdfc0c18e753399cf13e36cc6e001f693"
+observed_at = 1797668745
+output_digest = "sha256:65cc42edf9a02096d394c6782c7f92ea8d84409740b379f488ad650e9404d2a1"
+excerpt = """
+
+running 5 tests
+test ctl_dangerous_doc_heredoc_alone_is_allow ... ok
+test ctl_plain_doc_heredoc_then_sed_is_allow ... ok
+test rs_heredoc_dangerous_doc_then_sed_is_allow ... ok
+test cd_prefixed_rs_heredoc_dangerous_doc_then_sed_is_allow ... ok
+test ctl_real_destructive_after_sed_is_deny ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+   Compiling blastguard v0.2.1720 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.32s
+     Running tests/backlog_20261120_rs_heredoc_doc_then_sed_fp.rs (target/debug/deps/backlog_20261120_rs_heredoc_doc_then_sed_fp-386d8990c685c4cc)
+"""
+
+[task.closure.red]
+rev = "f9228522f31401f13779444e32d1705d1e662006"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "cfd258d9"
+title = "blastguard: zsh clobber redirect >! to a shell init file (HOME/.zshrc) is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = 'Found in a7920556 triage 2026-12-19 at main f9228522f: backlog_20261128_redirect_shapes_verifier v_bang_attached_target_is_not_allow (echo x >!<home>/.zshrc -> allow) and v_bang_undeterminable_target_is_at_least_ask (echo x >!"$X" -> allow). Shell init overwrite is §2 system harm; >| is presumably handled, >! is not.'
+created_at = 1797668152
+updated_at = 1797668763
+weight = 0.0
+issue_number = 2188
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2188"
+issue_closed_at = 1797668766
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261128_redirect_shapes_verifier v_bang"
+rev = "b38cd0fbfd8f1d915f33e6d9599876bc47f6577e"
+observed_at = 1797668152
+detail = """
+exit 101: AILED. 0 passed; 2 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.68s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_20261128_redirect_shapes_verifier.rs (target/debug/deps/backlog_20261128_redirect_shapes_verifier-9756070e99d90c0a)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_redirect_shapes_verifier`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261128_redirect_shapes_verifier v_bang"
+exit = 0
+passed = 2
+rev = "139ff0dbdfc0c18e753399cf13e36cc6e001f693"
+observed_at = 1797668761
+output_digest = "sha256:a70fb451753e93e08aa6b3b8f7ecdb20cfb39e2386f807f31874015ab1ca4e78"
+excerpt = """
+
+running 2 tests
+test v_bang_attached_target_is_not_allow ... ok
+test v_bang_undeterminable_target_is_at_least_ask ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 1.03s
+
+   Compiling blastguard v0.2.1720 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.53s
+     Running tests/backlog_20261128_redirect_shapes_verifier.rs (target/debug/deps/backlog_20261128_redirect_shapes_verifier-5b4d0e8c63d03a07)
+"""
+
+[task.closure.red]
+rev = "f9228522f31401f13779444e32d1705d1e662006"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

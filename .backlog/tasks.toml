@@ -54,13 +54,14 @@ Update 2026-12-20 (later 8):
 - item 16 NOT REPRODUCED: glob writes via symlinks (tgit/conf*, tohk/hooks.js*, tossh/id*, cd tossh, same-line ln -s) in `echo x | tee` form are non-Allow; `touch` of an existing file is OBSERVED Allow even literally (no policy/ruling line found for it; review of 801fb283f F4 UNVERIFIED — corrected from "by policy") (touch {P}/hooks/hooks.json, touch {H}/.ssh/id_ed25519), so the touch globs are not bugs. Regression guard tests/glob_symlink_targets_20261220.rs (2060454bc).
 Remaining open: 1 (macro file, human call), 2-residual, 3, 4, 6, 17, 18, 20, 23, 25.
 26. (review of 801fb283f F3, doc) docs/rulings-blastguard.md:128 (2026-11-20) still says own-worktree .claude/settings*.json stays Ask/Deny, not marked superseded by policy.md:176 (ruling 2026-12-10, .claude/** not protected). Also: is `touch` onto an existing protected/hook file meant to be Allow? needs a ruling or a RED.
-Update 2026-12-20 (later 9): item 23 FIXED in blastguard 0.2.1754 (RED 9a016e814, fix 167f847d3, pushed ae409f979): only dd onto a nested `.git/worktrees|modules/<x>/config.worktree` was Allow (top-level config.worktree and tee/>/cp forms were already non-Allow). Remaining open: 1 (human call), 2-residual, 3, 4, 6, 17, 18, 20, 25, 26."""
+Update 2026-12-20 (later 9): item 23 FIXED in blastguard 0.2.1754 (RED 9a016e814, fix 167f847d3, pushed ae409f979): only dd onto a nested `.git/worktrees|modules/<x>/config.worktree` was Allow (top-level config.worktree and tee/>/cp forms were already non-Allow). Remaining open: 1 (human call), 2-residual, 3, 4, 6, 17, 18, 20, 25, 26.
+Update 2026-12-20 (later 10): item 17 NOT REPRODUCED (guard tests/glob_reach_canonicalize_fail_20261220.rs a758a5158: tee forms Deny; touch on an ELOOP/EACCES glob dir pinned observed-Allow as harmless, D record). item 20 NOT A BUG per ruling text (only `cp f .git/HEAD` is named; guard tests/git_head_overwrite_ruling_20261220.rs fb0dede0a; tee/>/xargs tee onto {P}/.git/HEAD kept Deny, D record). Remaining open: 1 (human call), 2-residual, 3, 4, 6, 18, 25, 26."""
 created_at = 1797676908
-updated_at = 1797716971
+updated_at = 1797717291
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 14
+rev = 15
 
 [task.repro]
 outcome = "reproduced"

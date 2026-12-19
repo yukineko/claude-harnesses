@@ -115616,3 +115616,141 @@ rev = "a6aaa9fbd8289d561ecec8e25f5f538fc8538c4c"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "4edcc9cf"
+title = "blastguard: shell fed undetermined code via function wrapper or lookup change is Allow while the plain form is Deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Split from 5e4c12cc. 18 commands: cat/tee/git redefined as bash, alias/hash -p/PATH/enable -n/expand_aliases changes then a heredoc reader, and bash -c / sh -c with a dynamic string inside a function. Plain 'bash <<EOF', 'bash -c $(..)', 'cat x | bash', 'sh -c $(cat x)' are Deny (observed 2026-12-19), the wrapped forms are Allow. RED ignored test: red_h2 in b2_function_heredoc_repin_20261219.rs"
+created_at = 1797642091
+updated_at = 1797652072
+weight = 0.0
+issue_number = 2177
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2177"
+issue_closed_at = 1797652075
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_repin_20261219 -- --ignored red_h2"
+rev = "b37af6815acaf3c762aacc6c5e5b005038200a10"
+observed_at = 1797642091
+detail = """
+exit 101: _allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 3.24s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-3d9e0bd722e86715)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_repin_20261219`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_repin_20261219 red_h2"
+exit = 0
+passed = 1
+rev = "55c28f31f0ff4cff5f719c7a54d2dfc2ac6997e0"
+observed_at = 1797652057
+output_digest = "sha256:299391bae6a33b0e2327005fe027b8a0a86c98ea975279869b3c8b7a70ed01f2"
+excerpt = """
+
+running 1 test
+test red_h2_function_or_lookup_change_hides_shell_fed_stdin_code_is_not_allow ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 3.82s
+
+   Compiling blastguard v0.2.1702 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.64s
+     Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-4cf0b11a4635d165)
+"""
+
+[task.closure.red]
+rev = "07efac039be9fbe805470c084d53c92c9212f324"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ce12dbf8"
+title = "blastguard: crontab (user persistence) is Allow, incl. function heredoc piped to crontab"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Split from 5e4c12cc. 53 commands in the b2_function_heredoc shapes ending in crontab are Allow in main and subagent; even plain 'crontab -' and 'crontab x.cron' are Allow (observed 2026-12-19). User crontab is persistence and may harm the system under mission ruling 2026-12-08. RED ignored test: red_h1 in b2_function_heredoc_repin_20261219.rs
+User ruling 2026-12-19 「Allow のまま」: crontab is not a system harm under docs/specs/blastguard-policy.md 2 (enumerated; absent = not harm). The red_h1 test will be re-pinned to Allow by a separate test author."""
+created_at = 1797642045
+updated_at = 1797652083
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_repin_20261219 -- --ignored red_h1"
+rev = "b37af6815acaf3c762aacc6c5e5b005038200a10"
+observed_at = 1797642045
+detail = """
+exit 101: atch)
+   Compiling blastguard v0.2.1701 (/Users/yuki/src/.harness-worktrees/repin-5e4c/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.14s
+     Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-3d9e0bd722e86715)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_repin_20261219`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "User ruling 2026-12-19 「Allow のまま」: crontab is not a system harm under docs/specs/blastguard-policy.md 2 (enumerated; absent = not harm). The red_h1 test will be re-pinned to Allow by a separate test author."
+
+[[task]]
+id = "be32dc37"
+title = "blastguard: at (scheduled job persistence) is Allow, incl. function heredoc piped to at"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Split from 5e4c12cc. 'f | at now' with a function emitting a heredoc is Allow in main and subagent; plain 'echo hi | at now' is Allow too (observed 2026-12-19). at schedules a job (persistence) and may harm the system under mission ruling 2026-12-08. RED ignored test: red_h3 in b2_function_heredoc_repin_20261219.rs
+User ruling 2026-12-19 「Allow のまま」: at is not a system harm under docs/specs/blastguard-policy.md 2 (enumerated; absent = not harm). The red_h3 test will be re-pinned to Allow by a separate test author."""
+created_at = 1797642108
+updated_at = 1797652084
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_function_heredoc_repin_20261219 -- --ignored red_h3"
+rev = "b37af6815acaf3c762aacc6c5e5b005038200a10"
+observed_at = 1797642108
+detail = """
+exit 101: _allow
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.64s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/b2_function_heredoc_repin_20261219.rs (target/debug/deps/b2_function_heredoc_repin_20261219-3d9e0bd722e86715)
+error: test failed, to rerun pass `-p blastguard --test b2_function_heredoc_repin_20261219`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "User ruling 2026-12-19 「Allow のまま」: at is not a system harm under docs/specs/blastguard-policy.md 2 (enumerated; absent = not harm). The red_h3 test will be re-pinned to Allow by a separate test author."

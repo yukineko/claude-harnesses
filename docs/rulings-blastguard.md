@@ -919,3 +919,14 @@ User ruling 2026-12-19 (chosen option, verbatim): 「repo-local の set を全�
 
 **Why:** observed 2026-12-19 that `git config credential.helper foo` / `'!evil'` were Allow; any replacement drops the push-grant helper, the same hazard as `--unset` (39e48b05).
 **How to apply:** narrows the 2026-11-07 known-safe list for credential.helper to `--global`/`--system` scope only. `git -c credential.helper=...` was not part of the question; it stays an open hole (not decided).
+
+UPDATE 2026-12-19: `git -c credential[.<url>].helper=<any>` asked separately; user chose 「止める」 (backlog 564ec877, blastguard 0.2.1700, `crates/blastguard/tests/backlog_20261219_git_c_credential_helper.rs`).
+
+### crontab-at-stay-allow
+
+- enforcing rule/test: `docs/specs/blastguard-policy.md` §2 (harm list is enumerated; crontab / at are absent); `crates/blastguard/tests/b2_function_heredoc_repin_20261219.rs` (red_h1 / red_h3 to be re-pinned to Allow)
+
+User ruling 2026-12-19 (chosen option, verbatim): 「Allow のまま」 — asked because the 5e4c12cc triage agent classified writes of the user crontab (`crontab -`, `crontab file`; 53 commands) and `at now` (1 command) as "may harm the system" and filed ce12dbf8 / be32dc37 as fail-open, while policy §2 says 「列挙。ここに無いものは害ではない」 and the 2026-12-08 mission says resolve more, never guard more.
+
+**Why:** crontab / at are not in the enumerated harm list; denying them would add a new guard class, which needs a ruling, and the user declined.
+**How to apply:** crontab / at (and the same shapes behind functions or heredocs) stay Allow. ce12dbf8 / be32dc37 cancelled. Adding user-level persistence (cron, at, launchd) to the denylist needs a new explicit ruling.

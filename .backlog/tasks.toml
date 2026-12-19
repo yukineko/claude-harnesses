@@ -151,6 +151,8 @@ notes = "Tagged false-positive: the old file pins not-Allow on 65 A shapes that 
 created_at = 1797642319
 updated_at = 1797642319
 weight = 0.0
+issue_number = 2179
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2179"
 rev = 0
 
 [task.repro]

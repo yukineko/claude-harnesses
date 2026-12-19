@@ -77,6 +77,8 @@ notes = "Review 14 F2 (2026-12-19), pre-existing: sed 's/a/b/w /etc/passwd' f, -
 created_at = 1797670081
 updated_at = 1797670081
 weight = 0.0
+issue_number = 2190
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2190"
 rev = 0
 
 [task.repro]

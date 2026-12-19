@@ -91,3 +91,33 @@ scripts/test_check_test_weakening_target_glob_20261219.py:123: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/test_check_test_weakening_target_glob_20261219.py::TargetGlob::test_target_glob_invocation_to_same_named_explicit_test_passes
 1 failed, 1 passed in 1.17s"""
+
+[[task]]
+id = "d5cddd53"
+title = "blastguard: .rs heredoc doc text then sed -i denies as recursive rm of the main checkout"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Pre-existing (observed 2026-12-19 at main f3bc488fe and on fix-fa34 with and without its change): rs_heredoc_dangerous_doc_then_sed_is_allow and cd_prefixed_... fail; reason 'rm: a recursive rm of the main checkout's own files'. The rm is inside a //! doc line of a quoted heredoc written to tests/a.rs."
+created_at = 1797667720
+updated_at = 1797667720
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp"
+rev = "f3bc488fed9f8f0807111ecf83d2353d54f07b5a"
+observed_at = 1797667720
+detail = """
+exit 101: . 3 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.78s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_20261120_rs_heredoc_doc_then_sed_fp.rs (target/debug/deps/backlog_20261120_rs_heredoc_doc_then_sed_fp-c2203f3e8e2e9532)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261120_rs_heredoc_doc_then_sed_fp`"""

@@ -89,6 +89,8 @@ notes = "Split from 5e4c12cc. 18 commands: cat/tee/git redefined as bash, alias/
 created_at = 1797642091
 updated_at = 1797642091
 weight = 0.0
+issue_number = 2177
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2177"
 rev = 0
 
 [task.repro]

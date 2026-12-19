@@ -37,11 +37,13 @@
 //!    block on a `role: "user"` turn — never a `tool_result` block), if it
 //!    matches an explicit stop instruction (e.g. "止めて", "stop").
 //!
-//! This is a bounded, best-effort heuristic, not NLP. Negation right after a
-//! stop form is excused only for a fixed list of continuations
-//! ([`negated_after`]: 「やめてほしくない」, 「とめてもらわない限り」,
-//! 「止めてと言うまで」, ...); negation further away (e.g. "I don't want you to
-//! stop", 「止めて…とは思わない」) is still read as a stop. It deliberately matches only imperative/
+//! This is a bounded, best-effort heuristic, not NLP. A stop form counts only
+//! when the rest of its sentence is a request ending ([`is_request_ending`]:
+//! nothing, 「ください」, 「いいよ」, "please", "for now", ...) and the sentence
+//! is not a question; descriptions, prohibitions, reports, deferrals and
+//! negations (「止める仕組み」「止めるな」「止めてしまう」「とめてもらわない限り」)
+//! are therefore not stops. A negation BEFORE the stop form ("I don't want you
+//! to stop") is not recognised and still reads as a stop. It deliberately matches only imperative/
 //! declarative/dictionary stop *forms* (e.g. "止めて", "止める" — never the
 //! bare stem "止め" alone), which sidesteps the most common false positive:
 //! Japanese verb negation replaces the dictionary ending ("止め-る" →
@@ -73,10 +75,10 @@ fn stop_pattern() -> Option<&'static regex::Regex> {
 /// separate from [`stop_pattern`] because a bare `"stop"`/`"end"` would be far
 /// too noisy to match as a mid-sentence substring in ordinary prose, but as
 /// the WHOLE content of a deliberately chosen short answer it is unambiguous.
-/// True if the stop pattern matches somewhere other than inside the word
-/// "まとめて"/"まとめる" ("summarize"), whose tail "とめて"/"とめる" is
-/// otherwise a stop form. Only that exact preceding-"ま" shape is excused;
-/// every other match counts.
+/// True if the stop pattern matches as a REQUEST: not inside the word
+/// "まとめて"/"まとめる" ("summarize", whose tail "とめて"/"とめる" is otherwise
+/// a stop form), and followed up to the end of its sentence only by a request
+/// ending ([`is_request_ending`]).
 fn matches_stop_pattern(s: &str) -> bool {
     let Some(re) = stop_pattern() else {
         return false;
@@ -84,32 +86,49 @@ fn matches_stop_pattern(s: &str) -> bool {
     re.find_iter(s).any(|m| {
         let is_to_me = m.as_str().starts_with("とめ");
         let after_ma = s[..m.start()].ends_with('ま');
-        !(is_to_me && after_ma) && !negated_after(&s[m.end()..])
+        !(is_to_me && after_ma) && is_request_ending(&s[m.end()..])
     })
 }
 
-/// The text right after a stop form negates or defers it rather than asking for
-/// a stop: 「とめてもらわない限り」, 「止めてもらうまで」, 「やめてほしくない」,
-/// 「止めてと言うまで」, 「とめてくれとは言っていない」. Since an explicit stop lets a
-/// /flow driver stop (stop_gate `driver_with_stop_context`), a misread here is a
-/// fail-open; only these fixed continuations are excused, so an unlisted
-/// continuation still counts as a stop.
-fn negated_after(rest: &str) -> bool {
-    const CONT: &[&str] = &[
-        "もらわ",
-        "もらうまで",
-        "くれるまで",
-        "ほしくな",
-        "欲しくな",
-        "くれとは",
-        "とは言",
-        "と言うまで",
-        "って言うまで",
-        "と言われるまで",
-        "と言ってな",
-        "と言っていな",
+/// Sentence terminators: the rest of a stop form's sentence ends at the first
+/// of these. `,` is deliberately not one ("don't continue with X, try Y").
+const SENTENCE_END: [char; 8] = ['。', '.', '!', '！', '?', '？', '\n', '、'];
+
+/// What may follow a stop form up to the end of its sentence for it to be a
+/// request (「止めて」「止めてください」「止めていいよ」「please stop.」「stop for
+/// now」). Anything else — a description (「止める仕組み」), a prohibition
+/// (「止めるな」), past or negative (「止めてた」「止めてない」), a report
+/// (「止めてしまう」), a deferral or negation (「止めてもらうまで」「とめてもらわない限り」
+/// 「やめてほしくない」), English prose ("stop here is wrong") — is not a request,
+/// and a sentence ending in a question mark never is. Since an explicit stop
+/// lets a /flow driver stop (stop_gate `driver_with_stop_context`), a misread
+/// here is a fail-open, so an unlisted ending is NOT a stop.
+fn is_request_ending(rest: &str) -> bool {
+    const ENDINGS: &[&str] = &[
+        "",
+        "ください",
+        "下さい",
+        "くれ",
+        "ね",
+        "よ",
+        "いい",
+        "いいよ",
+        "もいい",
+        "もいいよ",
+        "おいて",
+        "for now",
+        "now",
+        "please",
+        "here",
     ];
-    CONT.iter().any(|c| rest.starts_with(c))
+    let (body, term) = match rest.find(SENTENCE_END) {
+        Some(i) => (&rest[..i], rest[i..].chars().next()),
+        None => (rest, None),
+    };
+    if matches!(term, Some('?' | '？')) {
+        return false;
+    }
+    ENDINGS.contains(&body.trim().to_lowercase().as_str())
 }
 
 fn is_exact_stop_answer(s: &str) -> bool {

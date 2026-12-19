@@ -295,10 +295,15 @@ fn v_git_add_all_clobber_to_protected_keeps_both_verdicts() {
 }
 
 #[test]
-fn v_git_add_all_piped_to_tee_is_not_allow() {
+fn v_git_add_all_piped_to_tee_is_allow_in_own_worktree() {
+    // Re-anchored 2026-12-19 (backlog a7920556): this pin expected non-Allow because
+    // `git add -A` itself was Ask in 2026-11. Under docs/specs/blastguard-policy.md
+    // section 0 (ruling 2026-12-11) `git add -A` in the own worktree is Allow (see the
+    // control in v_git_add_all_clobber_to_protected_keeps_both_verdicts) and `log` is a
+    // general path in the work tree, so neither half reaches a section 2 harm.
     let e = env("addtee");
     for c in ["git add -A 2>&1 | tee log", "git add -A >log 2>&1"] {
-        assert_ne!(decide(&e, &e.wt, c), "allow", "`{c}`");
+        assert_eq!(decide(&e, &e.wt, c), "allow", "`{c}`");
     }
 }
 

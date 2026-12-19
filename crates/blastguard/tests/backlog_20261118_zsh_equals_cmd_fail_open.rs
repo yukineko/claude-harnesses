@@ -197,7 +197,10 @@ fn control_pin_undetermined_equals_command_word_is_allow() {
     // Ask is eradicated (ruling 2026-12-04), so main is Deny like the subagent.
     // Re-anchored again 2026-12 (rulings 2026-12-08): the `$` blanket Deny is withdrawn;
     // an undeterminable command word names no 2b target, so Allow in both modes.
-    for (subagent, want) in [(false, "allow"), (true, "allow")] {
+    // Re-anchored 2026-12-19 (backlog a7920556): docs/specs/blastguard-policy.md section 0
+    // (ruling 2026-12-11, wins over older rulings) lists `$CMD x` as Deny: a command word whose
+    // value exists only at run time is a complex form that may reach system harm (step 2).
+    for (subagent, want) in [(false, "deny"), (true, "deny")] {
         let (d, r) = run_as("=$x foo", &home, subagent);
         if d != want {
             bad.push(format!(

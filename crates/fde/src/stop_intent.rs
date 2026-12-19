@@ -475,4 +475,73 @@ mod tests {
         );
         assert!(user_requested_stop(&path));
     }
+
+    fn last_user_message_is_stop(text: &str) -> bool {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write_transcript(
+            dir.path(),
+            &[assistant_text_line("working on it"), user_text_line(text)],
+        );
+        user_requested_stop(&path)
+    }
+
+    // NOT-stop cases: the user states a condition or a negation about stopping;
+    // none of them asks the session to stop now.
+
+    #[test]
+    fn negated_stop_unless_explicitly_told_is_not_stop() {
+        // "you need not stop unless explicitly told to stop": a permission to
+        // keep going, the exact sentence of the 2026-12-20 ruling.
+        assert!(!last_user_message_is_stop(
+            "明示的にとめてもらわない限りとまらなくていい"
+        ));
+    }
+
+    #[test]
+    fn continue_until_told_to_stop_is_not_stop() {
+        // "keep going until I have you stop": stopping is deferred to a later
+        // explicit request, not requested now.
+        assert!(!last_user_message_is_stop("止めてもらうまで続けて"));
+    }
+
+    #[test]
+    fn dont_want_you_to_stop_is_not_stop() {
+        // "I don't want you to stop": the opposite of a stop request.
+        assert!(!last_user_message_is_stop("やめてほしくない"));
+    }
+
+    #[test]
+    fn continue_until_i_say_stop_is_not_stop() {
+        // "keep going until I say stop": the quoted 止めて mentions the future
+        // signal; the instruction itself is 続けて.
+        assert!(!last_user_message_is_stop("止めてと言うまで続けて"));
+    }
+
+    #[test]
+    fn i_did_not_ask_you_to_stop_is_not_stop() {
+        // "I did not say 'please stop'": a denial that a stop was requested.
+        assert!(!last_user_message_is_stop("とめてくれとは言っていない"));
+    }
+
+    // Controls: genuine stop requests that must stay detected.
+
+    #[test]
+    fn control_tomete_is_stop() {
+        assert!(last_user_message_is_stop("止めて"));
+    }
+
+    #[test]
+    fn control_koko_de_tomete_is_stop() {
+        assert!(last_user_message_is_stop("ここで止めて"));
+    }
+
+    #[test]
+    fn control_mou_tomete_kudasai_is_stop() {
+        assert!(last_user_message_is_stop("もう止めてください"));
+    }
+
+    #[test]
+    fn control_stop_is_stop() {
+        assert!(last_user_message_is_stop("stop"));
+    }
 }

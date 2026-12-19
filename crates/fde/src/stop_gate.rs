@@ -727,11 +727,8 @@ mod driver_stop_context_tests {
     }
 
     #[test]
-    fn background_tasks_turn_block_into_advisory_allow_naming_count() {
-        match driver_with_stop_context(blk(), false, 2) {
-            Driver::Allow(m) => assert!(m.contains("2"), "msg: {m}"),
-            other => panic!("expected Allow, got {other:?}"),
-        }
+    fn background_tasks_do_not_soften_p_driver_block() {
+        assert_eq!(driver_with_stop_context(blk(), false, 2), blk());
     }
 
     #[test]

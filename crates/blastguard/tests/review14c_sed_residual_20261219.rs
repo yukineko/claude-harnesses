@@ -28,7 +28,11 @@ use std::process::{Command, Stdio};
 static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 fn base(tag: &str) -> PathBuf {
-    let n = if tag == "proj" { SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) } else { 0 };
+    let n = if tag == "proj" {
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    } else {
+        0
+    };
     let d = std::env::temp_dir().join(format!("bg-14c-sed-{tag}-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&d).expect("base dir");
     d

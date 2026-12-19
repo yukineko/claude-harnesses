@@ -22,13 +22,16 @@ Left:
 Update 2026-12-20 (user: 「別 agent に書き直させる」): current canon for item 1 is pinned in the new macro-free crates/blastguard/tests/glob_and_config_current_canon_20261220.rs (53a9be6f8, 18 pass, mutation-checked). The old file stays red: deleting it is also UNDETERMINED for check-test-weakening (non-enumerable macro), so removal needs a gate route or a human ruling.
 7. (review of 716facb09, 2026-12-20) F4 LOW-MEDIUM CONFIRMED: own-worktree glob lift is judged against the payload cwd, but after a cd the glob resolves elsewhere: from the own linked worktree, 'cd <main checkout> && touch .githooks/*', 'cd ../<main> && touch .githooks/pre-*', 'cd lnk && touch .githooks/*' (lnk -> main) and 'touch <wt>/.githooks/pre-*/../../../<main>/.githooks/x' are Allow (base Deny); literal spelling stays Deny. touch only updates mtime. Needs RED + fix.
 8. (same review) PRE-EXISTING p1 candidate: 'cd /Users/yuki && tee .zsh*' and 'cd ~ && tee .zsh*' are Allow on base and new: glob after cd reaches ~/.zshrc (section 2 shell init file). Needs RED by a separate author + fix; consider its own p1 row.
-9. 4fab8d76f (pipe-to-compound FP fix) was REVERTED in 131b7fe0b: it judged the feeder text undecoded (printf escapes, quote splitting) and allowed rm -rf / / curl|sh / sudo. A retry must decode the feeder with shell semantics and run the full text judgement, or keep Deny."""
+9. 4fab8d76f (pipe-to-compound FP fix) was REVERTED in 131b7fe0b: it judged the feeder text undecoded (printf escapes, quote splitting) and allowed rm -rf / / curl|sh / sudo. A retry must decode the feeder with shell semantics and run the full text judgement, or keep Deny.
+10. (2026-12-20 probe, blastguard 0.2.1736 debug build, session cwd = own linked worktree, {P} = the project main checkout) item 2 measured: `echo x > {P}/hooks/hooks.json` DENY and `echo x >> {P}/hooks/hooks.json` DENY, but `echo x | tee {P}/hooks/hooks.json`, `echo x | tee -a {P}/hooks/hooks.json` and `tee -a {P}/hooks/hooks.json < /dev/null` are ALLOW. Relative `echo x | tee -a hooks/hooks.json` (own worktree) is DENY. So tee onto the MAIN checkout's command-running config by absolute path is a fail-open vs the redirect (section 2: protected gate/config). Needs RED by a separate author + fix. Probe: scratchpad hj_probe.py.
+Update 2026-12-20 (later): items 7 and 8 are FIXED in blastguard 0.2.1736 (RED 8ddef667a by a separate agent, fix d96596129, pushed 89454ed0c, canary rolled out). The pre-push reviewer probed ~65 forms (base vs new): item 7 forms (cd <main> && touch .githooks/*, cd lnk && ..., cd ../../proj && ...) Allow -> Deny; no new fail-open, no new FP on normal forms.
+11. (review of 0.2.1736, F3, pre-existing, p2) a glob after cd into a symlink to HOME is still Allow on base and new: `cd homelnk && tee .zsh*`, `cd homelnk && touch .z*`, `tee homelnk/.zsh*` (literal `tee homelnk/.zshrc` is Deny). The cwd after cd is lexical; symlinks are not resolved. Needs RED by a separate author + fix."""
 created_at = 1797676908
-updated_at = 1797696912
+updated_at = 1797708586
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 4
+rev = 5
 
 [task.repro]
 outcome = "reproduced"

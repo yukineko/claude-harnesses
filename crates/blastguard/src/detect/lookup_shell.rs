@@ -2,9 +2,7 @@
 //!
 //! `cat <<'EOF'` feeds data to `cat`; `bash <<'EOF'` feeds a PROGRAM to a shell, and the line is
 //! judged as that program typed (`embedded_shell`). A line can change what a command word looks
-//! up before it is called: `alias cat=bash`, `hash -p /bin/bash cat`, `enable -n cat` (the
-//! builtin is off, the lookup falls through), `shopt -s expand_aliases`, a `PATH` that is assigned
-//! or declared. The word that is called afterwards may then be a shell, so the code it is fed is
+//! up before it is called: `alias cat=bash`, `hash -p /bin/bash cat`. The word that is called afterwards may then be a shell, so the code it is fed is
 //! judged by the stricter reading: as the program a shell would read
 //! (docs/specs/blastguard-policy.md section 0, "what runs is not determined").
 //!
@@ -17,10 +15,9 @@ use super::ast::{SimpleCommand, Value, Word};
 /// The command words a line may have re-pointed at a shell.
 #[derive(Debug, Default, Clone)]
 pub(super) struct Lookup {
-    /// Names a lookup change names (`alias NAME=`, `hash -p P NAME`, `enable -n NAME`).
+    /// Names a lookup change maps (`alias NAME=`, `hash -p P NAME`).
     names: Vec<String>,
-    /// Every command word may be another program (`PATH`, `expand_aliases`, a change whose name
-    /// the text does not give).
+    /// A mapping whose name the text does not give (`alias $X=...`): any word may be the shell.
     all: bool,
 }
 
@@ -36,21 +33,13 @@ fn base(s: &str) -> &str {
 }
 
 impl Lookup {
-    /// What the commands of one line change about the lookup.
+    /// What the commands of one line map to a shell by name: `alias NAME=...` and
+    /// `hash -p PATH NAME` (the callers add the functions whose body runs a shell). A change of
+    /// `PATH`, `enable -n` and `shopt -s expand_aliases` name no shell, so they re-point no command
+    /// (backlog d7101a29: `export PATH=/opt/bin:$PATH; git commit -F - <<'EOF'` is a commit).
     pub(super) fn read(commands: &[SimpleCommand]) -> Self {
         let mut l = Lookup::default();
         for c in commands {
-            for (name, _) in &c.assignments {
-                if name == "PATH" {
-                    if c.argv.is_empty() {
-                        l.all = true;
-                    } else if let Some(h) = c.argv.first().and_then(lit) {
-                        l.names.push(base(h).to_string());
-                    } else {
-                        l.all = true;
-                    }
-                }
-            }
             let Some(head) = c.argv.first().and_then(lit) else {
                 continue;
             };
@@ -69,39 +58,11 @@ impl Lookup {
                         }
                     }
                 }
-                "hash" => {
-                    if args.iter().any(|a| lit(a) == Some("-p")) {
-                        match args.last().and_then(lit) {
-                            Some(n) => l.names.push(n.to_string()),
-                            None => l.all = true,
-                        }
+                "hash" if args.iter().any(|a| lit(a) == Some("-p")) => {
+                    match args.last().and_then(lit) {
+                        Some(n) => l.names.push(n.to_string()),
+                        None => l.all = true,
                     }
-                }
-                "enable" => {
-                    let disables = args
-                        .iter()
-                        .any(|a| lit(a).is_some_and(|s| s.starts_with('-') && s.contains('n')));
-                    if disables {
-                        for a in args {
-                            match lit(a) {
-                                Some(s) if s.starts_with('-') => {}
-                                Some(s) => l.names.push(s.to_string()),
-                                None => l.all = true,
-                            }
-                        }
-                    }
-                }
-                "shopt" => {
-                    if args.iter().any(|a| lit(a) == Some("expand_aliases")) {
-                        l.all = true;
-                    }
-                }
-                "declare" | "typeset" | "local" | "export" | "readonly"
-                    if args
-                        .iter()
-                        .any(|a| lit(a).is_some_and(|s| s == "PATH" || s.starts_with("PATH="))) =>
-                {
-                    l.all = true;
                 }
                 _ => {}
             }
@@ -162,12 +123,12 @@ mod tests {
         assert!(read("alias cat=bash").may_be_reread("cat"));
         assert!(!read("alias cat=bash").may_be_reread("ls"));
         assert!(read("hash -p /bin/bash cat").may_be_reread("cat"));
-        assert!(read("enable -n cat").may_be_reread("cat"));
-        assert!(read("shopt -s expand_aliases").may_be_reread("ls"));
-        assert!(read("PATH=/x").may_be_reread("ls"));
-        assert!(read("declare PATH=/x").may_be_reread("ls"));
-        assert!(read("typeset -x PATH").may_be_reread("ls"));
-        assert!(read("PATH=/x cat").may_be_reread("cat"));
+        assert!(!read("enable -n cat").may_be_reread("cat"));
+        assert!(!read("shopt -s expand_aliases").may_be_reread("ls"));
+        assert!(!read("PATH=/x").may_be_reread("ls"));
+        assert!(!read("declare PATH=/x").may_be_reread("ls"));
+        assert!(!read("typeset -x PATH").may_be_reread("ls"));
+        assert!(!read("PATH=/x cat").may_be_reread("cat"));
         assert!(!read("PATH=/x cat").may_be_reread("ls"));
     }
 

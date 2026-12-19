@@ -614,7 +614,8 @@ fn names_landing_path(
         && (reads_only(head)
             || cargo_test_or_build(c)
             || rustfmt_formats_only(c)
-            || git_records_only(c))
+            || git_records_only(c)
+            || declares_only(head, c))
     {
         return Naming::Clear;
     }
@@ -1215,13 +1216,82 @@ fn unplaced_data_landing(r: &ast::Redirect) -> Option<&str> {
     }
 }
 
+/// `export NAME=v` / `readonly NAME=v` whose operands are names with plain `$NAME` expansions
+/// (`export PATH=/opt/bin:$PATH`): it binds variables and opens no file, so no word of it names a
+/// file the body lands in (backlog d7101a29).
+fn declares_only(head: &str, c: &SimpleCommand) -> bool {
+    matches!(head, "export" | "readonly")
+        && c.argv.len() > 1
+        && c.argv[1..].iter().all(|w| {
+            let name = w.raw.split('=').next().unwrap_or("");
+            super::vars::is_shell_identifier(name)
+                && !super::inert::has_unplain_expansion(head, &w.raw)
+        })
+}
+
+/// True when `c` sets `PATH` (a prefix assignment, an assignment-only command, or the operand
+/// `PATH=...` of `export` / `declare` / `typeset` / `local` / `readonly`) to a value that may
+/// name a directory a body lands in. The value is read from its text: a `:`-separated list in
+/// which `$PATH` / `${PATH}` is the old list (skipped), a literal entry is compared with the
+/// directory of every landing path (an empty entry and `.` are the cwd, the directory of a
+/// relative landing path), and any other expansion is undetermined (the restrictive side).
+fn path_change_reaches_landing(c: &SimpleCommand, landing: &[String]) -> bool {
+    let assigned = c
+        .assignments
+        .iter()
+        .filter(|(n, _)| n == "PATH")
+        .map(|(_, w)| w.raw.as_str());
+    let declared = c.argv.iter().filter_map(|w| {
+        w.raw
+            .strip_prefix("PATH=")
+            .or_else(|| w.raw.strip_prefix("\"PATH="))
+    });
+    assigned
+        .chain(declared)
+        .any(|v| path_value_reaches_landing(v, landing))
+}
+
+fn path_value_reaches_landing(value: &str, landing: &[String]) -> bool {
+    let value = value.trim_matches(['"', '\'']);
+    let dirs: Vec<String> = landing
+        .iter()
+        .map(|l| {
+            let l = l.trim_end_matches('/');
+            match l.rfind('/') {
+                Some(0) => "/".to_string(),
+                Some(i) => l[..i].to_string(),
+                None => ".".to_string(),
+            }
+        })
+        .collect();
+    value.split(':').any(|entry| {
+        let e = entry.trim_matches(['"', '\'']);
+        if e == "$PATH" || e == "${PATH}" {
+            return false;
+        }
+        if e.contains(['$', '`', '*', '?', '[', '~']) {
+            return true;
+        }
+        let e = if e.is_empty() {
+            "."
+        } else {
+            e.trim_end_matches('/')
+        };
+        let e = if e.is_empty() { "/" } else { e };
+        dirs.iter().any(|d| d == e)
+    })
+}
+
 /// Commands that change what a later command word runs.
 const LOOKUP_CHANGERS: &[&str] = &["alias", "hash", "enable", "shopt", "setopt"];
 
 /// True when command `i` (`c`) of `script` cannot run a file named in
 /// `landing`, nor a body by any other route (see the module doc).
 fn runs_no_landing_file(script: &Script, i: usize, c: &SimpleCommand, landing: &[String]) -> bool {
-    if c.assignments.iter().any(|(n, _)| n == "PATH") {
+    // A `PATH` change re-points no command to a shell (session ruling, backlog d7101a29), so it
+    // keeps a body judged only when one of its directories is where this line writes a file
+    // (written, then run: `cat > D/x <<'EOF' ...; PATH=D x`).
+    if path_change_reaches_landing(c, landing) {
         return false;
     }
     let Some(first) = c.argv.first() else {
@@ -1230,11 +1300,7 @@ fn runs_no_landing_file(script: &Script, i: usize, c: &SimpleCommand, landing: &
     let Value::Literal(word) = &first.value else {
         return false;
     };
-    if LOOKUP_CHANGERS.contains(&word.as_str())
-        || c.argv
-            .iter()
-            .any(|w| matches!(&w.value, Value::Literal(s) if s == "PATH" || s.starts_with("PATH=")))
-    {
+    if LOOKUP_CHANGERS.contains(&word.as_str()) {
         return false;
     }
     let file_ok = |p: &str| file_not_reachable(script, i, p, landing);

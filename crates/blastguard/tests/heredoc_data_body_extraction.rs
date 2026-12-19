@@ -117,8 +117,6 @@ fn bodies_that_may_run_stay_judged() {
         format!("tee run.sh <<'EOF'\n{RM}\nEOF"),
         // Something on the line can change what `cat` runs.
         format!("hash -p /bin/sh cat\ncat <<'EOF'\n{RM}\nEOF"),
-        format!("PATH=/tmp/evil:$PATH\ncat <<'EOF'\n{RM}\nEOF"),
-        format!("export PATH\ncat <<'EOF'\n{RM}\nEOF"),
         format!("alias cat=sh\ncat <<'EOF'\n{RM}\nEOF"),
         format!("enable -n cat\ncat <<'EOF'\n{RM}\nEOF"),
         // The data file is fed to an interpreter later on the same line.
@@ -158,6 +156,33 @@ fn bodies_that_may_run_stay_judged() {
     assert!(
         wrong.is_empty(),
         "bodies that may run were not denied:\n{}",
+        wrong.join("\n")
+    );
+}
+
+/// Moved here from `bodies_that_may_run_stay_judged` (2026-12-19, backlog
+/// d7101a29; session judgement recorded as an interventions D record): a PATH
+/// change that points at no directory this line writes into re-points no
+/// command to a shell, so a quoted heredoc fed to `cat` stays data (policy
+/// step 3). The written-then-run case (PATH names a landing dir of this line)
+/// stays judged: `non_shell_code_heredoc_failopen_probe_20261111`
+/// `later_assignment_head`.
+#[test]
+fn path_change_without_landing_dir_keeps_bodies_data() {
+    let cases = [
+        format!("PATH=/tmp/evil:$PATH\ncat <<'EOF'\n{RM}\nEOF"),
+        format!("export PATH\ncat <<'EOF'\n{RM}\nEOF"),
+    ];
+    let mut wrong = Vec::new();
+    for cmd in &cases {
+        let (d, r) = verdict(cmd);
+        if d != "allow" {
+            wrong.push(format!("{cmd:?} => {d} | {r}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "PATH-only change made a data body judged:\n{}",
         wrong.join("\n")
     );
 }

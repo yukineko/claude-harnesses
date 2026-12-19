@@ -1161,12 +1161,12 @@ pub(super) fn analyze_perl_in_place(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
 /// existing file, the same hazard as `>` or `tee`. Without `-i`, sed only reads
 /// and writes to stdout, so it stays Allow.
 ///
-/// EVERY operand is checked, including the leading script in the
-/// `sed -i SCRIPT FILE` form. Checking the script too can only add candidates
-/// that fail the protected match anyway (`s/a/b/` is not a path), whereas
-/// getting the script/file split wrong in the other direction — BSD's
-/// `sed -i '' SCRIPT FILE` takes a separate suffix argument, GNU's `-i.bak`
-/// attaches it — would drop a real target and fail open.
+/// Every file operand is checked; the leading script of the
+/// `sed -i SCRIPT FILE` form is NOT a target (a script such as
+/// `s|a/.git/hooks/x|b|` is program text, backlog fa345302). The split errs
+/// toward keeping candidates: BSD's `sed -i '' SCRIPT FILE` takes a separate
+/// suffix argument (the empty word is skipped by `positional_operands`), GNU's
+/// `-i.bak` attaches it, and any doubt about `-e`/`-f` keeps the script judged.
 pub(super) fn analyze_sed(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
     let in_place = rest.iter().any(|t| {
         *t == "--in-place"
@@ -1177,7 +1177,32 @@ pub(super) fn analyze_sed(rest: &[&str], ctx: &Ctx<'_>) -> Decision {
     if !in_place {
         return Decision::Allow;
     }
-    for operand in positional_operands(rest, SED_VALUE_FLAGS) {
+    // The first non-option operand is the SCRIPT unless `-e`/`-f` supplies it
+    // (docs/specs/blastguard-policy.md 7: targets are "the files excluding the
+    // script"); the script is program text, not a file sed writes. Detection of
+    // `-e`/`-f` is deliberately generous (any short word containing `e`/`f`,
+    // e.g. the `-i.new` suffix): a false "given" keeps the script as a
+    // candidate (fails closed), a false "not given" would drop a real target.
+    let script_given = rest.iter().take_while(|w| **w != "--").any(|w| {
+        w.starts_with("--expression")
+            || w.starts_with("--file")
+            || (is_short_flag(w) && (w.contains('e') || w.contains('f')))
+    });
+    // BSD `-i ''`: the empty word right after a bare `-i` is its backup
+    // suffix, not an operand. The words arrive raw (quotes still attached), so
+    // `''` / `""` are the empty-suffix spellings.
+    let mut kept: Vec<&str> = Vec::with_capacity(rest.len());
+    let mut prev_bare_i = false;
+    for t in rest {
+        if !(prev_bare_i && matches!(*t, "" | "''" | "\"\"")) {
+            kept.push(t);
+        }
+        prev_bare_i = *t == "-i";
+    }
+    for operand in positional_operands(&kept, SED_VALUE_FLAGS)
+        .into_iter()
+        .skip(usize::from(!script_given))
+    {
         if let Some(deny) = protected_path_block(ctx, "sed -i target", operand) {
             return deny;
         }

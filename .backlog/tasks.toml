@@ -78,6 +78,8 @@ notes = 'Found in a7920556 triage 2026-12-19 at main f9228522f: backlog_20261128
 created_at = 1797668152
 updated_at = 1797668152
 weight = 0.0
+issue_number = 2188
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2188"
 rev = 0
 
 [task.repro]

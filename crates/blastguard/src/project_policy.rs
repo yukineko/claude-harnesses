@@ -825,6 +825,15 @@ pub(crate) fn in_place_targets<'a>(name: &str, args: &'a [WordVal]) -> Vec<&'a W
         for (at, ch) in cluster.char_indices() {
             if ch == 'i' {
                 in_place = true;
+                // BSD `sed -i ''`: the empty word right after a bare `-i` is its
+                // backup suffix, not an operand (else the script, no longer the
+                // first operand, would be taken for a target: backlog fa345302).
+                if name != "perl"
+                    && cluster == "i"
+                    && args.get(i).and_then(known).is_some_and(str::is_empty)
+                {
+                    i += 1;
+                }
                 break;
             }
             if script_letters.contains(&ch) {

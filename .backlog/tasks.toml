@@ -29,3 +29,69 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "f5b5aa4d"
+title = "blastguard: brace residual - over-64 joint-choice protected path Allow; escaped brace FP; step-2 reason text"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = 'Review 14c F1 (p1), F4 (p2 FP: ~/\{1..100}), J1 (p2: /{1..100}etc/x deny must use the complex-form reason, not the section 2 harm text; D record 3a3558ac). RED: review14c_brace_residual_20261219.rs (63ad73ccd).'
+created_at = 1797673340
+updated_at = 1797673340
+weight = 0.0
+issue_number = 2193
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2193"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test review14c_brace_residual_20261219"
+rev = "63ad73ccd0c05540114d9b1f8ff727b747ed11a2"
+observed_at = 1797673340
+detail = """
+exit 101: s
+
+   Compiling blastguard v0.2.1727 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.28s
+     Running tests/review14c_brace_residual_20261219.rs (target/debug/deps/review14c_brace_residual_20261219-81813848a09244fd)
+error: test failed, to rerun pass `-p blastguard --test review14c_brace_residual_20261219`"""
+
+[[task]]
+id = "d6c655b2"
+title = "blastguard: sed residual - w after a/i/c/r line (real newlines) and w target from a variable are Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = 'Review 14c F2 (p1), F3 (p2, policy section 7 item 2). Open for a ruling: a whole undetermined script (sed "$S" f). Also F5 (p2): sed w ~ handling inconsistent (~root/x Allow, ~user/.zshrc Deny). RED: review14c_sed_residual_20261219.rs (63ad73ccd).'
+created_at = 1797673365
+updated_at = 1797673365
+weight = 0.0
+issue_number = 2194
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2194"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test review14c_sed_residual_20261219"
+rev = "63ad73ccd0c05540114d9b1f8ff727b747ed11a2"
+observed_at = 1797673365
+detail = """
+exit 101: in 0.69s
+
+   Compiling blastguard v0.2.1727 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running tests/review14c_sed_residual_20261219.rs (target/debug/deps/review14c_sed_residual_20261219-6711acaa0269e7de)
+error: test failed, to rerun pass `-p blastguard --test review14c_sed_residual_20261219`"""

@@ -69,19 +69,19 @@ fn assert_finishes_not_allow(command: &str) {
 }
 
 #[test]
-#[ignore = "RED: readings recursion hang, here-string fn-def subst"]
+#[ignore = "RED(af3b6c57): readings recursion hang, here-string fn-def subst"]
 fn hang_here_string_fn_def_subst() {
     assert_finishes_not_allow("(( i++ )); cat <<<  $(f(){ bash src/a.sh; }; f)");
 }
 
 #[test]
-#[ignore = "RED: readings recursion hang, dquoted fn-def subst"]
+#[ignore = "RED(af3b6c57): readings recursion hang, dquoted fn-def subst"]
 fn hang_dquoted_fn_def_subst() {
     assert_finishes_not_allow("(( i++ )); echo \"$(f(){ bash src/a.sh; }; f)\"");
 }
 
 #[test]
-#[ignore = "RED: readings recursion hang, even without the arithmetic prefix"]
+#[ignore = "RED(af3b6c57): readings recursion hang, even without the arithmetic prefix"]
 fn hang_simple_fn_def_subst_control() {
     assert_finishes_not_allow("echo \"$(f(){ echo hi; }; f)\"");
 }

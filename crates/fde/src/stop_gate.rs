@@ -695,3 +695,51 @@ mod combine_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod driver_stop_context_tests {
+    use super::*;
+
+    fn blk() -> Driver {
+        Driver::Block("work remains".into())
+    }
+
+    #[test]
+    fn user_stop_turns_block_into_allow_saying_so() {
+        for bg in [0usize, 3] {
+            match driver_with_stop_context(blk(), true, bg) {
+                Driver::Allow(m) => assert!(m.contains("explicit"), "msg: {m}"),
+                other => panic!("expected Allow, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn background_tasks_turn_block_into_advisory_allow_naming_count() {
+        match driver_with_stop_context(blk(), false, 2) {
+            Driver::Allow(m) => assert!(m.contains("2"), "msg: {m}"),
+            other => panic!("expected Allow, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn no_stop_no_background_keeps_block() {
+        assert_eq!(driver_with_stop_context(blk(), false, 0), blk());
+    }
+
+    #[test]
+    fn non_block_inputs_pass_through_for_all_flags() {
+        let ins = [
+            Driver::AllowSilent,
+            Driver::Allow("a".into()),
+            Driver::Undetermined(vec!["u".into()]),
+        ];
+        for d in ins {
+            for us in [false, true] {
+                for bg in [0usize, 1, 5] {
+                    assert_eq!(driver_with_stop_context(d.clone(), us, bg), d);
+                }
+            }
+        }
+    }
+}

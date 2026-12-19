@@ -359,14 +359,39 @@ mod tests {
         assert_eq!(f.calls, vec!["liveness"]);
     }
 
-    #[test]
-    fn stale_registration_allows_with_message() {
-        let mut f = Fake {
+    // 2026-12-20 ruling: the stopping session is alive by definition, so a
+    // STALE self-registration with remaining work must still block.
+    fn stale(next: Obs<Option<Task>>, claims: Obs<Vec<String>>) -> Fake {
+        Fake {
             live: Some(Obs::Known(Liveness::Stale)),
+            next: Some(next),
+            claims: Some(claims),
+            holder: Some(Obs::Known(Holder::Unclaimed)),
+            circuit: Some(Obs::Known(Circuit::Continue)),
             ..Fake::default()
-        };
+        }
+    }
+
+    #[test]
+    fn stale_registration_with_next_task_blocks() {
+        let mut f = stale(Obs::Known(task()), Obs::Known(vec![]));
         let o = decide_project("s", "/p", &mut f);
-        assert!(matches!(o, Outcome::Allow(m) if m.contains("STALE")));
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn stale_registration_with_claims_blocks() {
+        let mut f = stale(Obs::Known(None), Obs::Known(vec!["t9".into()]));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn stale_registration_without_work_does_not_block() {
+        let mut f = stale(Obs::Known(None), Obs::Known(vec![]));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(!matches!(o, Outcome::Block(_)), "got {o:?}");
+        assert!(matches!(o, Outcome::Allow(_)), "got {o:?}");
     }
 
     #[test]

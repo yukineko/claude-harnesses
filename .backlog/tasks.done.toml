@@ -115484,3 +115484,68 @@ rev = "9b940ab5e54ecf0aee8ac0d21f3f10e5534eee89"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "02a0a3a8"
+title = "fde intake done: backlog done must run in a linked worktree of the store-owning repo (refile of 17f7a4db; target.root fix regressed external targets)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+Refile of 17f7a4db (closed on 2026-12-19, then its fix 840f3051f was reverted by b16601b02 before push). Defect unchanged: `fde intake done` runs `backlog done` in link.backlog_dir (the intake cwd); in linked-worktree operation that is the primary working tree, whose store refuses writes (exit 2).
+Why the naive fix was reverted: an independent pre-push review CONFIRMED that cwd = target.root regresses EXTERNAL targets (fde's main use). There `backlog done` consults the target's store, gets `task not found`, and intake done exits 2, so the claimed task in the owning repo can never be closed.
+Design needed: run `backlog done` in a linked worktree of the repo that OWNS the store (the git common dir of backlog_dir), not in the target. When backlog_dir is a primary tree and no linked worktree of it is known, fail closed with a message that names a worktree to run from. Undetermined -> exit 2.
+The RED test fixture also needs fixing: crates/fde/tests/backlog_20261216_intake_done_cwd_is_target.rs uses other_dir = a non-repo temp dir and asserts cwd == target.root. That assertion pins the regressing behaviour. The test must be re-authored (by a non-implementer) so that other_dir is the primary tree of the same repo as the target, with an external-target control."""
+created_at = 1797621012
+updated_at = 1797642098
+weight = 0.0
+issue_number = 2174
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2174"
+issue_closed_at = 1797642101
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261216_intake_done_cwd_is_target -- --ignored"
+rev = "b16601b02391ca4111b01e4d35eb7e746826660b"
+observed_at = 1797621012
+detail = """
+exit 101:   Compiling fde v0.1.311 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.36s
+     Running tests/backlog_20261216_intake_done_cwd_is_target.rs (target/debug/deps/backlog_20261216_intake_done_cwd_is_target-87529551e6b0b3bf)
+error: test failed, to rerun pass `-p fde --test backlog_20261216_intake_done_cwd_is_target`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261219_intake_done_store_worktree"
+exit = 0
+passed = 2
+rev = "e8796806c64636a8c968388592c73d6e1291b1b9"
+observed_at = 1797642092
+output_digest = "sha256:5f09de2bd4d1c8ec41ba0cc6944ba6ae4ee8fe171bf3396df6a80817f897f948"
+excerpt = """
+
+running 2 tests
+test intake_done_runs_in_linked_worktree_target_when_intake_cwd_is_primary ... ok
+test intake_done_keeps_intake_cwd_for_external_target_repo ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.39s
+
+   Compiling fde v0.1.319 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.28s
+     Running tests/backlog_20261219_intake_done_store_worktree.rs (target/debug/deps/backlog_20261219_intake_done_store_worktree-958d80e6cbe5131c)
+"""
+
+[task.closure.red]
+rev = "6fdb419dcf6739ec51499173ec529d09d11ab962"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

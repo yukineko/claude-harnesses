@@ -58,13 +58,17 @@ Update 2026-12-20 (later 9): item 23 FIXED in blastguard 0.2.1754 (RED 9a016e814
 Update 2026-12-20 (later 10): item 17 NOT REPRODUCED (guard tests/glob_reach_canonicalize_fail_20261220.rs a758a5158: tee forms Deny; touch on an ELOOP/EACCES glob dir pinned observed-Allow as harmless, D record). item 20 NOT A BUG per ruling text (only `cp f .git/HEAD` is named; guard tests/git_head_overwrite_ruling_20261220.rs fb0dede0a; tee/>/xargs tee onto {P}/.git/HEAD kept Deny, D record). Remaining open: 1 (human call), 2-residual, 3, 4, 6, 18, 25, 26.
 Update 2026-12-20 (later 11): item 25 FIXED: 0.2.1758 (RED e4b9a13b8, pushed 3587072aa; dd .git allowlist carve-out requires the landing to equal <canonical .git>/<tail>) + 0.2.1760 (RED 3fb695824, pushed 6c0516ce7; review F1 dangling symlink leaf, F2 relative operand after cd placed at ctx.raw_base). The 0.2.1758 commit message wrongly claimed a cwd mismatch resolves restrictively (corrected in 0.2.1760).
 27. (review of 0.2.1760 F6, p1, pre-existing, open) `env -C {P} dd if=/dev/null of=.git/info/lnkcfg` (and refs/heads/dang) with session cwd a plain repo Q is Allow: `env -C` / `--chdir` does not update ctx.raw_base, so the relative operand is placed at Q while dd runs at P. Fix: treat env -C / --chdir like an unknown cd (raw_base None) or place at its argument. Needs RED.
-Hard links under an allowlisted .git entry are invisible to canonicalize (known limit, UNVERIFIED)."""
+Hard links under an allowlisted .git entry are invisible to canonicalize (known limit, UNVERIFIED).
+Update 2026-12-20 (later 12): item 27 FIXED for `env -C`/`--chdir`/`-iC`/`command env`/`/usr/bin/env`/`nice env` in 0.2.1762 (RED a088f0924, pushed d55f441e0; segment running env with a chdir option gets after_unknown_cd).
+28. (review of 0.2.1762 F2, p2, open) env_changes_dir stops at the first non-option word, so `env -u X -C {P} dd of=.git/info/lnkcfg` and `env -u X --chdir={P} ...` (session in plain repo Q) stay Allow. Fix: skip the value of value-taking options (-u/--unset, -S, -P, -C itself). Needs RED.
+29. (review F3, p2, pre-existing) with an unknown base, relative operands whose name is not itself protected stay Allow: `env -C /etc rm -f hosts`, `env -C {P} cp /etc/hosts .git/config`, `env -C {P} touch hooks/hooks.json` (absolute spellings and `cd /etc && rm -f hosts` are Deny). Overlaps item 26.
+30. (review F4, UNVERIFIED p2) `env -S '-C {P} rm -rf .git'` from own worktree is Allow on 0.2.1760 and 0.2.1762 while `env -C {P} rm -rf .git` is Deny. Cause not traced."""
 created_at = 1797676908
-updated_at = 1797719258
+updated_at = 1797719945
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 16
+rev = 17
 
 [task.repro]
 outcome = "reproduced"

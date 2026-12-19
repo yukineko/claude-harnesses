@@ -100,7 +100,7 @@ fn done_cwd(e: &Engagement, intake_cwd: &Path, target: &Path) -> PathBuf {
 }
 
 #[test]
-#[ignore = "RED: `fde intake done` runs `backlog done` in the primary tree recorded at intake even when the target is a linked worktree of the same repo"]
+#[ignore = "RED(02a0a3a8):`fde intake done` runs `backlog done` in the primary tree recorded at intake even when the target is a linked worktree of the same repo"]
 fn intake_done_runs_in_linked_worktree_target_when_intake_cwd_is_primary() {
     let e = typed_engagement(&[("R1", "the fixture does one thing")]);
     let primary = e.root().to_path_buf();

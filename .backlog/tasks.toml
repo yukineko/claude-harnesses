@@ -29,3 +29,34 @@ exit 101: esult: FAILED. 27 passed; 14 failed; 0 ignored; 0 measured; 0 filtered
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
      Running tests/dotglob_glob_dotname_failopen_20261120.rs (target/debug/deps/dotglob_glob_dotname_failopen_20261120-1299490d216eff8f)
 error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_failopen_20261120`"""
+
+[[task]]
+id = "20d57764"
+title = "worktree cleanup not enforced: remove a merged branch's clean worktree on post-merge"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "worktree",
+    "workflow",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "User ruling 2026-12-19: 「じゃあ強制する仕組みにして」 (after 98 merged clean worktrees piled up). Design: scripts/remove-merged-worktree.py called from .githooks/post-merge; only the branch just merged; clean, unlocked, merged, not session-*; never --force; keeps and says why otherwise. RED: scripts/test_remove_merged_worktree_20261219.py (a89c006c1)."
+created_at = 1797675778
+updated_at = 1797675778
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_remove_merged_worktree_20261219.py -q"
+rev = "a89c006c1c8efbbf7974406377ae4da0ba835945"
+observed_at = 1797675778
+detail = """
+exit 1: pt
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_locked_worktree_is_kept
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_unrelated_merged_worktrees_are_not_swept
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_script_exit_zero_when_nothing_to_remove
+FAILED scripts/test_remove_merged_worktree_20261219.py::test_post_merge_hook_invokes_script
+9 failed in 1.97s"""

@@ -79,6 +79,8 @@ notes = 'Review 14c F2 (p1), F3 (p2, policy section 7 item 2). Open for a ruling
 created_at = 1797673365
 updated_at = 1797673365
 weight = 0.0
+issue_number = 2194
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2194"
 rev = 0
 
 [task.repro]

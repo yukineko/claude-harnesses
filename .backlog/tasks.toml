@@ -59,3 +59,33 @@ exit 101:  Compiling blastguard v0.2.1715 (/Users/yuki/src/.harness-worktrees/se
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
      Running tests/sed_expr_protected_path_fp_20261219.rs (target/debug/deps/sed_expr_protected_path_fp_20261219-88b2fc32f1c2404d)
 error: test failed, to rerun pass `-p blastguard --test sed_expr_protected_path_fp_20261219`"""
+
+[[task]]
+id = "130b35c7"
+title = "check-test-weakening: invocation-to-explicit of hostile!(target_glob) is Undetermined"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test-weakening",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed 2026-12-19 (142f8161): replacing hostile!(target_glob, ...) with a same-named explicit #[test] fn was Undetermined, while the same shape for later_cat_dev_tcp passed; worked around via the macro-file-replaced route. Hypothesis (unverified): /* inside the string literal. RED: scripts/test_check_test_weakening_target_glob_20261219.py (5775bf3f9)."
+created_at = 1797667259
+updated_at = 1797667259
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_check_test_weakening_target_glob_20261219.py -q"
+rev = "5775bf3f9a29ccf42e2522c0d98389d2e106e624"
+observed_at = 1797667259
+detail = """
+exit 1: tion counting included), so removed generated tests cannot be ruled out
+
+scripts/test_check_test_weakening_target_glob_20261219.py:123: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_check_test_weakening_target_glob_20261219.py::TargetGlob::test_target_glob_invocation_to_same_named_explicit_test_passes
+1 failed, 1 passed in 1.17s"""

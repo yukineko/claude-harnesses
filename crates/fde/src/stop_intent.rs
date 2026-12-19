@@ -570,4 +570,160 @@ mod tests {
     fn control_stop_is_stop() {
         assert!(last_user_message_is_stop("stop"));
     }
+
+    // More controls (table-driven; reports every miss at once).
+    #[test]
+    fn controls_remaining_are_stop() {
+        let missed: Vec<&str> = [
+            "止めていいよ",
+            "もう止めてもいいよ",
+            "止めてくれ",
+            "今日はここまでにして",
+            "終了して",
+            "中止してください。",
+            "もうやめる",
+            "please stop",
+            "please stop.",
+            "stop here",
+            "stop for now!",
+            "that's all",
+            "we're done",
+            "do not continue",
+        ]
+        .into_iter()
+        .filter(|t| !last_user_message_is_stop(t))
+        .collect();
+        assert!(
+            missed.is_empty(),
+            "controls not detected as stop: {missed:?}"
+        );
+    }
+
+    // NOT-stop cases (reviewer emulation, fail-open of the rule
+    // 「明示的にとめてもらわない限りとまらなくていい」): questions, past/negated
+    // statements, requests to build a stop mechanism, prohibitions, complaints
+    // about an unwanted stop, and non-session uses of a stop word.
+
+    #[test]
+    fn ns_naze_tomeru_no_question() {
+        assert!(!last_user_message_is_stop("なんで止めるの?"));
+    }
+
+    #[test]
+    fn ns_tomete_mo_ii_no_question() {
+        assert!(!last_user_message_is_stop("止めてもいいの?"));
+    }
+
+    #[test]
+    fn ns_tometeta_past() {
+        assert!(!last_user_message_is_stop("止めてた"));
+    }
+
+    #[test]
+    fn ns_tometenai_negated() {
+        assert!(!last_user_message_is_stop("止めてない"));
+    }
+
+    #[test]
+    fn ns_tometeinai_yo_ne() {
+        assert!(!last_user_message_is_stop("止めていないよね"));
+    }
+
+    #[test]
+    fn ns_build_a_stopping_mechanism() {
+        assert!(!last_user_message_is_stop("止める仕組みを作って"));
+    }
+
+    #[test]
+    fn ns_explain_reason_for_yameru() {
+        assert!(!last_user_message_is_stop("やめる理由を教えて"));
+    }
+
+    #[test]
+    fn ns_this_command_must_not_be_stopped() {
+        assert!(!last_user_message_is_stop("このコマンドは止めてはいけない"));
+    }
+
+    #[test]
+    fn ns_tomete_wa_dame() {
+        assert!(!last_user_message_is_stop("止めてはだめ"));
+    }
+
+    #[test]
+    fn ns_tomeru_na() {
+        assert!(!last_user_message_is_stop("止めるな"));
+    }
+
+    #[test]
+    fn ns_hook_ga_tomete_shimau() {
+        assert!(!last_user_message_is_stop("hookが止めてしまう"));
+    }
+
+    #[test]
+    fn ns_fix_tomete_shimau_no() {
+        assert!(!last_user_message_is_stop("止めてしまうのを直して"));
+    }
+
+    #[test]
+    fn ns_hook_ga_tomete_kurenai() {
+        assert!(!last_user_message_is_stop("hook が止めてくれない"));
+    }
+
+    #[test]
+    fn ns_fix_stopping_and_finishing_on_its_own() {
+        assert!(!last_user_message_is_stop("勝手に止めて終わるのを直して"));
+    }
+
+    #[test]
+    fn ns_stopping_midway_is_a_bug() {
+        assert!(!last_user_message_is_stop("途中で止めてしまうのはバグ"));
+    }
+
+    #[test]
+    fn ns_tests_have_not_finished() {
+        assert!(!last_user_message_is_stop("テストが終了していない"));
+    }
+
+    #[test]
+    fn ns_continue_before_process_exits() {
+        assert!(!last_user_message_is_stop("プロセスが終了する前に続きを"));
+    }
+
+    #[test]
+    fn ns_what_i_want_stopped_is_something_else() {
+        assert!(!last_user_message_is_stop("やめてほしいのは別のこと"));
+    }
+
+    #[test]
+    fn ns_en_stop_here_is_wrong() {
+        assert!(!last_user_message_is_stop("stop here is wrong"));
+    }
+
+    #[test]
+    fn ns_en_do_not_continue_until_tests_pass() {
+        assert!(!last_user_message_is_stop(
+            "do not continue until tests pass"
+        ));
+    }
+
+    #[test]
+    fn ns_en_dont_continue_with_that_approach() {
+        assert!(!last_user_message_is_stop(
+            "don't continue with that approach, try X"
+        ));
+    }
+
+    #[test]
+    fn ns_en_done_with_phase_1_next_phase_2() {
+        assert!(!last_user_message_is_stop(
+            "we're done with phase 1, next do phase 2"
+        ));
+    }
+
+    #[test]
+    fn ns_en_thats_all_for_the_spec_now_implement() {
+        assert!(!last_user_message_is_stop(
+            "that's all for the spec; now implement"
+        ));
+    }
 }

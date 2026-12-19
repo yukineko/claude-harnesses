@@ -71,13 +71,16 @@ Update 2026-12-20 (later 14): items 31/32 FIXED, pushed d7aa21377 (blastguard 0.
 Update 2026-12-20 (later 15): item 33 FIXED, pushed 385c297b5 (blastguard 0.2.1774; RED 74b234e90; any $/backtick word after env -> base unknown).
 34. (review 385c H2, p2 FP, introduced by 0.2.1774, restrictive side) `env FOO=$X tee out.log` / `echo hi | env FOO=$X tee out.log` / `env FOO=$X tee -a build.log` were Allow and are now Deny ("target that cannot be placed"): with the base unknown, tee refuses any relative target. Fix direction: make the $-word over-match narrower (only words in env option position, i.e. before the first NAME=VALUE-free non-option word) or have tee judge an unplaceable relative target by name like the other writers (touch/cp/mkdir stay Allow).
 35. (review 385c H3, p2, pre-existing) brace expansion evades the scan: `env {-C,{P}} dd if=/dev/null of=.git/info/lnkcfg` from plain repo Q is Allow and chdirs on macOS env. Fix: a word holding `{` and `,` after env counts as possible -C.
-(review 385c H4, info) env prefix changes protected-writer verdicts inconsistently (bare `tee .claude/settings.json` Allow per ruling 2026-12-10; `touch .githooks/pre-commit` from Q Deny vs `env FOO=$X cp a .githooks/pre-commit` Allow). Overlaps item 26/29.'''
+(review 385c H4, info) env prefix changes protected-writer verdicts inconsistently (bare `tee .claude/settings.json` Allow per ruling 2026-12-10; `touch .githooks/pre-commit` from Q Deny vs `env FOO=$X cp a .githooks/pre-commit` Allow). Overlaps item 26/29.
+Update 2026-12-20 (later 16): items 34/35 FIXED, pushed c96746ba0 (blastguard 0.2.1776; RED a520e5b3f): env NAME=$X keeps the base (is_literal_assignment); a brace line also judges its expanded command and returns its Deny (the brace Deny alone is dropped by mission). Pre-existing brace reds (identical on base): backlog_20261114_brace_group_feeder_piped_to_bash_fp (2), backlog_20261128_detector_brace_command_position_system_harm (1), brace_group_feeder_adversarial_20261120 (1), brace_group_guard_20261113 (1) -> item 37.
+36. (review c967 F4, p3 FP) `env {A,B}=$X tee out.log` allow -> deny (a brace word after env counts as possible -C even inside an assignment NAME). Exotic; restrictive side.
+37. Pre-existing red brace tests listed above: triage whether pins are stale (ruling 2026-12-08 refuses unquoted brace expansion) or detector bugs. Needs a separate-author look.'''
 created_at = 1797676908
-updated_at = 1797723371
+updated_at = 1797724312
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 20
+rev = 21
 
 [task.repro]
 outcome = "reproduced"

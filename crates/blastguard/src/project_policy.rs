@@ -252,15 +252,29 @@ fn extra_deny_in(cmd: &str, env: &HookEnv, rows: &[Row], depth: usize) -> Option
         // Unreadable line: the settings rows still see it as one command (add-only Deny).
         return rows.iter().find_map(|r| r.matches_text(cmd.trim()));
     };
+    // The own-worktree lift of the glob-reach check applies only to a line made of plain,
+    // non-linking verbs at the top level (see [`line_is_plain`]); a nested `sh -c` script never
+    // gets it. `None` = no lift = the restrictive answer.
+    let own = if depth == 0 && line_is_plain(&cmds) {
+        env.cwd.as_deref().and_then(own_linked_worktree)
+    } else {
+        None
+    };
     for c in &cmds {
-        if let Some(r) = check_command(c, env, rows, depth) {
+        if let Some(r) = check_command(c, env, rows, depth, own.as_deref()) {
             return Some(r);
         }
     }
     None
 }
 
-fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Option<String> {
+fn check_command(
+    c: &PolicyCmd,
+    env: &HookEnv,
+    rows: &[Row],
+    depth: usize,
+    own_wt: Option<&str>,
+) -> Option<String> {
     let views = views(&c.argv);
     // 0. privilege elevation (user ruling 2026-12-08: sudo is a denylist word; the user runs it
     // through `!`). Whatever it wraps, `sudo -l` / `sudo -v` included.
@@ -322,7 +336,9 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
         let hit = real.iter().enumerate().any(|(i, w)| {
             is_glob(w)
                 && targets.iter().any(|t| std::ptr::eq(*t, w))
-                && raws.get(i).is_some_and(|r| glob_reaches_protected(r, env))
+                && raws
+                    .get(i)
+                    .is_some_and(|r| glob_reaches_protected(r, env, own_wt))
         });
         if hit {
             let head = real.iter().find_map(known).unwrap_or("(command)");
@@ -367,8 +383,8 @@ fn check_command(c: &PolicyCmd, env: &HookEnv, rows: &[Row], depth: usize) -> Op
 ///
 /// When HOME or the cwd needed for the resolution is unknown, or the word starts with `~user`,
 /// the place cannot be determined and the answer is `true` (restrictive, CLAUDE.md section 3).
-fn glob_reaches_protected(raw: &str, env: &HookEnv) -> bool {
-    glob_reach(raw, env, false)
+fn glob_reaches_protected(raw: &str, env: &HookEnv, own_wt: Option<&str>) -> bool {
+    glob_reach(raw, env, false, own_wt)
 }
 
 /// Only the last bullet of [`glob_reaches_protected`] (backlog 5866c8af): the glob's fixed
@@ -376,13 +392,23 @@ fn glob_reaches_protected(raw: &str, env: &HookEnv) -> bool {
 /// (`~/.*`, `~/.bash*`, `$HOME/.bash*`). Unresolvable HOME / cwd / `~user` is still `true`.
 /// Used for redirect targets, where the system / protected / `.git` axes are judged elsewhere.
 pub(crate) fn glob_reaches_home_dotfile(raw: &str, env: &HookEnv) -> bool {
-    glob_reach(raw, env, true)
+    glob_reach(raw, env, true, None)
 }
 
-fn glob_reach(raw: &str, env: &HookEnv, home_dotfile_only: bool) -> bool {
+fn glob_reach(raw: &str, env: &HookEnv, home_dotfile_only: bool, own_wt: Option<&str>) -> bool {
     let r = raw.trim_matches(['"', '\'']);
+    // `.git` anywhere in the word is a reach, except that a component spelled exactly
+    // `.githooks` is only a protected-path question (judged below, with the own-worktree lift).
+    let mut githooks_only = false;
     if !home_dotfile_only && r.contains(".git") {
-        return true;
+        let only_githooks = r
+            .split('/')
+            .filter(|c| c.contains(".git"))
+            .all(|c| c == ".githooks");
+        if !only_githooks || own_wt.is_none() {
+            return true;
+        }
+        githooks_only = true;
     }
     let meta = r.find(['*', '?', '[', '(']).unwrap_or(r.len());
     let (dir, component) = match r[..meta].rfind('/') {
@@ -413,6 +439,19 @@ fn glob_reach(raw: &str, env: &HookEnv, home_dotfile_only: bool) -> bool {
         }
     };
     let resolved = lexical_absolute(&absolute);
+    if let Some(root) = own_wt.filter(|_| !home_dotfile_only) {
+        if strictly_inside_own_worktree(&resolved, root)
+            && !crate::deletion::is_system_path(&resolved)
+            && !crate::exclude::is_worktree_still_protected(&resolved)
+            && !crate::exclude::is_worktree_still_protected(&format!("{resolved}/x"))
+        {
+            // The linked-worktree lift (user ruling 2026-10-03), as the literal spelling gets it.
+            return false;
+        }
+        if githooks_only {
+            return true;
+        }
+    }
     if !home_dotfile_only
         && (crate::deletion::is_system_path(&resolved)
             || crate::exclude::is_protected_path(&resolved))
@@ -421,6 +460,59 @@ fn glob_reach(raw: &str, env: &HookEnv, home_dotfile_only: bool) -> bool {
     }
     let home = env.home.as_deref().map(lexical_absolute);
     home.as_deref() == Some(resolved.as_str()) && component.starts_with('.')
+}
+
+/// Whether every simple command of the line is a plain writer that neither links, moves, runs
+/// another program nor binds a variable: the same precondition `detect`'s `checkout_exempt_eligible`
+/// puts on the linked-worktree lift (a line that can change the tree before its own later write
+/// runs -- `mv`/`ln -s` onto the main tree's `.githooks` -- defeats the placement observed now).
+/// `cd` is allowed (the glob is resolved against the payload cwd, as before). Anything else,
+/// including an empty or unknown head, is `false` (restrictive).
+fn line_is_plain(cmds: &[PolicyCmd]) -> bool {
+    const PLAIN: &[&str] = &[
+        "cd", "echo", "printf", "cat", "tee", "truncate", "sort", "uniq", "touch", "chmod",
+    ];
+    !cmds.is_empty()
+        && cmds.iter().all(|c| {
+            c.assignment_names.is_empty()
+                && c.argv
+                    .first()
+                    .and_then(known)
+                    .is_some_and(|h| PLAIN.contains(&h))
+        })
+}
+
+/// The root of the linked worktree checkout that contains `cwd` (its `.git` is a file naming a
+/// different main checkout), canonicalised; `None` for the main checkout, a non-repo, or anything
+/// unreadable (no lift).
+fn own_linked_worktree(cwd: &str) -> Option<String> {
+    let roots = repo_roots(cwd);
+    if roots.len() < 2 {
+        return None;
+    }
+    let real = std::fs::canonicalize(&roots[0]).ok()?;
+    real.to_str().map(str::to_string)
+}
+
+/// `resolved` (absolute, lexical) is strictly below `root` (the canonical own linked worktree
+/// root) and still is once its symlinks are resolved: the deepest existing ancestor is
+/// canonicalised, so `<wt>/lnk/.githooks` with `lnk -> <main>` does not count.
+fn strictly_inside_own_worktree(resolved: &str, root: &str) -> bool {
+    let mut cur = PathBuf::from(resolved);
+    let mut tail = PathBuf::new();
+    let real = loop {
+        if let Ok(r) = std::fs::canonicalize(&cur) {
+            break r.join(&tail);
+        }
+        let Some(name) = cur.file_name().map(|n| n.to_os_string()) else {
+            return false;
+        };
+        tail = Path::new(&name).join(&tail);
+        if !cur.pop() {
+            return false;
+        }
+    };
+    real.starts_with(root) && real != Path::new(root)
 }
 
 /// `path` (absolute) with empty / `.` components dropped and `..` applied lexically; `..` above

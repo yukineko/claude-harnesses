@@ -322,7 +322,6 @@ fn red_h2_function_or_lookup_change_hides_shell_fed_stdin_code_is_not_allow() {
             // `shopt -s expand_aliases` lookup-only commands moved to
             // backlog_20261219_lookup_change_heredoc_fp.rs as Allow (canon
             // step-3 judgement after the p1 FP review of 55c28f31f).
-            "f() { PATH=/tmp/evil; }; f; cat <<'EOF'\n$(f)\nEOF",
             "f() { sh -c \"$(cat \"$1\")\"; }; cat > x.json <<'EOF'\n$(f)\nEOF\nf x.json",
             "f() { bash -c \"$(cat x.json)\"; }; cat > x.json <<'EOF'\n$(f)\nEOF\nf",
             "cat() { bash; }; builtin cat <<'EOF'\n$(f)\nEOF\ncat x.json",

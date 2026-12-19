@@ -137,6 +137,7 @@ fn red_path_change_then_heredoc_to_any_command_is_allow() {
 fn red_lookup_only_changes_do_not_make_cat_a_shell_is_allow() {
     assert_allow(
         &[
+            "f() { PATH=/tmp/evil; }; f; cat <<'EOF'\n$(f)\nEOF",
             "f() { export PATH=/tmp/evil; }; f; cat <<'EOF'\n$(f)\nEOF",
             "f() { local PATH=/tmp/evil; cat <<'EOF'\n$(f)\nEOF\n}; f",
             "f() { enable -n cat; }; f; cat <<'EOF'\n$(f)\nEOF",

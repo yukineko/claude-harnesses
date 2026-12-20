@@ -527,12 +527,33 @@ pub fn has_mixed_script_word(program: &str) -> bool {
 /// next `)`, `}`, `;`, `&` or `|` are all options — a shell reading its program
 /// from the pipe (backlog 4c9b5b32 item 39). Over-matching only refuses a line
 /// the parser already could not judge.
+/// The words after a sink are options or redirections only (`bash 2>`, the
+/// `&`-cut rest of `bash 2>&1`; `bash >&2`, `bash <&0`, `sh 2>/dev/null`; item
+/// 62): the shell still reads its program from the pipe. A bare operator
+/// (`2>`, `>`) takes the next word as its target. Restrictive: `bash < f`
+/// also counts.
+fn only_options_and_redirections(words: &[&str]) -> bool {
+    let mut it = words.iter();
+    while let Some(w) = it.next() {
+        let op = w.trim_start_matches(|c: char| c.is_ascii_digit());
+        if op.starts_with(['<', '>']) {
+            if op.trim_start_matches(['<', '>', '&']).is_empty() && !op.ends_with('&') {
+                let _ = it.next();
+            }
+        } else if !w.starts_with('-') {
+            return false;
+        }
+    }
+    true
+}
+
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
-    // After the first `|`, every `&`-separated piece is a command of its own
-    // that may read the pipe (`( (true & bash) )`; review 3197).
+    // After the first `|`, every `&`- / `;`- / newline-separated piece is a
+    // command of its own that may read the pipe (`( (true & bash) )`, review
+    // 3197; `sh -c 'env x ; bash'`, item 62).
     cmd.split('|')
         .skip(1)
-        .flat_map(|p| p.split('&'))
+        .flat_map(|p| p.split(['&', ';', '\n']))
         .any(|after| {
             let rest =
                 after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
@@ -548,7 +569,13 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             let words: Vec<&str> = rest[..end].split_whitespace().collect();
             // Skip wrappers (`env`, `command`, `exec`, ...) and their option words
             // to the sink (backlog 4c9b5b32 item 41: `( (env bash) )`).
-            let name_of = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
+            // Quote marks around a word are dropped: in a fed `-c` program
+            // the closing quote sticks to the last word (`bash -c 'true & bash'`
+            // leaves `bash'`; item 62).
+            let name_of = |w: &str| {
+                let w = w.trim_matches(['\'', '"']);
+                w.rsplit('/').next().unwrap_or(w).to_string()
+            };
             let mut i = 0;
             while i < words.len()
                 && (t.pipe_wrappers.iter().any(|s| *s == name_of(words[i]))
@@ -567,7 +594,7 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             let after = words[i + 1..].iter().copied();
             t.pipe_sinks.iter().any(|s| *s == name)
                 && (shell_reads_stdin_flag(&name, after.clone())
-                    || words[i + 1..].iter().all(|w| w.starts_with('-')))
+                    || only_options_and_redirections(&words[i + 1..]))
         })
 }
 

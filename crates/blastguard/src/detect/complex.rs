@@ -634,11 +634,19 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             "grep", "egrep", "fgrep", "echo", "printf", "cat", "head", "tail", "wc", "uniq", "ls",
             "tr", "cut", "which",
         ];
+        // A name the line may redefine -- a function (`cat(){ …; }`,
+        // `function cat`), PATH, `hash -p`, an alias, `enable` -- is not
+        // trusted: the scan goes on (review 9a4d).
+        let compact: String = cmd.chars().filter(|c| !c.is_whitespace()).collect();
+        let may_shadow = compact.contains("()")
+            || ["function", "PATH", "hash", "alias", "enable"]
+                .iter()
+                .any(|k| cmd.contains(k));
         if i > 0
             && words.get(i).is_some_and(|w| {
                 let n = name_of(w);
                 !t.pipe_sinks.iter().any(|s| *s == n)
-                    && !(NON_LAUNCHERS.contains(w) && !w.contains('/'))
+                    && !(NON_LAUNCHERS.contains(w) && !w.contains('/') && !may_shadow)
             })
         {
             unknown = true;

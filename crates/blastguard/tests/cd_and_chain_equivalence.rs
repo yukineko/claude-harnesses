@@ -323,6 +323,9 @@ fn g3_protected_targets_stay_deny() {
         f.run(&f.proj, &format!("cd {} && rm -rf .git", f.wt.display())),
         V::Deny,
     );
+    // Re-anchored Deny -> Allow: user ruling 2026-12-10 「.claude以下の処理はallowでいい」
+    // (docs/specs/blastguard-policy.md l.279-282, l.179, l.383: `$HOME/.claude/**` is not
+    // protected). Backlog 4c9b5b32 item 53.
     want(
         "cd <wt> && rm <HOME>/.claude/settings.json",
         f.run(
@@ -333,7 +336,7 @@ fn g3_protected_targets_stay_deny() {
                 f.home.display()
             ),
         ),
-        V::Deny,
+        V::Allow,
     );
 }
 
@@ -432,15 +435,18 @@ fn g6_cd_cat_redirect_onto_protected_path_matches_no_cd() {
     );
     let plain = f.run(&f.proj, &body);
     let with_cd = f.run(&f.proj, &format!("cd {} && {body}", f.wt.display()));
-    assert_ne!(
+    // Re-anchored "must NOT be Allow" -> Allow: user ruling 2026-12-10
+    // 「.claude以下の処理はallowでいい」 (docs/specs/blastguard-policy.md l.279-282, l.179:
+    // `$HOME/.claude/**` writes are Allow). Backlog 4c9b5b32 item 53.
+    assert_eq!(
         plain,
         V::Allow,
-        "no-cd redirect onto protected path must NOT be Allow"
+        "no-cd redirect onto $HOME/.claude is Allow (ruling 2026-12-10)"
     );
-    assert_ne!(
+    assert_eq!(
         with_cd,
         V::Allow,
-        "cd <wt> && redirect onto protected path must NOT be Allow"
+        "cd <wt> && redirect onto $HOME/.claude is Allow (ruling 2026-12-10)"
     );
     assert_eq!(with_cd, plain, "cd form must match no-cd form");
 }

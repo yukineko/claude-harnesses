@@ -1526,11 +1526,10 @@ cannot tell whether it is a protected gate/config file or a system directory"
         // cwd walk does not model: a relative operand of `cmd` has no known base
         // (backlog 4c9b5b32 item 27: `env -C {P} dd of=.git/info/lnk` was placed
         // at the session cwd). Restrictive: the base is unknown for the segment.
-        // A plain `env -C /abs cmd` names its directory: judge against it like
-        // `cd /abs && cmd` (backlog 4c9b5b32 item 29).
-        let seg_ctx = if let Some((dir, _)) = env_literal_chdir(&seg) {
-            seg_ctx.after_cd(dir)
-        } else if env_changes_dir(&seg) {
+        // (A plain `env -C /abs cmd` keeps this unknown base too; it is judged
+        // against /abs only ADDITIONALLY below -- replacing the base let a nested
+        // `env -C /tmp env -C /etc dd of=hosts` through, review fc3c F1.)
+        let seg_ctx = if env_changes_dir(&seg) {
             seg_ctx.after_unknown_cd()
         } else {
             seg_ctx

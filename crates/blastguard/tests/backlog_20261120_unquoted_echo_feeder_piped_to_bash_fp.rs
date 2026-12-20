@@ -75,7 +75,8 @@ fn not_allowed(cmds: &[&str], tag: &str) -> Vec<String> {
     cmds.iter()
         .filter_map(|cmd| {
             let (d, r) = run_main(cmd, &home);
-            (d != "allow").then(|| format!("{cmd:?} => {d} ({r})"))
+            // user ruling 2026-12-20 (feeder / command-position brace stays Deny)
+            (d != "deny").then(|| format!("{cmd:?} => {d} ({r})"))
         })
         .collect()
 }

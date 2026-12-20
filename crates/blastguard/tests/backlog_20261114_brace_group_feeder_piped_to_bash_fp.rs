@@ -82,7 +82,8 @@ fn not_allowed(cmds: &[&str], tag: &str) -> Vec<String> {
     for cmd in cmds {
         for subagent in [false, true] {
             let (d, r) = run_as(cmd, &home, subagent);
-            if d != "allow" {
+            // user ruling 2026-12-20 (feeder / command-position brace stays Deny)
+            if d != "deny" {
                 bad.push(format!("subagent={subagent} {cmd:?} => {d} ({r})"));
             }
         }

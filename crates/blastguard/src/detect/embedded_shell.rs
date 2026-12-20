@@ -466,16 +466,25 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
                     }
                     skip_next = false;
                     if x.starts_with('-') {
-                        let takes_arg: &[&str] = if head == "read" {
-                            &["-d", "-i", "-n", "-N", "-p", "-t", "-u"]
-                        } else {
-                            &["-d", "-n", "-O", "-s", "-u", "-C", "-c"]
-                        };
-                        skip_next = takes_arg.contains(x);
+                        // `-p` or bundled `-rp`: the LAST letter decides whether
+                        // the next word is its argument (`-rt5` carries it).
+                        let takes_arg = if head == "read" { "dinNptu" } else { "dnOsuCc" };
+                        let letters = &x[1..];
+                        skip_next = !letters.is_empty()
+                            && letters.chars().all(|c| c.is_ascii_alphabetic())
+                            && letters
+                                .chars()
+                                .last()
+                                .is_some_and(|c| takes_arg.contains(c));
                         continue;
                     }
-                    if x.starts_with('<') || x.starts_with('>') {
-                        break;
+                    // A redirection (`<`, `< f`, `<f`, `2>/dev/null`, `<<< x`) is
+                    // not a name, but names may follow it (review b197 F1): skip
+                    // the redirection and, for a bare operator, its operand.
+                    let op = x.trim_start_matches(|c: char| c.is_ascii_digit());
+                    if op.starts_with('<') || op.starts_with('>') {
+                        skip_next = op.trim_start_matches(['<', '>', '&', '|']).is_empty();
+                        continue;
                     }
                     // a named exec var, or an indirect name (`"$n"`) that may be one
                     if exec(x) || runtime(x) {

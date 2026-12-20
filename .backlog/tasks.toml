@@ -117,13 +117,15 @@ Update 2026-12-21 (later 10): item 60 FIXED, pushed 0d41e5330 (0.2.1805; RED 20f
 61. (review 0d41 F4, p2/p3 fail-open, pre-existing) still Allow: `printf -v "PAGER" %s "$P"`, `printf -vPAGER %s "$P"`, `printf -v PAGER "$P"` (expanding FMT skipped), `printf -v "${n}"`, `name=PAGER; export "$name=$P"`, `declare -n r=PAGER; r="$P"`, `PAGER[0]="$P"`, `read PAGER <<< "$P"`, `... | read PAGER`.
 Update 2026-12-21 (later 11): item 49 WITHDRAWN (won't fix by text), pushed a715f6635 (0.2.1827). Nine narrowing attempts (2b656bc3b..b152600b3) each failed review with a real deny->allow (unknown wrapper options, launcher after wrapper, sort --compress-program, function/PATH shadow, quoting/brace/source, redirect as option value, Unicode whitespace, time + inherited function, and finally an inherited function named like the WRAPPER itself: `env 'BASH_FUNC_env%%=() { sh; }' bash -c 'env grep sh'`). An exported function is invisible in the command text, so no name-based stop after a wrapper is sound. 0cd3d52b3 restored text_pipes_into_bare_sink; 5a25dfd7c (separate author) re-anchored the FP controls to non-Allow; the RED files of all reviews stay as regression guards. The FP stays: `ls | ( (timeout 5 grep sh) )`, `cat f | bash -c 'command -v bash'` are non-Allow. Kept improvements: `}` ends the segment only after a blank; every `&`-piece after a pipe is scanned (a715f6635, RED 71f76cca8; `( (true & bash) )` was Allow).
 62. (review a715 F2, p1 fail-open, pre-existing on 0d41e5330) textual fallback still Allow where real bash reads the pipe: `echo hi | ( (bash 2>&1) )`, `( (env bash 2>&1) )`, `( (bash <&0) )` (the `&` cut leaves `2>` which is not an option), `( (bash -c 'echo a & bash') )`, `( (bash -c 'true & bash') )`, `( (sh -c 'env bash} ; bash') )` (nested shell inside a -c program).
-63. (review a715 F3, p3 FP) `( (env -u {a,cat} sh) )`, `( (env x} bash) )` now Deny (contrived).'''
+63. (review a715 F3, p3 FP) `( (env -u {a,cat} sh) )`, `( (env x} bash) )` now Deny (contrived).
+Update 2026-12-21 (later 12): item 62 FIXED in ed005162c (0.2.1829; RED efe9331e8): pieces after a pipe split on & ; newline, a sink followed only by options/redirections is bare, quote marks trimmed for the name. Review ed00: push, no deny->allow.
+64. (review ed00 F2/F3, p2 restrictive FP on unparseable ( (…) ) lines only) Deny though no shell reads the pipe: `cat f | ( (sort) ); bash`, the same with newline / `; sh` / `; fish`, `make | ( (tee b.log) ) 2>&1 ; bash` (a bare shell after the piped group reads the terminal); `echo hi | ( (bash 2>&1 x.sh) )` (script arg after a redirect), `echo hi | ( (bash < x.sh) )` (stdin from a file; documented as restrictive).'''
 created_at = 1797676908
-updated_at = 1797794408
+updated_at = 1797802720
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 40
+rev = 41
 
 [task.repro]
 outcome = "reproduced"

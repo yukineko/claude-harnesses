@@ -99,13 +99,17 @@ Update 2026-12-21 (later 2): item 29 FIXED for the plain spelling, pushed b3b091
 51. (review b3b0 F8, p3 doc) blastguard-policy.md names src/mission_line.rs for the env -C walk; add detect/env_chdir.rs and the additive literal-dir rule.
 52. (2026-12-21, p3 FP observed) blastguard denied a `printf '%s\n' ... >> notes` whose quoted text contained a recursive rm of `../../etc`, verbatim: "rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)" -- an rm word inside a printf data string was judged as a command.
 Update 2026-12-21 (later 3): item 50 FIXED for touch/sed -i/truncate/cp under a plain `env -C /abs`, pushed 92f16b36d (0.2.1796; RED 26314b376): the additional judgement runs with after_cd(/abs). Still open from item 50: the `..` spellings (`env -C /usr/../etc`, a relative `../../etc` operand under `env -C /tmp`) and the broader plain-cd gaps (.claude/settings.json, .githooks/pre-commit, ~/.ssh).
-Update 2026-12-21 (later 4): item 50 `..` dir FIXED, pushed 047c97c16 (0.2.1798; RED 1c73da10d): env_literal_chdir collapses DIR with exclude::normalize. Relative `..` operands under env -C were already non-Allow (RED file guards them). Left from item 50: the broader plain-cd gaps (rm of .claude/settings.json, .githooks/pre-commit, ~/.ssh Allow with plain cd too) -- needs a policy reading first (section 2 classes), not a detector change.'''
+Update 2026-12-21 (later 4): item 50 `..` dir FIXED, pushed 047c97c16 (0.2.1798; RED 1c73da10d): env_literal_chdir collapses DIR with exclude::normalize. Relative `..` operands under env -C were already non-Allow (RED file guards them). Left from item 50: the broader plain-cd gaps (rm of .claude/settings.json, .githooks/pre-commit, ~/.ssh Allow with plain cd too) -- needs a policy reading first (section 2 classes), not a detector change.
+Update 2026-12-21 (later 5): item 38 triaged (scratchpad triage-38.md by a separate agent; 8 reds): 6 stale pins (class B: cd_and_chain g3/g6 = $HOME/.claude/settings.json unprotected since ruling 2026-12-10; 675eb991 runtime_only (`GIT_SSH_COMMAND="$X" git fetch`, policy line 69 -- doubt: section 0 (b) list may be non-exhaustive) and benign (GIT_CONFIG* prefix on the 2026-12-08 denylist); env_split_string x2 = 2026-11-30 range-Deny superseded by section 0), 1 real fail-open (class A) FIXED, pushed 3bce9550b (0.2.1799): `read NAME <<< V`, `for NAME in V`, `${NAME:=V}` with a literal V are judged like NAME=V; 1 FP (class C: followup e_code_or_config_loading_vars, `git init x` Deny only because the test cwd holds protected paths).
+53. (item 38 follow-up) re-anchor the 6 class-B stale pins to the current canon by a separate author (test-weakening gate applies; the files are not macro based -- check), and record each as a D.
+54. (review 3bce F3, p3 fail-open, pre-existing) still Allow: `mapfile NAME <<< V; export NAME`, `for NAME in V; do NAME=$NAME git log; done`, `while read NAME; ...; done <<< V`, a for loop whose export comes after `done`.
+55. (triage-38 side notes) policy section 2b line 219 still lists the home Claude settings as protected (contradicts ruling 2026-12-10); rules/privilege.toml privilege-env-split-string says env -S is denied as a whole but `env -S 'ls -la'` is Allow (dormant rule, untraced).'''
 created_at = 1797676908
-updated_at = 1797783712
+updated_at = 1797784800
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 33
+rev = 34
 
 [task.repro]
 outcome = "reproduced"

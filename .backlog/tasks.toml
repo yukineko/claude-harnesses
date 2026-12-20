@@ -78,13 +78,15 @@ Update 2026-12-20 (later 16): items 34/35 FIXED, pushed c96746ba0 (blastguard 0.
 38. Pre-existing env reds (identical on main before 0.2.1762): cd_and_chain_equivalence g3/g6, env_exec_vars_675eb991 (2), env_exec_vars_followup_675eb991 (2), env_split_string_comment_collapse_20261113 (2). Triage stale pin vs detector bug by a separate author.
 Update 2026-12-20 (later 17): item 37 triage (separate agent): verdicts changed at 38c089dec (2026-12-11 root fix). (a) FIXED fail-open: `... | (bash)` bare sink in a subshell, pushed 619c3ae95 (0.2.1777). (b) STALE-PIN per policy.md:39/:53 (needs human confirmation because policy.md:108 says `echo LIT | sh` is judged as the program it feeds): backlog_20261114_brace_group_feeder_piped_to_bash_fp (2), backlog_20261120_unquoted_echo_feeder_piped_to_bash_fp (2), brace_group_guard_20261113 b3 (conditional RM= then $RM, policy.md:53 Deny). (c) UNDETERMINED: `{echo,hi}` command-position brace is Deny; policy.md:232 says brace -> Deny only when it reaches section 2, else Allow -> FP candidate, needs a ruling.
 39. (review 619c F1, p2 fail-open, pre-existing) doubly nested bare sink `cat x.sh | ( (bash) )`, `((bash))`, `( (sh -s) )` still Allow (single `(bash)` fixed in 0.2.1777). Needs RED.
-40. (review 1590 F2, p3) re-anchored tests keep Allow-era names/messages (`..._is_allow`, "expected Allow", module docs) while asserting Deny (729a2628e). Rename/reword by a separate test author.'''
+40. (review 1590 F2, p3) re-anchored tests keep Allow-era names/messages (`..._is_allow`, "expected Allow", module docs) while asserting Deny (729a2628e). Rename/reword by a separate test author.
+Update 2026-12-20 (later 18): item 39 FIXED, pushed 95da3c82a (0.2.1780; RED 9dad9a38f): nested parens parse as arithmetic -> Undetermined; complex_form_at now refuses an Undetermined line piping into a bare sink (text_pipes_into_bare_sink). Ruling 2026-12-20 (literal feeder / command-position brace stay Deny) recorded; 6 pins re-anchored (729a2628e); pushed 0b50df3d5.
+41. (review 95da F3, p2 fail-open, pre-existing) still Allow: `cat x | ( (env bash) )`, `( (command bash) )`, `( (exec bash) )`, `( (bash -s -- a) )`, and single-level `cat x | (bash -s -- a)` (bash -s reads stdin even with operands). Fix: wrappers (env/command/exec) in the text fallback; treat `-s` as stdin-reading regardless of later operands in both parsed and text paths.'''
 created_at = 1797676908
-updated_at = 1797759867
+updated_at = 1797777018
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 24
+rev = 25
 
 [task.repro]
 outcome = "reproduced"

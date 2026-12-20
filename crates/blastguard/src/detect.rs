@@ -88,6 +88,8 @@ mod compound;
 mod condukt_call;
 mod confined;
 mod cwd;
+mod env_chdir;
+use env_chdir::{env_changes_dir, env_literal_chdir};
 mod denoise;
 mod device_call;
 mod echo_script_file;
@@ -1524,7 +1526,11 @@ cannot tell whether it is a protected gate/config file or a system directory"
         // cwd walk does not model: a relative operand of `cmd` has no known base
         // (backlog 4c9b5b32 item 27: `env -C {P} dd of=.git/info/lnk` was placed
         // at the session cwd). Restrictive: the base is unknown for the segment.
-        let seg_ctx = if env_changes_dir(&seg) {
+        // A plain `env -C /abs cmd` names its directory: judge against it like
+        // `cd /abs && cmd` (backlog 4c9b5b32 item 29).
+        let seg_ctx = if let Some((dir, _)) = env_literal_chdir(&seg) {
+            seg_ctx.after_cd(dir)
+        } else if env_changes_dir(&seg) {
             seg_ctx.after_unknown_cd()
         } else {
             seg_ctx
@@ -1589,6 +1595,28 @@ cannot tell whether it is a protected gate/config file or a system directory"
                             return deny;
                         }
                     }
+                }
+            }
+        }
+        // `env -C /abs cmd`: `cmd` once more with its relative operands placed
+        // in /abs, as `cd /abs && cmd` would be -- IN ADDITION to the judgement
+        // below, so it can only add verdicts (backlog 4c9b5b32 item 29).
+        if let Some((dir, rest)) = env_literal_chdir(&seg) {
+            let mut env_aliases = aliases_before.clone();
+            let known = CwdState::Known(dir.to_string());
+            let (env_seg, env_extra, _) = advance_cwd_and_rewrite(&rest, &known, &mut env_aliases);
+            if let Some(d) = env_extra {
+                if let Some(deny) = acc.record(d) {
+                    return deny;
+                }
+            }
+            if let Some(deny) = acc.record(analyze_segment(&env_seg, depth, ln, seg_idx, &seg_ctx))
+            {
+                return deny;
+            }
+            if let Some(d) = high_blast_outside_tree_rm(&env_seg) {
+                if let Some(deny) = acc.record(d) {
+                    return deny;
                 }
             }
         }
@@ -1902,51 +1930,4 @@ fn redirect_glob_reaches_home_dotfile(
 /// mission filter, which reads the verb a line runs.
 pub(crate) fn stored_git_aliases(cwd: Option<&str>) -> Vec<(String, String)> {
     fileops::write_targets::stored_aliases(cwd)
-}
-/// True when the segment may run a program through `env` with a working-directory
-/// option, so the command runs in a directory the cwd walk does not model
-/// (backlog 4c9b5b32 items 27/28). Restrictive by construction: ANY word after
-/// an `env` program word counts when it is a short-option word holding `C`
-/// (`-C`, `-iC`, `-uC`), `--chdir`/`--chdir=…`, or a `--` word holding `C`
-/// (BSD env has no long options and reads `--C DIR` as a bundle). No option
-/// value is skipped: GNU and BSD env disagree on which words are values
-/// (`--unset` takes the next word on GNU but is `-u nset` on BSD), and three
-/// value-skipping scans each hid a real `-C` (reviews of 0.2.1764/1766/1768).
-/// Over-matching (a `-C` that is a value, or an argument of the command run)
-/// only makes the base unknown.
-fn env_changes_dir(seg: &str) -> bool {
-    // Each word as (raw, spliced): `spliced` drops the quoting characters
-    // `\ ' " $`, so `\env`, `e''nv`, `\-C` and `$'-C'` read as `env` / `-C`
-    // (backlog 4c9b5b32 items 31/32). A dash word whose raw text expands
-    // (`-$'\x43'`, `-$(echo C)`, a backtick) may become `-C`: counted too.
-    let words: Vec<(&str, String)> = seg
-        .split_whitespace()
-        .map(|w| (w, w.chars().filter(|c| !"\\'\"$".contains(*c)).collect()))
-        .collect();
-    words.iter().enumerate().any(|(i, (_, w))| {
-        let name = w.rsplit('/').next().unwrap_or(w);
-        name == "env"
-            && words[i + 1..].iter().any(|(raw, opt)| {
-                // Any expanding word may become `-C`, literal dash or not
-                // (`$'\055C'`, `${A:--C}`; backlog 4c9b5b32 item 33).
-                // ... except a word spelled `NAME=...` with a literal name: it
-                // stays an assignment after expansion (item 34: `env FOO=$X tee
-                // out.log` lost its base). A brace word (`{-C,dir}`) expands
-                // into words of its own (item 35).
-                (raw.contains(['$', '`']) && !is_literal_assignment(raw))
-                    || (raw.contains('{') && (raw.contains(',') || raw.contains("..")))
-                    || opt.starts_with("--chdir")
-                    || (opt.starts_with('-') && opt.len() > 1 && opt.contains('C'))
-            })
-    })
-}
-
-/// `NAME=...` whose NAME is spelled literally (`[A-Za-z_][A-Za-z0-9_]*`, no
-/// quoting or expansion before the `=`): the shell keeps it one word that env
-/// reads as an assignment, never as an option (backlog 4c9b5b32 item 34).
-fn is_literal_assignment(raw: &str) -> bool {
-    raw.split_once('=').is_some_and(|(name, _)| {
-        name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    })
 }

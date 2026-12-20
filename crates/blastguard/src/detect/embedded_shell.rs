@@ -367,24 +367,50 @@ fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
                     .to_string()
             })
         };
-        if !c.argv.is_empty() {
-            for (name, w) in &c.assignments {
-                if let Some(p) = runtime_program(name, &w.raw) {
-                    push(p);
+        // A bare `NAME="$X"` (no command word) counts too: a later
+        // `export NAME` hands it on (item 60).
+        for (name, w) in &c.assignments {
+            if let Some(p) = runtime_program(name.trim_end_matches('+'), &w.raw) {
+                push(p);
+            }
+        }
+        let lit_base = |w: &Word| match &w.value {
+            Value::Literal(s) => Some(base(s.as_str()).to_string()),
+            _ => None,
+        };
+        // `command export …` / `builtin export …` (item 60).
+        let head_at = c
+            .argv
+            .iter()
+            .position(|w| !matches!(lit_base(w).as_deref(), Some("command" | "builtin")))
+            .unwrap_or(c.argv.len());
+        let head = c.argv.get(head_at).and_then(lit_base);
+        if head.as_deref().is_some_and(|b| {
+            ["env", "export", "declare", "typeset", "readonly", "local"].contains(&b)
+        }) {
+            for w in &c.argv[head_at + 1..] {
+                // `"PAGER=$P"`: a quoted assignment word still assigns (item 60).
+                let raw = w.raw.trim();
+                let unq = raw
+                    .strip_prefix('"')
+                    .and_then(|r| r.strip_suffix('"'))
+                    .unwrap_or(raw);
+                if let Some((name, val)) = unq.split_once('=') {
+                    if let Some(p) = runtime_program(name.trim_end_matches('+'), val) {
+                        push(p);
+                    }
                 }
             }
         }
-        let assigning = c.argv.first().and_then(|w| match &w.value {
-            Value::Literal(s) => Some(base(s)),
-            _ => None,
-        });
-        if assigning.is_some_and(|b| {
-            ["env", "export", "declare", "typeset", "readonly", "local"].contains(&b)
-        }) {
-            for w in &c.argv[1..] {
-                if let Some((name, raw)) = w.raw.split_once('=') {
-                    if let Some(p) = runtime_program(name, raw) {
-                        push(p);
+        // `printf -v NAME FMT ARGS`: an expanding argument becomes NAME's value.
+        if head.as_deref() == Some("printf") {
+            let words: Vec<&str> = c.argv.iter().map(|w| w.raw.as_str()).collect();
+            if let Some(v) = words.iter().position(|w| *w == "-v") {
+                if let Some(name) = words.get(v + 1) {
+                    for raw in words.iter().skip(v + 3) {
+                        if let Some(p) = runtime_program(name, raw) {
+                            push(p);
+                        }
                     }
                 }
             }

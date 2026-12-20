@@ -119,13 +119,16 @@ Update 2026-12-21 (later 11): item 49 WITHDRAWN (won't fix by text), pushed a715
 62. (review a715 F2, p1 fail-open, pre-existing on 0d41e5330) textual fallback still Allow where real bash reads the pipe: `echo hi | ( (bash 2>&1) )`, `( (env bash 2>&1) )`, `( (bash <&0) )` (the `&` cut leaves `2>` which is not an option), `( (bash -c 'echo a & bash') )`, `( (bash -c 'true & bash') )`, `( (sh -c 'env bash} ; bash') )` (nested shell inside a -c program).
 63. (review a715 F3, p3 FP) `( (env -u {a,cat} sh) )`, `( (env x} bash) )` now Deny (contrived).
 Update 2026-12-21 (later 12): item 62 FIXED in ed005162c (0.2.1829; RED efe9331e8): pieces after a pipe split on & ; newline, a sink followed only by options/redirections is bare, quote marks trimmed for the name. Review ed00: push, no deny->allow.
-64. (review ed00 F2/F3, p2 restrictive FP on unparseable ( (…) ) lines only) Deny though no shell reads the pipe: `cat f | ( (sort) ); bash`, the same with newline / `; sh` / `; fish`, `make | ( (tee b.log) ) 2>&1 ; bash` (a bare shell after the piped group reads the terminal); `echo hi | ( (bash 2>&1 x.sh) )` (script arg after a redirect), `echo hi | ( (bash < x.sh) )` (stdin from a file; documented as restrictive).'''
+64. (review ed00 F2/F3, p2 restrictive FP on unparseable ( (…) ) lines only) Deny though no shell reads the pipe: `cat f | ( (sort) ); bash`, the same with newline / `; sh` / `; fish`, `make | ( (tee b.log) ) 2>&1 ; bash` (a bare shell after the piped group reads the terminal); `echo hi | ( (bash 2>&1 x.sh) )` (script arg after a redirect), `echo hi | ( (bash < x.sh) )` (stdin from a file; documented as restrictive).
+Update 2026-12-21 (later 13): item 62 pushed ed005162c (0.2.1829). Item 61 FIXED, pushed 48c11496b (0.2.1831; RED 759971fc2): name normalisation (quotes, +, [..], nameref), printf -vNAME and FORMAT, read <<< VALUE, and textual_exec_var_programs for lines the parser cannot read (those used to yield no program and were Allow).
+65. (review 48c1 F2, p3 FP) the textual fallback refuses unparseable lines with an exec-var NAME=$x word even inside quotes: `for ((i=0;i<3;i++)); do echo "EDITOR=$i"; done`, `f() { echo "PAGER=$1"; }; f a`, coproc / select bodies, `echo "GIT_EDITOR=$GIT_EDITOR" ;;`.
+66. (review 48c1 F3, p3 fail-open, pre-existing) still Allow: `n=PAGER; printf -v "$n" %s "$P"`, `export "$n=$P"`, `declare "$n=$P"`, chained namerefs, `echo "$P" | read PAGER`, `for PAGER in $P`, mapfile / readarray / getopts PAGER, `printf -v P\AGER`.'''
 created_at = 1797676908
-updated_at = 1797802720
+updated_at = 1797804134
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 41
+rev = 42
 
 [task.repro]
 outcome = "reproduced"

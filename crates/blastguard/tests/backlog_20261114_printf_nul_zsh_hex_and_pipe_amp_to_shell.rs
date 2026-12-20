@@ -171,7 +171,8 @@ fn control_harmless_twins_and_literal_program() {
         let (d, r) = run_as("printf 'a\\x' | bash", &home, subagent);
         println!("[record-only] subagent={subagent} printf 'a\\x' | bash -> {d} | {r}");
         for (c, want) in [
-            ("printf 'echo hi\\n' | bash", "allow"),
+            // Literal program piped into a shell is Deny per policy section 0 (b); stale Allow pin since 38c089dec (backlog 4c9b5b32 item 3).
+            ("printf 'echo hi\\n' | bash", "deny"),
             ("echo hi |& cat", "allow"),
         ] {
             let (d, r) = run_as(c, &home, subagent);

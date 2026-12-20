@@ -861,6 +861,19 @@ pub(super) fn env_exec_var_verdict(seg: &str, line: &str, depth: usize, ctx: &Ct
                 return judge(&facts);
             }
         }
+        // `for NAME in V…; do export NAME; …`: the loop header is a binding the
+        // segment walk does not hand here, so each literal V is judged as its
+        // `NAME='V'` twin (backlog 4c9b5b32 item 38).
+        if exporting_context && is_watched_env_name(head) {
+            for v in for_loop_literal_values(line, head) {
+                let twin = format!("{head}='{}' true", v.replace('\'', r"'\''"));
+                let d = env_exec_var_verdict(&twin, &twin, depth, ctx);
+                note_found(&mut facts, &Found::Verdict(d));
+                if facts.payload_refused() {
+                    return judge(&facts);
+                }
+            }
+        }
         if exporting_context && is_watched_env_name(head) && !line_assigns_literally(line, head) {
             facts.note_class(xf::CLASS_EXPORTED_UNASSIGNED, head.to_string());
         }
@@ -877,7 +890,7 @@ pub(super) fn env_exec_var_verdict(seg: &str, line: &str, depth: usize, ctx: &Ct
                     .and_then(env_assignment)
                     .map(|(n, v)| (n.to_string(), Some(v.to_string()), v.to_string()))
             } else {
-                None
+                literal_non_equals_value(&words, i).map(|(n, v)| (n, Some(v.clone()), v))
             };
         if ASSIGNING_COMMANDS.contains(&head_base) {
             assigning_context = true;
@@ -1002,6 +1015,75 @@ fn line_assigns_literally(line: &str, name: &str) -> bool {
 /// `earlier` says whether any of `words[..i]` has the base `printf` / `read`
 /// (the base of a word being its unquoted literal value, or the word itself,
 /// after its last `/`).
+/// The literal value a watched name gets at word `i` from a binding that is not
+/// `NAME=` (backlog 4c9b5b32 item 38): `${NAME:=V}` / `${NAME=V}` (this word),
+/// `read … NAME … <<< V` (V is this word), `for NAME in … V` (V is this word).
+/// The value is then judged exactly like its `NAME=V` twin. A value that is not
+/// a literal gives None (the `watched-assign` observation stays as it was).
+fn literal_non_equals_value(words: &[String], i: usize) -> Option<(String, String)> {
+    let word = words[i].as_str();
+    if let Some(pos) = word.find("${") {
+        let body = &word[pos + 2..];
+        let end = body.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))?;
+        let (name, after) = body.split_at(end);
+        let raw = after
+            .strip_prefix(":=")
+            .or_else(|| after.strip_prefix('='))?
+            .strip_suffix('}')?;
+        if is_watched_env_name(name) {
+            return Some((name.to_string(), unquote_literal_value(raw)?));
+        }
+        return None;
+    }
+    let value = unquote_literal_value(word)?;
+    if i >= 2 && words[i - 1] == "<<<" {
+        let start = words[..i - 1].iter().rposition(|w| w == "read")?;
+        let name = words[start + 1..i - 1]
+            .iter()
+            .find(|w| is_watched_env_name(w))?;
+        return Some((name.clone(), value));
+    }
+    let k = words[..i].iter().rposition(|w| w == "for")?;
+    let name = words.get(k + 1)?;
+    (words.get(k + 2).map(String::as_str) == Some("in")
+        && k + 3 <= i
+        && !words[k + 3..i].iter().any(|w| w == "do" || w == ";")
+        && is_watched_env_name(name))
+    .then(|| (name.clone(), value))
+}
+
+/// The literal values of every `for NAME in V…` header on the line (up to its
+/// `;` / `do`); a value that is not a literal is skipped (it stays the
+/// `exported-unassigned` observation).
+fn for_loop_literal_values(line: &str, name: &str) -> Vec<String> {
+    let words = quote_aware_words(line);
+    let mut out = Vec::new();
+    for k in 0..words.len() {
+        if words[k] != "for"
+            || words.get(k + 1).map(String::as_str) != Some(name)
+            || words.get(k + 2).map(String::as_str) != Some("in")
+        {
+            continue;
+        }
+        for w in &words[k + 3..] {
+            let (w, last) = match w.strip_suffix(';') {
+                Some(s) => (s, true),
+                None => (w.as_str(), false),
+            };
+            if w == ";" || w == "do" {
+                break;
+            }
+            if let Some(v) = unquote_literal_value(w) {
+                out.push(v);
+            }
+            if last {
+                break;
+            }
+        }
+    }
+    out
+}
+
 fn non_equals_assignment(words: &[String], i: usize, earlier: EarlierBases) -> Option<Found> {
     let word = words[i].as_str();
     let ask = |name: &str, how: &str| Some(Found::observed(xf::CLASS_WATCHED_ASSIGN, name, how));

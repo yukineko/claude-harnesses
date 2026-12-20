@@ -1602,7 +1602,7 @@ cannot tell whether it is a protected gate/config file or a system directory"
         // below, so it can only add verdicts (backlog 4c9b5b32 item 29).
         if let Some((dir, rest)) = env_literal_chdir(&seg) {
             let mut env_aliases = aliases_before.clone();
-            let known = CwdState::Known(dir.to_string());
+            let known = CwdState::Known(dir.clone());
             let (env_seg, env_extra, _) = advance_cwd_and_rewrite(&rest, &known, &mut env_aliases);
             if let Some(d) = env_extra {
                 if let Some(deny) = acc.record(d) {
@@ -1614,7 +1614,7 @@ cannot tell whether it is a protected gate/config file or a system directory"
                 depth,
                 ln,
                 seg_idx,
-                &seg_ctx.after_cd(dir),
+                &seg_ctx.after_cd(&dir),
             )) {
                 return deny;
             }

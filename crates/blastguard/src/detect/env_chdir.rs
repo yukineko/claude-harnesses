@@ -5,8 +5,10 @@
 /// `env --chdir DIR cmd` / `env --chdir=DIR cmd` (env the first word, the
 /// chdir its first option, DIR an absolute path of plain characters, the next
 /// word the command). Anything else is None, and `env_changes_dir` keeps the
-/// base unknown (backlog 4c9b5b32 item 29).
-pub(super) fn env_literal_chdir(seg: &str) -> Option<(&str, String)> {
+/// base unknown (backlog 4c9b5b32 item 29). A `..` in DIR is collapsed
+/// lexically like a `cd` (`/usr/../etc` is `/etc`, item 50); a `..` that
+/// survives is None.
+pub(super) fn env_literal_chdir(seg: &str) -> Option<(String, String)> {
     let mut words = seg.split_whitespace();
     if words.next()? != "env" {
         return None;
@@ -23,8 +25,9 @@ pub(super) fn env_literal_chdir(seg: &str) -> Option<(&str, String)> {
     };
     let rest: Vec<&str> = words.collect();
     let cmd = rest.first()?;
+    let dir = crate::exclude::normalize(dir);
     (dir.starts_with('/')
-        && plain(dir)
+        && plain(&dir)
         && !dir.split('/').any(|p| p == "..")
         && !cmd.starts_with('-')
         && !cmd.contains('='))

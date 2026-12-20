@@ -653,9 +653,15 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         let may_shadow = compact.contains("()")
             || cmd.contains(['\'', '"', '\\', '$', '`', '{', '}', '*', '?', '[', '~'])
             || cmd.split_whitespace().any(|w| w == "." || w == "source")
-            || ["function", "PATH", "hash", "alias", "enable"]
+            || ["function", "path", "hash", "alias", "enable"]
                 .iter()
-                .any(|k| cmd.contains(k));
+                .any(|k| cmd.to_ascii_lowercase().contains(k))
+            // ALLOWLIST, not a blocklist (review d089: `env -u > cat X sh`):
+            // the stop needs a segment made only of alphanumerics, blanks and
+            // `_ - . / : ,` -- any other character keeps the scan going.
+            || !rest[..end]
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || "_-./:,".contains(c));
         if i > 0
             && words.get(i).is_some_and(|w| {
                 let n = name_of(w);

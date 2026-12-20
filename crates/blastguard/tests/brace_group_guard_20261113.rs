@@ -140,10 +140,9 @@ fn b2_true_and_brace_group_assignment_redirect() {
 fn b3_command_word_from_brace_group_assignment() {
     let f = Fx::new("b3");
     assert_control_allow(&f, "RM=/bin/echo; $RM -rf /some/path");
-    // 2026-12 policy: an undetermined command word is not a target-path position and Ask is
-    // withdrawn -> Allow (the target-position twins b1/b2/b4/b5 still Deny).
     let v = f.bash("false && { true; RM=/bin/echo; }; $RM -rf /some/path");
-    assert_eq!(v, "allow", "conditional command-word assignment");
+    // user ruling 2026-12-20 (feeder / command-position brace stays Deny; policy.md:53)
+    assert_eq!(v, "deny", "conditional command-word assignment");
 }
 
 #[test]

@@ -557,7 +557,12 @@ fn wrapper_option_kind(wrapper: &str, opt: &str) -> Option<bool> {
     // `--signal=KILL`, `-oL`: a value-taking option with its value attached.
     let attached = match opt.split_once('=') {
         Some((name, _)) => value.contains(&name),
-        None => opt.len() > 2 && !opt.starts_with("--") && value.contains(&&opt[..2]),
+        // `get`, not `[..2]`: a multibyte option must not panic (review 5985 F2).
+        None => {
+            opt.len() > 2
+                && !opt.starts_with("--")
+                && opt.get(..2).is_some_and(|p| value.contains(&p))
+        }
     };
     if attached {
         return Some(false);
@@ -618,6 +623,21 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
                     break;
                 }
             }
+        }
+        // The command a wrapper runs may itself be a launcher (`setsid bash`,
+        // `xargs bash`, `script -q /dev/null bash`; review 5985 F1): only a
+        // command known not to run its arguments ends the scan there.
+        const NON_LAUNCHERS: &[&str] = &[
+            "grep", "egrep", "fgrep", "rg", "echo", "printf", "cat", "head", "tail", "wc", "sort",
+            "uniq", "ls", "tr", "cut", "which",
+        ];
+        if i > 0
+            && words.get(i).is_some_and(|w| {
+                let n = name_of(w);
+                !t.pipe_sinks.iter().any(|s| *s == n) && !NON_LAUNCHERS.contains(&n.as_str())
+            })
+        {
+            unknown = true;
         }
         if unknown {
             while words

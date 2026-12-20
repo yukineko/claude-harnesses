@@ -479,10 +479,19 @@ fn quote_aware_pieces(command: &str) -> Vec<Vec<String>> {
     // in `$(…)` / backticks, a backslash -- take the plain split: a quote the
     // scanner pairs differently from the shell must not hide a command
     // (review c540 F1).
-    if ["#", "<<", "$'", "$(", "`", "\\"]
-        .iter()
-        .any(|m| command.contains(m))
-    {
+    // Allow-list, not a deny-list of markers (review 8172 F1: `"${x:-"'"}"`
+    // nests a quote context no marker named): the quote-aware reading is used
+    // only on a line of printable ASCII, blanks and newlines with no character
+    // that can open a nested quote context or a comment / here-doc / escape.
+    // In what is left, '…' and "…" can only contain literal text and `$NAME`,
+    // which this scanner pairs exactly as the shell does.
+    let nesting = |c: char| "#<\\`{}[]()".contains(c);
+    let simple = command
+        .chars()
+        .all(|c| (c == '\n' || c == ' ' || c == '\t' || c.is_ascii_graphic()) && !nesting(c))
+        && !command.contains("$'")
+        && !command.contains("$\"");
+    if !simple {
         return plain();
     }
     let mut pieces: Vec<Vec<String>> = vec![Vec::new()];

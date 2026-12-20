@@ -522,27 +522,58 @@ pub fn has_mixed_script_word(program: &str) -> bool {
         })
 }
 
+/// How a wrapper's option word is read: `Some(true)` it takes the next word as
+/// its value (`nice -n 5`, `env -u X`, `timeout -s KILL`), `Some(false)` it
+/// stands alone (`env -i`, `timeout --foreground`, `--signal=KILL`, `nice -10`,
+/// `stdbuf -oL`), `None` UNKNOWN -- a bundle (`env -iu X`), an option whose
+/// value is itself a command (`env -S`), an unlisted option or wrapper
+/// (`env -P`, `exec -a`, `caffeinate -t`, `time -o`). Unknown is not guessed:
+/// the caller falls back to scanning every word up to a sink (review 3249 F1).
+fn wrapper_option_kind(wrapper: &str, opt: &str) -> Option<bool> {
+    let (value, alone): (&[&str], &[&str]) = match wrapper {
+        "timeout" => (
+            &["-s", "-k", "--signal", "--kill-after"],
+            &["--preserve-status", "--foreground", "-v", "--verbose"],
+        ),
+        "nice" => (&["-n", "--adjustment"], &[]),
+        "env" => (
+            &["-u", "--unset", "-C", "--chdir"],
+            &["-i", "--ignore-environment", "-0", "--null", "-v", "-"],
+        ),
+        "sudo" | "doas" => (
+            &["-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"],
+            &["-E", "-H", "-n", "-k"],
+        ),
+        "stdbuf" => (&["-i", "-o", "-e"], &[]),
+        "command" => (&[], &["-p"]),
+        _ => return None,
+    };
+    if value.contains(&opt) {
+        return Some(true);
+    }
+    if alone.contains(&opt) {
+        return Some(false);
+    }
+    // `--signal=KILL`, `-oL`: a value-taking option with its value attached.
+    let attached = match opt.split_once('=') {
+        Some((name, _)) => value.contains(&name),
+        None => opt.len() > 2 && !opt.starts_with("--") && value.contains(&&opt[..2]),
+    };
+    if attached {
+        return Some(false);
+    }
+    // `nice -10`
+    if wrapper == "nice" && opt[1..].chars().all(|c| c.is_ascii_digit()) && opt.len() > 1 {
+        return Some(false);
+    }
+    None
+}
+
 /// Textual fallback for a line the parser cannot read: some `|` is followed
 /// (past `(`, `{` and blanks) by a pipe-sink word whose own words up to the
 /// next `)`, `}`, `;`, `&` or `|` are all options — a shell reading its program
 /// from the pipe (backlog 4c9b5b32 item 39). Over-matching only refuses a line
 /// the parser already could not judge.
-/// Whether a wrapper's option word is followed by a separate value word
-/// (`nice -n 5`, `env -u X`, `sudo -u root`, `timeout -s KILL`). Unknown
-/// options take none, so the next word is read as the command (restrictive:
-/// a sink there is still seen).
-fn wrapper_option_takes_value(wrapper: &str, opt: &str) -> bool {
-    let table: &[&str] = match wrapper {
-        "timeout" => &["-s", "-k", "--signal", "--kill-after"],
-        "nice" => &["-n", "--adjustment"],
-        "env" => &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
-        "sudo" | "doas" => &["-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"],
-        "stdbuf" => &["-i", "-o", "-e"],
-        _ => &[],
-    };
-    table.contains(&opt)
-}
-
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
     cmd.split('|').skip(1).any(|after| {
         let rest = after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
@@ -556,8 +587,11 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         // runs (item 42: `timeout 5 bash`, `nice -n 5 bash`, `env -u X bash`);
         // a sink name further on is only an argument (item 49:
         // `timeout 5 grep sh`). `command -v|-V` only looks a name up.
+        // An option this cannot read (wrapper_option_kind None) is not
+        // guessed: every word up to a sink is skipped, as before item 49.
         let mut i = 0;
-        while let Some(w) = words.get(i).map(|w| name_of(w)) {
+        let mut unknown = false;
+        'wrappers: while let Some(w) = words.get(i).map(|w| name_of(w)) {
             if !t.pipe_wrappers.iter().any(|s| *s == w) {
                 break;
             }
@@ -567,12 +601,15 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
                 if w == "command" && (x == "-v" || x == "-V") {
                     return false;
                 }
-                if x.starts_with('-') && x != "-" {
-                    i += 1;
-                    if wrapper_option_takes_value(&w, x) {
-                        i += 1;
+                if x.starts_with('-') && x != "-" || (x == "-" && w == "env") {
+                    match wrapper_option_kind(&w, x) {
+                        Some(takes_value) => i += 1 + usize::from(takes_value),
+                        None => {
+                            unknown = true;
+                            break 'wrappers;
+                        }
                     }
-                } else if x.contains('=') && w != "timeout" {
+                } else if x.contains('=') && ["env", "sudo", "doas"].contains(&w.as_str()) {
                     i += 1;
                 } else if duration {
                     duration = false;
@@ -580,6 +617,14 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
                 } else {
                     break;
                 }
+            }
+        }
+        if unknown {
+            while words
+                .get(i)
+                .is_some_and(|w| !t.pipe_sinks.iter().any(|s| *s == name_of(w)))
+            {
+                i += 1;
             }
         }
         let Some(first) = words.get(i) else {

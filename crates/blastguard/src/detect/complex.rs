@@ -575,6 +575,11 @@ fn shell_reads_stdin_flag<'a>(name: &str, words: impl Iterator<Item = &'a str>) 
             if short.contains('s') {
                 return true;
             }
+            // a bundle ending in o/O takes the next word as the option's name
+            // (`bash -eo pipefail`; backlog 4c9b5b32 item 46)
+            if short.ends_with(['o', 'O']) {
+                let _ = words.next();
+            }
             continue;
         }
         return false; // the first operand: the script file

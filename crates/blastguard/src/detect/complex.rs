@@ -661,7 +661,9 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             // `_ - . / : ,` -- any other character keeps the scan going.
             || !rest[..end]
                 .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || "_-./:,".contains(c));
+                // only the ASCII space: Unicode spaces, tab, CR, LF are not
+                // the shell's split / a segment end here (review 6023)
+                .all(|c| c.is_ascii_alphanumeric() || " _-./:,".contains(c));
         if i > 0
             && words.get(i).is_some_and(|w| {
                 let n = name_of(w);

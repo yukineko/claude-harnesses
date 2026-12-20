@@ -727,7 +727,7 @@ fn judge_git_config(assignment: &str, from_env: bool, depth: usize, ctx: &Ctx<'_
 /// (`ACK_PAGER`/`ACK_PAGER_COLOR`). `GIT_SSH`,
 /// `*_ASKPASS` and `BROWSER` name a program rather than a shell line; judging
 /// the value as a shell line is a superset of that.
-const EXEC_ENV_VARS: &[&str] = &[
+pub(super) const EXEC_ENV_VARS: &[&str] = &[
     "GIT_PAGER",
     "GIT_EDITOR",
     "GIT_SEQUENCE_EDITOR",

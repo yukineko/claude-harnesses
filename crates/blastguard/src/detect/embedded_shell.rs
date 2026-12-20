@@ -349,6 +349,25 @@ fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
         }
     };
     for c in &script.commands {
+        // `GIT_SSH_COMMAND="$X" git fetch`: a command-running variable whose value
+        // expands at run time hands that value to a shell, like `sh -c "$X"`
+        // (policy §0 (b), l.122; backlog 4c9b5b32 item 56). Literal values are
+        // judged by `executors::env_exec_var_verdict`.
+        if !c.argv.is_empty() {
+            for (name, w) in &c.assignments {
+                let raw = w.raw.trim();
+                if super::executors::EXEC_ENV_VARS.contains(&name.as_str())
+                    && (raw.contains('$') || raw.contains('`'))
+                {
+                    let inner = raw
+                        .strip_prefix('"')
+                        .and_then(|r| r.strip_suffix('"'))
+                        .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+                        .unwrap_or(raw);
+                    push(inner.to_string());
+                }
+            }
+        }
         // `eval ARGS`: the words are joined and read again as a command line.
         if let Some(Value::Literal(w)) = c.argv.first().map(|w| &w.value) {
             if base(w) == "eval" {

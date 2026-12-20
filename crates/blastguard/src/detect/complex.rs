@@ -441,6 +441,12 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
             return Some("blastguard: 構文解析器が異常終了した(panic)。判定できないので拒否する。単純なコマンドに分けて書き直す。".to_string());
         }
         Analysis::Undetermined(cause) => {
+            // The parse failing must not hide a bare shell sink fed by a pipe
+            // (backlog 4c9b5b32 item 39: `cat x | ( (bash) )` parses as
+            // arithmetic and was Allow while `cat x | (bash)` is refused).
+            if text_pipes_into_bare_sink(t, cmd) {
+                return refuse("実行内容が決まらない");
+            }
             return text_danger(t, cmd, true).then(|| format!("{} [{:?}]", t.reason, cause));
         }
         Analysis::Known(s) => s,
@@ -497,4 +503,22 @@ pub fn has_mixed_script_word(program: &str) -> bool {
                 && w.chars()
                     .any(|c| !c.is_ascii() && c.is_alphabetic() && !cjk(c))
         })
+}
+
+/// Textual fallback for a line the parser cannot read: some `|` is followed
+/// (past `(`, `{` and blanks) by a pipe-sink word whose own words up to the
+/// next `)`, `}`, `;`, `&` or `|` are all options — a shell reading its program
+/// from the pipe (backlog 4c9b5b32 item 39). Over-matching only refuses a line
+/// the parser already could not judge.
+fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
+    cmd.split('|').skip(1).any(|after| {
+        let rest = after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
+        let end = rest.find([')', '}', ';', '&']).unwrap_or(rest.len());
+        let mut words = rest[..end].split_whitespace();
+        let Some(first) = words.next() else {
+            return false;
+        };
+        let name = first.rsplit('/').next().unwrap_or(first);
+        t.pipe_sinks.iter().any(|s| s == name) && words.all(|w| w.starts_with('-'))
+    })
 }

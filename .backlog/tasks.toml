@@ -90,13 +90,16 @@ Update 2026-12-20 (later 20): item 42 FIXED, pushed 69dd2237b (0.2.1784; RED 435
 Update 2026-12-20 (later 21): item 44 FIXED, pushed 60c5cee29 (0.2.1786; RED 3497c4d44; shell_reads_stdin_flag rewritten). Item 43 `bash -cs` over-match fixed by the same change; item 45 F1 (`bash -o -s a`) non-Allow again.
 46. (review 60c5 F3, p2 fail-open, pre-existing) `cat x | bash -eo pipefail` (short bundle ending in o/O takes the next word as value) is Allow; real bash runs stdin. Fix: a short bundle whose last letter is o/O consumes the next word in shell_reads_stdin_flag.
 47. (review 60c5 F4/F5, p3) `cat x | bash -c 'bash'` (nested shell reading the inherited pipe) Allow; `cat x | bash -s -c 'echo'` stays Deny though bash runs the -c string.
-Update 2026-12-21: item 46 FIXED, pushed fabbcbdac (0.2.1788; RED 27a998b6f). Review fabb F3 (p3, restrictive): `cat x | bash -eo script.sh` (bash rejects, rc=2) allow -> deny.'''
+Update 2026-12-21: item 46 FIXED, pushed fabbcbdac (0.2.1788; RED 27a998b6f). Review fabb F3 (p3, restrictive): `cat x | bash -eo script.sh` (bash rejects, rc=2) allow -> deny.
+Update 2026-12-21 (later 1): item 47 first half FIXED, pushed df9d1ba19 (0.2.1790; RED 6952a411c): a fed shell -c program whose command (split on ; & newline) is a bare sink is refused.
+48. (review df9d F2, p3 fail-open, pre-existing) still Allow: `cat x | bash -c 'if true; then bash; fi'`, `while ... do bash; done`, `echo $(bash)`, `bash <&0`, nested `bash -c 'bash -c "bash"'`, `bash -c 'sh -c bash'`. Fix idea: parse the -c program with the real parser and judge it with a fed stdin context instead of the text split.
+49. (review df9d F3 + 69dd F2, p3 restrictive FP) text_pipes_into_bare_sink wrapper skip reads an argument as the sink: `cat f | bash -c 'command -v bash'`, `ls | ( (timeout 5 grep sh) )` deny.'''
 created_at = 1797676908
-updated_at = 1797779372
+updated_at = 1797780572
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 29
+rev = 30
 
 [task.repro]
 outcome = "reproduced"

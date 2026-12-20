@@ -546,34 +546,38 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
     })
 }
 
-/// A shell whose options, before its first operand, include `-s` (alone or in
-/// a short bundle): it reads the program from stdin and the operands are only
-/// its positional arguments (`bash -s -- a`; backlog 4c9b5b32 item 41).
+/// A shell that reads its program from stdin: its options, before its first
+/// operand, include `-s` (alone or in a short bundle; `bash -s -- a`, backlog
+/// 4c9b5b32 item 41), or it has no operand at all once option values are
+/// skipped (`bash -o errexit`, `bash +O extglob`; item 44). Value-taking
+/// options: `-o`/`+o`/`-O`/`+O NAME`, `--rcfile`/`--init-file FILE` (item 42/44).
+/// `-c` gives the program as its operand, so a `-c` shell is never stdin-fed here.
 fn shell_reads_stdin_flag<'a>(name: &str, words: impl Iterator<Item = &'a str>) -> bool {
     if !["bash", "sh", "zsh", "dash", "ksh"].contains(&name) {
         return false;
     }
-    // `-o NAME` / `+o NAME` take a value (backlog 4c9b5b32 item 42:
-    // `bash -o errexit -s` stopped at `errexit`).
-    let mut skip_value = false;
-    for w in words {
-        if skip_value {
-            skip_value = false;
+    let mut words = words;
+    while let Some(w) = words.next() {
+        if ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"].contains(&w) {
+            let _ = words.next();
             continue;
         }
-        if w == "-o" || w == "+o" {
-            skip_value = true;
+        if w == "--" {
+            return words.next().is_none();
+        }
+        if w.starts_with("--") || w.starts_with('+') {
             continue;
         }
-        if w.starts_with('+') {
+        if let Some(short) = w.strip_prefix('-') {
+            if short.contains('c') {
+                return false;
+            }
+            if short.contains('s') {
+                return true;
+            }
             continue;
         }
-        if w == "--" || !w.starts_with('-') {
-            return false;
-        }
-        if !w.starts_with("--") && w[1..].contains('s') {
-            return true;
-        }
+        return false; // the first operand: the script file
     }
-    false
+    true // no operand: the program is read from stdin
 }

@@ -103,13 +103,15 @@ Update 2026-12-21 (later 4): item 50 `..` dir FIXED, pushed 047c97c16 (0.2.1798;
 Update 2026-12-21 (later 5): item 38 triaged (scratchpad triage-38.md by a separate agent; 8 reds): 6 stale pins (class B: cd_and_chain g3/g6 = $HOME/.claude/settings.json unprotected since ruling 2026-12-10; 675eb991 runtime_only (`GIT_SSH_COMMAND="$X" git fetch`, policy line 69 -- doubt: section 0 (b) list may be non-exhaustive) and benign (GIT_CONFIG* prefix on the 2026-12-08 denylist); env_split_string x2 = 2026-11-30 range-Deny superseded by section 0), 1 real fail-open (class A) FIXED, pushed 3bce9550b (0.2.1799): `read NAME <<< V`, `for NAME in V`, `${NAME:=V}` with a literal V are judged like NAME=V; 1 FP (class C: followup e_code_or_config_loading_vars, `git init x` Deny only because the test cwd holds protected paths).
 53. (item 38 follow-up) re-anchor the 6 class-B stale pins to the current canon by a separate author (test-weakening gate applies; the files are not macro based -- check), and record each as a D.
 54. (review 3bce F3, p3 fail-open, pre-existing) still Allow: `mapfile NAME <<< V; export NAME`, `for NAME in V; do NAME=$NAME git log; done`, `while read NAME; ...; done <<< V`, a for loop whose export comes after `done`.
-55. (triage-38 side notes) policy section 2b line 219 still lists the home Claude settings as protected (contradicts ruling 2026-12-10); rules/privilege.toml privilege-env-split-string says env -S is denied as a whole but `env -S 'ls -la'` is Allow (dormant rule, untraced).'''
+55. (triage-38 side notes) policy section 2b line 219 still lists the home Claude settings as protected (contradicts ruling 2026-12-10); rules/privilege.toml privilege-env-split-string says env -S is denied as a whole but `env -S 'ls -la'` is Allow (dormant rule, untraced).
+Update 2026-12-21 (later 6): item 53 DONE, pushed 1276ea14a (0.2.1800; 877d423c5 by a separate agent; D record filed): 5 stale pins re-anchored. Item 55 first half DONE (06834669b): policy 2b no longer lists the home Claude settings.
+56. (item 38 runtime_only, judged class A -- D record: policy section 0 (b) "リテラルでない sh -c" and l.122 `bash -c "$X"` Deny; the (b) list ends in など) `GIT_SSH_COMMAND="$X" git fetch` is Allow: executors.rs EXEC_ENV_VARS `None =>` gives CLASS_EXEC_ENV_UNRESOLVED (Ask -> Allow by the mission filter); git_env_ban_verdict's ban reason is not a KEEP rule. Tried (discarded, not merged): judging the twin `sh -c <value>` through analyze_shell_payload -- still Allow, so the `bash -c "$X"` Deny comes from the line-level complex judgement (detect/complex.rs), not analyze_shell_payload. Next: find that rule id and reuse it for an unresolved exec-var value.'''
 created_at = 1797676908
-updated_at = 1797784800
+updated_at = 1797785320
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 34
+rev = 35
 
 [task.repro]
 outcome = "reproduced"

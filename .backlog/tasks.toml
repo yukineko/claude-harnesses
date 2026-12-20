@@ -89,13 +89,14 @@ Update 2026-12-20 (later 20): item 42 FIXED, pushed 69dd2237b (0.2.1784; RED 435
 45. (review 69dd F1/F2, p3) F1: `cat x | bash -o -s a` deny -> allow (bash rejects `-s` as an -o name, rc=2, nothing runs; observed by reviewer); F2: text fallback over-match `ls | ( (timeout 5 grep sh) )` allow -> deny (only for the unparseable `( (` form). Precision only.
 Update 2026-12-20 (later 21): item 44 FIXED, pushed 60c5cee29 (0.2.1786; RED 3497c4d44; shell_reads_stdin_flag rewritten). Item 43 `bash -cs` over-match fixed by the same change; item 45 F1 (`bash -o -s a`) non-Allow again.
 46. (review 60c5 F3, p2 fail-open, pre-existing) `cat x | bash -eo pipefail` (short bundle ending in o/O takes the next word as value) is Allow; real bash runs stdin. Fix: a short bundle whose last letter is o/O consumes the next word in shell_reads_stdin_flag.
-47. (review 60c5 F4/F5, p3) `cat x | bash -c 'bash'` (nested shell reading the inherited pipe) Allow; `cat x | bash -s -c 'echo'` stays Deny though bash runs the -c string.'''
+47. (review 60c5 F4/F5, p3) `cat x | bash -c 'bash'` (nested shell reading the inherited pipe) Allow; `cat x | bash -s -c 'echo'` stays Deny though bash runs the -c string.
+Update 2026-12-21: item 46 FIXED, pushed fabbcbdac (0.2.1788; RED 27a998b6f). Review fabb F3 (p3, restrictive): `cat x | bash -eo script.sh` (bash rejects, rc=2) allow -> deny.'''
 created_at = 1797676908
-updated_at = 1797778801
+updated_at = 1797779372
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 28
+rev = 29
 
 [task.repro]
 outcome = "reproduced"

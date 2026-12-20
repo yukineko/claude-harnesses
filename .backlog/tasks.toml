@@ -132,13 +132,14 @@ Update 2026-12-21 (later 16): item 66 FIXED, pushed 06e61fc1f (0.2.1835; RED f3a
 Also F6: the item 66 test pins only non-Allow cases; Allow controls for the F2/F3 shapes are to be added with 67/68.
 Update 2026-12-21 (later 17): items 67, 68 FIXED, pushed 1912f1d13 (0.2.1841). textual_exec_var_extra reads quote_aware_pieces, used only on an allow-listed line (printable ASCII / blanks / newlines, none of #<\`{}[]() and no $' / $"); every other line takes the plain split. printf arguments are not read as `$n=$v` assignments. Two intermediate versions were held by review and never pushed: 0.2.1837 (comment quotes hid commands; RED 3e9185b3a) and 0.2.1839 (nested quotes in ${…}; RED 1b2b3c830). Review 1912: push (fuzz of ~7000 shell-valid lines run in real bash/zsh: 0 hidden commands).
 Lesson (same as item 49): a textual quote tracker with a deny-list of markers is unsound; an allow-list of a grammar small enough to pair exactly is what passed.
-70. (review 1912 F3, p3 fail-open, pre-existing) still Allow: `PAGER= read PAGER` (prefix assignment hides the head), `read PA"GER"` (quote inside the name), `read -r "$n"` (indirect name).'''
+70. (review 1912 F3, p3 fail-open, pre-existing) still Allow: `PAGER= read PAGER` (prefix assignment hides the head), `read PA"GER"` (quote inside the name), `read -r "$n"` (indirect name).
+Update 2026-12-21 (later 18): item 3 DONE, pushed 0f0092d31 (0.2.1842, tests only, 1782abcb7 by a separate author): the pipe-to-compound control and three more Allow controls for a literal program piped into a shell (`echo 'ls functions/' | bash`, `printf … | bash`, `printf 'echo hi\n' | bash`) had been red since 38c089dec (2026-12-11, bisected); docs/specs/blastguard-policy.md section 0 (b) lists "`… | bash` などシェル・インタプリタへの流し込み" as undetermined, so they were re-anchored to non-Allow (D record). Review 0f00: push. Open (p3): F6 the policy wording does not say whether a LITERAL feeder is covered (the `sh -c` item says "リテラルでない", the pipe item does not) -- a human reading would settle it; F7 the test's message / const name (HARMLESS_ALLOW_CONTROL, "must stay Allow") are stale text.'''
 created_at = 1797676908
-updated_at = 1797808420
+updated_at = 1797810102
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 46
+rev = 47
 
 [task.repro]
 outcome = "reproduced"

@@ -582,7 +582,15 @@ fn wrapper_option_kind(wrapper: &str, opt: &str) -> Option<bool> {
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
     cmd.split('|').skip(1).any(|after| {
         let rest = after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
-        let end = rest.find([')', '}', ';', '&']).unwrap_or(rest.len());
+        // A `}` ends the segment only as a group close (after a blank), not
+        // inside a brace expansion (`env -u {a,cat} sh`).
+        let end = rest
+            .char_indices()
+            .find(|&(k, c)| {
+                matches!(c, ')' | ';' | '&')
+                    || (c == '}' && rest[..k].ends_with(char::is_whitespace))
+            })
+            .map_or(rest.len(), |(k, _)| k);
         let words: Vec<&str> = rest[..end].split_whitespace().collect();
         // Skip wrappers (`env`, `command`, `exec`, ...) and their option words
         // to the sink (backlog 4c9b5b32 item 41: `( (env bash) )`).
@@ -638,7 +646,13 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         // `function cat`), PATH, `hash -p`, an alias, `enable` -- is not
         // trusted: the scan goes on (review 9a4d).
         let compact: String = cmd.chars().filter(|c| !c.is_whitespace()).collect();
+        // The whitespace split is the shell's word split only for a plain
+        // line: a quote, escape, expansion, glob or brace may move a word
+        // boundary (`env -u 'a cat b' sh`, `env -u {a,cat} sh`), and a sourced
+        // file may change PATH (review 8c3d) -- then the scan goes on too.
         let may_shadow = compact.contains("()")
+            || cmd.contains(['\'', '"', '\\', '$', '`', '{', '}', '*', '?', '[', '~'])
+            || cmd.split_whitespace().any(|w| w == "." || w == "source")
             || ["function", "PATH", "hash", "alias", "enable"]
                 .iter()
                 .any(|k| cmd.contains(k));

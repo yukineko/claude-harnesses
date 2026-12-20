@@ -326,12 +326,18 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
             None
         };
         if let (true, Some(at)) = (pos > 0, sink_at) {
-            let has_script = c.argv.iter().skip(at + 1).any(|w| match lit(w) {
-                Some(a) => !a.starts_with('-'),
-                // `node <(echo hi)`: the program is the file the substitution names, stdin is
-                // not read as the program. Any other word the text leaves open may be empty.
-                None => w.raw.starts_with("<("),
-            });
+            // `bash -s -- a`: -s reads the program from stdin, operands are its
+            // arguments (backlog 4c9b5b32 item 41).
+            let sink_name = c.argv.get(at).and_then(lit).map(base).unwrap_or("");
+            let stdin_flag =
+                shell_reads_stdin_flag(sink_name, c.argv.iter().skip(at + 1).filter_map(lit));
+            let has_script = !stdin_flag
+                && c.argv.iter().skip(at + 1).any(|w| match lit(w) {
+                    Some(a) => !a.starts_with('-'),
+                    // `node <(echo hi)`: the program is the file the substitution names, stdin is
+                    // not read as the program. Any other word the text leaves open may be empty.
+                    None => w.raw.starts_with("<("),
+                });
             if !has_script {
                 return Some(true); // a bare sink runs its stdin
             }
@@ -514,11 +520,43 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
     cmd.split('|').skip(1).any(|after| {
         let rest = after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
         let end = rest.find([')', '}', ';', '&']).unwrap_or(rest.len());
-        let mut words = rest[..end].split_whitespace();
-        let Some(first) = words.next() else {
+        let words: Vec<&str> = rest[..end].split_whitespace().collect();
+        // Skip wrappers (`env`, `command`, `exec`, ...) and their option words
+        // to the sink (backlog 4c9b5b32 item 41: `( (env bash) )`).
+        let name_of = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
+        let mut i = 0;
+        while i < words.len()
+            && (t.pipe_wrappers.iter().any(|s| *s == name_of(words[i]))
+                || (i > 0 && (words[i].starts_with('-') || words[i].contains('='))))
+            && !t.pipe_sinks.iter().any(|s| *s == name_of(words[i]))
+        {
+            i += 1;
+        }
+        let Some(first) = words.get(i) else {
             return false;
         };
-        let name = first.rsplit('/').next().unwrap_or(first);
-        t.pipe_sinks.iter().any(|s| s == name) && words.all(|w| w.starts_with('-'))
+        let name = name_of(first);
+        let after = words[i + 1..].iter().copied();
+        t.pipe_sinks.iter().any(|s| *s == name)
+            && (shell_reads_stdin_flag(&name, after.clone())
+                || words[i + 1..].iter().all(|w| w.starts_with('-')))
     })
+}
+
+/// A shell whose options, before its first operand, include `-s` (alone or in
+/// a short bundle): it reads the program from stdin and the operands are only
+/// its positional arguments (`bash -s -- a`; backlog 4c9b5b32 item 41).
+fn shell_reads_stdin_flag<'a>(name: &str, words: impl Iterator<Item = &'a str>) -> bool {
+    if !["bash", "sh", "zsh", "dash", "ksh"].contains(&name) {
+        return false;
+    }
+    for w in words {
+        if w == "--" || !w.starts_with('-') {
+            return false;
+        }
+        if !w.starts_with("--") && w[1..].contains('s') {
+            return true;
+        }
+    }
+    false
 }

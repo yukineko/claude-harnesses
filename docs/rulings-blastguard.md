@@ -930,3 +930,12 @@ User ruling 2026-12-19 (chosen option, verbatim): 「Allow のまま」 — aske
 
 **Why:** crontab / at are not in the enumerated harm list; denying them would add a new guard class, which needs a ruling, and the user declined.
 **How to apply:** crontab / at (and the same shapes behind functions or heredocs) stay Allow. ce12dbf8 / be32dc37 cancelled. Adding user-level persistence (cron, at, launchd) to the denylist needs a new explicit ruling.
+
+### literal-feeder-and-command-brace-stay-deny
+
+- enforcing rule/test: `docs/specs/blastguard-policy.md` §(b) (line 39, 53); `crates/blastguard/src/detect/complex.rs` (bare sink reads stdin -> undetermined); re-anchored pins in `backlog_20261114_brace_group_feeder_piped_to_bash_fp.rs`, `backlog_20261120_unquoted_echo_feeder_piped_to_bash_fp.rs`, `backlog_20261128_detector_brace_command_position_system_harm.rs`, `brace_group_guard_20261113.rs` (b3)
+
+User ruling 2026-12-20 (two AskUserQuestion answers, chosen option verbatim both times): 「Deny のまま (推奨)」 — asked because the 4c9b5b32 item 37 triage found the spec self-contradictory: policy.md:39/:53 list `… | bash` feeding as Deny (「何を実行するか決まらないもの」) while policy.md:108 said `echo LIT | sh` is judged as the program it feeds; and policy.md:232 said an unexpanded brace is Deny only when its value is determined to reach §2, while the 2026-12-08 ruling refuses unquoted brace expansion.
+
+**Why:** the behaviour since the 2026-12-11 root fix (38c089dec) is Deny for both; the user kept it.
+**How to apply:** a determined harmless literal piped into a bare shell sink (`echo 'echo hi' | bash`, `{ echo a; echo b; } | bash`, also behind `( … )`) stays Deny 「[実行内容が決まらない]」; a command-position brace expansion (`{echo,hi}`) stays Deny. policy.md:108 and :232 were corrected to match. Changing either back to Allow needs a new explicit ruling.

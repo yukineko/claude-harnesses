@@ -129,13 +129,16 @@ Update 2026-12-21 (later 16): item 66 FIXED, pushed 06e61fc1f (0.2.1835; RED f3a
 67. (review 06e6 F2, p2 FP) textual_exec_var_extra ignores quoting / here-doc bodies: `echo "a; read PAGER"`, `git commit -m "x | read EDITOR"`, `git log --grep="x;read PAGER"`, a commit-message line starting `read PAGER` or `for EDITOR in $x` are refused. Fix direction: run the scan only on pieces outside quotes (use the parser's commands when analyze is Known).
 68. (review 06e6 F3, p2 FP) any printf/export/declare/local word `$A=$B` is refused even when not an assignment: `printf "$KEY=$VAL\n" >> .env`, `printf "%s\n" "$K=$V"`, function body `local "$1=$2"`. Restrict to export/declare/typeset/local/readonly arguments (not printf args) and accept that `local "$1=$2"` is a real indirect assignment (judgement needed).
 69. (review 06e6 F4, p3 fail-open) heads not seen: after do/then/{/(/!/time/builtin/command/FOO=1 (`while true; do read PAGER; done`, `{ export "$n=$P"; }`, `builtin export "$n=$P"`), `read "$n" <<< "$P"`, `getopts a PAGER`, `IFS= read -r PAGER`.
-Also F6: the item 66 test pins only non-Allow cases; Allow controls for the F2/F3 shapes are to be added with 67/68.'''
+Also F6: the item 66 test pins only non-Allow cases; Allow controls for the F2/F3 shapes are to be added with 67/68.
+Update 2026-12-21 (later 17): items 67, 68 FIXED, pushed 1912f1d13 (0.2.1841). textual_exec_var_extra reads quote_aware_pieces, used only on an allow-listed line (printable ASCII / blanks / newlines, none of #<\`{}[]() and no $' / $"); every other line takes the plain split. printf arguments are not read as `$n=$v` assignments. Two intermediate versions were held by review and never pushed: 0.2.1837 (comment quotes hid commands; RED 3e9185b3a) and 0.2.1839 (nested quotes in ${…}; RED 1b2b3c830). Review 1912: push (fuzz of ~7000 shell-valid lines run in real bash/zsh: 0 hidden commands).
+Lesson (same as item 49): a textual quote tracker with a deny-list of markers is unsound; an allow-list of a grammar small enough to pair exactly is what passed.
+70. (review 1912 F3, p3 fail-open, pre-existing) still Allow: `PAGER= read PAGER` (prefix assignment hides the head), `read PA"GER"` (quote inside the name), `read -r "$n"` (indirect name).'''
 created_at = 1797676908
-updated_at = 1797805304
+updated_at = 1797808420
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 45
+rev = 46
 
 [task.repro]
 outcome = "reproduced"

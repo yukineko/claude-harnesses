@@ -106,13 +106,16 @@ Update 2026-12-21 (later 5): item 38 triaged (scratchpad triage-38.md by a separ
 55. (triage-38 side notes) policy section 2b line 219 still lists the home Claude settings as protected (contradicts ruling 2026-12-10); rules/privilege.toml privilege-env-split-string says env -S is denied as a whole but `env -S 'ls -la'` is Allow (dormant rule, untraced).
 Update 2026-12-21 (later 6): item 53 DONE, pushed 1276ea14a (0.2.1800; 877d423c5 by a separate agent; D record filed): 5 stale pins re-anchored. Item 55 first half DONE (06834669b): policy 2b no longer lists the home Claude settings.
 56. (item 38 runtime_only, judged class A -- D record: policy section 0 (b) "リテラルでない sh -c" and l.122 `bash -c "$X"` Deny; the (b) list ends in など) `GIT_SSH_COMMAND="$X" git fetch` is Allow: executors.rs EXEC_ENV_VARS `None =>` gives CLASS_EXEC_ENV_UNRESOLVED (Ask -> Allow by the mission filter); git_env_ban_verdict's ban reason is not a KEEP rule. Tried (discarded, not merged): judging the twin `sh -c <value>` through analyze_shell_payload -- still Allow, so the `bash -c "$X"` Deny comes from the line-level complex judgement (detect/complex.rs), not analyze_shell_payload. Next: find that rule id and reuse it for an unresolved exec-var value.
-Update 2026-12-21 (later 7): item 51 doc DONE (c08a4cb90). Item 52 cause traced: mission.rs recursive_rm_in_line_text (RmText::Line) scans the WHOLE line as words on purpose (rm inside script text, `print("$(rm -rf d*)")`), so an rm word inside printf data is refused. Restrictive by design; stays a p3 FP (fix would need data-vs-script distinction for printf/echo arguments).'''
+Update 2026-12-21 (later 7): item 51 doc DONE (c08a4cb90). Item 52 cause traced: mission.rs recursive_rm_in_line_text (RmText::Line) scans the WHOLE line as words on purpose (rm inside script text, `print("$(rm -rf d*)")`), so an rm word inside printf data is refused. Restrictive by design; stays a p3 FP (fix would need data-vs-script distinction for printf/echo arguments).
+Update 2026-12-21 (later 8): item 56 FIXED, pushed 93e507e90 (0.2.1801): a prefix assignment of an EXEC_ENV_VARS name whose value expands at run time is handed to the embedded-program overlay as a shell program (judged like `sh -c "<value>"`). The `bash -c "$X"` Deny path: main.rs -> embedded_overlay (shell_programs -> complex_form -> 実行内容が決まらない), after the mission filter, no rule id. Side effect (intended per section 0 (b), closest to an FP): `GIT_EDITOR="${EDITOR:-vi}" git commit`, `EDITOR=$VISUAL git commit`, `GIT_PAGER="$PAGER" git log` are now Deny.
+57. (review 93e5 F3, p2 fail-open, pre-existing) still Allow: `export GIT_SSH_COMMAND="$X"; git fetch`, `env GIT_SSH_COMMAND="$X" git fetch` (only prefix assignments are extracted).
+58. (item 4 status 2026-12-21) host-dependent reds unchanged: glob_target_reach_red_20261211 (2), main_delete_rework_red_20261211 rsync_delete_forms, zsh_equals_cd_guard_20261118 equals_cd_keeps_relative_operand_in_home -- need fixture rewrites by a separate author.'''
 created_at = 1797676908
-updated_at = 1797785417
+updated_at = 1797786042
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 36
+rev = 37
 
 [task.repro]
 outcome = "reproduced"

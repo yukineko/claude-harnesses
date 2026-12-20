@@ -329,6 +329,17 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
             // `bash -s -- a`: -s reads the program from stdin, operands are its
             // arguments (backlog 4c9b5b32 item 41).
             let sink_name = c.argv.get(at).and_then(lit).map(base).unwrap_or("");
+            // `cat x | bash -c 'bash'`: the -c program's commands inherit the pipe,
+            // so a bare sink at the head of any of them runs it (backlog 4c9b5b32
+            // item 47).
+            if let Some(prog) =
+                shell_c_program(sink_name, c.argv.iter().skip(at + 1).filter_map(lit))
+            {
+                let text = format!("x|{}", prog.replace([';', '&', '\n'], "|"));
+                if text_pipes_into_bare_sink(t, &text) {
+                    return Some(true);
+                }
+            }
             let stdin_flag =
                 shell_reads_stdin_flag(sink_name, c.argv.iter().skip(at + 1).filter_map(lit));
             let has_script = !stdin_flag
@@ -544,6 +555,37 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             && (shell_reads_stdin_flag(&name, after.clone())
                 || words[i + 1..].iter().all(|w| w.starts_with('-')))
     })
+}
+
+/// The program string of a shell run with `-c` (alone or in a short bundle):
+/// its first operand once option values are skipped (backlog 4c9b5b32 item 47).
+fn shell_c_program<'a>(name: &str, words: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    if !["bash", "sh", "zsh", "dash", "ksh"].contains(&name) {
+        return None;
+    }
+    let mut seen_c = false;
+    let mut words = words;
+    while let Some(w) = words.next() {
+        if ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"].contains(&w) {
+            let _ = words.next();
+            continue;
+        }
+        if w == "--" {
+            return if seen_c { words.next() } else { None };
+        }
+        if w.starts_with("--") || w.starts_with('+') {
+            continue;
+        }
+        if let Some(short) = w.strip_prefix('-') {
+            seen_c |= short.contains('c');
+            if !short.contains('c') && short.ends_with(['o', 'O']) {
+                let _ = words.next();
+            }
+            continue;
+        }
+        return if seen_c { Some(w) } else { None };
+    }
+    None
 }
 
 /// A shell that reads its program from stdin: its options, before its first

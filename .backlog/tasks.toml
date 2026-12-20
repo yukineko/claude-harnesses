@@ -93,13 +93,17 @@ Update 2026-12-20 (later 21): item 44 FIXED, pushed 60c5cee29 (0.2.1786; RED 349
 Update 2026-12-21: item 46 FIXED, pushed fabbcbdac (0.2.1788; RED 27a998b6f). Review fabb F3 (p3, restrictive): `cat x | bash -eo script.sh` (bash rejects, rc=2) allow -> deny.
 Update 2026-12-21 (later 1): item 47 first half FIXED, pushed df9d1ba19 (0.2.1790; RED 6952a411c): a fed shell -c program whose command (split on ; & newline) is a bare sink is refused.
 48. (review df9d F2, p3 fail-open, pre-existing) still Allow: `cat x | bash -c 'if true; then bash; fi'`, `while ... do bash; done`, `echo $(bash)`, `bash <&0`, nested `bash -c 'bash -c "bash"'`, `bash -c 'sh -c bash'`. Fix idea: parse the -c program with the real parser and judge it with a fed stdin context instead of the text split.
-49. (review df9d F3 + 69dd F2, p3 restrictive FP) text_pipes_into_bare_sink wrapper skip reads an argument as the sink: `cat f | bash -c 'command -v bash'`, `ls | ( (timeout 5 grep sh) )` deny.'''
+49. (review df9d F3 + 69dd F2, p3 restrictive FP) text_pipes_into_bare_sink wrapper skip reads an argument as the sink: `cat f | bash -c 'command -v bash'`, `ls | ( (timeout 5 grep sh) )` deny.
+Update 2026-12-21 (later 2): item 29 FIXED for the plain spelling, pushed b3b091a04 (0.2.1794; REDs 8c4c70489, 185a93eb7). A plain `env -C|--chdir /abs cmd` is judged ADDITIONALLY with cmd rewritten against /abs (the base stays unknown: 0.2.1792 replaced it and review fc3c held a nested `env -C /tmp env -C /etc dd of=hosts` deny->allow). env chdir code moved to detect/env_chdir.rs (file-growth cap), bound to blastguard-policy.md.
+50. (review b0c1 F3, p2 fail-open, pre-existing) `env -C /etc touch hosts`, `sed -i`, `truncate -s0 hosts`, `env -C /etc echo hi > hosts`, `sh -c 'echo x > hosts'` stay Allow while the cd spelling is Deny (the additional judgement passes seg_ctx = unknown base to analyze_segment; the cd deny comes through the Ctx base). Also a recursive rm of `../../etc` under `env -C /tmp`, and `env -C /usr/../etc rm hosts`, Allow. Broader: rm of .claude/settings.json, .githooks/pre-commit, ~/.ssh Allow with plain cd too.
+51. (review b3b0 F8, p3 doc) blastguard-policy.md names src/mission_line.rs for the env -C walk; add detect/env_chdir.rs and the additive literal-dir rule.
+52. (2026-12-21, p3 FP observed) blastguard denied a `printf '%s\n' ... >> notes` whose quoted text contained a recursive rm of `../../etc`, verbatim: "rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)" -- an rm word inside a printf data string was judged as a command.'''
 created_at = 1797676908
-updated_at = 1797780572
+updated_at = 1797782531
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 30
+rev = 31
 
 [task.repro]
 outcome = "reproduced"

@@ -527,7 +527,10 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         let mut i = 0;
         while i < words.len()
             && (t.pipe_wrappers.iter().any(|s| *s == name_of(words[i]))
-                || (i > 0 && (words[i].starts_with('-') || words[i].contains('='))))
+                // after a wrapper, every word up to the sink is the wrapper's
+                // (option values like `timeout 5`, `nice -n 5`, `env -u X`;
+                // backlog 4c9b5b32 item 42)
+                || i > 0)
             && !t.pipe_sinks.iter().any(|s| *s == name_of(words[i]))
         {
             i += 1;
@@ -550,7 +553,21 @@ fn shell_reads_stdin_flag<'a>(name: &str, words: impl Iterator<Item = &'a str>) 
     if !["bash", "sh", "zsh", "dash", "ksh"].contains(&name) {
         return false;
     }
+    // `-o NAME` / `+o NAME` take a value (backlog 4c9b5b32 item 42:
+    // `bash -o errexit -s` stopped at `errexit`).
+    let mut skip_value = false;
     for w in words {
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        if w == "-o" || w == "+o" {
+            skip_value = true;
+            continue;
+        }
+        if w.starts_with('+') {
+            continue;
+        }
         if w == "--" || !w.starts_with('-') {
             return false;
         }

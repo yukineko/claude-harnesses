@@ -124,13 +124,18 @@ Update 2026-12-21 (later 13): item 62 pushed ed005162c (0.2.1829). Item 61 FIXED
 65. (review 48c1 F2, p3 FP) the textual fallback refuses unparseable lines with an exec-var NAME=$x word even inside quotes: `for ((i=0;i<3;i++)); do echo "EDITOR=$i"; done`, `f() { echo "PAGER=$1"; }; f a`, coproc / select bodies, `echo "GIT_EDITOR=$GIT_EDITOR" ;;`.
 66. (review 48c1 F3, p3 fail-open, pre-existing) still Allow: `n=PAGER; printf -v "$n" %s "$P"`, `export "$n=$P"`, `declare "$n=$P"`, chained namerefs, `echo "$P" | read PAGER`, `for PAGER in $P`, mapfile / readarray / getopts PAGER, `printf -v P\AGER`.
 Update 2026-12-21 (later 14): items 4 / 58 DONE, pushed cb7a67f1b (0.2.1833): glob_target_reach_red_20261211 fixture made host-independent (efdb1c31c; 5/5 pass); rsync_delete_forms Wt case re-anchored to deny (CLAUDE.md section 8) and zsh_equals_cd_guard control operand changed to notes/authorized_keys.txt (ruling 2026-11-14 protects .ssh anywhere) (a84dabc1a; D record). Review cb7a: push (F5 informational: the zsh control no longer uses a credential-style name).
-Update 2026-12-21 (later 15): item 59 CLOSED (no change, observed): `GIT_PAGER='echo PAGERRAN $0' script -q /dev/null git --paginate log -1` printed `PAGERRAN echo PAGERRAN $0` -- git runs the pager value through `sh -c`, so a single-quoted `$X` in PAGER / GIT_PAGER DOES expand at run time; the Deny of `export PAGER='$X'` is correct.'''
+Update 2026-12-21 (later 15): item 59 CLOSED (no change, observed): `GIT_PAGER='echo PAGERRAN $0' script -q /dev/null git --paginate log -1` printed `PAGERRAN echo PAGERRAN $0` -- git runs the pager value through `sh -c`, so a single-quoted `$X` in PAGER / GIT_PAGER DOES expand at run time; the Deny of `export PAGER='$X'` is correct.
+Update 2026-12-21 (later 16): item 66 FIXED, pushed 06e61fc1f (0.2.1835; RED f3ad40994): textual_exec_var_extra adds an undetermined program for `for|select EXECVAR in …$…`, `read|mapfile|readarray … EXECVAR`, `export|declare|… "$n=$v"`, `printf -v "$n" … "$v"`. Review 06e6: push.
+67. (review 06e6 F2, p2 FP) textual_exec_var_extra ignores quoting / here-doc bodies: `echo "a; read PAGER"`, `git commit -m "x | read EDITOR"`, `git log --grep="x;read PAGER"`, a commit-message line starting `read PAGER` or `for EDITOR in $x` are refused. Fix direction: run the scan only on pieces outside quotes (use the parser's commands when analyze is Known).
+68. (review 06e6 F3, p2 FP) any printf/export/declare/local word `$A=$B` is refused even when not an assignment: `printf "$KEY=$VAL\n" >> .env`, `printf "%s\n" "$K=$V"`, function body `local "$1=$2"`. Restrict to export/declare/typeset/local/readonly arguments (not printf args) and accept that `local "$1=$2"` is a real indirect assignment (judgement needed).
+69. (review 06e6 F4, p3 fail-open) heads not seen: after do/then/{/(/!/time/builtin/command/FOO=1 (`while true; do read PAGER; done`, `{ export "$n=$P"; }`, `builtin export "$n=$P"`), `read "$n" <<< "$P"`, `getopts a PAGER`, `IFS= read -r PAGER`.
+Also F6: the item 66 test pins only non-Allow cases; Allow controls for the F2/F3 shapes are to be added with 67/68.'''
 created_at = 1797676908
-updated_at = 1797804661
+updated_at = 1797805304
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 44
+rev = 45
 
 [task.repro]
 outcome = "reproduced"

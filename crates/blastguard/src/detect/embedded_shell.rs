@@ -401,7 +401,76 @@ fn textual_exec_var_programs(command: &str) -> Vec<String> {
     out
 }
 
+/// Item 66: spellings that set a command-running variable from a run-time
+/// value without a `NAME=VALUE` word -- `for NAME in …`, `read` / `mapfile` /
+/// `readarray NAME` (here-string or the last pipeline element under zsh), and
+/// an indirect name (`export "$n=$P"`, `declare -x "$n=$P"`,
+/// `printf -v "$n" … "$P"`) whose target may be any variable. Each yields a
+/// program whose command word is undetermined, which complex_form refuses.
+fn textual_exec_var_extra(command: &str) -> Vec<String> {
+    const UNDETERMINED: &str = "$__blastguard_runtime_value";
+    let exec = |n: &str| {
+        let n = n.trim_matches(['\'', '"']);
+        super::executors::EXEC_ENV_VARS.contains(&n.split('[').next().unwrap_or(n))
+    };
+    let runtime = |s: &str| s.contains('$') || s.contains('`');
+    let mut hit = false;
+    for piece in command.split([';', '&', '|', '\n']) {
+        let w: Vec<&str> = piece.split_whitespace().collect();
+        let Some(head) = w.first().copied() else {
+            continue;
+        };
+        match head {
+            "for" | "select" => {
+                if w.get(1).is_some_and(|n| exec(n)) && w.iter().skip(2).any(|x| runtime(x)) {
+                    hit = true;
+                }
+            }
+            "read" | "mapfile" | "readarray" => {
+                if w.iter().skip(1).any(|x| !x.starts_with('-') && exec(x)) {
+                    hit = true;
+                }
+            }
+            "export" | "declare" | "typeset" | "local" | "readonly" | "printf" => {
+                for (k, x) in w.iter().enumerate().skip(1) {
+                    let x = x.trim_matches(['\'', '"']);
+                    // `"$n=$P"`: the assigned name is itself undetermined
+                    if let Some((n, v)) = x.split_once('=') {
+                        if runtime(n) && runtime(v) {
+                            hit = true;
+                        }
+                    }
+                    // `printf -v "$n" … "$P"`
+                    if head == "printf"
+                        && *w.get(k.wrapping_sub(1)).unwrap_or(&"") == "-v"
+                        && runtime(x)
+                        && w.iter().skip(k + 1).any(|a| runtime(a))
+                    {
+                        hit = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if hit {
+        vec![UNDETERMINED.to_string()]
+    } else {
+        Vec::new()
+    }
+}
+
 fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
+    let mut v = programs_of_inner(command, fns);
+    for p in textual_exec_var_extra(command) {
+        if !v.contains(&p) {
+            v.push(p);
+        }
+    }
+    v
+}
+
+fn programs_of_inner(command: &str, fns: &[String]) -> Vec<String> {
     let Analysis::Known(script) = analyze(command) else {
         return textual_exec_var_programs(command);
     };

@@ -337,9 +337,73 @@ fn lit_text(w: &Word) -> Option<&str> {
     }
 }
 
+/// For a line the parser cannot read (`printf -v PAGER "$P"`, `declare -n r=PAGER`):
+/// the textual words of each `;` / `&` / `|` / newline piece, checked for a
+/// command-running variable given a run-time value (item 61). Over-matching
+/// only refuses a line that could not be judged anyway.
+fn textual_exec_var_programs(command: &str) -> Vec<String> {
+    let exec = |n: &str| super::executors::EXEC_ENV_VARS.contains(&n);
+    let runtime = |raw: &str| raw.contains('$') || raw.contains('`');
+    let unq = |s: &str| s.trim_matches(['\'', '"']).to_string();
+    let pieces: Vec<Vec<&str>> = command
+        .split([';', '&', '|', '\n'])
+        .map(|p| p.split_whitespace().collect())
+        .collect();
+    let mut refs: Vec<(String, String)> = Vec::new();
+    for w in &pieces {
+        if w.first()
+            .is_some_and(|h| ["declare", "typeset", "local"].contains(h))
+            && w.iter().any(|x| x.starts_with('-') && x.contains('n'))
+        {
+            for x in &w[1..] {
+                if let Some((r, t)) = x.split_once('=') {
+                    refs.push((r.to_string(), unq(t)));
+                }
+            }
+        }
+    }
+    let target = |n: &str| -> String {
+        let n = unq(n);
+        let n = n.trim_end_matches('+');
+        let n = n.split('[').next().unwrap_or(n).to_string();
+        refs.iter()
+            .find(|(r, _)| *r == n)
+            .map_or(n, |(_, t)| t.clone())
+    };
+    let mut out = Vec::new();
+    for w in &pieces {
+        for (k, x) in w.iter().enumerate() {
+            // NAME=VALUE anywhere (bare, export, env, declare …)
+            if let Some((n, v)) = unq(x).split_once('=') {
+                if exec(&target(n)) && runtime(v) {
+                    out.push(unq(v));
+                }
+            }
+            // printf -v NAME … / printf -vNAME …: any later expanding word
+            if w.first() == Some(&"printf") {
+                let name = if *x == "-v" {
+                    w.get(k + 1).map(|n| (n.to_string(), k + 2))
+                } else {
+                    x.strip_prefix("-v")
+                        .filter(|n| !n.is_empty())
+                        .map(|n| (n.to_string(), k + 1))
+                };
+                if let Some((n, from)) = name {
+                    if exec(&target(&n)) {
+                        for a in w.iter().skip(from).filter(|a| runtime(a)) {
+                            out.push(unq(a));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
     let Analysis::Known(script) = analyze(command) else {
-        return Vec::new();
+        return textual_exec_var_programs(command);
     };
     let lookup = Lookup::read(&script.commands).with_names(fns);
     let mut out: Vec<String> = Vec::new();
@@ -348,6 +412,22 @@ fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
             out.push(s);
         }
     };
+    // `declare -n r=PAGER` (also typeset / local): `r` names PAGER (item 61).
+    let mut namerefs: Vec<(String, String)> = Vec::new();
+    for c in &script.commands {
+        let words: Vec<&str> = c.argv.iter().map(|w| w.raw.as_str()).collect();
+        if words
+            .first()
+            .is_some_and(|h| ["declare", "typeset", "local"].contains(h))
+            && words.iter().any(|w| w.starts_with('-') && w.contains('n'))
+        {
+            for w in &words[1..] {
+                if let Some((r, t)) = w.split_once('=') {
+                    namerefs.push((r.to_string(), t.trim_matches(['\'', '"']).to_string()));
+                }
+            }
+        }
+    }
     for c in &script.commands {
         // `GIT_SSH_COMMAND="$X" git fetch`: a command-running variable whose value
         // expands at run time hands that value to a shell, like `sh -c "$X"`
@@ -357,6 +437,14 @@ fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
         // readonly / local (item 57): the exported value reaches later programs.
         let runtime_program = |name: &str, raw: &str| -> Option<String> {
             let raw = raw.trim();
+            // `PAGER+=`, `PAGER[0]=`, `"PAGER"`, and a nameref `r` of
+            // `declare -n r=PAGER` all name PAGER (item 61).
+            let name = name.trim_matches(['\'', '"']).trim_end_matches('+');
+            let name = name.split('[').next().unwrap_or(name);
+            let name = namerefs
+                .iter()
+                .find(|(r, _)| r == name)
+                .map_or(name, |(_, t)| t.as_str());
             (super::executors::EXEC_ENV_VARS.contains(&name)
                 && (raw.contains('$') || raw.contains('`')))
             .then(|| {
@@ -405,11 +493,38 @@ fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
         // `printf -v NAME FMT ARGS`: an expanding argument becomes NAME's value.
         if head.as_deref() == Some("printf") {
             let words: Vec<&str> = c.argv.iter().map(|w| w.raw.as_str()).collect();
-            if let Some(v) = words.iter().position(|w| *w == "-v") {
-                if let Some(name) = words.get(v + 1) {
-                    for raw in words.iter().skip(v + 3) {
-                        if let Some(p) = runtime_program(name, raw) {
-                            push(p);
+            // `-v NAME` or `-vNAME`; the FORMAT expands too (item 61).
+            let target = words.iter().enumerate().find_map(|(k, w)| {
+                if *w == "-v" {
+                    words.get(k + 1).map(|n| (*n, k + 2))
+                } else {
+                    w.strip_prefix("-v")
+                        .filter(|n| !n.is_empty())
+                        .map(|n| (n, k + 1))
+                }
+            });
+            if let Some((name, from)) = target {
+                for raw in words.iter().skip(from) {
+                    if let Some(p) = runtime_program(name, raw) {
+                        push(p);
+                    }
+                }
+            }
+        }
+        // `read [opts] NAME… <<< VALUE` (item 61).
+        if head.as_deref() == Some("read") {
+            for r in &c.redirects {
+                if let RedirTarget::HereString(v) = &r.target {
+                    if matches!(v, Value::Literal(_)) {
+                        continue;
+                    }
+                    let text = command.get(r.span.clone()).unwrap_or("");
+                    let raw = text.trim_start_matches(['<', '0', ' ']);
+                    for w in c.argv.iter().skip(head_at + 1) {
+                        if !w.raw.starts_with('-') {
+                            if let Some(p) = runtime_program(&w.raw, raw) {
+                                push(p);
+                            }
                         }
                     }
                 }

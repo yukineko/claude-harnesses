@@ -626,15 +626,19 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         }
         // The command a wrapper runs may itself be a launcher (`setsid bash`,
         // `xargs bash`, `script -q /dev/null bash`; review 5985 F1): only a
-        // command known not to run its arguments ends the scan there.
+        // command known not to run its arguments ends the scan there. Not
+        // `sort` (`--compress-program` runs a program on the piped data) nor
+        // `rg` (`--pre`); only a bare name -- `./cat` may be anything (review
+        // 1677).
         const NON_LAUNCHERS: &[&str] = &[
-            "grep", "egrep", "fgrep", "rg", "echo", "printf", "cat", "head", "tail", "wc", "sort",
-            "uniq", "ls", "tr", "cut", "which",
+            "grep", "egrep", "fgrep", "echo", "printf", "cat", "head", "tail", "wc", "uniq", "ls",
+            "tr", "cut", "which",
         ];
         if i > 0
             && words.get(i).is_some_and(|w| {
                 let n = name_of(w);
-                !t.pipe_sinks.iter().any(|s| *s == n) && !NON_LAUNCHERS.contains(&n.as_str())
+                !t.pipe_sinks.iter().any(|s| *s == n)
+                    && !(NON_LAUNCHERS.contains(w) && !w.contains('/'))
             })
         {
             unknown = true;

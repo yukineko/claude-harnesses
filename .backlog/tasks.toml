@@ -83,13 +83,16 @@ Update 2026-12-20 (later 18): item 39 FIXED, pushed 95da3c82a (0.2.1780; RED 9da
 41. (review 95da F3, p2 fail-open, pre-existing) still Allow: `cat x | ( (env bash) )`, `( (command bash) )`, `( (exec bash) )`, `( (bash -s -- a) )`, and single-level `cat x | (bash -s -- a)` (bash -s reads stdin even with operands). Fix: wrappers (env/command/exec) in the text fallback; treat `-s` as stdin-reading regardless of later operands in both parsed and text paths.
 Update 2026-12-20 (later 19): item 41 FIXED, pushed 508055dae (0.2.1782; RED 3bb3d5bee): -s shells read stdin; text fallback skips pipe_wrappers.
 42. (review 5080 F3, p2 fail-open, pre-existing) still Allow: `cat x | ( (timeout 5 bash) )`, `( (nice -n 5 bash) )`, `( (env -u X bash) )` (a wrapper option taking a value stops the wrapper skip in text_pipes_into_bare_sink) and `cat f | bash -o errexit -s` (an option argument before -s ends shell_reads_stdin_flag). Fix: skip non-sink words after a wrapper until a sink word; for shells treat -o/+o NAME as option+value.
-43. (review 5080 F2/F4, p3 FP, restrictive) `cat f | ( (command -v bash) )` and `cat f | bash -cs 'echo'` went allow -> deny (command -v is a lookup, -c gives the script). Rare.'''
+43. (review 5080 F2/F4, p3 FP, restrictive) `cat f | ( (command -v bash) )` and `cat f | bash -cs 'echo'` went allow -> deny (command -v is a lookup, -c gives the script). Rare.
+Update 2026-12-20 (later 20): item 42 FIXED, pushed 69dd2237b (0.2.1784; RED 435b399e4).
+44. (review 69dd F3, p2 fail-open, pre-existing) still Allow: `cat x | bash -O extglob -s`, `bash --rcfile f -s` (value-taking long/-O options before -s), bare `cat x | bash +o errexit` (no operand, reads stdin). Fix: -O/+O NAME and --rcfile/--init-file FILE take values in shell_reads_stdin_flag; has_script must skip option values (+o NAME).
+45. (review 69dd F1/F2, p3) F1: `cat x | bash -o -s a` deny -> allow (bash rejects `-s` as an -o name, rc=2, nothing runs; observed by reviewer); F2: text fallback over-match `ls | ( (timeout 5 grep sh) )` allow -> deny (only for the unparseable `( (` form). Precision only.'''
 created_at = 1797676908
-updated_at = 1797777623
+updated_at = 1797778246
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 26
+rev = 27
 
 [task.repro]
 outcome = "reproduced"

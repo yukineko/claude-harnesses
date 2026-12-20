@@ -5,32 +5,45 @@
 //! system directory (including `/`), contains `.git`, is a protected gate / config, or can match a
 //! dotfile directly under HOME (`~/.*`, `~/.bash*`). Otherwise Allow.
 //!
-//! cwd is fixed to /home/yuki/proj and HOME to /home/yuki (passed explicitly to `SafeRoots`, so
+//! cwd is `<neutral base>/home/proj` and HOME is `<neutral base>/home`, real directories created by
+//! the test (host-independent; passed explicitly to `SafeRoots`, so
 //! the process environment does not affect the result).
 //! Run: `cargo test -p blastguard --test glob_target_reach_red_20261211`.
 //! DOES NOT PROVE: the home-wide glob (outside this ruling), real execution.
+
+#[path = "support/bounded.rs"]
+mod bounded;
+#[path = "support/neutral_base.rs"]
+mod neutral_base;
 
 use blastguard::model::Decision;
 use blastguard::scope::SafeRoots;
 use blastguard::{detect, mission};
 use serde_json::json;
 
-const CWD: &str = "/home/yuki/proj";
+/// (cwd, home): real directories under the neutral base, created on first use.
+fn fixture() -> &'static (String, String) {
+    static FX: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+    FX.get_or_init(|| {
+        let home = neutral_base::neutral_base().join("glob-reach").join("home");
+        let proj = home.join("proj");
+        std::fs::create_dir_all(&proj).unwrap();
+        (
+            proj.to_str().unwrap().to_string(),
+            home.to_str().unwrap().to_string(),
+        )
+    })
+}
 
 fn identity(p: &str) -> Option<String> {
     Some(p.to_string())
 }
 
 fn verdict(cmd: &str) -> Decision {
-    let roots = SafeRoots::new(
-        Some(CWD),
-        Some(CWD),
-        Some("/home/yuki"),
-        None,
-        Some(identity),
-    );
+    let (cwd, home) = fixture();
+    let roots = SafeRoots::new(Some(cwd), Some(cwd), Some(home), None, Some(identity));
     let d = detect::detect_scoped("Bash", Some(&json!({ "command": cmd })), &roots);
-    mission::apply(d, Some(cmd), CWD)
+    mission::apply(d, Some(cmd), cwd)
 }
 
 fn assert_all_deny(cmds: &[&str]) {
@@ -100,7 +113,7 @@ fn control_cases_stay_allow() {
 // the process environment, so only HOME-independent cases are used.
 
 fn layer(cmd: &str) -> Option<String> {
-    blastguard::project_policy::extra_deny(cmd, CWD)
+    blastguard::project_policy::extra_deny(cmd, &fixture().0)
 }
 
 #[test]

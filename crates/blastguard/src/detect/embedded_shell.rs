@@ -409,14 +409,41 @@ fn textual_exec_var_programs(command: &str) -> Vec<String> {
 /// program whose command word is undetermined, which complex_form refuses.
 fn textual_exec_var_extra(command: &str) -> Vec<String> {
     const UNDETERMINED: &str = "$__blastguard_runtime_value";
+    // A name with its quotes removed anywhere (`PA"GER"` is PAGER: item 70).
     let exec = |n: &str| {
-        let n = n.trim_matches(['\'', '"']);
-        super::executors::EXEC_ENV_VARS.contains(&n.split('[').next().unwrap_or(n))
+        let n: String = n.chars().filter(|c| !matches!(c, '\'' | '"')).collect();
+        super::executors::EXEC_ENV_VARS.contains(&n.split('[').next().unwrap_or(&n))
     };
     let runtime = |s: &str| s.contains('$') || s.contains('`');
+    // Words that precede the command word without being it (item 69):
+    // compound keywords, `{` / `(` / `!` / `time`, the builtin-runners, and
+    // `NAME=VALUE` prefix assignments.
+    let prefix = |x: &str| {
+        matches!(
+            x,
+            "do" | "then"
+                | "else"
+                | "elif"
+                | "if"
+                | "while"
+                | "until"
+                | "{"
+                | "("
+                | "!"
+                | "time"
+                | "builtin"
+                | "command"
+                | "noglob"
+                | "nocorrect"
+        ) || x.split_once('=').is_some_and(|(n, _)| {
+            !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+    };
     let mut hit = false;
     for owned in quote_aware_pieces(command) {
-        let w: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let all: Vec<&str> = owned.iter().map(String::as_str).collect();
+        let start = all.iter().take_while(|x| prefix(x)).count();
+        let w = &all[start..];
         let Some(head) = w.first().copied() else {
             continue;
         };
@@ -427,8 +454,33 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
                 }
             }
             "read" | "mapfile" | "readarray" => {
-                if w.iter().skip(1).any(|x| !x.starts_with('-') && exec(x)) {
-                    hit = true;
+                // Options that take an argument: that argument is not a name.
+                let mut skip_next = false;
+                for x in w.iter().skip(1) {
+                    // An option argument is skipped unless it names a command
+                    // variable itself (an option table that is wrong for some
+                    // shell must not hide `PAGER`).
+                    if skip_next && !exec(x) {
+                        skip_next = false;
+                        continue;
+                    }
+                    skip_next = false;
+                    if x.starts_with('-') {
+                        let takes_arg: &[&str] = if head == "read" {
+                            &["-d", "-i", "-n", "-N", "-p", "-t", "-u"]
+                        } else {
+                            &["-d", "-n", "-O", "-s", "-u", "-C", "-c"]
+                        };
+                        skip_next = takes_arg.contains(x);
+                        continue;
+                    }
+                    if x.starts_with('<') || x.starts_with('>') {
+                        break;
+                    }
+                    // a named exec var, or an indirect name (`"$n"`) that may be one
+                    if exec(x) || runtime(x) {
+                        hit = true;
+                    }
                 }
             }
             "export" | "declare" | "typeset" | "local" | "readonly" | "printf" => {

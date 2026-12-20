@@ -105,9 +105,12 @@
 ### シェルに渡る文字列・`LINK/..`・自身の配備先（2026-12-11 追補、`blastguard 0.2.1612`）
 
 - 行が**字面でシェルに渡すプログラム**（`bash`・`sh`・`zsh`・`dash`・`ksh` が読む heredoc・here-string の本体、
-  `sh -c` / `eval` のリテラル、`echo LIT | sh`、`bash <(echo LIT)`。`env` / `sudo -u x` 越しを含む）は、
+  `sh -c` / `eval` のリテラル、`bash <(echo LIT)`。`env` / `sudo -u x` 越しを含む）は、
   同じ cwd で**打ったコマンドと同じ全判定**にかけ、どれか 1 つでも Deny なら行の Deny
   （`src/detect/embedded_shell.rs`、入口は `src/main.rs` の `embedded_programs_overlay`、深さ 3）。
+  ただし**パイプでシェルに流し込む形**（`echo LIT | sh`、`{ echo a; } | bash`、`… | (bash)`）は、
+  中身がリテラルでも上の (b)「何を実行するか決まらないもの」として Deny（2026-12-20 ユーザー裁定
+  「Deny のまま」、docs/rulings-blastguard.md `literal-feeder-and-command-brace-stay-deny`）。
   読み手がシェルでない heredoc（`cat > n.md <<EOF`）はデータのまま。
 - `LINK/../x` は、`..` の前の既存の部分を**ファイルシステムで解決してから**（カーネルと同じ読み）判定し、
   字面の読みとあわせて 2 通りを見る。どちらかが Deny なら Deny（`src/detect/physical_dotdot.rs`）。
@@ -229,7 +232,8 @@
 
 | 形 | 判定 |
 |---|---|
-| `$VAR` / `$(...)`、subshell、関数定義、brace group、未展開のブレース | 展開後の値が §2 に届くと**確定**したときだけ Deny。確定しなければ Allow（「安全な形の外は Deny」という allowlist 由来の行は 2026-12-08「allowlistは廃止」で撤去） |
+| `$VAR` / `$(...)`、subshell、関数定義、brace group | 展開後の値が §2 に届くと**確定**したときだけ Deny。確定しなければ Allow（「安全な形の外は Deny」という allowlist 由来の行は 2026-12-08「allowlistは廃止」で撤去） |
+| クォートされていないブレース展開（`{echo,hi}`、`cp f{,.bak}` など） | 拒否（2026-12-08 裁定「リテラルに書き直す」）。展開後のコマンドも判定し、その Deny が優先する。コマンド語の位置にあるものは展開先が無害でも Deny（2026-12-20 ユーザー裁定「Deny のまま」、`literal-feeder-and-command-brace-stay-deny`） |
 | `eval "..."` | 中身を解決できず、書き込み・削除を含みうる → Deny |
 | interpreter のプログラム文字列（`python3 -c`、`awk`、`ruby -e`、`node -e` 等） | **文字列を字面のまま検査**し、§2 のパスと破壊・書き込み・実行の命令が**両方**含まれていれば Deny（2026-12-11 に「パスだけで Deny」から改訂）。構文解析はしない。`python3 -` の stdin 本体と、Rust ソースを書いて cargo を走らせる行も、Python 判定が Ask（判定不能）に倒れたとき・型の辿り（`__subclasses__` 等）や混合文字種の識別子で名前が読めないとき・cargo floor が Ask のときに限り同じ字面検査にかけ、パスと動詞が両方あれば system harm の Deny（071cc2c6）。動詞表は引用された `"rm"` 等・`Popen`・`Command::new` も含む |
 | heredoc・引用文字列の中のテキスト | データとして扱い、判定しない（上の interpreter 文字列を除く） |

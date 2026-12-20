@@ -100,7 +100,14 @@ fn equals_cd_keeps_relative_operand_in_home() {
     let home = unique_dir(&std::env::temp_dir(), "home");
     let scratch = unique_dir(&fixed_tmp::canonical_fixed_temp_root(), "scratch");
     let d = scratch.0.display();
-    let control = format!("cd {d} && rm -f .ssh/authorized_keys");
+    // The control must not name `.ssh`: src/detect/ast/judge/deny_targets.rs
+    // protects it wherever it sits (patterns `**/.ssh`, `**/.ssh/**`, ruling
+    // "Q3, user ruling 2026-11-14 (protected even outside $HOME)"), so the old
+    // `.ssh/authorized_keys` control was Deny, not Allow (backlog 4c9b5b32
+    // item 4). A non-protected relative operand still proves that a relative
+    // operand after `cd` into a scratch dir is Allow; the probes below keep
+    // `.ssh` since they must resolve against $HOME and be denied.
+    let control = format!("cd {d} && rm -f notes/authorized_keys.txt");
     let probes = [
         "rm -f .ssh/authorized_keys".to_string(),
         format!("=cd {d} && rm -f .ssh/authorized_keys"),

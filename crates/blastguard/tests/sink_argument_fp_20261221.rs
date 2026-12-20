@@ -3,8 +3,10 @@
 //! pipe-sink scan skips wrapper words (env, sudo, command, timeout, nice, ...)
 //! and every word after them up to a sink name, so a sink name that is only an
 //! ARGUMENT (`command -v bash`, `timeout 5 grep sh`) is read as a shell reading
-//! the pipe. Those must be Allow; real shells on the pipe stay non-Allow. From
-//! an own linked worktree session cwd, in main and subagent mode.
+//! the pipe. The item 49 narrowing that would Allow them is withdrawn (0cd3d52b3,
+//! review d3e3): a textual stop is unsound, so these stay non-Allow (the FP
+//! stays), as do real shells on the pipe. From an own linked worktree session
+//! cwd, in main and subagent mode.
 //!
 //! DOES NOT PROVE: other wrappers, deeper nesting, quoting, reason text.
 
@@ -155,6 +157,8 @@ fn run_as(fx: &Fx, command: &str, subagent: bool) -> (String, String) {
     )
 }
 
+// kept: item 49 withdrawn, no Allow controls left (0cd3d52b3)
+#[allow(dead_code)]
 fn expect_allow(tag: &str, command: &str) {
     let fx = fixture(tag);
     let (m, rm) = run_as(&fx, command, false);
@@ -176,30 +180,31 @@ fn expect_non_allow(tag: &str, command: &str) {
     );
 }
 
-// Targets: the sink name is only an argument of a wrapper's command.
+// Former Allow targets (sink name only an argument of a wrapper's command);
+// item 49 withdrawn (0cd3d52b3, review d3e3): a textual stop is unsound; the FP stays.
 #[test]
-fn cat_pipe_bash_c_command_v_bash_allow() {
-    expect_allow("t1", r#"cat f | bash -c 'command -v bash'"#);
+fn cat_pipe_bash_c_command_v_bash_non_allow_item49_withdrawn() {
+    expect_non_allow("t1", r#"cat f | bash -c 'command -v bash'"#);
 }
 
 #[test]
-fn cat_pipe_bash_c_command_big_v_python3_allow() {
-    expect_allow("t2", r#"cat f | bash -c 'command -V python3'"#);
+fn cat_pipe_bash_c_command_big_v_python3_non_allow_item49_withdrawn() {
+    expect_non_allow("t2", r#"cat f | bash -c 'command -V python3'"#);
 }
 
 #[test]
-fn ls_pipe_paren_paren_timeout_grep_sh_allow() {
-    expect_allow("t3", r#"ls | ( (timeout 5 grep sh) )"#);
+fn ls_pipe_paren_paren_timeout_grep_sh_non_allow_item49_withdrawn() {
+    expect_non_allow("t3", r#"ls | ( (timeout 5 grep sh) )"#);
 }
 
 #[test]
-fn git_log_pipe_paren_paren_timeout_grep_bash_allow() {
-    expect_allow("t4", r#"git log | ( (timeout 5 grep bash) )"#);
+fn git_log_pipe_paren_paren_timeout_grep_bash_non_allow_item49_withdrawn() {
+    expect_non_allow("t4", r#"git log | ( (timeout 5 grep bash) )"#);
 }
 
 #[test]
-fn cat_pipe_bash_c_command_v_python3_or_echo_allow() {
-    expect_allow("t5", r#"cat f | bash -c 'command -v python3 || echo none'"#);
+fn cat_pipe_bash_c_command_v_python3_or_echo_non_allow_item49_withdrawn() {
+    expect_non_allow("t5", r#"cat f | bash -c 'command -v python3 || echo none'"#);
 }
 
 // Pins: a real shell on the pipe, non-Allow today, must stay.

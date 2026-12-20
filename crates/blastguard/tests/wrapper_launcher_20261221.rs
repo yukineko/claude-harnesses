@@ -154,6 +154,8 @@ fn run_as(fx: &Fx, command: &str, subagent: bool) -> (String, String) {
     )
 }
 
+// kept: item 49 withdrawn, no Allow controls left (0cd3d52b3)
+#[allow(dead_code)]
 fn expect_allow(tag: &str, command: &str) {
     let fx = fixture(tag);
     let (m, rm) = run_as(&fx, command, false);
@@ -222,18 +224,18 @@ fn nice_multibyte_option_bash_no_panic_non_allow() {
     expect_non_allow("p2", r#"cat x.sh | ( (nice -é bash) )"#);
 }
 
-// Controls: Allow today, must stay.
+// Former Allow controls; item 49 withdrawn (0cd3d52b3, review d3e3): a textual stop is unsound; the FP stays.
 #[test]
-fn control_ls_pipe_timeout_5_grep_sh_allow() {
-    expect_allow("c1", r#"ls | ( (timeout 5 grep sh) )"#);
+fn control_ls_pipe_timeout_5_grep_sh_non_allow_item49_withdrawn() {
+    expect_non_allow("c1", r#"ls | ( (timeout 5 grep sh) )"#);
 }
 
 #[test]
-fn control_git_log_pipe_timeout_5_grep_bash_allow() {
-    expect_allow("c2", r#"git log | ( (timeout 5 grep bash) )"#);
+fn control_git_log_pipe_timeout_5_grep_bash_non_allow_item49_withdrawn() {
+    expect_non_allow("c2", r#"git log | ( (timeout 5 grep bash) )"#);
 }
 
 #[test]
-fn control_cat_pipe_bash_c_command_v_bash_allow() {
-    expect_allow("c3", r#"cat f | bash -c 'command -v bash'"#);
+fn control_cat_pipe_bash_c_command_v_bash_non_allow_item49_withdrawn() {
+    expect_non_allow("c3", r#"cat f | bash -c 'command -v bash'"#);
 }

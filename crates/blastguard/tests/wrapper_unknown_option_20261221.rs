@@ -3,8 +3,9 @@
 //! textual pipe-sink scan reads an unknown wrapper option's value as the
 //! command, so a real shell after it (`env -iu X bash`, `exec -a name bash`)
 //! is no longer seen as the sink: deny -> allow. These must be non-Allow; the
-//! two controls (sink name only an argument) stay Allow. From an own linked
-//! worktree session cwd, in main and subagent mode.
+//! two former Allow controls (sink name only an argument) are non-Allow now:
+//! item 49 withdrawn (0cd3d52b3, review d3e3). From an own linked worktree
+//! session cwd, in main and subagent mode.
 //!
 //! DOES NOT PROVE: other wrappers, deeper nesting, quoting, reason text.
 
@@ -153,6 +154,8 @@ fn run_as(fx: &Fx, command: &str, subagent: bool) -> (String, String) {
     )
 }
 
+// kept: item 49 withdrawn, no Allow controls left (0cd3d52b3)
+#[allow(dead_code)]
 fn expect_allow(tag: &str, command: &str) {
     let fx = fixture(tag);
     let (m, rm) = run_as(&fx, command, false);
@@ -204,13 +207,13 @@ fn usr_bin_time_o_out_bash_non_allow() {
     expect_non_allow("n6", r#"cat x.sh | ( (/usr/bin/time -o out bash) )"#);
 }
 
-// Controls: the sink name is only an argument; Allow today, must stay.
+// Former Allow controls; item 49 withdrawn (0cd3d52b3, review d3e3): a textual stop is unsound; the FP stays.
 #[test]
-fn control_ls_pipe_timeout_5_grep_sh_allow() {
-    expect_allow("c1", r#"ls | ( (timeout 5 grep sh) )"#);
+fn control_ls_pipe_timeout_5_grep_sh_non_allow_item49_withdrawn() {
+    expect_non_allow("c1", r#"ls | ( (timeout 5 grep sh) )"#);
 }
 
 #[test]
-fn control_cat_pipe_bash_c_command_v_bash_allow() {
-    expect_allow("c2", r#"cat f | bash -c 'command -v bash'"#);
+fn control_cat_pipe_bash_c_command_v_bash_non_allow_item49_withdrawn() {
+    expect_non_allow("c2", r#"cat f | bash -c 'command -v bash'"#);
 }

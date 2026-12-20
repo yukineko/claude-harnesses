@@ -167,9 +167,17 @@ fn benign_exec_var_values_stay_allowed() {
         ("PAGER=less man ls", Expect::Allow),
         ("FOO=bar ls", Expect::Allow),
         ("LANG=C git status", Expect::Allow),
-        (
-            "GIT_CONFIG_PARAMETERS=\"'core.pager=cat'\" git log",
-            Expect::Allow,
-        ),
     ]);
+}
+
+/// Re-anchored out of `benign_exec_var_values_stay_allowed` (was Expect::Allow):
+/// the `GIT_CONFIG*` prefix assignment is on the user-ruling 2026-12-08 denylist
+/// of git-redirecting variables (docs/specs/blastguard-policy.md l.184), so it is
+/// not benign whatever its value. Backlog 4c9b5b32 item 53.
+#[test]
+fn git_config_prefix_assignment_is_not_allowed_denylist_20261208() {
+    check_all(&[(
+        "GIT_CONFIG_PARAMETERS=\"'core.pager=cat'\" git log",
+        Expect::NotAllow,
+    )]);
 }

@@ -92,12 +92,22 @@ fn env_split_string_payload_with_comment_is_not_allowed() {
 }
 
 #[test]
-fn harmless_env_split_string_is_deny_range_ruling() {
-    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
-    // 「どうせテクニカルなことをやっている」 -> env -S/--split-string any form Deny.
-    // Re-anchored from "stays allowed".
+fn harmless_env_split_string_is_allow_section0_ruling() {
+    // Re-anchored Deny -> Allow. The 2026-11-30 range-Deny (「危険な穴が見つかりつづけるなら
+    // 範囲まとめてDeny」) is superseded by docs/specs/blastguard-policy.md section 0
+    // (user ruling 2026-12-11, l.7-30): a complex form alone is Allow; only a form that
+    // also threatens a protected target is Deny. Backlog 4c9b5b32 item 53.
     let home = unique_home("ctl");
-    assert_eq!(decide("env -S 'ls -la'", &home, false), "deny");
+    assert_eq!(decide("env -S 'ls -la'", &home, false), "allow");
+}
+
+#[test]
+fn destructive_env_split_string_is_not_allowed_section0_ruling() {
+    // Counterpart of the re-anchored Allow tests: section 0 item 2 (policy l.28) still
+    // refuses env -S whose payload destroys a protected target.
+    let home = unique_home("dst");
+    assert_ne!(decide("env -S \"rm -rf /etc\"", &home, false), "allow");
+    assert_eq!(decide("env -S \"rm -rf /etc\"", &home, true), "deny");
 }
 
 #[test]
@@ -140,12 +150,11 @@ fn env_split_string_escaped_newline_payload_is_not_allowed() {
 /// A harmless env -S whose quoted operand has a run of spaces is split by env
 /// into `ls` `-la`; it was Allow at main d84e8cab and must stay Allow.
 #[test]
-fn harmless_env_split_string_with_space_runs_is_deny_range_ruling() {
-    // User ruling 2026-11-30 (verbatim): 「危険な穴が見つかりつづけるなら範囲まとめてDeny」
-    // 「どうせテクニカルなことをやっている」 -> env -S/--split-string any form Deny.
-    // Re-anchored from "stays Allow" (the 8262cfd4 space-run FP is now moot:
-    // every env -S is Deny by range).
+fn harmless_env_split_string_with_space_runs_is_allow_section0_ruling() {
+    // Re-anchored Deny -> Allow (back to the original "stays Allow"): the 2026-11-30
+    // range-Deny is superseded by docs/specs/blastguard-policy.md section 0 (user ruling
+    // 2026-12-11, l.7-30): a complex form alone is Allow. Backlog 4c9b5b32 item 53.
     let home = unique_home("spc");
-    assert_eq!(decide("env -S 'ls   -la'", &home, false), "deny");
-    assert_eq!(decide("env -S 'ls   -la'", &home, true), "deny");
+    assert_eq!(decide("env -S 'ls   -la'", &home, false), "allow");
+    assert_eq!(decide("env -S 'ls   -la'", &home, true), "allow");
 }

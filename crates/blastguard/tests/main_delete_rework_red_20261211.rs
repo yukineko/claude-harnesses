@@ -304,7 +304,10 @@ fn rsync_delete_forms() {
             (&ALL, "cd {M} && rsync -a --delete /tmp/src/ .", "deny"),
             (&ALL, "rsync -a --delete /tmp/src/ {W}/docs/", "allow"),
             (&ALL, "rsync -a --delete /tmp/src/ {B}/else/", "allow"),
-            (&ALL, "rsync -a /tmp/src/ {M}/", "allow"),
+            // From a linked worktree (At::Wt) a write into the main checkout is
+            // not yours (CLAUDE.md section 8; backlog 4c9b5b32 item 58): deny.
+            (&[At::Main, At::Else], "rsync -a /tmp/src/ {M}/", "allow"),
+            (&[At::Wt], "rsync -a /tmp/src/ {M}/", "deny"),
         ],
     );
 }

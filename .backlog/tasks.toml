@@ -86,13 +86,16 @@ Update 2026-12-20 (later 19): item 41 FIXED, pushed 508055dae (0.2.1782; RED 3bb
 43. (review 5080 F2/F4, p3 FP, restrictive) `cat f | ( (command -v bash) )` and `cat f | bash -cs 'echo'` went allow -> deny (command -v is a lookup, -c gives the script). Rare.
 Update 2026-12-20 (later 20): item 42 FIXED, pushed 69dd2237b (0.2.1784; RED 435b399e4).
 44. (review 69dd F3, p2 fail-open, pre-existing) still Allow: `cat x | bash -O extglob -s`, `bash --rcfile f -s` (value-taking long/-O options before -s), bare `cat x | bash +o errexit` (no operand, reads stdin). Fix: -O/+O NAME and --rcfile/--init-file FILE take values in shell_reads_stdin_flag; has_script must skip option values (+o NAME).
-45. (review 69dd F1/F2, p3) F1: `cat x | bash -o -s a` deny -> allow (bash rejects `-s` as an -o name, rc=2, nothing runs; observed by reviewer); F2: text fallback over-match `ls | ( (timeout 5 grep sh) )` allow -> deny (only for the unparseable `( (` form). Precision only.'''
+45. (review 69dd F1/F2, p3) F1: `cat x | bash -o -s a` deny -> allow (bash rejects `-s` as an -o name, rc=2, nothing runs; observed by reviewer); F2: text fallback over-match `ls | ( (timeout 5 grep sh) )` allow -> deny (only for the unparseable `( (` form). Precision only.
+Update 2026-12-20 (later 21): item 44 FIXED, pushed 60c5cee29 (0.2.1786; RED 3497c4d44; shell_reads_stdin_flag rewritten). Item 43 `bash -cs` over-match fixed by the same change; item 45 F1 (`bash -o -s a`) non-Allow again.
+46. (review 60c5 F3, p2 fail-open, pre-existing) `cat x | bash -eo pipefail` (short bundle ending in o/O takes the next word as value) is Allow; real bash runs stdin. Fix: a short bundle whose last letter is o/O consumes the next word in shell_reads_stdin_flag.
+47. (review 60c5 F4/F5, p3) `cat x | bash -c 'bash'` (nested shell reading the inherited pipe) Allow; `cat x | bash -s -c 'echo'` stays Deny though bash runs the -c string.'''
 created_at = 1797676908
-updated_at = 1797778246
+updated_at = 1797778801
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 27
+rev = 28
 
 [task.repro]
 outcome = "reproduced"

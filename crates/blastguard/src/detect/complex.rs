@@ -604,11 +604,16 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         // guessed: every word up to a sink is skipped, as before item 49.
         let mut i = 0;
         let mut unknown = false;
+        let mut via_time = false;
         'wrappers: while let Some(w) = words.get(i).map(|w| name_of(w)) {
             if !t.pipe_wrappers.iter().any(|s| *s == w) {
                 break;
             }
             i += 1;
+            // `time` is a keyword: it runs a FUNCTION of the next name, and a
+            // function may be inherited (BASH_FUNC_x%%, export -f) unseen in
+            // the text -- no NON_LAUNCHERS stop after it (review 0fa0).
+            via_time |= w == "time";
             let mut duration = w == "timeout";
             while let Some(&x) = words.get(i) {
                 if w == "command" && (x == "-v" || x == "-V") {
@@ -650,7 +655,7 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         // line: a quote, escape, expansion, glob or brace may move a word
         // boundary (`env -u 'a cat b' sh`, `env -u {a,cat} sh`), and a sourced
         // file may change PATH (review 8c3d) -- then the scan goes on too.
-        let may_shadow = compact.contains("()")
+        let may_shadow = via_time || compact.contains("()")
             || cmd.contains(['\'', '"', '\\', '$', '`', '{', '}', '*', '?', '[', '~'])
             || cmd.split_whitespace().any(|w| w == "." || w == "source")
             || ["function", "path", "hash", "alias", "enable"]

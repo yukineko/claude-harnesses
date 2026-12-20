@@ -123,13 +123,14 @@ Update 2026-12-21 (later 12): item 62 FIXED in ed005162c (0.2.1829; RED efe9331e
 Update 2026-12-21 (later 13): item 62 pushed ed005162c (0.2.1829). Item 61 FIXED, pushed 48c11496b (0.2.1831; RED 759971fc2): name normalisation (quotes, +, [..], nameref), printf -vNAME and FORMAT, read <<< VALUE, and textual_exec_var_programs for lines the parser cannot read (those used to yield no program and were Allow).
 65. (review 48c1 F2, p3 FP) the textual fallback refuses unparseable lines with an exec-var NAME=$x word even inside quotes: `for ((i=0;i<3;i++)); do echo "EDITOR=$i"; done`, `f() { echo "PAGER=$1"; }; f a`, coproc / select bodies, `echo "GIT_EDITOR=$GIT_EDITOR" ;;`.
 66. (review 48c1 F3, p3 fail-open, pre-existing) still Allow: `n=PAGER; printf -v "$n" %s "$P"`, `export "$n=$P"`, `declare "$n=$P"`, chained namerefs, `echo "$P" | read PAGER`, `for PAGER in $P`, mapfile / readarray / getopts PAGER, `printf -v P\AGER`.
-Update 2026-12-21 (later 14): items 4 / 58 DONE, pushed cb7a67f1b (0.2.1833): glob_target_reach_red_20261211 fixture made host-independent (efdb1c31c; 5/5 pass); rsync_delete_forms Wt case re-anchored to deny (CLAUDE.md section 8) and zsh_equals_cd_guard control operand changed to notes/authorized_keys.txt (ruling 2026-11-14 protects .ssh anywhere) (a84dabc1a; D record). Review cb7a: push (F5 informational: the zsh control no longer uses a credential-style name).'''
+Update 2026-12-21 (later 14): items 4 / 58 DONE, pushed cb7a67f1b (0.2.1833): glob_target_reach_red_20261211 fixture made host-independent (efdb1c31c; 5/5 pass); rsync_delete_forms Wt case re-anchored to deny (CLAUDE.md section 8) and zsh_equals_cd_guard control operand changed to notes/authorized_keys.txt (ruling 2026-11-14 protects .ssh anywhere) (a84dabc1a; D record). Review cb7a: push (F5 informational: the zsh control no longer uses a credential-style name).
+Update 2026-12-21 (later 15): item 59 CLOSED (no change, observed): `GIT_PAGER='echo PAGERRAN $0' script -q /dev/null git --paginate log -1` printed `PAGERRAN echo PAGERRAN $0` -- git runs the pager value through `sh -c`, so a single-quoted `$X` in PAGER / GIT_PAGER DOES expand at run time; the Deny of `export PAGER='$X'` is correct.'''
 created_at = 1797676908
-updated_at = 1797804621
+updated_at = 1797804661
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 43
+rev = 44
 
 [task.repro]
 outcome = "reproduced"

@@ -122,13 +122,14 @@ Update 2026-12-21 (later 12): item 62 FIXED in ed005162c (0.2.1829; RED efe9331e
 64. (review ed00 F2/F3, p2 restrictive FP on unparseable ( (…) ) lines only) Deny though no shell reads the pipe: `cat f | ( (sort) ); bash`, the same with newline / `; sh` / `; fish`, `make | ( (tee b.log) ) 2>&1 ; bash` (a bare shell after the piped group reads the terminal); `echo hi | ( (bash 2>&1 x.sh) )` (script arg after a redirect), `echo hi | ( (bash < x.sh) )` (stdin from a file; documented as restrictive).
 Update 2026-12-21 (later 13): item 62 pushed ed005162c (0.2.1829). Item 61 FIXED, pushed 48c11496b (0.2.1831; RED 759971fc2): name normalisation (quotes, +, [..], nameref), printf -vNAME and FORMAT, read <<< VALUE, and textual_exec_var_programs for lines the parser cannot read (those used to yield no program and were Allow).
 65. (review 48c1 F2, p3 FP) the textual fallback refuses unparseable lines with an exec-var NAME=$x word even inside quotes: `for ((i=0;i<3;i++)); do echo "EDITOR=$i"; done`, `f() { echo "PAGER=$1"; }; f a`, coproc / select bodies, `echo "GIT_EDITOR=$GIT_EDITOR" ;;`.
-66. (review 48c1 F3, p3 fail-open, pre-existing) still Allow: `n=PAGER; printf -v "$n" %s "$P"`, `export "$n=$P"`, `declare "$n=$P"`, chained namerefs, `echo "$P" | read PAGER`, `for PAGER in $P`, mapfile / readarray / getopts PAGER, `printf -v P\AGER`.'''
+66. (review 48c1 F3, p3 fail-open, pre-existing) still Allow: `n=PAGER; printf -v "$n" %s "$P"`, `export "$n=$P"`, `declare "$n=$P"`, chained namerefs, `echo "$P" | read PAGER`, `for PAGER in $P`, mapfile / readarray / getopts PAGER, `printf -v P\AGER`.
+Update 2026-12-21 (later 14): items 4 / 58 DONE, pushed cb7a67f1b (0.2.1833): glob_target_reach_red_20261211 fixture made host-independent (efdb1c31c; 5/5 pass); rsync_delete_forms Wt case re-anchored to deny (CLAUDE.md section 8) and zsh_equals_cd_guard control operand changed to notes/authorized_keys.txt (ruling 2026-11-14 protects .ssh anywhere) (a84dabc1a; D record). Review cb7a: push (F5 informational: the zsh control no longer uses a credential-style name).'''
 created_at = 1797676908
-updated_at = 1797804134
+updated_at = 1797804621
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 42
+rev = 43
 
 [task.repro]
 outcome = "reproduced"

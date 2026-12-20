@@ -353,18 +353,39 @@ fn programs_of(command: &str, fns: &[String]) -> Vec<String> {
         // expands at run time hands that value to a shell, like `sh -c "$X"`
         // (policy §0 (b), l.122; backlog 4c9b5b32 item 56). Literal values are
         // judged by `executors::env_exec_var_verdict`.
+        // The same for `env NAME=V cmd` and `export NAME=V` / declare / typeset /
+        // readonly / local (item 57): the exported value reaches later programs.
+        let runtime_program = |name: &str, raw: &str| -> Option<String> {
+            let raw = raw.trim();
+            (super::executors::EXEC_ENV_VARS.contains(&name)
+                && (raw.contains('$') || raw.contains('`')))
+            .then(|| {
+                raw.strip_prefix('"')
+                    .and_then(|r| r.strip_suffix('"'))
+                    .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
+                    .unwrap_or(raw)
+                    .to_string()
+            })
+        };
         if !c.argv.is_empty() {
             for (name, w) in &c.assignments {
-                let raw = w.raw.trim();
-                if super::executors::EXEC_ENV_VARS.contains(&name.as_str())
-                    && (raw.contains('$') || raw.contains('`'))
-                {
-                    let inner = raw
-                        .strip_prefix('"')
-                        .and_then(|r| r.strip_suffix('"'))
-                        .or_else(|| raw.strip_prefix('\'').and_then(|r| r.strip_suffix('\'')))
-                        .unwrap_or(raw);
-                    push(inner.to_string());
+                if let Some(p) = runtime_program(name, &w.raw) {
+                    push(p);
+                }
+            }
+        }
+        let assigning = c.argv.first().and_then(|w| match &w.value {
+            Value::Literal(s) => Some(base(s)),
+            _ => None,
+        });
+        if assigning.is_some_and(|b| {
+            ["env", "export", "declare", "typeset", "readonly", "local"].contains(&b)
+        }) {
+            for w in &c.argv[1..] {
+                if let Some((name, raw)) = w.raw.split_once('=') {
+                    if let Some(p) = runtime_program(name, raw) {
+                        push(p);
+                    }
                 }
             }
         }

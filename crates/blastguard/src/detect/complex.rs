@@ -527,6 +527,22 @@ pub fn has_mixed_script_word(program: &str) -> bool {
 /// next `)`, `}`, `;`, `&` or `|` are all options — a shell reading its program
 /// from the pipe (backlog 4c9b5b32 item 39). Over-matching only refuses a line
 /// the parser already could not judge.
+/// Whether a wrapper's option word is followed by a separate value word
+/// (`nice -n 5`, `env -u X`, `sudo -u root`, `timeout -s KILL`). Unknown
+/// options take none, so the next word is read as the command (restrictive:
+/// a sink there is still seen).
+fn wrapper_option_takes_value(wrapper: &str, opt: &str) -> bool {
+    let table: &[&str] = match wrapper {
+        "timeout" => &["-s", "-k", "--signal", "--kill-after"],
+        "nice" => &["-n", "--adjustment"],
+        "env" => &["-u", "--unset", "-C", "--chdir", "-S", "--split-string"],
+        "sudo" | "doas" => &["-u", "-g", "-C", "-h", "-p", "-U", "-r", "-t"],
+        "stdbuf" => &["-i", "-o", "-e"],
+        _ => &[],
+    };
+    table.contains(&opt)
+}
+
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
     cmd.split('|').skip(1).any(|after| {
         let rest = after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
@@ -535,16 +551,36 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
         // Skip wrappers (`env`, `command`, `exec`, ...) and their option words
         // to the sink (backlog 4c9b5b32 item 41: `( (env bash) )`).
         let name_of = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
+        // After a wrapper, skip only ITS words -- options, their values, the
+        // `timeout` duration, `env` NAME=V -- so the next word is the command it
+        // runs (item 42: `timeout 5 bash`, `nice -n 5 bash`, `env -u X bash`);
+        // a sink name further on is only an argument (item 49:
+        // `timeout 5 grep sh`). `command -v|-V` only looks a name up.
         let mut i = 0;
-        while i < words.len()
-            && (t.pipe_wrappers.iter().any(|s| *s == name_of(words[i]))
-                // after a wrapper, every word up to the sink is the wrapper's
-                // (option values like `timeout 5`, `nice -n 5`, `env -u X`;
-                // backlog 4c9b5b32 item 42)
-                || i > 0)
-            && !t.pipe_sinks.iter().any(|s| *s == name_of(words[i]))
-        {
+        while let Some(w) = words.get(i).map(|w| name_of(w)) {
+            if !t.pipe_wrappers.iter().any(|s| *s == w) {
+                break;
+            }
             i += 1;
+            let mut duration = w == "timeout";
+            while let Some(&x) = words.get(i) {
+                if w == "command" && (x == "-v" || x == "-V") {
+                    return false;
+                }
+                if x.starts_with('-') && x != "-" {
+                    i += 1;
+                    if wrapper_option_takes_value(&w, x) {
+                        i += 1;
+                    }
+                } else if x.contains('=') && w != "timeout" {
+                    i += 1;
+                } else if duration {
+                    duration = false;
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
         }
         let Some(first) = words.get(i) else {
             return false;

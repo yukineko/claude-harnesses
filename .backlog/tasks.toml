@@ -77,13 +77,14 @@ Update 2026-12-20 (later 16): items 34/35 FIXED, pushed c96746ba0 (blastguard 0.
 37. Pre-existing red brace tests listed above: triage whether pins are stale (ruling 2026-12-08 refuses unquoted brace expansion) or detector bugs. Needs a separate-author look.
 38. Pre-existing env reds (identical on main before 0.2.1762): cd_and_chain_equivalence g3/g6, env_exec_vars_675eb991 (2), env_exec_vars_followup_675eb991 (2), env_split_string_comment_collapse_20261113 (2). Triage stale pin vs detector bug by a separate author.
 Update 2026-12-20 (later 17): item 37 triage (separate agent): verdicts changed at 38c089dec (2026-12-11 root fix). (a) FIXED fail-open: `... | (bash)` bare sink in a subshell, pushed 619c3ae95 (0.2.1777). (b) STALE-PIN per policy.md:39/:53 (needs human confirmation because policy.md:108 says `echo LIT | sh` is judged as the program it feeds): backlog_20261114_brace_group_feeder_piped_to_bash_fp (2), backlog_20261120_unquoted_echo_feeder_piped_to_bash_fp (2), brace_group_guard_20261113 b3 (conditional RM= then $RM, policy.md:53 Deny). (c) UNDETERMINED: `{echo,hi}` command-position brace is Deny; policy.md:232 says brace -> Deny only when it reaches section 2, else Allow -> FP candidate, needs a ruling.
-39. (review 619c F1, p2 fail-open, pre-existing) doubly nested bare sink `cat x.sh | ( (bash) )`, `((bash))`, `( (sh -s) )` still Allow (single `(bash)` fixed in 0.2.1777). Needs RED.'''
+39. (review 619c F1, p2 fail-open, pre-existing) doubly nested bare sink `cat x.sh | ( (bash) )`, `((bash))`, `( (sh -s) )` still Allow (single `(bash)` fixed in 0.2.1777). Needs RED.
+40. (review 1590 F2, p3) re-anchored tests keep Allow-era names/messages (`..._is_allow`, "expected Allow", module docs) while asserting Deny (729a2628e). Rename/reword by a separate test author.'''
 created_at = 1797676908
-updated_at = 1797725112
+updated_at = 1797759867
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 23
+rev = 24
 
 [task.repro]
 outcome = "reproduced"

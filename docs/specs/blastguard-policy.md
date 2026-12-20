@@ -233,7 +233,7 @@
 | 形 | 判定 |
 |---|---|
 | `$VAR` / `$(...)`、subshell、関数定義、brace group | 展開後の値が §2 に届くと**確定**したときだけ Deny。確定しなければ Allow（「安全な形の外は Deny」という allowlist 由来の行は 2026-12-08「allowlistは廃止」で撤去） |
-| クォートされていないブレース展開（`{echo,hi}`、`cp f{,.bak}` など） | 拒否（2026-12-08 裁定「リテラルに書き直す」）。展開後のコマンドも判定し、その Deny が優先する。コマンド語の位置にあるものは展開先が無害でも Deny（2026-12-20 ユーザー裁定「Deny のまま」、`literal-feeder-and-command-brace-stay-deny`） |
+| コマンド語の位置にあるクォートされていないブレース展開（`{echo,hi}`） | Deny。展開先が無害でも Deny（2026-12-08 裁定「リテラルに書き直す」、2026-12-20 ユーザー裁定「Deny のまま」、`literal-feeder-and-command-brace-stay-deny`）。引数の位置の単純なブレース語（`cp f{,.bak}`、`mkdir -p a/{b,c}`）は書き出した形で判定する（無害なら Allow）。書き出せないブレース行は展開後のコマンドも判定し、その Deny が優先する |
 | `eval "..."` | 中身を解決できず、書き込み・削除を含みうる → Deny |
 | interpreter のプログラム文字列（`python3 -c`、`awk`、`ruby -e`、`node -e` 等） | **文字列を字面のまま検査**し、§2 のパスと破壊・書き込み・実行の命令が**両方**含まれていれば Deny（2026-12-11 に「パスだけで Deny」から改訂）。構文解析はしない。`python3 -` の stdin 本体と、Rust ソースを書いて cargo を走らせる行も、Python 判定が Ask（判定不能）に倒れたとき・型の辿り（`__subclasses__` 等）や混合文字種の識別子で名前が読めないとき・cargo floor が Ask のときに限り同じ字面検査にかけ、パスと動詞が両方あれば system harm の Deny（071cc2c6）。動詞表は引用された `"rm"` 等・`Popen`・`Command::new` も含む |
 | heredoc・引用文字列の中のテキスト | データとして扱い、判定しない（上の interpreter 文字列を除く） |

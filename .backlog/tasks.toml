@@ -80,13 +80,16 @@ Update 2026-12-20 (later 17): item 37 triage (separate agent): verdicts changed 
 39. (review 619c F1, p2 fail-open, pre-existing) doubly nested bare sink `cat x.sh | ( (bash) )`, `((bash))`, `( (sh -s) )` still Allow (single `(bash)` fixed in 0.2.1777). Needs RED.
 40. (review 1590 F2, p3) re-anchored tests keep Allow-era names/messages (`..._is_allow`, "expected Allow", module docs) while asserting Deny (729a2628e). Rename/reword by a separate test author.
 Update 2026-12-20 (later 18): item 39 FIXED, pushed 95da3c82a (0.2.1780; RED 9dad9a38f): nested parens parse as arithmetic -> Undetermined; complex_form_at now refuses an Undetermined line piping into a bare sink (text_pipes_into_bare_sink). Ruling 2026-12-20 (literal feeder / command-position brace stay Deny) recorded; 6 pins re-anchored (729a2628e); pushed 0b50df3d5.
-41. (review 95da F3, p2 fail-open, pre-existing) still Allow: `cat x | ( (env bash) )`, `( (command bash) )`, `( (exec bash) )`, `( (bash -s -- a) )`, and single-level `cat x | (bash -s -- a)` (bash -s reads stdin even with operands). Fix: wrappers (env/command/exec) in the text fallback; treat `-s` as stdin-reading regardless of later operands in both parsed and text paths.'''
+41. (review 95da F3, p2 fail-open, pre-existing) still Allow: `cat x | ( (env bash) )`, `( (command bash) )`, `( (exec bash) )`, `( (bash -s -- a) )`, and single-level `cat x | (bash -s -- a)` (bash -s reads stdin even with operands). Fix: wrappers (env/command/exec) in the text fallback; treat `-s` as stdin-reading regardless of later operands in both parsed and text paths.
+Update 2026-12-20 (later 19): item 41 FIXED, pushed 508055dae (0.2.1782; RED 3bb3d5bee): -s shells read stdin; text fallback skips pipe_wrappers.
+42. (review 5080 F3, p2 fail-open, pre-existing) still Allow: `cat x | ( (timeout 5 bash) )`, `( (nice -n 5 bash) )`, `( (env -u X bash) )` (a wrapper option taking a value stops the wrapper skip in text_pipes_into_bare_sink) and `cat f | bash -o errexit -s` (an option argument before -s ends shell_reads_stdin_flag). Fix: skip non-sink words after a wrapper until a sink word; for shells treat -o/+o NAME as option+value.
+43. (review 5080 F2/F4, p3 FP, restrictive) `cat f | ( (command -v bash) )` and `cat f | bash -cs 'echo'` went allow -> deny (command -v is a lookup, -c gives the script). Rare.'''
 created_at = 1797676908
-updated_at = 1797777018
+updated_at = 1797777623
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 25
+rev = 26
 
 [task.repro]
 outcome = "reproduced"

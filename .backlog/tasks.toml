@@ -109,13 +109,16 @@ Update 2026-12-21 (later 6): item 53 DONE, pushed 1276ea14a (0.2.1800; 877d423c5
 Update 2026-12-21 (later 7): item 51 doc DONE (c08a4cb90). Item 52 cause traced: mission.rs recursive_rm_in_line_text (RmText::Line) scans the WHOLE line as words on purpose (rm inside script text, `print("$(rm -rf d*)")`), so an rm word inside printf data is refused. Restrictive by design; stays a p3 FP (fix would need data-vs-script distinction for printf/echo arguments).
 Update 2026-12-21 (later 8): item 56 FIXED, pushed 93e507e90 (0.2.1801): a prefix assignment of an EXEC_ENV_VARS name whose value expands at run time is handed to the embedded-program overlay as a shell program (judged like `sh -c "<value>"`). The `bash -c "$X"` Deny path: main.rs -> embedded_overlay (shell_programs -> complex_form -> 実行内容が決まらない), after the mission filter, no rule id. Side effect (intended per section 0 (b), closest to an FP): `GIT_EDITOR="${EDITOR:-vi}" git commit`, `EDITOR=$VISUAL git commit`, `GIT_PAGER="$PAGER" git log` are now Deny.
 57. (review 93e5 F3, p2 fail-open, pre-existing) still Allow: `export GIT_SSH_COMMAND="$X"; git fetch`, `env GIT_SSH_COMMAND="$X" git fetch` (only prefix assignments are extracted).
-58. (item 4 status 2026-12-21) host-dependent reds unchanged: glob_target_reach_red_20261211 (2), main_delete_rework_red_20261211 rsync_delete_forms, zsh_equals_cd_guard_20261118 equals_cd_keeps_relative_operand_in_home -- need fixture rewrites by a separate author.'''
+58. (item 4 status 2026-12-21) host-dependent reds unchanged: glob_target_reach_red_20261211 (2), main_delete_rework_red_20261211 rsync_delete_forms, zsh_equals_cd_guard_20261118 equals_cd_keeps_relative_operand_in_home -- need fixture rewrites by a separate author.
+Update 2026-12-21 (later 9): item 57 FIXED, pushed a97a36b65 (0.2.1803; RED f28780ba9): NAME=VALUE args of env/export/declare/typeset/readonly/local get the runtime-value program treatment. Intended new Denies (section 0 (b)): `export EDITOR="$VISUAL"`, `local EDITOR="${EDITOR:-vi}"`, `export GIT_EDITOR="$(git config core.editor)"`.
+59. (review a97a F4, p3 FP) `export PAGER='$X'` (single-quoted literal) is Deny: the `$` check runs on the raw value before unquoting. Real git runs the pager via sh, so `$X` WOULD expand there -- may be correct; settle with a test.
+60. (review a97a F5, p2 fail-open, pre-existing) still Allow: `export GIT_SSH_COMMAND; GIT_SSH_COMMAND="$X"; git fetch` (bare assignment command not scanned), `printf -v GIT_SSH_COMMAND '%s' "$X"`, `export "PAGER=$P"`, `export PAGER+="$P"`, `command export` / `builtin export PAGER="$P"`, `env -S "PAGER=$P git log"`, `NAME=PAGER; export $NAME="$P"`.'''
 created_at = 1797676908
-updated_at = 1797786042
+updated_at = 1797786828
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 37
+rev = 38
 
 [task.repro]
 outcome = "reproduced"

@@ -1609,8 +1609,13 @@ cannot tell whether it is a protected gate/config file or a system directory"
                     return deny;
                 }
             }
-            if let Some(deny) = acc.record(analyze_segment(&env_seg, depth, ln, seg_idx, &seg_ctx))
-            {
+            if let Some(deny) = acc.record(analyze_segment(
+                &env_seg,
+                depth,
+                ln,
+                seg_idx,
+                &seg_ctx.after_cd(dir),
+            )) {
                 return deny;
             }
             if let Some(d) = high_blast_outside_tree_rm(&env_seg) {

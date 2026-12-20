@@ -176,3 +176,47 @@ fn control_printf_assignment_shape_arg() {
 fn control_comment_apostrophe_then_read_text() {
     assert_allow(r##"echo a # don't read PAGER"##);
 }
+
+// ---- nested double quotes inside a double-quoted `${...}` ----
+
+#[test]
+fn nested_quotes_in_param_expansion_hide_for_loop() {
+    assert_not_allow(
+        r##"echo "${x:-"'"}"; for PAGER in $X; do :; done; echo "${y:-"a'b"}"; git log"##,
+    );
+}
+
+#[test]
+fn nested_quotes_in_param_expansion_hide_indirect_export() {
+    assert_not_allow(r##"echo "${x:-"'"}"; n=PAGER; export "$n=$P"; echo "${y:-"a'b"}"; git log"##);
+}
+
+#[test]
+fn nested_quotes_in_param_expansion_hide_mapfile() {
+    assert_not_allow(r##"echo "${x:-"a'b"}"; mapfile PAGER < f; echo "${x:-"'"}""##);
+}
+
+#[test]
+fn nested_quotes_in_substitution_pattern_hide_read() {
+    assert_not_allow(r##"echo "${x/"'"/}"; read PAGER; echo "${x/"'"/}"; export PAGER; git log"##);
+}
+
+#[test]
+fn brace_in_double_quote_then_apostrophe_hides_read() {
+    assert_not_allow(r##"echo "{a,'}"; read PAGER; echo "'"; export PAGER; git log"##);
+}
+
+#[test]
+fn bracket_in_double_quote_then_apostrophe_hides_read() {
+    assert_not_allow(r##"echo "[x'"; read PAGER; echo "'"; export PAGER; git log"##);
+}
+
+#[test]
+fn control_quoted_read_pager_text_2() {
+    assert_allow(r##"echo "a; read PAGER""##);
+}
+
+#[test]
+fn control_commit_message_read_pager() {
+    assert_allow(r##"git commit -m "fix: read PAGER from config""##);
+}

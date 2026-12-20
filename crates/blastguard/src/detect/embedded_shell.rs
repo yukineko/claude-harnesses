@@ -415,8 +415,8 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
     };
     let runtime = |s: &str| s.contains('$') || s.contains('`');
     let mut hit = false;
-    for piece in command.split([';', '&', '|', '\n']) {
-        let w: Vec<&str> = piece.split_whitespace().collect();
+    for owned in quote_aware_pieces(command) {
+        let w: Vec<&str> = owned.iter().map(String::as_str).collect();
         let Some(head) = w.first().copied() else {
             continue;
         };
@@ -435,8 +435,9 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
                 for (k, x) in w.iter().enumerate().skip(1) {
                     let x = x.trim_matches(['\'', '"']);
                     // `"$n=$P"`: the assigned name is itself undetermined
+                    // (a printf argument is text, not an assignment: item 68)
                     if let Some((n, v)) = x.split_once('=') {
-                        if runtime(n) && runtime(v) {
+                        if head != "printf" && runtime(n) && runtime(v) {
                             hit = true;
                         }
                     }
@@ -458,6 +459,62 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
     } else {
         Vec::new()
     }
+}
+
+/// The `;` / `&` / `|` / newline pieces of `command`, each split into words,
+/// where a separator or blank inside '…' / "…" (or after a backslash outside
+/// single quotes) does not split: quoted text is an argument, not a command
+/// (item 67). The quote characters stay in the words. A line whose quotes do
+/// not close falls back to the plain split, which over-reads rather than
+/// under-reads.
+fn quote_aware_pieces(command: &str) -> Vec<Vec<String>> {
+    let plain = || {
+        command
+            .split([';', '&', '|', '\n'])
+            .map(|p| p.split_whitespace().map(str::to_string).collect())
+            .collect()
+    };
+    let mut pieces: Vec<Vec<String>> = vec![Vec::new()];
+    let mut word = String::new();
+    let mut quote: Option<char> = None;
+    let mut chars = command.chars();
+    let flush = |word: &mut String, pieces: &mut Vec<Vec<String>>| {
+        if !word.is_empty() {
+            if let Some(last) = pieces.last_mut() {
+                last.push(std::mem::take(word));
+            }
+        }
+    };
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some('\''), '\'') | (Some('"'), '"') => {
+                quote = None;
+                word.push(c);
+            }
+            (Some('"'), '\\') | (None, '\\') => {
+                word.push(c);
+                if let Some(n) = chars.next() {
+                    word.push(n);
+                }
+            }
+            (Some(_), _) => word.push(c),
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                word.push(c);
+            }
+            (None, ';' | '&' | '|' | '\n') => {
+                flush(&mut word, &mut pieces);
+                pieces.push(Vec::new());
+            }
+            (None, c) if c.is_whitespace() => flush(&mut word, &mut pieces),
+            (None, _) => word.push(c),
+        }
+    }
+    if quote.is_some() {
+        return plain();
+    }
+    flush(&mut word, &mut pieces);
+    pieces
 }
 
 fn programs_of(command: &str, fns: &[String]) -> Vec<String> {

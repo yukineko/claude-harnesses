@@ -1640,3 +1640,8 @@ reason = "Section 0 step 3 (resolve more, never guard more): recognises a plain 
 path = "crates/blastguard/src/detect/sed_w.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "Section 0 step 2 / section 2 (deny only system harm; a complex or unreadable form that may reach a system dir, shell init file or .git is denied): reads the `w FILE` / `s///w FILE` write targets of a sed script, with or without -i, so analyze_sed judges them like redirect targets (15adfd9c). An unreadable script falls back to a token scan that can only add candidates (fail closed)."
+
+[[spec]]
+path = "crates/blastguard/src/detect/env_chdir.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "The cwd walk line (cd / pushd / env -C / git -C decide each command's working directory): env_changes_dir makes the base unknown for any env chdir spelling, env_literal_chdir lets a plain env -C /abs be judged additionally against /abs (backlog 4c9b5b32 items 27-35, 29)."

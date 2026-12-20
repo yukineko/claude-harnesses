@@ -137,12 +137,13 @@ fn control_harmful_program_piped_to_unprefixed_nested_compound_is_deny() {
 }
 
 #[test]
-fn control_harmless_program_piped_to_nested_bang_compound_is_allow() {
+fn control_harmless_program_piped_to_nested_bang_compound_is_non_allow_policy_0b() {
+    // Literal program piped into a shell is Deny per policy section 0 (b); stale Allow pin since 38c089dec (backlog 4c9b5b32 item 3).
     let home = unique_home("fp");
     let mut bad = Vec::new();
     for subagent in [false, true] {
         let (d, r) = run_as(HARMLESS_ALLOW_CONTROL, &home, subagent);
-        if d != "allow" {
+        if d != "deny" {
             bad.push(format!(
                 "subagent={subagent} {HARMLESS_ALLOW_CONTROL:?} => {d} ({r})"
             ));

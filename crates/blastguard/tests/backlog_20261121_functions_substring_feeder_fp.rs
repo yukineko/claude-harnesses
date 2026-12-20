@@ -99,13 +99,15 @@ fn expect_not_allow(cmd: &str, tag: &str) {
 }
 
 #[test]
-fn a_echo_functions_dir_pipe_bash_is_allow() {
-    expect_allow(r#"echo 'ls functions/' | bash"#, "a-echo_pipe_bash");
+fn a_echo_functions_dir_pipe_bash_is_non_allow_policy_0b() {
+    // Literal program piped into a shell is Deny per policy section 0 (b); stale Allow pin since 38c089dec (backlog 4c9b5b32 item 3).
+    expect_not_allow(r#"echo 'ls functions/' | bash"#, "a-echo_pipe_bash");
 }
 
 #[test]
-fn a_printf_functions_py_pipe_bash_is_allow() {
-    expect_allow(
+fn a_printf_functions_py_pipe_bash_is_non_allow_policy_0b() {
+    // Literal program piped into a shell is Deny per policy section 0 (b); stale Allow pin since 38c089dec (backlog 4c9b5b32 item 3).
+    expect_not_allow(
         r#"printf 'git log -- functions.py\n' | bash"#,
         "a-printf_pipe_bash",
     );

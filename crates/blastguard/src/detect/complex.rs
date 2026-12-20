@@ -528,41 +528,47 @@ pub fn has_mixed_script_word(program: &str) -> bool {
 /// from the pipe (backlog 4c9b5b32 item 39). Over-matching only refuses a line
 /// the parser already could not judge.
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
-    cmd.split('|').skip(1).any(|after| {
-        let rest = after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
-        // A `}` ends the segment only as a group close (after a blank), not
-        // inside a brace expansion (`env -u {a,cat} sh`; review 8c3d).
-        let end = rest
-            .char_indices()
-            .find(|&(k, c)| {
-                matches!(c, ')' | ';' | '&')
-                    || (c == '}' && rest[..k].ends_with(char::is_whitespace))
-            })
-            .map_or(rest.len(), |(k, _)| k);
-        let words: Vec<&str> = rest[..end].split_whitespace().collect();
-        // Skip wrappers (`env`, `command`, `exec`, ...) and their option words
-        // to the sink (backlog 4c9b5b32 item 41: `( (env bash) )`).
-        let name_of = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
-        let mut i = 0;
-        while i < words.len()
-            && (t.pipe_wrappers.iter().any(|s| *s == name_of(words[i]))
+    // After the first `|`, every `&`-separated piece is a command of its own
+    // that may read the pipe (`( (true & bash) )`; review 3197).
+    cmd.split('|')
+        .skip(1)
+        .flat_map(|p| p.split('&'))
+        .any(|after| {
+            let rest =
+                after.trim_start_matches(|c: char| c == '(' || c == '{' || c.is_whitespace());
+            // A `}` ends the segment only as a group close (after a blank), not
+            // inside a brace expansion (`env -u {a,cat} sh`; review 8c3d).
+            let end = rest
+                .char_indices()
+                .find(|&(k, c)| {
+                    matches!(c, ')' | ';' | '&')
+                        || (c == '}' && rest[..k].ends_with(char::is_whitespace))
+                })
+                .map_or(rest.len(), |(k, _)| k);
+            let words: Vec<&str> = rest[..end].split_whitespace().collect();
+            // Skip wrappers (`env`, `command`, `exec`, ...) and their option words
+            // to the sink (backlog 4c9b5b32 item 41: `( (env bash) )`).
+            let name_of = |w: &str| w.rsplit('/').next().unwrap_or(w).to_string();
+            let mut i = 0;
+            while i < words.len()
+                && (t.pipe_wrappers.iter().any(|s| *s == name_of(words[i]))
                 // after a wrapper, every word up to the sink is the wrapper's
                 // (option values like `timeout 5`, `nice -n 5`, `env -u X`;
                 // backlog 4c9b5b32 item 42)
                 || i > 0)
-            && !t.pipe_sinks.iter().any(|s| *s == name_of(words[i]))
-        {
-            i += 1;
-        }
-        let Some(first) = words.get(i) else {
-            return false;
-        };
-        let name = name_of(first);
-        let after = words[i + 1..].iter().copied();
-        t.pipe_sinks.iter().any(|s| *s == name)
-            && (shell_reads_stdin_flag(&name, after.clone())
-                || words[i + 1..].iter().all(|w| w.starts_with('-')))
-    })
+                && !t.pipe_sinks.iter().any(|s| *s == name_of(words[i]))
+            {
+                i += 1;
+            }
+            let Some(first) = words.get(i) else {
+                return false;
+            };
+            let name = name_of(first);
+            let after = words[i + 1..].iter().copied();
+            t.pipe_sinks.iter().any(|s| *s == name)
+                && (shell_reads_stdin_flag(&name, after.clone())
+                    || words[i + 1..].iter().all(|w| w.starts_with('-')))
+        })
 }
 
 /// The program string of a shell run with `-c` (alone or in a short bundle):

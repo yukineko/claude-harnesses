@@ -474,6 +474,17 @@ fn quote_aware_pieces(command: &str) -> Vec<Vec<String>> {
             .map(|p| p.split_whitespace().map(str::to_string).collect())
             .collect()
     };
+    // Constructs whose quoting this scanner does not model -- a `#` comment
+    // (its quote opens nothing), a here-document body, `$'…'`, a quote nested
+    // in `$(…)` / backticks, a backslash -- take the plain split: a quote the
+    // scanner pairs differently from the shell must not hide a command
+    // (review c540 F1).
+    if ["#", "<<", "$'", "$(", "`", "\\"]
+        .iter()
+        .any(|m| command.contains(m))
+    {
+        return plain();
+    }
     let mut pieces: Vec<Vec<String>> = vec![Vec::new()];
     let mut word = String::new();
     let mut quote: Option<char> = None;

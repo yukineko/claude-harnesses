@@ -217,7 +217,7 @@
 
 1 か所に集約した一覧。ここに無いものは Allow（判定不能も Allow）。
 
-- **system / protected / main のパス** — システムディレクトリ・ホームの Claude 設定・gate/config・
+- **system / protected / main のパス** — システムディレクトリ・gate/config・
   シェル初期化ファイル・`.git/hooks`、main の破壊（§2、§5、使命フィルタ `KEEP`）。
 - **ディスク破壊コマンド** — `fdisk` `mkfs*` `format` `diskutil erase*` `wipefs` `shred`/`dd` の `/dev` 宛 等（§2）。
 - **sudo、doas、`su -c`**（`pkexec` `sudoedit` も）— 中身が何でも Deny、`!` の行付き（§2、§7）。

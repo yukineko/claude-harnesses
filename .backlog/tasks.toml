@@ -114,13 +114,16 @@ Update 2026-12-21 (later 9): item 57 FIXED, pushed a97a36b65 (0.2.1803; RED f287
 59. (review a97a F4, p3 FP) `export PAGER='$X'` (single-quoted literal) is Deny: the `$` check runs on the raw value before unquoting. Real git runs the pager via sh, so `$X` WOULD expand there -- may be correct; settle with a test.
 60. (review a97a F5, p2 fail-open, pre-existing) still Allow: `export GIT_SSH_COMMAND; GIT_SSH_COMMAND="$X"; git fetch` (bare assignment command not scanned), `printf -v GIT_SSH_COMMAND '%s' "$X"`, `export "PAGER=$P"`, `export PAGER+="$P"`, `command export` / `builtin export PAGER="$P"`, `env -S "PAGER=$P git log"`, `NAME=PAGER; export $NAME="$P"`.
 Update 2026-12-21 (later 10): item 60 FIXED, pushed 0d41e5330 (0.2.1805; RED 20fbd45fb): assignment-only, NAME+=, quoted "NAME=V", command/builtin export, printf -v NAME args. Intended new Denies (section 0 (b), D record): `EDITOR="$VISUAL"`, `PAGER="$(which less)"`, `EDITOR="$(git var GIT_EDITOR)"` -- a common idiom; review whether the mission should allow an exec var whose value is a command substitution of a read-only lookup.
-61. (review 0d41 F4, p2/p3 fail-open, pre-existing) still Allow: `printf -v "PAGER" %s "$P"`, `printf -vPAGER %s "$P"`, `printf -v PAGER "$P"` (expanding FMT skipped), `printf -v "${n}"`, `name=PAGER; export "$name=$P"`, `declare -n r=PAGER; r="$P"`, `PAGER[0]="$P"`, `read PAGER <<< "$P"`, `... | read PAGER`.'''
+61. (review 0d41 F4, p2/p3 fail-open, pre-existing) still Allow: `printf -v "PAGER" %s "$P"`, `printf -vPAGER %s "$P"`, `printf -v PAGER "$P"` (expanding FMT skipped), `printf -v "${n}"`, `name=PAGER; export "$name=$P"`, `declare -n r=PAGER; r="$P"`, `PAGER[0]="$P"`, `read PAGER <<< "$P"`, `... | read PAGER`.
+Update 2026-12-21 (later 11): item 49 WITHDRAWN (won't fix by text), pushed a715f6635 (0.2.1827). Nine narrowing attempts (2b656bc3b..b152600b3) each failed review with a real deny->allow (unknown wrapper options, launcher after wrapper, sort --compress-program, function/PATH shadow, quoting/brace/source, redirect as option value, Unicode whitespace, time + inherited function, and finally an inherited function named like the WRAPPER itself: `env 'BASH_FUNC_env%%=() { sh; }' bash -c 'env grep sh'`). An exported function is invisible in the command text, so no name-based stop after a wrapper is sound. 0cd3d52b3 restored text_pipes_into_bare_sink; 5a25dfd7c (separate author) re-anchored the FP controls to non-Allow; the RED files of all reviews stay as regression guards. The FP stays: `ls | ( (timeout 5 grep sh) )`, `cat f | bash -c 'command -v bash'` are non-Allow. Kept improvements: `}` ends the segment only after a blank; every `&`-piece after a pipe is scanned (a715f6635, RED 71f76cca8; `( (true & bash) )` was Allow).
+62. (review a715 F2, p1 fail-open, pre-existing on 0d41e5330) textual fallback still Allow where real bash reads the pipe: `echo hi | ( (bash 2>&1) )`, `( (env bash 2>&1) )`, `( (bash <&0) )` (the `&` cut leaves `2>` which is not an option), `( (bash -c 'echo a & bash') )`, `( (bash -c 'true & bash') )`, `( (sh -c 'env bash} ; bash') )` (nested shell inside a -c program).
+63. (review a715 F3, p3 FP) `( (env -u {a,cat} sh) )`, `( (env x} bash) )` now Deny (contrived).'''
 created_at = 1797676908
-updated_at = 1797787545
+updated_at = 1797794408
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 39
+rev = 40
 
 [task.repro]
 outcome = "reproduced"

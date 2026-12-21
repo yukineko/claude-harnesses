@@ -1292,10 +1292,6 @@ fn run(cli: Cli) -> Result<()> {
                     id.as_deref(),
                 )?
             } else {
-                let mut excluded = leased.clone();
-                if let Some(id) = id.as_deref() {
-                    excluded.extend(claim_recheck::all_ids_except(&tasks_path, id)?);
-                }
                 // A pure read, but claim-aware: a task holding a live lease in
                 // the project-wide ledger (claimed in this or any other
                 // checkout) is not handed out. An unreadable ledger refused
@@ -1303,12 +1299,15 @@ fn run(cli: Cli) -> Result<()> {
                 // A task whose fix commit `(backlog <id>)` is already an
                 // ancestor of HEAD is skipped; undetermined ancestry refuses
                 // (backlog a04b2b87).
-                claim_recheck::next_unfixed(
+                // The ask store applies as in `--claim`, minus consuming.
+                ask::next_read(
                     &tasks_path,
                     tag.as_deref(),
                     effective_project.as_deref(),
-                    &excluded,
+                    &claim_identity(effective_project.as_deref())?,
+                    &leased,
                     location.project_root(),
+                    id.as_deref(),
                 )?
             };
             if let (Some(id), None) = (id.as_deref(), &task) {

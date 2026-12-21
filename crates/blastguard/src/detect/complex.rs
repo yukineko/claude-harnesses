@@ -805,6 +805,18 @@ fn text_program_reads_stdin(t: &Table, prog: &str, depth: usize) -> bool {
             {
                 return false;
             }
+            // `exec bash -c bash`, `env bash -c bash`, `nice sh -c sh` (item
+            // 87): behind a wrapper, a shell -c at any later word is read too
+            // (option values like `nice -n 5` make the position unknown).
+            if wrapper_word(t, name)
+                && (1..words.len()).any(|i| {
+                    let n = words[i].rsplit('/').next().unwrap_or(words[i]);
+                    shell_c_program(n, words[i + 1..].iter().copied())
+                        .is_some_and(|inner| text_program_reads_stdin(t, inner, depth + 1))
+                })
+            {
+                return true;
+            }
             if let Some(inner) = shell_c_program(name, words[1..].iter().copied()) {
                 return text_program_reads_stdin(t, inner, depth + 1);
             }

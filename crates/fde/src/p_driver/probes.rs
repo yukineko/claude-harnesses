@@ -13,7 +13,7 @@ use harness_core::boundary;
 use harness_core::verdict::Determination;
 use serde_json::Value;
 
-use super::decide::{Circuit, Holder, Liveness, Obs, Probes, Task};
+use super::decide::{Circuit, Holder, Liveness, Obs, Probes, Task, WantsState};
 
 /// Per-subprocess bound. Five probes at most per project (driver status, next,
 /// claims, is-claimed, circuit); the hook timeout is 60s, so 5 x 10s stays
@@ -361,7 +361,44 @@ fn project_dir(project: &str) -> PathBuf {
     PathBuf::from(project)
 }
 
+/// Parse `backlog want list` stdout (`id\tstatus\tprio\ttitle` per line): count wants whose status
+/// is not `done`/`dropped`. Empty output is a read, empty store (the command exits non-zero when it
+/// cannot read); a non-blank line without the tab layout is `Unknown`, never a skipped line.
+pub fn parse_wants(stdout: &str) -> Obs<WantsState> {
+    let mut remaining = 0usize;
+    for line in stdout.lines().filter(|l| !l.trim().is_empty()) {
+        let mut f = line.splitn(4, '\t');
+        let (Some(id), Some(status), Some(_), Some(_)) = (f.next(), f.next(), f.next(), f.next())
+        else {
+            return Obs::Unknown(format!("unparsable `want list` line {line:?}"));
+        };
+        if id.trim().is_empty() || status.trim().is_empty() {
+            return Obs::Unknown(format!("unparsable `want list` line {line:?}"));
+        }
+        if status != "done" && status != "dropped" {
+            remaining += 1;
+        }
+    }
+    Obs::Known(if remaining == 0 {
+        WantsState::None
+    } else {
+        WantsState::Remaining(remaining)
+    })
+}
+
 impl Probes for Real {
+    fn wants(&mut self, project: &str) -> Obs<WantsState> {
+        let o = run(
+            "backlog",
+            &["want", "list", "--project", project],
+            &project_dir(project),
+        );
+        match on_success(o) {
+            Obs::Known(s) => parse_wants(&s),
+            Obs::Unknown(w) => Obs::Unknown(w),
+        }
+    }
+
     fn liveness(&mut self, project: &str) -> Obs<Liveness> {
         let o = run(
             "backlog",

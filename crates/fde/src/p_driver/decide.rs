@@ -93,6 +93,17 @@ pub trait Probes {
     /// Holder of `hashkey`'s condukt task claim.
     fn holder(&mut self, project: &str, hashkey: &str) -> Obs<Holder>;
     fn circuit(&mut self, project: &str) -> Obs<Circuit>;
+    /// The wants list (docs/specs/wants-list.md §4): wants not yet done/dropped.
+    fn wants(&mut self, project: &str) -> Obs<WantsState>;
+}
+
+/// Wants-list work remaining (docs/specs/wants-list.md §4 stop-gate).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WantsState {
+    /// The store was read and holds no open want.
+    None,
+    /// `n` wants are neither done nor dropped.
+    Remaining(usize),
 }
 
 /// The pending task after the claim-skip filter.
@@ -173,7 +184,25 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
         Pending::Work(t, note) => (Some(t), note, None),
         Pending::Elsewhere(t, run) => (None, None, Some((t, run))),
     };
-    let work_known = pending.is_some() || !held.is_empty();
+    // Wants (spec §4/§8-3): remaining wants are work; an unreadable store is an EXPLICIT block,
+    // never the UNCHECKED-allow `unknown` path.
+    let mut wants_note: Vec<String> = Vec::new();
+    let mut wants_unknown = false;
+    match probes.wants(project) {
+        Obs::Known(WantsState::None) => {}
+        Obs::Known(WantsState::Remaining(n)) => wants_note.push(format!(
+            "{n} want(s) remain in the wants list (process them: `backlog want list --project {project}`, \
+             then `backlog want next`)"
+        )),
+        Obs::Unknown(why) => {
+            wants_unknown = true;
+            wants_note.push(format!(
+                "the wants list could not be read (`backlog want list --project {project}`): {why}; \
+                 an unreadable wants list is treated as work remaining"
+            ));
+        }
+    }
+    let work_known = pending.is_some() || !held.is_empty() || !wants_note.is_empty();
     if unknown.is_empty() && !work_known {
         if let Some((t, run)) = elsewhere {
             return Outcome::Allow(format!(
@@ -200,6 +229,14 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
              flow-{session}, so this stop is allowed even though work may remain in {project}. \
              Run /flow Step 4 (`backlog driver unregister`) and report the trip."
         )),
+        Obs::Unknown(_) if wants_unknown => Outcome::Block(work_reason(
+            session,
+            project,
+            pending.as_ref(),
+            note.as_deref(),
+            &held,
+            &wants_note,
+        )),
         Obs::Unknown(why) => {
             unknown.push(format!(
                 "circuit breaker (`condukt circuit check --run flow-{session}`): {why}"
@@ -212,6 +249,7 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
             pending.as_ref(),
             note.as_deref(),
             &held,
+            &wants_note,
         )),
         Obs::Known(Circuit::Continue) => Outcome::Undetermined(unknown),
     }
@@ -223,8 +261,10 @@ fn work_reason(
     pending: Option<&Task>,
     note: Option<&str>,
     held: &[String],
+    wants: &[String],
 ) -> String {
     let mut why = Vec::new();
+    why.extend(wants.iter().cloned());
     if let Some(t) = pending {
         match note {
             Some(n) => why.push(format!(
@@ -323,6 +363,9 @@ mod tests {
         fn circuit(&mut self, _: &str) -> Obs<Circuit> {
             self.calls.push("circuit");
             self.circuit.clone().unwrap_or(Obs::Unknown("unset".into()))
+        }
+        fn wants(&mut self, _: &str) -> Obs<WantsState> {
+            Obs::Known(WantsState::None)
         }
     }
 
@@ -583,6 +626,9 @@ mod wants_tests {
             wants: Obs::Known(WantsState::None),
         };
         let o = decide_project("s", "/p", &mut f);
-        assert!(matches!(o, Outcome::Allow(ref m) if m.contains("unregister")), "got {o:?}");
+        assert!(
+            matches!(o, Outcome::Allow(ref m) if m.contains("unregister")),
+            "got {o:?}"
+        );
     }
 }

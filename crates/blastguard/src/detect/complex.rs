@@ -327,7 +327,7 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
     }
     // `cat x | . /dev/stdin`, `cat x | builtin source /dev/fd/0` (items 77, 78)
     if fed_pos.is_some_and(|p| p > 0) {
-        let words: Vec<&str> = c.argv.iter().map(|w| lit(w).unwrap_or("")).collect();
+        let words: Vec<&str> = c.argv.iter().map(|w| lit(w).unwrap_or(&w.raw)).collect();
         let lead = words
             .iter()
             .take_while(|w| wrapper_word(t, base(w)) || w.starts_with('-'))
@@ -335,7 +335,10 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
         if words
             .get(lead)
             .is_some_and(|w| matches!(base(w), "." | "source"))
-            && words.get(lead + 1).is_some_and(|a| is_stdin_path(a))
+            && words
+                .get(lead + 1..)
+                .and_then(|r| r.iter().find(|a| **a != "--"))
+                .is_some_and(|a| is_stdin_path(a))
         {
             return Some(true);
         }
@@ -744,17 +747,32 @@ fn is_stdin_path(w: &str) -> bool {
     // collapse (`/dev//stdin`, `/dev/./stdin`) and the fd number is read as a
     // number (`/dev/fd/00`). `-` is not stdin for `.` / `source` in bash or
     // zsh (item 79).
-    let parts: Vec<&str> = w
-        .trim_matches(['\'', '"'])
-        .split('/')
-        .filter(|p| !p.is_empty() && *p != ".")
-        .collect();
+    // `..` is resolved (item 82: `/proc/self/../self/fd/0`), and any process
+    // directory under /proc -- self, thread-self, a number, or a run-time
+    // word like `$$` -- counts (item 82).
+    let mut parts: Vec<&str> = Vec::new();
+    for p in w.trim_matches(['\'', '"']).split('/') {
+        match p {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p),
+        }
+    }
     let fd0 = |p: &&str| !p.is_empty() && p.chars().all(|c| c == '0');
+    let process = |p: &&str| {
+        matches!(*p, "self" | "thread-self")
+            || p.chars().all(|c| c.is_ascii_digit())
+            || p.contains('$')
+            || p.contains('`')
+    };
     w.trim_matches(['\'', '"']).starts_with('/')
         && match parts.as_slice() {
             ["dev", "stdin"] => true,
             ["dev", "fd", n] => fd0(n),
-            ["proc", "self", "fd", n] => fd0(n),
+            ["proc", pid, "fd", n] => process(pid) && fd0(n),
+            ["proc", pid, "task", tid, "fd", n] => process(pid) && process(tid) && fd0(n),
             _ => false,
         }
 }
@@ -803,7 +821,10 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             if words
                 .get(lead)
                 .is_some_and(|w| matches!(name_of(w).as_str(), "." | "source"))
-                && words.get(lead + 1).is_some_and(|a| is_stdin_path(a))
+                && words
+                    .get(lead + 1..)
+                    .and_then(|r| r.iter().find(|a| **a != "--"))
+                    .is_some_and(|a| is_stdin_path(a))
             {
                 return true;
             }

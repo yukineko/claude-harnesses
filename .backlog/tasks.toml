@@ -157,13 +157,15 @@ Update 2026-12-21 (later 26): items 79, 80 FIXED, pushed a94da367f (0.2.1861; RE
 82. (review a94d F5, p3 fail-open, pre-existing) still Allow: `cat x | . -- /dev/stdin` (bash prints HIT: `--` not skipped), `. /proc/thread-self/fd/0`, `. /proc/$$/fd/0`, `. /proc/self/../self/fd/0`.
 Update 2026-12-21 (later 27): item 82 FIXED, pushed 114c8bffb (0.2.1863; RED c927f5b6c): `--` skipped before the sourced path; is_stdin_path resolves `..` and accepts /proc/<self|thread-self|digits|run-time word>/[task/<T>/]fd/0; parsed fed path uses raw text for non-literal words. Review 114c: push.
 83. (review 114c F5, p3 over-refusal, fail-closed, no action) lexical `..` collapse refuses `/dev/fd/0/../0`, `/proc/self/cwd/../fd/0`, `/proc/1/fd/0` (foreign pid). Informational.
-84. (review 114c F6, p3, UNVERIFIED on Linux) run-time-built source paths still Allow: `. ${X}/dev/stdin`, `. /proc/self/fd/$X`, `. /dev/fd/${X}`, `. /proc/self/root/dev/stdin`.'''
+84. (review 114c F6, p3, UNVERIFIED on Linux) run-time-built source paths still Allow: `. ${X}/dev/stdin`, `. /proc/self/fd/$X`, `. /dev/fd/${X}`, `. /proc/self/root/dev/stdin`.
+Update 2026-12-21 (later 28): item 76 FIXED, pushed 30b6c63d6 (0.2.1865; RED 90a435d24): a fed command's output redirection into >(sink) is refused (span match of the ProcessSubstitution command); substitution_bodies adds a backslash-aware reading (united). Review 30b6: push.
+85. (review 30b6 F4, p3 fail-open, pre-existing; bash prints HIT) still Allow: `cat &> >(bash)` (the `&>` op as parsed is not in the list?), `cat > >(bash -c "bash")`, `(echo "echo x") > >(bash)`, unfed `echo x > >(bash)` (a determined program, so section 0 may allow it -- check the ruling first).'''
 created_at = 1797676908
-updated_at = 1797816667
+updated_at = 1797817257
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 56
+rev = 57
 
 [task.repro]
 outcome = "reproduced"

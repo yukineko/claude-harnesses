@@ -213,3 +213,18 @@ fail-closed（判定不能 → 制限側）:
    書いて main へ merge する（CLAUDE.md §8）。代償として、別 worktree で書いた want は merge されるまで走っている
    driver から見えない（人間がこれを受け入れた）。lock・fail-closed（§5）はそのまま。§6 のテスト 3・4 は
    「linked worktree の `.backlog/wants.toml` に書く／主作業ツリーへの書き込みは拒否する」に読み替える。
+
+## 9. 実装状況と残課題（2026-12-22）
+
+実装済み（push 済み）: backlog 0.3.193〜0.3.197 の `want add/list/next/specify/ready/promote [--next]/done [--decision-record]/drop`、
+fde 0.1.328〜0.1.330 の stop-gate wants probe と `/fde:loop` の wants 手順。
+
+残課題（レビューで CONFIRMED / UNVERIFIED、後回し。CLAUDE.md §0）:
+- `want done --decision-record REF` は REF が介入台帳に実在するか検証しない。untestable は自己申告（review c425 F1、p2）。
+- `want list/next --project` は受理されるが無視される（review e747 F1、p2）。
+- `want add` が壊れた store で exit 2 になることのテストが無い・非 NotFound の IO エラーのテストが無い（e747 F2）。
+- promote が repro 実行の間 wants lock を保持する（他の want 書き込みは 8 秒で exit 2）（b2c7 F4）。
+- promote の既存 tagged task 再利用経路と `promote --next` の corrupt store exit 2 にテストが無い（b2c7 F5）。
+- `parse_wants`（fde probes.rs）に直接テストが無い。`[[wants]]` のような誤ったキーが空として読まれる（4227 F5/F9、UNVERIFIED）。
+- circuit probe Unknown かつ wants Known(Remaining) は既存の UNCHECKED allow 経路に落ちる（4227、既存挙動）。
+- `cargo clippy -p fde --all-targets` が `crates/fde/src/stop_gate.rs:724` の `clippy::panic` で落ちる（既存）。

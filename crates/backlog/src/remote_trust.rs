@@ -1,0 +1,308 @@
+//! `backlog remote enroll|revoke|list` — the local trust store of
+//! docs/specs/remote-coordination.md §4.1 / R3, consulted by
+//! `backlog ask apply-signed`. No network.
+//!
+//! Files under `$HOME/.harness/remote/`:
+//! - `trusted-keys`: an `allowed_signers` file. One line per key,
+//!   `<fingerprint> namespaces="<ns>" <keytype> <base64>`. Kind separation (D1)
+//!   is the SSH namespace: an answer key is bound to [`ANSWER_NS`], a machine
+//!   key to [`MACHINE_NS`], so a machine key can never verify an answer.
+//! - `revoked-keys`: tombstones, one fingerprint per line. Absent = nothing
+//!   revoked; present but unreadable or malformed = the caller must refuse.
+//!   A revoked fingerprint can never be enrolled again.
+//!
+//! Fail-closed (CLAUDE.md §3): the `--fingerprint` is mandatory and compared
+//! with `ssh-keygen -lf` of the key file (exit status checked); the machine
+//! cannot observe how an answer key is stored (spec D2), so an answer enroll
+//! needs the human's attestation `--storage presence-required` — a
+//! self-declared, unmeasured guarantee. Both stores are replaced atomically
+//! (temp file + rename in the same directory).
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use anyhow::{anyhow, bail, Context, Result};
+use clap::{Args, Subcommand};
+
+/// Namespace an answer must be signed under (see `ask::remote_answer`).
+pub(crate) const ANSWER_NS: &str = "harness-answer-v1@yukineko";
+/// Namespace of machine keys: deliberately different from [`ANSWER_NS`].
+pub(crate) const MACHINE_NS: &str = "harness-machine-v1@yukineko";
+
+/// Arguments of `backlog remote`.
+#[derive(Args, Debug)]
+#[command(
+    about = "Manage the local trust store for signed remote answers (remote-coordination R3)"
+)]
+pub struct RemoteArgs {
+    #[command(subcommand)]
+    action: RemoteAction,
+}
+
+#[derive(Subcommand, Debug)]
+enum RemoteAction {
+    /// Trust a public key (answer keys need `--storage presence-required`)
+    Enroll {
+        /// `answer` (a human's key) or `machine`
+        #[arg(long)]
+        kind: String,
+        /// Path of the OpenSSH public key file
+        #[arg(long)]
+        key_file: PathBuf,
+        /// Expected fingerprint (`SHA256:...`), compared with `ssh-keygen -lf`
+        #[arg(long)]
+        fingerprint: String,
+        /// Human attestation that an answer key is stored presence-required
+        #[arg(long)]
+        storage: Option<String>,
+    },
+    /// Tombstone a fingerprint and drop it from the trusted keys
+    Revoke {
+        #[arg(long)]
+        fingerprint: String,
+    },
+    /// List the active trusted keys (fingerprint and kind)
+    List,
+}
+
+pub fn run(args: &RemoteArgs) -> Result<()> {
+    run_in(&remote_dir()?, &args.action).map_err(|e| anyhow!("backlog remote REFUSED: {e:#}"))
+}
+
+fn run_in(dir: &Path, action: &RemoteAction) -> Result<()> {
+    match action {
+        RemoteAction::Enroll {
+            kind,
+            key_file,
+            fingerprint,
+            storage,
+        } => enroll(dir, kind, key_file, fingerprint, storage.as_deref()),
+        RemoteAction::Revoke { fingerprint } => revoke(dir, fingerprint),
+        RemoteAction::List => list(dir),
+    }
+}
+
+pub(crate) fn remote_dir() -> Result<PathBuf> {
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(|h| PathBuf::from(h).join(".harness").join("remote"))
+        .ok_or_else(|| anyhow!("HOME is unset, so the trust store cannot be located"))
+}
+
+/// Run `ssh-keygen`, optionally feeding `stdin`. Returns the full output; the
+/// caller decides on the EXIT STATUS.
+pub(crate) fn run_ssh_keygen(
+    args: &[&std::ffi::OsStr],
+    stdin: Option<&[u8]>,
+) -> Result<std::process::Output> {
+    let mut child = Command::new("ssh-keygen")
+        .args(args)
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("ssh-keygen could not be started")?;
+    if let (Some(data), Some(mut si)) = (stdin, child.stdin.take()) {
+        si.write_all(data).context("write to ssh-keygen")?;
+    }
+    child
+        .wait_with_output()
+        .context("ssh-keygen did not finish")
+}
+
+/// `SHA256:` + 43 base64 characters (the `ssh-keygen -lf` form).
+fn valid_fingerprint(f: &str) -> bool {
+    f.strip_prefix("SHA256:").is_some_and(|b| {
+        b.len() == 43
+            && b.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
+    })
+}
+
+/// The first `SHA256:...` token of ssh-keygen's text output, if it is a
+/// well-formed fingerprint.
+pub(crate) fn fingerprint_in(text: &str) -> Option<String> {
+    text.split_whitespace()
+        .find(|t| t.starts_with("SHA256:"))
+        .filter(|t| valid_fingerprint(t))
+        .map(str::to_owned)
+}
+
+/// Read a store file. `Ok(None)` only when it is absent; any other failure
+/// (directory, permissions, non-UTF-8) is an error, never "empty".
+fn read_store(path: &Path) -> Result<Option<String>> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => Ok(Some(t)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).with_context(|| format!("{} cannot be read", path.display())),
+    }
+}
+
+/// The revoked fingerprints. Absent file = none revoked; unreadable or
+/// malformed = error (callers refuse).
+pub(crate) fn load_revoked(dir: &Path) -> Result<Vec<String>> {
+    let path = dir.join("revoked-keys");
+    let Some(text) = read_store(&path)? else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if !valid_fingerprint(line) {
+            bail!("the revocation list (revoked-keys) is malformed");
+        }
+        out.push(line.to_owned());
+    }
+    Ok(out)
+}
+
+/// Atomically replace `path` with `content` (temp file in the same directory,
+/// fsync, rename).
+fn write_atomic(path: &Path, content: &str) -> Result<()> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| anyhow!("{} has no parent directory", path.display()))?;
+    std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+    let tmp = parent.join(format!(
+        ".{}.tmp-{}",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("store"),
+        std::process::id()
+    ));
+    let res = (|| -> Result<()> {
+        let mut f =
+            std::fs::File::create(&tmp).with_context(|| format!("create {}", tmp.display()))?;
+        f.write_all(content.as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path).with_context(|| format!("replace {}", path.display()))
+    })();
+    if res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    res
+}
+
+/// `ssh-keygen -lf KEY` for a file holding exactly one key; its fingerprint.
+fn key_file_fingerprint(key_file: &Path) -> Result<String> {
+    let out = run_ssh_keygen(&["-lf".as_ref(), key_file.as_os_str()], None)?;
+    if !out.status.success() {
+        bail!(
+            "ssh-keygen -lf could not read {} as a public key",
+            key_file.display()
+        );
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut lines = text.lines().filter(|l| !l.trim().is_empty());
+    let (Some(line), None) = (lines.next(), lines.next()) else {
+        bail!("{} must hold exactly one public key", key_file.display());
+    };
+    fingerprint_in(line).ok_or_else(|| anyhow!("ssh-keygen printed no usable fingerprint"))
+}
+
+fn enroll(
+    dir: &Path,
+    kind: &str,
+    key_file: &Path,
+    fingerprint: &str,
+    storage: Option<&str>,
+) -> Result<()> {
+    let ns = match kind {
+        "answer" => ANSWER_NS,
+        "machine" => MACHINE_NS,
+        other => bail!("unknown --kind {other:?} (answer or machine)"),
+    };
+    if !valid_fingerprint(fingerprint) {
+        bail!("--fingerprint is not a SHA256:<base64> fingerprint");
+    }
+    if kind == "answer" && storage != Some("presence-required") {
+        bail!(
+            "an answer key needs the attestation --storage presence-required; its storage cannot \
+             be measured, so without it the key is not enrolled"
+        );
+    }
+    let actual = key_file_fingerprint(key_file)?;
+    if actual != fingerprint {
+        bail!("--fingerprint does not match the key file (actual {actual})");
+    }
+    let text = std::fs::read_to_string(key_file)
+        .with_context(|| format!("read {}", key_file.display()))?;
+    let mut fields = text.split_whitespace();
+    let (Some(ty), Some(b64)) = (fields.next(), fields.next()) else {
+        bail!("{} is not an OpenSSH public key line", key_file.display());
+    };
+    if ty.contains(['"', ',']) || b64.contains(['"', ',']) {
+        bail!("{} is not an OpenSSH public key line", key_file.display());
+    }
+    if load_revoked(dir)?.iter().any(|r| r == fingerprint) {
+        bail!("fingerprint {fingerprint} is revoked and cannot be enrolled again");
+    }
+    let path = dir.join("trusted-keys");
+    let mut content = read_store(&path)?.unwrap_or_default();
+    for line in content.lines() {
+        if line.split_whitespace().next() == Some(fingerprint) {
+            if line.contains(&format!("namespaces=\"{ns}\"")) {
+                println!("already enrolled: {fingerprint} ({kind})");
+                return Ok(());
+            }
+            bail!("fingerprint {fingerprint} is already enrolled as another kind");
+        }
+    }
+    if !content.is_empty() && !content.ends_with('\n') {
+        content.push('\n');
+    }
+    content.push_str(&format!("{fingerprint} namespaces=\"{ns}\" {ty} {b64}\n"));
+    write_atomic(&path, &content)?;
+    println!("enrolled: {fingerprint} ({kind})");
+    Ok(())
+}
+
+fn revoke(dir: &Path, fingerprint: &str) -> Result<()> {
+    if !valid_fingerprint(fingerprint) {
+        bail!("--fingerprint is not a SHA256:<base64> fingerprint");
+    }
+    let mut revoked = load_revoked(dir)?;
+    // Tombstone first: a crash between the two writes leaves the key revoked.
+    if !revoked.iter().any(|r| r == fingerprint) {
+        revoked.push(fingerprint.to_owned());
+        let body: String = revoked.iter().map(|r| format!("{r}\n")).collect();
+        write_atomic(&dir.join("revoked-keys"), &body)?;
+    }
+    let path = dir.join("trusted-keys");
+    if let Some(content) = read_store(&path)? {
+        let kept: String = content
+            .lines()
+            .filter(|l| l.split_whitespace().next() != Some(fingerprint))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        if kept != content {
+            write_atomic(&path, &kept)?;
+        }
+    }
+    println!("revoked: {fingerprint}");
+    Ok(())
+}
+
+fn list(dir: &Path) -> Result<()> {
+    let revoked = load_revoked(dir)?;
+    let Some(content) = read_store(&dir.join("trusted-keys"))? else {
+        return Ok(());
+    };
+    for line in content.lines().filter(|l| !l.trim().is_empty()) {
+        let fp = line.split_whitespace().next().unwrap_or_default();
+        if revoked.iter().any(|r| r == fp) {
+            continue;
+        }
+        let kind = if line.contains(&format!("namespaces=\"{ANSWER_NS}\"")) {
+            "answer"
+        } else if line.contains(&format!("namespaces=\"{MACHINE_NS}\"")) {
+            "machine"
+        } else {
+            "unknown"
+        };
+        println!("{fp} {kind}");
+    }
+    Ok(())
+}

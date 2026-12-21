@@ -498,7 +498,8 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
             // ... nor one inside a substitution of a fed command (item 75:
             // `cat x | echo ${x:-$(bash)}` does not parse).
             if let Some((_, fed)) = cmd.split_once('|') {
-                if substitution_bodies(fed)
+                // `>(…)` bodies read the fed command's output (item 85)
+                if substitution_bodies(&fed.replace(">(", "<("))
                     .iter()
                     .any(|b| text_program_reads_stdin(t, b, 1))
                 {
@@ -517,6 +518,28 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         if !fed {
             continue;
         }
+        // A process-substitution command reads the pipe as a program (item
+        // 85: `bash -c "bash"` too, via text_program_reads_stdin).
+        let reads = |d: &SimpleCommand| {
+            let words: Vec<&str> = d.argv.iter().map(|w| lit(w).unwrap_or(&w.raw)).collect();
+            text_program_reads_stdin(t, &words.join(" "), 1)
+        };
+        // Two readings, united (item 85: `cat &> >(bash)` was missed by the
+        // redirect-op reading): any process substitution inside the fed
+        // command's span -- `<(…)` inherits the pipe as stdin, `>(…)` reads
+        // the command's output -- and any inside an output redirection.
+        let in_span = |d: &SimpleCommand, a: usize, b: usize| {
+            matches!(d.context, Context::ProcessSubstitution)
+                && d.span.start >= a
+                && d.span.end <= b
+        };
+        if script
+            .commands
+            .iter()
+            .any(|d| in_span(d, c.span.start, c.span.end) && reads(d))
+        {
+            return refuse("実行内容が決まらない");
+        }
         for r in &c.redirects {
             let out = matches!(
                 r.op,
@@ -527,20 +550,27 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
                     | RedirOp::AppendOutErr
                     | RedirOp::InOut
             );
-            if !out || r.target != RedirTarget::ProcessSubstitution {
+            if !out {
                 continue;
             }
-            let sink = script.commands.iter().any(|d| {
-                matches!(d.context, Context::ProcessSubstitution)
-                    && d.span.start >= r.span.start
-                    && d.span.end <= r.span.end
-                    && {
-                        let words: Vec<&str> =
-                            d.argv.iter().map(|w| lit(w).unwrap_or(&w.raw)).collect();
-                        text_pipes_into_bare_sink(t, &format!("x|{}", words.join(" ")))
-                    }
-            });
-            if sink {
+            // `cat &> >(bash)`: the `&>` target is evaluated as a word, so no
+            // process-substitution command exists for it; read the body from
+            // the redirection's own text (item 85).
+            let raw = cmd.get(r.span.clone()).unwrap_or("").replace(">(", "<(");
+            if substitution_bodies(&raw)
+                .iter()
+                .any(|b| text_program_reads_stdin(t, b, 1))
+            {
+                return refuse("実行内容が決まらない");
+            }
+            if r.target != RedirTarget::ProcessSubstitution {
+                continue;
+            }
+            if script
+                .commands
+                .iter()
+                .any(|d| in_span(d, r.span.start, r.span.end) && reads(d))
+            {
                 return refuse("実行内容が決まらない");
             }
         }

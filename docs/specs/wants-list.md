@@ -200,6 +200,14 @@ fail-closed（判定不能 → 制限側）:
 
 1. 順序: 「p0,p1,want-list,p2にしたい」（同日、先の「issue を先」を上書き）。§3 の順序は
    **p0 issue → p1 issue → `ready` の want → p2 issue** に改める。`--stale` の可視化は残す。
+   実現方法（2026-12-22 AI 判断・D 記録。テストで測れない設計判断なので事後レビュー対象）: driver は 1 cycle の
+   先頭で `backlog next` を覗き、返る issue が **p0 / p1 なら want を promote しない**。p2 か空のときだけ
+   `backlog want promote --next` で ready の want を 1 件 issue キューへ送り、その task は p1 タグ（tier 内で最大の
+   weight）で積む。積んだ時点で p0/p1 は空なので、取り出し順は p0 → p1 → want → p2 になる（promote 後に新しく
+   積まれた p1 は want の後ろに回る。これは許容する）。順序を見るテスト（§6 test 13）は `backlog next` の結果と
+   promote の有無を組み合わせて観測する。
+3. stop-gate の wants Unknown（store が読めない）は、既存の `Outcome::Undetermined`（UNCHECKED として allow）に
+   流さず、**明示的に Block** する（§5 と同じ。判定不能は制限側）。
 2. 置き場: 「git 管理にする」。§2 の `~/.backlog/wants/<slug>.toml`（追跡外）は採らない。want store は
    **repo 内の追跡ファイル `.backlog/wants.toml`**（`tasks.toml` とは別ファイル・別型 `Want`）とし、worktree で
    書いて main へ merge する（CLAUDE.md §8）。代償として、別 worktree で書いた want は merge されるまで走っている

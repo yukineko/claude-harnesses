@@ -135,13 +135,16 @@ Lesson (same as item 49): a textual quote tracker with a deny-list of markers is
 70. (review 1912 F3, p3 fail-open, pre-existing) still Allow: `PAGER= read PAGER` (prefix assignment hides the head), `read PA"GER"` (quote inside the name), `read -r "$n"` (indirect name).
 Update 2026-12-21 (later 18): item 3 DONE, pushed 0f0092d31 (0.2.1842, tests only, 1782abcb7 by a separate author): the pipe-to-compound control and three more Allow controls for a literal program piped into a shell (`echo 'ls functions/' | bash`, `printf … | bash`, `printf 'echo hi\n' | bash`) had been red since 38c089dec (2026-12-11, bisected); docs/specs/blastguard-policy.md section 0 (b) lists "`… | bash` などシェル・インタプリタへの流し込み" as undetermined, so they were re-anchored to non-Allow (D record). Review 0f00: push. Open (p3): F6 the policy wording does not say whether a LITERAL feeder is covered (the `sh -c` item says "リテラルでない", the pipe item does not) -- a human reading would settle it; F7 the test's message / const name (HARMLESS_ALLOW_CONTROL, "must stay Allow") are stale text.
 Update 2026-12-21 (later 19): items 69, 70 FIXED, pushed 5131e02e0 (0.2.1846; RED e4ec67baf, 8d23a9986): textual_exec_var_extra skips prefix words (do/then/{/builtin/command/NAME=VAL …), matches names with quotes removed, counts a run-time `read` name, skips option arguments (last letter of a bundled flag decides) and redirections (scan continues past them). 0.2.1844 was held by review b197 (names after a redirection lost; `read -rp "$p" a` FP) and fixed in 0.2.1846 before any push. Review 5131: push. Accepted stricter side: `read "$n" <<< …`, `read -r "${arr[@]}"` are refused (indirect name).
-71. (review 5131 R1, p2 fail-open, pre-existing) a redirection containing & or | splits the piece before the read loop: `read <&3 PAGER`, `read <& 3 PAGER`, `read 2>&1 -r PAGER`, `read >|f PAGER` are Allow (bash and zsh set the name). Fix: quote_aware_pieces / plain split must not split at `<&`, `>&`, `>|`, `&>`.'''
+71. (review 5131 R1, p2 fail-open, pre-existing) a redirection containing & or | splits the piece before the read loop: `read <&3 PAGER`, `read <& 3 PAGER`, `read 2>&1 -r PAGER`, `read >|f PAGER` are Allow (bash and zsh set the name). Fix: quote_aware_pieces / plain split must not split at `<&`, `>&`, `>|`, `&>`.
+Update 2026-12-21 (later 20): item 71 FIXED, pushed f1a9aaf6b (0.2.1850; RED 653e8e51d, 698f80ea2). textual_exec_var_extra scans the pieces of both the 0.2.1846 split and a redirection-aware split (`<&` `>&` `>|` `&>` keep a word whole) and unites the hits, and skips redirection words before the command word. 0.2.1848 (redirection-aware split alone) was held by review bcf0 (an escaped `\>` before `&` swallowed a separator) and never pushed. Review f1a9: push (1040 differential probes, 0 deny->allow).
+Lesson (third time, after items 49 and 67): a refinement of a textual scan must ADD hits to the previous reading (scan both, unite), never replace it -- replacement re-opens what the old reading caught.
+72. (review f1a9 F4, p3 fail-open, pre-existing) a bare redirection operator consumes one operand WORD, so a quoted multi-word target leaves a stray word as the head: `> "a b" read PAGER` hides the read.'''
 created_at = 1797676908
-updated_at = 1797811181
+updated_at = 1797812540
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 48
+rev = 49
 
 [task.repro]
 outcome = "reproduced"

@@ -330,6 +330,11 @@ fn t2_valid_answer_is_applied_invalid_is_reported_and_quarantined() {
         "rejected answer bytes must be kept under .harness/remote/quarantine: {kept:?}"
     );
 
+    // The refused file is inspected in quarantine; remove it from the transport,
+    // because a refused answer still present keeps every sync nonzero
+    // (review d911 F1, tests/remote_r4_repeat_refusal.rs).
+    std::fs::remove_file(&bad).unwrap();
+
     // Valid: applied through R1/R2 (ask open -> answered).
     let pl = c.payload("Postgres", "n-good");
     let sg = sign(&c.keys, &c.key, &pl);

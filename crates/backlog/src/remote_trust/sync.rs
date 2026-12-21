@@ -69,7 +69,10 @@ pub(crate) fn run(transport: &Path) -> Result<()> {
     for p in json_files(&outbox)? {
         let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
         if !open_ids.iter().any(|i| i.as_str() == stem) {
-            let _ = std::fs::remove_file(&p);
+            if let Err(e) = std::fs::remove_file(&p) {
+                eprintln!("stale outbox entry {stem} could not be removed: {e}");
+                problems.push(format!("stale outbox entry {stem} stays: {e}"));
+            }
         }
     }
 
@@ -220,10 +223,18 @@ fn collect_open_asks(machine: &str) -> Result<OpenAsks> {
 fn publish_one(dir: &Path, name: &std::ffi::OsStr, bytes: &[u8]) -> Result<()> {
     std::fs::create_dir_all(dir).with_context(|| format!("cannot create {}", dir.display()))?;
     let dest = dir.join(name);
-    if std::fs::read(&dest).is_ok_and(|b| b == bytes) {
-        return Ok(());
+    if !std::fs::read(&dest).is_ok_and(|b| b == bytes) {
+        write_bytes_atomic(&dest, bytes)?;
     }
-    write_bytes_atomic(&dest, bytes)
+    // The rename is only durable once the directory entry is flushed; until
+    // then the outbox entry must stay, so a failure here keeps it.
+    sync_dir(dir)
+}
+
+fn sync_dir(dir: &Path) -> Result<()> {
+    std::fs::File::open(dir)
+        .and_then(|d| d.sync_all())
+        .with_context(|| format!("fsync directory {}", dir.display()))
 }
 
 fn write_atomic(path: &Path, value: &serde_json::Value) -> Result<()> {
@@ -302,13 +313,12 @@ fn fetch(answers: &Path, remote: &Path) -> Result<Vec<String>> {
             Err(e) => {
                 eprintln!("rejected {name}: {e:#}");
                 let quarantine = remote.join("quarantine");
-                if quarantine.join(&kept_name).is_file() {
-                    // Retried and refused again: reported on every sync, but
-                    // the first refusal already made that sync fail.
-                    continue;
-                }
-                if let Err(qe) = keep(&quarantine, &kept_name, &bytes) {
-                    eprintln!("quarantine of {name} failed: {qe:#}");
+                // Counted on every sync while the file is still in the
+                // transport; the quarantine copy is written only once.
+                if !quarantine.join(&kept_name).is_file() {
+                    if let Err(qe) = keep(&quarantine, &kept_name, &bytes) {
+                        eprintln!("quarantine of {name} failed: {qe:#}");
+                    }
                 }
                 rejected.push(name);
             }

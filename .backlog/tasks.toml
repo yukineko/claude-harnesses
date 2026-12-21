@@ -143,13 +143,15 @@ Update 2026-12-21 (later 21): item 48 FIXED, pushed 8449622e8 (0.2.1852; RED 231
 73. (review 8449 F5, p3 stale pin) backlog_20261114_pipe_to_compound_keyword_argument_fp control_benign_compound_readers_stay_allow: `echo 'ls' | { if true; then echo; fi; bash; }` is Deny (red at f1a9aaf6b and 8449622e8) -- a literal program piped into a shell, policy section 0 (b), same class as item 3; re-anchor by a separate author.
 74. (review 8449 F2/F3, p3 FP) refused since 0.2.1852: `cat x | echo $(command -v bash)` (also `dirname $(command -v bash)`, `bash -c 'if command -v bash; …'`) and `cat x | echo '$(bash)'` (substitution_bodies ignores single quotes).
 75. (review 8449 F4, p3 fail-open, pre-existing) bash reads the pipe but still Allow: `echo ${x:-$(bash)}`, `echo $(x=1 bash)`, `cat <(bash)`, `echo $(echo ")" ; bash)`, `bash -c 'case x in x) bash;; esac'`, `x=1 bash` in a -c program.
-Update 2026-12-21 (later 22): items 73, 40 (and item 3's F7) DONE, pushed 62b7c127f (0.2.1853, tests only, 9a9b0de2c by a separate author): the `echo 'ls' | { if true; then echo; fi; bash; }` control moved to a policy-0(b) deny test; Allow-era names/messages/helpers in the 729a2628e files and the nested_bang_time const reworded to match their Deny assertions. Review 62b7: push.'''
+Update 2026-12-21 (later 22): items 73, 40 (and item 3's F7) DONE, pushed 62b7c127f (0.2.1853, tests only, 9a9b0de2c by a separate author): the `echo 'ls' | { if true; then echo; fi; bash; }` control moved to a policy-0(b) deny test; Allow-era names/messages/helpers in the 729a2628e files and the nested_bang_time const reworded to match their Deny assertions. Review 62b7: push.
+Update 2026-12-21 (later 23): item 75 FIXED, pushed df6bcaacf (0.2.1855; RED 07fcac0dc): substitution_bodies takes `<(…)` and matches parens both ignoring and honouring quotes (united); text_program_reads_stdin skips NAME=VALUE words and also reads after each case-arm `pattern)`; an unparseable line is refused when a substitution after its first `|` reads stdin. Review df6b: push (93 differential probes, 0 deny->allow, 0 common FPs).
+76. (review df6b F3, p3 fail-open, pre-existing) bash reads the pipe but Allow: `echo x | echo $(echo \) ; bash)` (escaped paren ends the body early), `echo x | cat > >(bash)` (output process substitution is a sink of the fed command's output -- arguably not "the pipe" but a program fed by text the command writes).'''
 created_at = 1797676908
-updated_at = 1797813603
+updated_at = 1797814293
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 51
+rev = 52
 
 [task.repro]
 outcome = "reproduced"

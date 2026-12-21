@@ -151,6 +151,8 @@ Follow-up 2026-11-30: 「危険な穴が見つかりつづけるなら範囲ま�
 
 Follow-up 2026-11-30: 「どうせテクニカルなことをやっている」 — commands using such tricky constructs are niche/technical anyway, so range-Deny them without waiting for another hole and without FP worry: su/sudo/doas, env -S/--split-string, zsh-only syntax (=word, glob qualifiers, >!, etc.). Python stdin keeps the Python analyzer (explicit earlier FP ruling) unless the user says otherwise.
 
+注記（追記、削除ではない）: env -S/--split-string は 2026-12-22 のユーザー裁定（backlog 4c9b5b32 item 55）で中身判定（policy §0 優先）。この range-Deny は env -S については失効（上の 2026-11-30 の 2 行のうち env -S の部分）。
+
 Follow-up 2026-11-30: 「parser実施は維持し、その上での判定でいい」 — detection must come from the real parser (brush AST/tokens), then judged by rows; parser-based detection of zsh qualifiers / >! is fine (not a heuristic).
 
 ### blastguard-decision-log-review

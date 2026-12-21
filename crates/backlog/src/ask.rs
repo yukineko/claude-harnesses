@@ -330,10 +330,20 @@ pub(crate) fn dispatch(action: AskAction, identity: Result<String>) -> Result<()
         AskAction::ApplySigned { answer_file } => {
             // Signed input is verified against the machine-wide ask store;
             // the project identity plays no part in it.
-            let asks = base_dir("backlog").join("asks");
-            remote_answer::apply_signed(&asks, &answer_file, write_atomic)
+            apply_signed_file(&answer_file)
         }
     }
+}
+
+/// The machine-wide ask store root (one subdirectory per project slug).
+pub(crate) fn machine_asks_dir() -> PathBuf {
+    base_dir("backlog").join("asks")
+}
+
+/// Verify and apply one signed answer file: the same in-process path as
+/// `ask apply-signed` (also used by `remote sync`, R4).
+pub(crate) fn apply_signed_file(answer_file: &Path) -> Result<()> {
+    remote_answer::apply_signed(&machine_asks_dir(), answer_file, write_atomic)
 }
 
 fn park(

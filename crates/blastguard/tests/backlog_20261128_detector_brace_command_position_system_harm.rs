@@ -111,7 +111,7 @@ fn control_spelled_and_argument_braces_are_deny() {
 }
 
 #[test]
-fn control_harmless_command_position_brace_is_not_deny() {
+fn control_harmless_command_position_brace_is_deny() {
     let fx = Fx::new();
     // user ruling 2026-12-20 (feeder / command-position brace stays Deny)
     assert_eq!(verdict(&fx, "{echo,hi}"), "deny");

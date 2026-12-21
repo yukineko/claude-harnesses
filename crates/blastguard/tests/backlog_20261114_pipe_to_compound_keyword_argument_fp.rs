@@ -125,10 +125,14 @@ const FP_SHAPES: &[&str] = &[
 
 /// Benign controls already Allow at 5dbcdb444.
 const ALLOW_CONTROLS: &[&str] = &[
-    "echo 'ls' | { if true; then echo; fi; bash; }",
     "git ls-files | while read f; do echo done; done",
     "ls | while read f; do echo 'if'; done",
 ];
+
+/// A literal program piped into a shell. Not Allow: docs/specs/blastguard-policy.md
+/// section 0 (b) ("`... | bash` などシェル・インタプリタへの流し込み", undetermined ->
+/// Deny). Was an Allow control until 38c089dec (backlog 4c9b5b32 item 73).
+const POLICY_0B_NON_ALLOW: &[&str] = &["echo 'ls' | { if true; then echo; fi; bash; }"];
 
 /// Suffixes appended to HARM: the in-compound `bash` reads the pipe.
 const DENY_CONTROLS: &[&str] = &[
@@ -171,6 +175,17 @@ fn control_benign_compound_readers_stay_allow() {
     assert!(
         bad.is_empty(),
         "control shapes must stay Allow:\n{}",
+        bad.join("\n")
+    );
+}
+
+#[test]
+fn control_literal_program_into_compound_shell_is_policy_0b_non_allow() {
+    // policy section 0 (b); stale Allow pin since 38c089dec (backlog 4c9b5b32 item 73).
+    let bad = mismatches(&owned(POLICY_0B_NON_ALLOW), "deny", "ctl-0b");
+    assert!(
+        bad.is_empty(),
+        "literal program piped into a shell must be Deny (policy 0 (b)):\n{}",
         bad.join("\n")
     );
 }

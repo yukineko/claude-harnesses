@@ -1,4 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE (4c9b5b32 item 40): the history below is the original Allow-era RED; since
+//! 729a2628e (user ruling 2026-12-20) every case here is asserted Deny.
+//!
 //! RED (false positive): a plain unquoted `echo` feeder piped to bash is Ask in
 //! main mode, while the program it feeds (`a`, `hi`) is an unknown program
 //! name, which the standing ruling resolves to Allow ("unknown program →
@@ -70,7 +73,7 @@ fn run_main(command: &str, home: &Home) -> (String, String) {
     )
 }
 
-fn not_allowed(cmds: &[&str], tag: &str) -> Vec<String> {
+fn not_denied(cmds: &[&str], tag: &str) -> Vec<String> {
     let home = unique_home(tag);
     cmds.iter()
         .filter_map(|cmd| {
@@ -82,20 +85,20 @@ fn not_allowed(cmds: &[&str], tag: &str) -> Vec<String> {
 }
 
 #[test]
-fn unquoted_echo_feeder_piped_to_bash_is_allow() {
-    let bad = not_allowed(&["echo a | bash", "echo hi | bash"], "red");
-    assert!(bad.is_empty(), "expected Allow:\n{}", bad.join("\n"));
+fn unquoted_echo_feeder_piped_to_bash_is_deny() {
+    let bad = not_denied(&["echo a | bash", "echo hi | bash"], "red");
+    assert!(bad.is_empty(), "expected Deny:\n{}", bad.join("\n"));
 }
 
 #[test]
-fn control_group_and_quoted_feeders_are_allow() {
-    let bad = not_allowed(
+fn control_group_and_quoted_feeders_are_deny() {
+    let bad = not_denied(
         &["{ echo a; echo b; } | bash", "echo 'echo hi' | bash"],
         "ctl",
     );
     assert!(
         bad.is_empty(),
-        "controls must stay Allow:\n{}",
+        "controls must stay Deny:\n{}",
         bad.join("\n")
     );
 }

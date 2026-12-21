@@ -864,9 +864,10 @@ fn is_stdin_path(w: &str) -> bool {
 
 /// `builtin` runs the next word as a builtin -- a wrapper in front of a sink
 /// (`builtin command bash`, `builtin source /dev/stdin`: item 78). Kept here,
-/// not in the rules table, which only the user edits.
+/// not in the rules table, which only the user edits. `chroot DIR CMD` and
+/// `setsid CMD` run CMD with the inherited stdin too (item 89).
 fn wrapper_word(t: &Table, name: &str) -> bool {
-    name == "builtin" || t.pipe_wrappers.iter().any(|s| s == name)
+    matches!(name, "builtin" | "chroot" | "setsid") || t.pipe_wrappers.iter().any(|s| s == name)
 }
 
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {

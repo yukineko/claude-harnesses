@@ -205,3 +205,10 @@ marketplace は brace 深さで entry を特定、Cargo.lock は `[[package]]` b
 実行するとその branch に merge する（main tree の強制なし、e64e F2）、commit 失敗分岐と想定外エラー exit のテスト欠如
 （e64e F3）、実 hook 下での動作は未確認（e64e F5）、diff3 base の解釈・重複 plugins キー・BOM のテスト欠如（1f1a F5/F8）。
 未着手: T5、および integrate-branch を merge 手順（skill / 運用）へ組み込むこと。
+
+追記（2026-12-22、T5 push 済み・fde 0.1.337 rollout 済み）: U2 は実測で確定した（並行 `fde intake` が同一 target で
+全員 exit 0 → 登録の重複・上書き。RED c4acf30d1）。修正 ecd604d28: target の state dir の `intake.lock` に flock を取り、
+登録確認→claim→登録を 1 単位にした。負けた側は exit 1「already registered; nothing was claimed」、ロック判定不能は exit 2。
+レビュー 847f で 80 ラウンド・N=8 の stress も通過。残課題（deferred）: claim 後・登録前に SIGKILL された場合の
+claim 漏れ（既存挙動とみられる・未テスト、847f F5）、`TargetLock::drop` が空の state dir を消すことによる他 writer の
+ENOENT 窓（未確認、847f F6）。

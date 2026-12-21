@@ -701,6 +701,19 @@ fn text_program_reads_stdin(t: &Table, prog: &str, depth: usize) -> bool {
                 return false;
             };
             let name = head.rsplit('/').next().unwrap_or(head);
+            // `command -v NAME` / `command -V NAME` (also bundled `-pv`) only
+            // looks NAME up and runs nothing (item 74); `command NAME` and
+            // `command -p NAME` do run it.
+            if name == "command"
+                && words.get(1).is_some_and(|o| {
+                    o.len() > 1
+                        && o.starts_with('-')
+                        && o[1..].chars().all(|c| matches!(c, 'p' | 'v' | 'V'))
+                        && o.contains(['v', 'V'])
+                })
+            {
+                return false;
+            }
             if let Some(inner) = shell_c_program(name, words[1..].iter().copied()) {
                 return text_program_reads_stdin(t, inner, depth + 1);
             }

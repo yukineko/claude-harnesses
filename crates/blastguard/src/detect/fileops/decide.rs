@@ -354,6 +354,14 @@ fn truncate_stage(rest: &[&str], ctx: &Ctx<'_>) -> Stage {
         if let Some(d) = protected_glob_deny("truncate operand", op) {
             return Stage::tagged(class::PROTECTED_GLOB_DENY, class::PROTECTED_GLOB_ASK, d);
         }
+        // A final-component glob that may expand onto a Q3/Q4 deny-target row
+        // (`{W}/*gitconfig` under `shopt -s dotglob` reaches `**/.gitconfig`) is
+        // refused like the `>` / `tee` form: truncating it empties that file.
+        // Without this the generic shape Deny below was dropped by the mission
+        // filter and the glob operand was Allow (backlog 4c9b5b32 item 6).
+        if let Some(d) = crate::detect::ast::redirect_glob_deny_target(op, false, ctx.scope) {
+            return Stage::tagged(class::PROTECTED_GLOB_DENY, class::PROTECTED_GLOB_ASK, d);
+        }
         if let Some(d) = home_asset_deny(ctx, "truncate", op) {
             return Stage::tagged(class::HOME_ASSET_DENY, class::HOME_ASSET_ASK, d);
         }

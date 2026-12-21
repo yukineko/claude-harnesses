@@ -165,6 +165,7 @@ backlog next --claim --project "$PWD"
 ```
 
 - pending のピックは常にこの `backlog next --claim` で行う（`backlog list` でピックしない）。
+- wants list（docs/specs/wants-list.md §3 / §8。順序は p0 → p1 → ready の want → p2）: `backlog next --claim` の**直前**に毎サイクル `backlog want promote --next --project "$PWD"` を実行する。exit 2（判定不能）ならそのサイクルを止めて報告し、盲目的に claim しない。promote が通った want は `want:<ID>` タグ付きの task になり、そのまま claim される。
 - mirror が無効な project では sync は何もしない。失敗は停止理由ではない。
 - 空なら Step 4 へ。`backlog next` の予期しないエラーは「空」と読まない。報告して次のサイクルで取り直す。
 
@@ -175,6 +176,15 @@ exit 0 は予算内、exit 1 は予算超過、exit 2 は判定不能で、予�
 ```bash
 budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予算超過 / exit 2 = 判定不能
 ```
+
+### 3-1a. wants の消化
+
+issue キューに claim できるものが無く、`backlog want list --project "$PWD"` に captured / specified の want があるときは、最古の 1 件を次の順で進める（1 サイクル 1 件）。
+
+1. done criteria を下書きして `backlog want specify <ID> --criteria FILE`。
+2. **別の** agent（実装者ではない）に RED テストを書かせ、HEAD で FAIL することを観測してから `backlog want ready <ID> --repro-test CMD`。次のサイクルの `want promote --next` が task にする。
+3. テストが書けない要望: 可逆なら `backlog want specify <ID> --untestable <理由>` で根拠を残し、実施し、`interventions record --kind D` で「測れないので判断で決めた」と記録する。不可逆（delete / production / payment / external send / customer submission）または可逆性が判定不能なら `AskUserQuestion` で人間に返す。
+   - **仕様の欠け**: `backlog want done` は queued からしか通らず、untestable な want は promote（repro 門）を通らないので queued にならない。現状この want は done に到達できない。経路を発明せず、D 記録を残して want を残置し、最終報告に「spec gap: untestable want に done への遷移が無い」と書く。
 
 ### 3-1b. compass の補充（D-4 / D-5）
 
@@ -238,6 +248,7 @@ fde intake done [TARGET]
 
 - 課題の tag が `hyp:<ID>` なら、`hypothesis await-measurement <ID> --run <spec id>` が呼ばれ、その仮説は「出荷済み・未計測」になる。計測は後で `hypothesis measure <ID>` が行う。
 - tag が `compass` なら、`compass suggest-verdict` の提案を使って `compass outcome` が記録される。
+- tag が `want:<ID>` なら、閉じた直後に `backlog want done <ID>` を実行する（wants list の done は queued からのみ。docs/specs/wants-list.md §3）。`backlog fail` にした課題の want は done にせず、そのまま残して理由を最終報告に記録する。
 - 書き込み先を判定できないとき（tags が読めない・`hyp:` の ID が空・実行ファイルや charter が見つからない）は、閉じる前に `fde intake done` が exit 2 で止まる。
 - 閉じた後で書き戻しだけが失敗したときも `fde intake done` が exit 2 になる。課題は既に done 済みなので、`backlog fail` や再 claim をせず、stderr に出た手動コマンドをそのまま実行して補う。
 

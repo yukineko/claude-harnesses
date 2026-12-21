@@ -176,13 +176,16 @@ Update 2026-12-21 (later 33): item 84 FIXED, pushed 7bd2f1264 (0.2.1877; RED a15
 Update 2026-12-21 (later 34): item 93 FIXED, pushed 93f40078f (0.2.1879; RED 1279bb5a2): a run-time source path holding `$(` is also read with each `$(...)` collapsed to one run-time part (united). Review 93f4: push.
 94. (review 93f4 F5, p3 over-refusal, fail-closed) `cat x | . "$(echo a/b)"`, `. $(echo a)$(echo /dev/stdin)` are refused (a whole-substitution sourced path is undetermined).
 95. (review 93f4 F6, p3 UNVERIFIED) the `$(...)` collapse balances parens without quotes; only additive, so a miscount can miss a new deny, not lose an old one.
-Status after this session segment: every fail-open item found by the reviews of 2026-12-21 is fixed and pushed. Left in 4c9b5b32: items needing a human call (1, 50), item 6 (ruling-consistent RED for dotglob pins), the second half of item 55, env_exec_vars_followup (known red), p3 over-refusals (fail-closed) 36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, and the remote/run-time-$0 residues of 89 (`$(ssh host bash)`, `$(env sh -c 'exec "$0"' bash)`).'''
+Status after this session segment: every fail-open item found by the reviews of 2026-12-21 is fixed and pushed. Left in 4c9b5b32: items needing a human call (1, 50), item 6 (ruling-consistent RED for dotglob pins), the second half of item 55, env_exec_vars_followup (known red), p3 over-refusals (fail-closed) 36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, and the remote/run-time-$0 residues of 89 (`$(ssh host bash)`, `$(env sh -c 'exec "$0"' bash)`).
+Update 2026-12-21 (later 35): item 1 DONE, pushed 1f4ce0573 (blastguard 0.2.1881). User rulings (AskUserQuestion): 「旧ファイルを削除 (推奨)」, then, after check-test-weakening blocked the deletion as "stricter than ackable" (verbatim: "deleted macro-template test file whose generated test names cannot be enumerated; removed generated tests cannot be ruled out"), 「gate に ack 経路を追加 (推奨)」. Gate 2417755bb (RED 122409802): ack kind `macro-file-unenumerable` for exactly one deleted non-enumerable macro file. Deletion 175b14891 with the ack line. Review 8284 F4 found the deletion dropped 64 still-valid rows; ported macro-free by a separate author in 3397c2cef (glob_and_config_ported_pins_20261221.rs, mutation-checked). Review 1f4c: every old row ported with the same expectation or superseded by ruling 2026-12-10/11; push.
+Note: the canon file header's "NOT pinned (open detector issues)" (`{W}/.githooks/pre-*` globs, `tee -a {P}/hooks/hooks.json`) is stale: both pass at today's main (item 2 of this task may be resolved; verify).
+Item 50 remainder: user ruling 「3 つとも Deny (推奨)」 -- plain `cd` then `rm .claude/settings.json` (main/other tree; own-worktree .claude/settings*.json stays Allow per ruling 2026-12-10), `rm .githooks/pre-commit`, `rm ~/.ssh/...` must be Deny. Next.'''
 created_at = 1797676908
-updated_at = 1797821240
+updated_at = 1797858982
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 63
+rev = 64
 
 [task.repro]
 outcome = "reproduced"

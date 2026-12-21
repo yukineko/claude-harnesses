@@ -247,6 +247,55 @@ pub(crate) fn claim_rechecked(
     Ok(claimed)
 }
 
+/// Plain `next` (no `--claim`, a pure read) with the ask store applied exactly
+/// as [`claim_rechecked`] applies it, but WITHOUT consuming anything: tasks
+/// with an open ask are skipped, answered-unconsumed asks are tried first, and
+/// an unreadable ask store refuses (`Err`) rather than reading as "no asks".
+pub(crate) fn next_read(
+    tasks_path: &Path,
+    tag: Option<&str>,
+    project: Option<&str>,
+    identity: &str,
+    leased: &HashSet<String>,
+    store_root: Option<&Path>,
+    only: Option<&str>,
+) -> Result<Option<Task>> {
+    let plan = load_plan(identity).map_err(|e| {
+        anyhow!(
+            "backlog next REFUSED (this is NOT \"no pending tasks\"): the ask store could not \
+             be read, so which tasks await a human is undetermined: {e:#}"
+        )
+    })?;
+    let mut base = leased.clone();
+    base.extend(plan.open.iter().cloned());
+    // Everything except `only` is excluded. An answered ask whose task is not
+    // in this store simply yields no candidate (a load failure still errs).
+    let pick = |only: &str| -> Result<Option<Task>> {
+        let mut ex = base.clone();
+        ex.extend(
+            store::load(tasks_path)?
+                .into_iter()
+                .filter(|t| t.id != only)
+                .map(|t| t.id),
+        );
+        claim_recheck::next_unfixed(tasks_path, tag, project, &ex, store_root)
+    };
+    if let Some(id) = only {
+        if plan.open.contains(id) {
+            return Ok(None);
+        }
+        // Unknown `--id` keeps the old refusal (all_ids_except errs).
+        claim_recheck::all_ids_except(tasks_path, id)?;
+        return pick(id);
+    }
+    for id in &plan.answered {
+        if let Some(t) = pick(id)? {
+            return Ok(Some(t));
+        }
+    }
+    claim_recheck::next_unfixed(tasks_path, tag, project, &base, store_root)
+}
+
 pub(crate) fn dispatch(action: AskAction, identity: Result<String>) -> Result<()> {
     match action {
         AskAction::Park {

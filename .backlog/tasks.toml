@@ -165,13 +165,15 @@ Update 2026-12-21 (later 29): item 85 FIXED, pushed cbcb39774 (0.2.1867; RED e47
 87. (review cbcb F6, p3 fail-open, pre-existing) still Allow: `cat f | cat > >(xargs bash)`, `echo x | cat > >(exec bash -c bash)`.
 Update 2026-12-21 (later 30): item 87 FIXED, pushed 805278148 (0.2.1869; RED c8b1e74f6): behind a wrapper word, a shell -c at any later word is read (`exec|env|nice|timeout … sh -c sh`). `> >(xargs bash)` dropped (no HIT: xargs passes data as arguments). Review 8052: push.
 88. (review 8052 F2, p3 over-refusal, fail-closed) `echo x | echo $(env echo bash -c bash)` is refused (any-later-word scan behind a wrapper).
-89. (review 8052 F3, p3 fail-open, pre-existing) still Allow: `echo x | echo $(chroot / bash -c bash)`, `$(ssh host bash)` (remote), `$(env sh -c 'exec "$0"' bash)`, setsid.'''
+89. (review 8052 F3, p3 fail-open, pre-existing) still Allow: `echo x | echo $(chroot / bash -c bash)`, `$(ssh host bash)` (remote), `$(env sh -c 'exec "$0"' bash)`, setsid.
+Update 2026-12-21 (later 31): item 89 FIXED (chroot/setsid part), pushed deededfba (0.2.1871; RED d17fbd53e, argued from documented semantics, not run): `chroot` and `setsid` are wrapper words. `$(ssh host bash)` (remote) and `$(env sh -c 'exec "$0"' bash)` (run-time $0) are left. Review deed: push.
+90. (review deed F3, p3 fail-open, pre-existing) `cat f | chroot /srv/bash bash` is Allow: the skip loop stops at the directory word named like a sink.'''
 created_at = 1797676908
-updated_at = 1797818642
+updated_at = 1797819200
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 59
+rev = 60
 
 [task.repro]
 outcome = "reproduced"

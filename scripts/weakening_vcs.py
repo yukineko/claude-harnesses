@@ -20,6 +20,7 @@ KIND_IGNORE_ADDED = "ignore-added"
 KIND_SHOULD_PANIC_ADDED = "should-panic-added"
 KIND_ASSERTION_CHANGED = "assertion-changed"
 KIND_MACRO_FILE_REPLACED = "macro-file-replaced"
+KIND_MACRO_FILE_UNENUMERABLE = "macro-file-unenumerable"
 
 ALL_KINDS = (
     KIND_ASSERTION_CHANGED,
@@ -28,6 +29,7 @@ ALL_KINDS = (
     KIND_IGNORE_ADDED,
     KIND_SHOULD_PANIC_ADDED,
     KIND_MACRO_FILE_REPLACED,
+    KIND_MACRO_FILE_UNENUMERABLE,
 )
 
 # The separator must be a dash FENCED BY WHITESPACE, and the id is matched

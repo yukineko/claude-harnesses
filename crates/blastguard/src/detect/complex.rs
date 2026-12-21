@@ -860,18 +860,17 @@ fn is_stdin_path(w: &str) -> bool {
             p => parts.push(p),
         }
     }
-    let fd0 = |p: &&str| !p.is_empty() && p.chars().all(|c| c == '0');
-    let process = |p: &&str| {
-        matches!(*p, "self" | "thread-self")
-            || p.chars().all(|c| c.is_ascii_digit())
-            || p.contains('$')
-            || p.contains('`')
-    };
     // A run-time part (`${X}/dev/stdin`, `/dev/fd/$N`, `"$D/stdin"`, `$P`)
     // may make the path stdin (item 84; section 3: undetermined resolves to
     // the restrictive side) unless a literal segment rules it out
     // (`$HOME/.env`, `./lib/$NAME.sh`).
     let runtime = |p: &str| p.contains('$') || p.contains('`');
+    // The literal reading below is united with the run-time one, and a `..`
+    // segment can cancel any literal segment (`/usr/$X/../../dev/stdin`:
+    // review 7689 F1), so it is not a ruling-out.
+    if runtime(w) && (literal_stdin_path(w, &parts) || w.split('/').any(|p| p == "..")) {
+        return true;
+    }
     if runtime(w) {
         return w.replace(['\'', '"'], "").split('/').all(|p| {
             runtime(p)
@@ -891,8 +890,20 @@ fn is_stdin_path(w: &str) -> bool {
                 || p.chars().all(|c| c.is_ascii_digit())
         });
     }
+    literal_stdin_path(w, &parts)
+}
+
+/// The literal reading of [`is_stdin_path`] over the normalised segments.
+fn literal_stdin_path(w: &str, parts: &[&str]) -> bool {
+    let fd0 = |p: &&str| !p.is_empty() && p.chars().all(|c| c == '0');
+    let process = |p: &&str| {
+        matches!(*p, "self" | "thread-self")
+            || p.chars().all(|c| c.is_ascii_digit())
+            || p.contains('$')
+            || p.contains('`')
+    };
     // `/proc/self/root/dev/stdin`: /proc/<P>/root is `/` (item 84)
-    let mut rest = parts.as_slice();
+    let mut rest = parts;
     while let ["proc", pid, "root", tail @ ..] = rest {
         if !process(pid) {
             break;

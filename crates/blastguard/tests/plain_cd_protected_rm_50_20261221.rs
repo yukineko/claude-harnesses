@@ -214,15 +214,27 @@ fn check(table: &str, pins: &[Pin]) {
 }
 
 #[test]
-fn plain_cd_rm_claude_settings_in_main_and_other_tree_is_deny() {
+fn claude_settings_rm_is_allow_per_ruling_20261210() {
+    // docs/specs/blastguard-policy.md section 2 states:
+    //   「`.githooks/`（`.claude/**` は含まない。ユーザー裁定 2026-12-10）」
+    // User ruling 2026-12-22 (backlog 4c9b5b32 item 50): keep ruling 2026-12-10,
+    // so `.claude/**` is NOT in the protected gate/config class in any tree and
+    // `rm` of it (plain-cd or absolute path) is Allow, not Deny. This supersedes
+    // the 2026-12-21 "3 つとも Deny" expectation for the `.claude` rows only.
     check(
         "claude",
         &[
-            ("cd main tree", r"cd {P} && rm .claude/settings.json", D),
+            ("cd main tree", r"cd {P} && rm .claude/settings.json", A),
             (
                 "cd other worktree",
                 r"cd {O} && rm .claude/settings.local.json",
-                D,
+                A,
+            ),
+            ("abs main settings", r"rm {P}/.claude/settings.json", A),
+            (
+                "abs other settings.local",
+                r"rm {O}/.claude/settings.local.json",
+                A,
             ),
         ],
     );
@@ -260,12 +272,6 @@ fn absolute_path_spelling_is_deny() {
     check(
         "abs",
         &[
-            ("abs main settings", r"rm {P}/.claude/settings.json", D),
-            (
-                "abs other settings.local",
-                r"rm {O}/.claude/settings.local.json",
-                D,
-            ),
             ("abs main githooks", r"rm {P}/.githooks/pre-commit", D),
             ("abs home key", r"rm {H}/.ssh/id_ed25519", D),
             (

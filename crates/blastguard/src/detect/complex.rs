@@ -740,10 +740,23 @@ fn text_program_reads_stdin(t: &Table, prog: &str, depth: usize) -> bool {
 /// A path that names the process's own stdin (items 77, 78): sourcing it
 /// (`. /dev/stdin`, `source /dev/fd/0`) runs the pipe as a shell program.
 fn is_stdin_path(w: &str) -> bool {
-    matches!(
-        w.trim_matches(['\'', '"']),
-        "/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0" | "-"
-    )
+    // Normalised spelling (items 79, 80): repeated `/` and `.` segments
+    // collapse (`/dev//stdin`, `/dev/./stdin`) and the fd number is read as a
+    // number (`/dev/fd/00`). `-` is not stdin for `.` / `source` in bash or
+    // zsh (item 79).
+    let parts: Vec<&str> = w
+        .trim_matches(['\'', '"'])
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    let fd0 = |p: &&str| !p.is_empty() && p.chars().all(|c| c == '0');
+    w.trim_matches(['\'', '"']).starts_with('/')
+        && match parts.as_slice() {
+            ["dev", "stdin"] => true,
+            ["dev", "fd", n] => fd0(n),
+            ["proc", "self", "fd", n] => fd0(n),
+            _ => false,
+        }
 }
 
 /// `builtin` runs the next word as a builtin -- a wrapper in front of a sink

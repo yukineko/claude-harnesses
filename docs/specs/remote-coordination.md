@@ -1,0 +1,220 @@
+# remote-coordination — リモート MCP による Ask 中継とマシン間連携
+
+- 状態: 設計（コードなし）。2026-12-22 ユーザー目標への応答。`docs/goals/remote-coordination-20261222.md`（逐語の目標と AskUserQuestion の裁定）が一次資料。
+  順序は「fde の多重化 → やりたいことリスト → MCP での外部連携」の 3 番目（前 2 つは実装済み: `docs/specs/fde-multiplex.md` §11、`docs/specs/wants-list.md` §9）。
+- この文書の「事実」は下の引用で観測したものだけ。観測していない部分は §10 に「未測定」と書く。
+- 用語: **ask** = `~/.backlog/asks/<slug>/<ask-id>.json` の 1 件（fde-multiplex §4.1）。**マシン** = 1 台の PC / VPS 上の harness 実行環境。
+  **人間** = 操作者 1 人（ユーザー裁定）。**relay** = 自分の VPS 上の MCP サーバ。
+
+## 1. 目標
+
+ユーザー目標（2026-12-22・逐語。`docs/goals/remote-coordination-20261222.md`）:
+
+- 「外部にmcpサーバを設置し、他のserverでの作業とかを同期したり連携したり許諾したりすることは可能だろうか」
+- 「gateは止まってもいい、Askは処理したい、なにより止まらないことが大事。」
+- 「操作する人間は一人であることを前提にする、認証は個人とし、個人の範囲で複数のマシンで処理をすすめられるようにしたい、それはpunlic ipごしでもやりたい」
+
+裁定（同ファイル、AskUserQuestion）: relay は**自分の VPS**／鍵は**マシンごとの鍵を 1 人に束ねる**／リモートで答えてよい Ask は**すべて**。
+
+「止まらない」の操作的定義（テストで観測できる形）:
+
+1. マシン A の ask に答えるために人間が A の前にいる必要がない。**任意のマシン／端末**から答えられ、A は答えを受けて再開できる。
+2. relay が落ちている・到達できない・遅い間も、**各マシンのローカル動作は 1 サイクルも遅れない**（fde-multiplex §1 の定義をそのまま保つ）。
+3. 到達できないときに失うのは「リモートから答えられること」だけ。ローカルで答える経路（`AskUserQuestion` / `[mux-ask]` hook）は常に残る。
+
+## 2. 範囲外（やらないこと。後で足すなら別の裁定）
+
+- **gate の判定をマシンの外へ出さない。** relay は ask・answer・キューの鏡・状態を**運ぶ**だけ。push grant を出すこと、block されている gate を allow に
+  変えること、`ratify` を成立させることを relay 自身は決して行わない。判定は各マシンの local gate が下す（`CLAUDE.md` §7）。
+  relay の回答を gate が「信用する」経路を作らない。gate が受け取るのは**ローカルで署名検証を通った人間の回答**だけ（§4.3）。
+- relay が無いと成立しない設計にしない（`CLAUDE.md` §7「外部依存を入れる前に外せることを先に確認」）。relay はユーザーが VPS ごと撤去でき、
+  撤去後もローカル動作は無変更で動く（これを R6 のテストにする）。
+- 複数の人間・組織・権限階層（操作者は 1 人。ACL を持たない）。
+- 同一リポジトリの task を複数マシンで**同時に claim する**共有キュー（claim の分散合意）。第 1 段は鏡（読み取り専用）まで（§6・§9 R9 で後段扱い）。
+- relay からマシンへのコマンド実行（task 投入・コード実行）。第 1 段では行わない。
+
+## 3. 観測: 既にあるもの（設計の足場）
+
+- ask のストアと park: `crates/backlog/src/ask.rs:9`「Store: `~/.backlog/asks/<project-slug>/<task-id>-<nanos>.json`, one JSON record per ask」、
+  フィールドは `:11-19` の `task_id` / `question`（verbatim）/ `status` = `"open"` | `"answered"` / `answer` / `parked_by` / `parked_at` / `consumed_at`。
+  **`options` を保持するフィールドは `ask.rs` 冒頭の列挙には無い**（fde-multiplex §4.1 の設計文には `options` / `fingerprint` があるが、実装の列挙と食い違う。§10 U1）。
+- 回答は model が書けない: `ask.rs:13-14`「`answer` (set by the PostToolUse hook, never by a model-writable CLI — spec §4.3)」。
+- 回答 hook: `crates/fde/src/ask.rs:487-491`「`answered` only when the fingerprint matches the stored question, the record is `open`, and the answer equals
+  one option label of that question exactly; anything else writes nothing」。`:494` のとおり fingerprint は `mux_fingerprint(stored_q)`（質問文の SHA-256 先頭 12 hex）で、
+  **選択肢ラベルは fingerprint の対象外**。ラベルの照合先は hook が受け取った `tool_input` の選択肢（`:503-508`）であって保存済みレコードではない。
+- 書き込みは atomic: `fde/src/ask.rs:517` の `state::write_json_atomic`。ask store が読めないときは fail-closed（`ask.rs:21-24` の冒頭節、
+  `crates/fde/src/p_driver/probes.rs:427` の `scan_open_asks` は Unknown を返し、stop-gate は block する: fde-multiplex §6 罠 3）。
+- 再開順: `next --claim` は open な ask を持つ task を返さず、`answered` を新規より先に返す（fde-multiplex §4.1）。
+- 他の回答 marker: `[fde-ratify <state_key> <fp>]`（批准）、push grant、forget（`crates/fde/src/ask.rs` の `markers` / `push_grant_markers` / `forget_markers`）。
+  push grant は `fde push-grant --delegated` が git の事実を別に機械判定する（`CLAUDE.md` §2 例外）。
+- wants/queue/driver 状態は backlog の CLI で読める: `backlog list` / `backlog want …` / `backlog driver …`（`docs/specs/wants-list.md` §4、`crates/backlog/src/driver.rs`）。
+
+## 4. アーキテクチャ
+
+```
+ 人間の端末(任意) ──MCP/HTTPS──▶  relay (自分の VPS)  ◀──HTTPS(署名付きリクエスト)── マシン A, B, …
+   (人間の署名鍵で回答に署名)       asks / answers / mirror を中継・保管        (各マシンが outbox で publish、inbox で fetch)
+                                   ※ 判定しない                                  ※ 回答は**ローカルで署名検証してから**適用
+```
+
+### 4.1 信頼の根（trust root）はローカルにある
+
+- 各マシンは `~/.harness/remote/trusted-keys`（仮称）に「この人間の**回答署名鍵**の公開鍵」と「この人間の**マシン鍵**の公開鍵」を持つ。回答を受理する根拠はこのファイルだけ。
+  **relay が教えた鍵は信頼しない**（relay が侵害されても、攻撃者が鍵を足せない）。
+- 登録（enrollment）は**人間がそのマシン上で**行う儀式: 公開鍵の fingerprint を人間が目視確認して `trust` する。リモートからの自動登録経路は作らない。
+- 失効（revoke）は各マシンのファイルから該当鍵を消すだけで即時有効。失効した鍵の署名は、過去に署名され queue に残っていたものでも適用しない。
+  relay 側の鍵一覧は**到達性の絞り込み**（誰の request を受け付けるか）で、失効の正本ではない。
+- 鍵は 2 種類に分ける（D1）: **マシン鍵**（マシン↔relay のリクエスト署名。マシンごとに 1 つ。マシンのディスクに置く）と
+  **回答署名鍵**（人間が ask に答えるときの署名。人間が操作する端末ごと。**人間の在席を要求する保管**を推奨: ハードウェア鍵のタッチ・生体認証・パスフレーズ）。
+  理由: 同じマシンで model が動く以上、ディスク上の鍵は model に読めうる。回答署名鍵がディスクの平文だと「model が自分の ask に自分で答える」を許すので、
+  署名に人間の在席操作を挟めない端末の鍵は、回答署名鍵として登録しない（§7 T3）。
+
+### 4.2 リクエスト認証（マシン → relay）
+
+- 全リクエストは TLS（relay は公開 IP 上で TLS 必須。平文は受け付けない）＋マシン鍵による**リクエスト署名**（メソッド・パス・本文ハッシュ・時刻・nonce を署名対象）。
+  relay は署名・時刻窓・nonce の重複を検査し、満たさなければ拒否する。URL 秘匿や IP 制限に頼らない（public IP 越しが要件なので、「到達できる」ことは防御にならない）。
+- マシン側は relay の公開鍵（または証明書）を**ピン留め**する。ピンに合わない relay には何も送らない。
+- relay は「受け付けるマシン鍵」の一覧を持つ。ただしこれは §4.1 のとおり正本ではない。
+
+### 4.3 回答の署名と検証（人間 → relay → マシン）
+
+署名対象（canonical な 1 メッセージ。仮称 `answer-v1`）:
+`ask-id` / `question-fp`（質問文＋選択肢全体のダイジェスト。§4.4）/ `answer`（選択肢ラベル逐語）/ `target-machine`（その ask を持つマシン id）/
+`nonce`（回答ごとに一意）/ `issued_at` / `expires_at`。
+
+マシンは**次をすべて**満たしたときだけ ask を `answered` にする。1 つでも満たさない・**判定できない**なら何も書かない（`open` のまま。制限側）:
+
+1. 署名が `trusted-keys` の回答署名鍵のどれかで検証できる（鍵が失効していない）。
+2. `target-machine` が自分。`ask-id` が自分のストアに実在し、`status` が `open`。
+3. `question-fp` がローカルの ask レコードから**ローカルで計算し直した値**と一致（relay が見せた質問文を人間が見て答えた、の改竄検出）。
+4. `answer` がローカルに保存された選択肢ラベルのどれかに完全一致（relay が運んだ選択肢ではなく、保存済みの方で照合する）。
+5. 現在時刻が `issued_at`〜`expires_at` の内（時計が測れない → 受理しない）、`nonce` が未使用（使用済み nonce の記録が読めない → 受理しない）。
+6. 状態遷移は `open → answered` の一方向で、書き込みは既存と同じ atomic 書き込み＋ロックの下の 1 単位（ローカル hook の回答と競合したら先に書いた方だけが勝つ。後者は no-op）。
+
+適用は model が叩ける CLI にしない（`ask.rs:13-14` と同じ規範）。常駐の同期プロセス（`SessionStart` / driver サイクルから起動される hook・daemon）だけが書き、
+その入力は**署名つきの回答ファイルだけ**。署名は model に偽造できない（回答署名鍵が人間在席の保管にあるため。§4.1）という前提で成立し、
+この前提が成り立たない端末では回答署名鍵を登録できない（登録時に保管方式を確認し、確認できなければ拒否）。
+
+### 4.4 質問文＋選択肢の fingerprint
+
+現状の fingerprint は質問文だけの 12 hex（§3）。リモートでは relay が選択肢の説明文を書き換えて人間を誤誘導できるため、署名対象には**質問文と選択肢（label と description）を
+含む正規化ダイジェスト**を使う（現行 marker の fp は互換のため残す）。マシンは ask 作成時（park 時）にこのダイジェストを計算して保存する。→ R1 の前提。
+
+### 4.5 relay に到達できないとき
+
+- ローカルは**何も変わらない**: park・claim・fde loop・ローカル回答は relay に依存しない。relay への publish は**非同期の outbox**（ファイル）で、失敗は黙って捨てず outbox に残して再送する。
+  同期処理は短い timeout を持ち、timeout・接続失敗は driver のサイクルを遅らせない（別プロセス）。
+- リモート回答は**advisory な入力**。到達できない間はリモート回答が届かないだけ（`open` のまま）で、何も許可されない。
+- **届いた回答が検証できないなら適用しない**（fail-closed）。検証失敗は黙殺せず、検証失敗件数と理由（逐語）を人間に見える場所（`overwatch review-queue`・SessionStart の
+  additionalContext）に出す。
+- relay からの応答の欠落・空・パース不能を「ask は無い」「回答は無い」と読まない。mirror 表示では「unknown / 最終同期時刻」と明示する（§6）。
+- stop-gate は変えない: relay 不達は stop を block する理由にしない（stop-gate が見るのはローカルの open ask と claim。relay の状態を判定に入れると、外部サービスが
+  ゲートを握ることになる＝`CLAUDE.md` §7 違反）。
+
+## 5. データフロー
+
+1. **publish（マシン → relay）**: 同期プロセスが open な ask を署名つきで relay に送る（`ask-id` / `question` / 選択肢 / `question-fp` / 作業ツリー・branch / マシン id / 作成時刻）。
+   送るのは ask の公開用の写しで、ローカルのレコードが正本。relay には「ask の取り消し（answered・取り下げ）」も送り、一覧から消えるようにする。
+2. **list（人間 → relay、MCP）**: 人間の端末の MCP クライアントが `list_asks`（全マシン横断）を呼ぶ。relay が改竄した内容は §4.3-3 で検出される。
+3. **answer（人間の端末）**: 端末が質問と選択肢をダイジェストし直して表示し、人間が選ぶ。端末の署名器が `answer-v1` に署名する。署名は人間在席の操作を要する。
+4. **submit（人間 → relay、MCP `submit_answer`）**: 署名済みメッセージを relay が保管する。relay はメッセージの形式と、送り主が enrolled な端末かだけ検査する（意味の判定はしない）。
+5. **fetch → verify → apply（マシン）**: 同期プロセスが自分宛の回答を取得し、§4.3 の 6 条件を検証して適用する。適用結果（applied / rejected と理由）を relay に報告するが、
+   報告の有無は適用に影響しない。
+6. **resume**: 以後は fde-multiplex §4.4 のとおり（`next --claim` が answered を先に返す）。ローカルの回答と同じ状態になるので、再開側に新しい経路は要らない。
+
+## 6. キュー・wants の同期（読み取り専用の鏡が先）
+
+- 各マシンは定期的に**要約スナップショット**を publish する: マシン id・時刻・driver 在席数と slot（`backlog driver …`）・pending / claimed / awaiting-human の件数と task id・
+  wants の状態件数。コード・diff・秘密は載せない。
+- relay の MCP は `get_status`（マシン別・最終同期時刻つき）を返す。**取得できなかった・古い**マシンは「unknown（最終同期 T）」で表示し、空や 0 と描かない（`CLAUDE.md` §3: 沈黙は問題なしと読まれる）。
+- 鏡は表示専用で、ローカルの判断（claim・slot・stop-gate）の入力にしない。入力にした時点でそれは relay への判定委譲になる。
+- 書き込み系（リモートからの task / want の追加）と、複数マシンでの共有 claim は後段（§9 R9・R10）。やるときも「署名＋ローカル検証」の同じ枠組みに乗せる。
+
+## 7. 脅威モデル
+
+| ID | 脅威 | 緩和 | 検証 |
+|---|---|---|---|
+| T1 | relay 侵害で回答を偽造 | 回答署名鍵で署名。trust root はローカル。relay は鍵を足せない | R1 |
+| T2 | relay が過去の正当な回答を再送（replay）／別マシン・別 ask へ転用 | nonce 一意・期限・`target-machine`・`ask-id`・fp を署名対象に含める。`answered` は一方向 | R1・R2 |
+| T3 | マシン上の model が回答署名鍵を読んで自答 | 回答署名鍵は人間在席の保管のみ登録可。駆動マシンに平文の回答署名鍵を置かない | R3・R8 |
+| T4 | relay が質問文・選択肢を書き換えて誤誘導 | 署名対象のダイジェストをローカルで再計算して照合 | R1 |
+| T5 | 第三者が public IP に到達してリクエスト／回答を投げる | TLS＋リクエスト署名＋時刻窓＋nonce。到達できても署名できなければ拒否。回答は更に §4.3 | R5 |
+| T6 | 盗まれた／紛失したマシン | 該当鍵を他マシンの trusted-keys から削除（即時）。そのマシン鍵でのリクエストは relay でも拒否 | R3 |
+| T7 | relay の停止・遅延・誤応答 | ローカル動作は不変。回答は届かないだけ。誤応答は検証で落ちる | R6 |
+| T8 | relay による ask 内容の閲覧（機密の質問文） | 第 1 段は**平文**（自分の VPS・TLS）。必要なら人間の公開鍵宛に暗号化（後段）。§11 質問 2 | R10 |
+| T9 | 時計のずれ・時計の巻き戻しを使った期限／窓の回避 | 時刻が測れない／窓外は受理しない。nonce 記録は時刻に依存しない重複検出 | R2 |
+| T10 | 同期プロセス自体の panic・クラッシュ | 回答を適用しない方に倒れる（`open` のまま）。ローカル動作は別プロセスなので止まらない。検証失敗は可視化 | R4 |
+| T11 | 同じ ask へのローカル回答とリモート回答の競合 | 一方向遷移＋ロック下の atomic 書き込み。先着のみ。後者は no-op と記録 | R2 |
+
+## 8. 実装方針の候補（判断で決めた部分。D 記録の対象。§10）
+
+- **署名方式**: OpenSSH の署名（`ssh-keygen -Y sign` / `-Y verify`、namespace 固定）の利用を第一候補（D2）。理由: 新しい暗号実装を書かない・FIDO2 鍵のタッチ要求（`verify-required`）をそのまま使える・
+  trusted-keys が `allowed_signers` 形式になる。代替は自前の ed25519 検証（依存を足す）。いずれも R1 の done 条件（§9）は方式に依存しない。
+- **置き場**: 新クレート 1 つ（仮称 `relay`: 同期プロセス・trusted-keys・検証・MCP サーバ）。ask レコードへの書き込みは backlog / fde 既存の書き込み経路を共有する（二重実装しない）（D3）。
+- **relay サーバ**: 小さな HTTPS サービス＋MCP（HTTP transport）。ストアは追記主体のファイル／SQLite。VPS 上の systemd 1 つ。ユーザーが撤去できる（D4）。
+- **通知**: 人間の端末が relay を poll する形を第 1 段とし、push 通知（外部サービス）は advisory として後段（D5）。
+- **回答の対象**: まず `[mux-ask]`（park された ask）。同期 `AskUserQuestion` はセッションを止めるため relay から差し込めない。人間が必要な Ask は park する、という fde-multiplex の規範の延長（D6）。
+  批准・push grant・forget の回答は R8 以降に、各々のローカル記録関数と gate の機械判定（push は `fde push-grant --delegated` の git 事実判定）を通す形で追加する。
+
+## 9. 段階計画と最初の RED テスト（テスト作者向け。小さい順。実装者は書かない: `CLAUDE.md` §2(a)）
+
+各タスクの done 条件は「テストが観測できる形」。ネットワークは R4 まで一切使わない。
+
+- **R1（local・ネットワーク無し）署名つき回答の検証と適用。** 入力は署名つき回答ファイル・trusted-keys・open な ask レコード。
+  done: 次の各ケースで、正しい署名・fp・label・期限・未使用 nonce のときだけ ask が `answered` になり、**それ以外は終了コード非 0 かつレコード無変更**:
+  (a) 署名が trusted-keys に無い鍵、(b) 署名の改竄（1 ビット）、(c) `question-fp` 不一致（質問文・選択肢説明の 1 文字の書き換え）、(d) label が保存済み選択肢に無い、
+  (e) `target-machine` 違い、(f) 期限切れ／未来の `issued_at`、(g) `ask-id` 不在・既に `answered`、(h) trusted-keys が読めない／空、(i) 検証器の入力が空・パース不能。
+  合わせて、ask レコードに選択肢と質問ダイジェストが保存される（U1 の解消）。
+- **R2（local）replay・競合。** done: 同じ回答ファイルを 2 回適用すると 2 回目は no-op（非 0 でなくてよいが記録に「replay」）。nonce 記録が読めない・書けないなら適用しない。
+  ローカル hook の回答とリモート回答を並行に 2 プロセスで流しても `answered` の `answer` はどちらか一方で、混ざらない（N=8 stress）。時計が測れないなら適用しない。
+- **R3（local）trust store と失効。** done: 鍵の enroll は fingerprint を引数に取り、一致しなければ登録しない。失効後は、失効前に署名済みで未適用の回答も適用されない。
+  回答署名鍵として「人間在席」を確認できない保管の鍵を登録しようとすると拒否される（確認方法は D2 で決まる。確認できない＝拒否）。
+- **R4（local・偽 transport）outbox/inbox と同期プロセス。** transport をファイル／偽サーバに差し替えて、open ask が outbox 経由で publish され、取得した回答が R1〜R2 を通って適用される。
+  done: transport が (a) 接続失敗 (b) timeout (c) 空応答 (d) 不正な応答 (e) 途中切断 を返しても、ask・claim・driver の状態が無変更で、outbox が保持され、次回再送される。
+  同期プロセスを panic させても ask は無変更（T10）。
+- **R5（server）relay の最小実装。** HTTPS＋リクエスト署名＋ MCP の `list_asks` / `submit_answer`。done: 署名なし・不正署名・時刻窓外・nonce 再利用・未 enroll の鍵のリクエストはすべて拒否され、
+  何も保存されない。正しい publish→list→submit_answer の往復ができる。**relay が不正な回答を保存した状態**（テスト用に直接ストアへ書く）でも、R1 でマシンが適用しない（T1 の統合テスト）。
+- **R6（独立性）relay 不達でもローカルが止まらない。** done: relay を停止／ポートを閉じた状態で、fde-multiplex の既存の多重化テスト（park → 別 task の claim・実行・close）が同じ結果で通り、
+  1 サイクルの所要時間が relay 有りの場合と同じ桁（timeout による遅延が driver のサイクルに入らない）。relay を完全に撤去した設定でも同じ。
+- **R7（鏡）読み取り専用の status。** done: スナップショットが publish され `get_status` に出る。同期が止まったマシンは「unknown（最終同期 T）」と表示され、0 件・空配列として返らない。
+  鏡の内容を変えても、ローカルの `next --claim`・stop-gate の判定が変わらない（鏡が判定入力になっていないことの観測）。
+- **R8（人間の端末）署名器と MCP クライアント経路。** 別マシン（のちスマホ）から list → 質問と選択肢の表示 → 署名 → submit → 適用までの 1 往復。
+  done: 署名操作に人間の在席操作が要る（なしでは署名が出ない）。表示した質問のダイジェストと署名対象のダイジェストが一致しない場合は署名器が署名を拒否する。
+- **R9（他の Ask クラス）** 批准・push grant・forget の回答を同じ枠組みで。done: push grant の回答があっても `fde push-grant --delegated` の git 事実判定が落ちれば grant されない（relay 回答は gate を迂回しない）。
+  `ratify = "human"` の target の批准は、署名が人間の回答署名鍵のものであることを要する。
+- **R10（後段・要裁定）** 質問内容の暗号化（T8）、push 通知、リモートからの want / task 追加、複数マシンでの共有 claim。いずれも着手前に人間のゴール確認を取る（§11）。
+
+## 10. fail-closed 点・未測定・判断で決めたこと
+
+fail-closed（判定不能は制限側）:
+
+1. 署名・鍵・nonce 記録・時計・ask レコード・trusted-keys のいずれかが読めない／測れない → 回答を適用しない（`open` のまま）。
+2. relay への publish が失敗 → outbox に残す。**成功と報告しない**。取得が失敗 → 回答は「無い」ではなく「取得できず」と記録する（鏡も同様に unknown）。
+3. 同期プロセスの panic → ask は無変更。ローカル動作は別プロセスのため止まらない。
+4. 回答署名鍵の保管方式を確認できない → 登録しない。
+
+未測定（U）:
+
+- **U1** ask レコードに選択肢が保存されているか。`ask.rs` 冒頭の列挙には無い（§3）。保存されていなければ R1 で追加が要る。fde の回答 hook は `tool_input` の選択肢で照合している（`fde/src/ask.rs:503-508`）。
+- **U2** MCP クライアント（スマホアプリを含む）が人間在席の署名を出せるか。MCP は通常、署名鍵を持たない。署名器を別アプリ／端末内の小ツールにするのか、MCP クライアント拡張にするのかは未測定。
+- **U3** park された ask 以外（同期 `AskUserQuestion` で既にセッションが止まっているもの）をリモートで解く方法。セッションを止めたまま外から差し込む手段は観測していない。第 1 段は対象外。
+- **U4** relay を公開 IP に置く運用負荷（証明書更新・ログ・レート制限）。VPS の実環境で測る。
+
+判断で決めたこと（D 候補。**事実ではなく未検証の判断**。測れない・決めてよい可逆な設計判断。事後確認の窓口（`interventions` の D レコード / `overwatch review-queue`）に載せる）:
+
+- **D1** 鍵を「マシン鍵」と「回答署名鍵」の 2 種に分ける（§4.1）。根拠: 同じマシンの model が鍵を読める。
+- **D2** 署名方式に OpenSSH 署名を第一候補とする（§8）。測れていない: FIDO2 鍵の在席要求をマシン側で確認する方法。
+- **D3** 新クレート 1 つに同居させ、ask の書き込みは既存経路を共有する。
+- **D4** relay は小さな自前 HTTPS＋MCP サービス、撤去可能。
+- **D5** 通知は第 1 段では poll のみ。
+- **D6** 回答対象は park された ask から始め、同期 Ask・他クラスは後段。
+- **D7** 第 1 段の ask 内容は平文で relay に置く（自分の VPS・TLS 前提。T8 は後段）。
+- **D8** 回答の有効期限の既定は短め（数時間〜1 日。値は R2 で決めて記録）。長期放置の ask は期限切れ→人間が再署名する。
+- **D9** 鏡は表示専用で、判断入力にしない（§6）。
+
+## 11. 人間への質問（ゴールだけ・3 件）
+
+1. **スマホから答えることは第 1 段の必須か。** 必須なら R8 のうち「スマホで署名できる署名器」（U2）が前提になり、先に作る。別マシン（PC）から答えられれば足りるなら R1〜R7 を先に完成させる。推奨: 第 1 段は別マシンのみ。
+2. **ask の質問文が relay（自分の VPS）に平文で置かれてよいか。** 質問に顧客情報・秘密が含まれる場合は暗号化（T8・R10）を第 1 段に引き上げる。推奨: 平文（自分の VPS・TLS・後段で暗号化）。
+3. **複数マシンが同じリポジトリのキューから task を分け合う（共有 claim）のはゴールに入っているか。** 入っていれば別の設計（分散 claim・fail-closed な二重実行の扱い）を要する。
+   入っていなければ、各マシンは自分のキューを持ち、relay は鏡と ask 中継だけにする。推奨: 入れない（まず ask 中継を完成させる）。

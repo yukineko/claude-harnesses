@@ -314,6 +314,17 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
         Context::Subshell => Some(1),
         _ => None,
     };
+    // `cat x | echo $(bash)`: a substitution in a fed command inherits the
+    // pipe as its stdin (backlog 4c9b5b32 item 48).
+    if fed_pos.is_some_and(|p| p > 0)
+        && c.argv.iter().any(|w| {
+            substitution_bodies(&w.raw)
+                .iter()
+                .any(|b| text_program_reads_stdin(t, b, 1))
+        })
+    {
+        return Some(true);
+    }
     if let Some(pos) = fed_pos {
         // `env bash` / `sudo -u x sh`: behind a wrapper the sink is the first sink word after it.
         let sink_at = if t.pipe_sinks.iter().any(|s| s == name) || fns.iter().any(|f| f == name) {
@@ -336,7 +347,9 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
                 shell_c_program(sink_name, c.argv.iter().skip(at + 1).filter_map(lit))
             {
                 let text = format!("x|{}", prog.replace([';', '&', '\n'], "|"));
-                if text_pipes_into_bare_sink(t, &text) {
+                // the item 47 reading, and (united, item 48) the keyword-,
+                // nesting- and substitution-aware one
+                if text_pipes_into_bare_sink(t, &text) || text_program_reads_stdin(t, prog, 0) {
                     return Some(true);
                 }
             }
@@ -545,6 +558,110 @@ fn only_options_and_redirections(words: &[&str]) -> bool {
         }
     }
     true
+}
+
+/// The `;` / `&` / `|` / newline segments of a program text, split into
+/// words with quoting honoured and the quote characters removed (`bash -c
+/// "bash"` stays three words, `'if true; then bash; fi'` one).
+fn quoted_segments(text: &str) -> Vec<Vec<String>> {
+    let mut segs: Vec<Vec<String>> = vec![Vec::new()];
+    let mut word = String::new();
+    let mut quote: Option<char> = None;
+    let mut chars = text.chars();
+    let flush = |word: &mut String, segs: &mut Vec<Vec<String>>| {
+        if !word.is_empty() {
+            if let Some(s) = segs.last_mut() {
+                s.push(std::mem::take(word));
+            }
+        }
+    };
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('"') | None, '\\') => {
+                if let Some(n) = chars.next() {
+                    word.push(n);
+                }
+            }
+            (Some(_), c) => word.push(c),
+            (None, '\'' | '"') => quote = Some(c),
+            (None, ';' | '&' | '|' | '\n') => {
+                flush(&mut word, &mut segs);
+                segs.push(Vec::new());
+            }
+            (None, c) if c.is_whitespace() => flush(&mut word, &mut segs),
+            (None, c) => word.push(c),
+        }
+    }
+    flush(&mut word, &mut segs);
+    segs
+}
+
+/// The bodies of the `$(…)` and `` `…` `` substitutions written in `text`.
+fn substitution_bodies(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'$' && b.get(i + 1) == Some(&b'(') {
+            let (mut depth, mut j) = (1usize, i + 2);
+            while j < b.len() && depth > 0 {
+                match b[j] {
+                    b'(' => depth += 1,
+                    b')' => depth -= 1,
+                    _ => {}
+                }
+                j += 1;
+            }
+            let end = if depth == 0 { j - 1 } else { b.len() };
+            out.push(text.get(i + 2..end).unwrap_or("").to_string());
+            i = j;
+        } else if b[i] == b'`' {
+            let end = text[i + 1..].find('`').map_or(b.len(), |k| i + 1 + k);
+            out.push(text.get(i + 1..end).unwrap_or("").to_string());
+            i = end + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Whether a program text run with the pipe as its stdin hands that stdin to
+/// a shell: a bare sink at the head of any segment (after `then` / `do` / `{`
+/// …), a shell whose own `-c` program does so, or a `$(…)` / backtick body
+/// that does (backlog 4c9b5b32 item 48: `bash -c 'if true; then bash; fi'`,
+/// `bash -c 'sh -c bash'`, `echo $(bash)`). Too deep a nesting is a yes.
+fn text_program_reads_stdin(t: &Table, prog: &str, depth: usize) -> bool {
+    const KEYWORDS: &[&str] = &[
+        "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "{", "}", "(", ")",
+        "!", "time", "case", "esac",
+    ];
+    if depth > 4 {
+        return true;
+    }
+    if substitution_bodies(prog)
+        .iter()
+        .any(|b| text_program_reads_stdin(t, b, depth + 1))
+    {
+        return true;
+    }
+    quoted_segments(prog).iter().any(|seg| {
+        let words: Vec<&str> = seg
+            .iter()
+            .map(|w| w.trim_start_matches(['(', '{']))
+            .filter(|w| !w.is_empty())
+            .skip_while(|w| KEYWORDS.contains(w))
+            .collect();
+        let Some(head) = words.first() else {
+            return false;
+        };
+        let name = head.rsplit('/').next().unwrap_or(head);
+        if let Some(inner) = shell_c_program(name, words[1..].iter().copied()) {
+            return text_program_reads_stdin(t, inner, depth + 1);
+        }
+        text_pipes_into_bare_sink(t, &format!("x|{}", words.join(" ")))
+    })
 }
 
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {

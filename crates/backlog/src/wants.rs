@@ -49,6 +49,9 @@ pub struct Want {
     /// Why the last promote was refused.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub last_error: String,
+    /// The D record that closed an untestable want (`want done --decision-record`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub decision_record: String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -152,8 +155,13 @@ pub enum WantAction {
         #[arg(long)]
         next: bool,
     },
-    /// queued -> done.
-    Done { id: String },
+    /// queued -> done; or, with --decision-record REF, an untestable
+    /// specified want -> done (its oracle is the human review of REF).
+    Done {
+        id: String,
+        #[arg(long)]
+        decision_record: Option<String>,
+    },
     /// -> dropped (reason required).
     Drop {
         id: String,
@@ -195,9 +203,16 @@ pub fn dispatch(tasks_path: &Path, action: WantAction, now: i64) -> i32 {
                 2
             }
         },
-        WantAction::Done { id } => transition(tasks_path, "done", &id, &[STATUS_QUEUED], |w| {
+        WantAction::Done {
+            id,
+            decision_record: None,
+        } => transition(tasks_path, "done", &id, &[STATUS_QUEUED], |w| {
             w.status = STATUS_DONE.into();
         }),
+        WantAction::Done {
+            id,
+            decision_record: Some(r),
+        } => done_untestable(tasks_path, &id, &r),
         WantAction::Drop { id, reason } => drop_want(tasks_path, &id, &reason),
     }
 }
@@ -394,6 +409,29 @@ fn transition(
     mutate(tasks_path, cmd, id, |w| {
         require_status(w, allowed)?;
         set(w);
+        Ok(())
+    })
+}
+
+/// `want done ID --decision-record REF`: closes a want only when it is
+/// `specified` AND carries an `--untestable` reason. Anything else (empty
+/// REF, criteria-specified, captured, ready, queued) is refused with no write.
+fn done_untestable(tasks_path: &Path, id: &str, record: &str) -> i32 {
+    let record = record.trim();
+    if record.is_empty() {
+        eprintln!("want done: REFUSED, nothing written (--decision-record is empty)");
+        return 2;
+    }
+    mutate(tasks_path, "done", id, |w| {
+        require_status(w, &[STATUS_SPECIFIED])?;
+        if w.untestable.trim().is_empty() {
+            return Err(format!(
+                "want {} has done criteria, not an --untestable reason; it closes through ready/promote",
+                w.id
+            ));
+        }
+        w.status = STATUS_DONE.into();
+        w.decision_record = record.to_string();
         Ok(())
     })
 }

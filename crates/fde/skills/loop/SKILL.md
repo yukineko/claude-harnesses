@@ -184,7 +184,7 @@ issue キューに claim できるものが無く、`backlog want list --project
 1. done criteria を下書きして `backlog want specify <ID> --criteria FILE`。
 2. **別の** agent（実装者ではない）に RED テストを書かせ、HEAD で FAIL することを観測してから `backlog want ready <ID> --repro-test CMD`。次のサイクルの `want promote --next` が task にする。
 3. テストが書けない要望: 可逆なら `backlog want specify <ID> --untestable <理由>` で根拠を残し、実施し、`interventions record --kind D` で「測れないので判断で決めた」と記録する。不可逆（delete / production / payment / external send / customer submission）または可逆性が判定不能なら `AskUserQuestion` で人間に返す。
-   - **仕様の欠け**: `backlog want done` は queued からしか通らず、untestable な want は promote（repro 門）を通らないので queued にならない。現状この want は done に到達できない。経路を発明せず、D 記録を残して want を残置し、最終報告に「spec gap: untestable want に done への遷移が無い」と書く。
+   - 閉じ方: D 記録を書いたあと `backlog want done <ID> --decision-record <D 記録の参照>` で閉じる（specified かつ `--untestable` の want だけが通る。oracle は人間の事後レビュー）。D 記録が書けなかったら閉じずに報告する。
 
 ### 3-1b. compass の補充（D-4 / D-5）
 

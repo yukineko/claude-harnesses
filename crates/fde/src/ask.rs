@@ -426,6 +426,149 @@ fn model_call_proves_answers<'a>(
     ))
 }
 
+const MUX_ASK_PREFIX: &str = "[mux-ask ";
+
+/// Every well-formed `[mux-ask <id> <fp>]` marker of `question` (`fp` = 12 lowercase hex);
+/// malformed ones are skipped.
+fn mux_ask_markers(question: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut rest = question;
+    while let Some(i) = rest.find(MUX_ASK_PREFIX) {
+        rest = &rest[i + MUX_ASK_PREFIX.len()..];
+        let Some(end) = rest.find(']') else { break };
+        let words: Vec<&str> = rest[..end].split(' ').collect();
+        if let [id, fp] = words.as_slice() {
+            let id_ok = !id.is_empty()
+                && !id.starts_with('.')
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+            let fp_ok = fp.len() == 12 && fp.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'));
+            if id_ok && fp_ok {
+                out.push(((*id).to_string(), (*fp).to_string()));
+            }
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// First 12 lowercase hex chars of the SHA-256 of `question`.
+fn mux_fingerprint(question: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let h: String = Sha256::digest(question.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    h[..12].to_string()
+}
+
+/// The one `<home>/.backlog/asks/<slug>/<id>.json` for `id`; any other count or IO error is `Err`.
+fn find_mux_ask(asks_root: &Path, id: &str) -> Result<std::path::PathBuf, String> {
+    let slugs = std::fs::read_dir(asks_root)
+        .map_err(|e| format!("cannot read the ask store {}: {e}", asks_root.display()))?;
+    let mut found = Vec::new();
+    for slug in slugs {
+        let slug = slug
+            .map_err(|e| format!("cannot read an entry of {}: {e}", asks_root.display()))?
+            .path();
+        let cand = slug.join(format!("{id}.json"));
+        if cand.is_file() {
+            found.push(cand);
+        }
+    }
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        0 => Err(format!("no ask record {id}")),
+        n => Err(format!("{n} ask records are named {id}")),
+    }
+}
+
+/// Record the human's answer to each `[mux-ask <id> <fp>]` question (docs/specs/fde-multiplex.md
+/// §4.3). The caller has already required the transcript proof ([`approvals`]). The record becomes
+/// `answered` only when the fingerprint matches the stored question, the record is `open`, and the
+/// answer equals one option label of that question exactly; anything else writes nothing.
+fn record_mux_asks(payload: &str, home: &Path) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<Value>(payload) else {
+        return Vec::new();
+    };
+    let Some(answers) = v
+        .pointer("/tool_response/answers")
+        .and_then(Value::as_object)
+    else {
+        return Vec::new();
+    };
+    let asked = v
+        .pointer("/tool_input/questions")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let asks_root = home.join(".backlog").join("asks");
+    let mut notes = Vec::new();
+    for (question, answer) in answers {
+        for (id, fp) in mux_ask_markers(question) {
+            notes.push(record_one_mux_ask(
+                &asks_root, &asked, question, answer, &id, &fp,
+            ));
+        }
+    }
+    notes
+}
+
+fn record_one_mux_ask(
+    asks_root: &Path,
+    asked: &[Value],
+    question: &str,
+    answer: &Value,
+    id: &str,
+    fp: &str,
+) -> String {
+    let nothing = |why: String| format!("fde ask-record: nothing recorded for mux-ask {id}: {why}");
+    let path = match find_mux_ask(asks_root, id) {
+        Ok(p) => p,
+        Err(why) => return nothing(why),
+    };
+    let mut rec: Value = match std::fs::read(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
+    {
+        Ok(r) => r,
+        Err(e) => return nothing(format!("cannot read {}: {e}", path.display())),
+    };
+    let Some(stored_q) = rec.get("question").and_then(Value::as_str) else {
+        return nothing("the record has no question".into());
+    };
+    if mux_fingerprint(stored_q) != fp {
+        return nothing("the fingerprint does not match the stored question".into());
+    }
+    if rec.get("status").and_then(Value::as_str) != Some("open") {
+        return nothing("the ask is not open".into());
+    }
+    let Some(label) = answer.as_str() else {
+        return nothing("the answer is not a string".into());
+    };
+    let is_label = asked
+        .iter()
+        .filter(|q| q.get("question").and_then(Value::as_str) == Some(question))
+        .filter_map(|q| q.get("options").and_then(Value::as_array))
+        .flatten()
+        .any(|o| o.get("label").and_then(Value::as_str) == Some(label));
+    if !is_label {
+        return nothing("the answer is not exactly one of the question's option labels".into());
+    }
+    let Some(obj) = rec.as_object_mut() else {
+        return nothing("the record is not a JSON object".into());
+    };
+    obj.insert("status".into(), Value::String("answered".into()));
+    obj.insert("answer".into(), Value::String(label.to_string()));
+    match state::write_json_atomic(&path, &rec) {
+        Determination::Known(()) => {
+            format!("fde ask-record: recorded the mux-ask answer for {id}")
+        }
+        Determination::Undetermined(why) => nothing(why.as_str().to_string()),
+    }
+}
+
 pub(crate) fn now_secs() -> Option<u64> {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -461,6 +604,9 @@ fn record_with(
     };
     let mut notes = Vec::new();
     notes.extend(crate::owner::record_approvals(payload, state_dir, &session));
+    if let Some(home) = home {
+        notes.extend(record_mux_asks(payload, home));
+    }
     for grant in &grants {
         notes.push(write_push_grant(grant, &session, home, now));
     }
@@ -580,3 +726,7 @@ pub fn read(state_dir: &Path, state_key: &str) -> Determination<Option<AskApprov
 #[cfg(test)]
 #[path = "ask/push_grant_tests.rs"]
 mod push_grant_tests;
+
+#[cfg(test)]
+#[path = "ask/mux_ask_tests.rs"]
+mod mux_ask_tests;

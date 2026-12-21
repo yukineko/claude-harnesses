@@ -95,6 +95,15 @@ pub trait Probes {
     fn circuit(&mut self, project: &str) -> Obs<Circuit>;
     /// The wants list (docs/specs/wants-list.md §4): wants not yet done/dropped.
     fn wants(&mut self, project: &str) -> Obs<WantsState>;
+    /// Mux asks (docs/specs/fde-multiplex.md §4.1) whose status is `open`.
+    fn open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>>;
+}
+
+/// One parked ask awaiting a human answer (`~/.backlog/asks/<slug>/<id>.json`, status `open`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenAsk {
+    pub id: String,
+    pub question: String,
 }
 
 /// Wants-list work remaining (docs/specs/wants-list.md §4 stop-gate).
@@ -203,7 +212,41 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
             ));
         }
     }
+    // Open mux asks (docs/specs/fde-multiplex.md §6): parked tasks are not pending, so with no
+    // other work the driver ends and reports them (§10 ruling 2). An unreadable ask store is an
+    // EXPLICIT block (like wants), never the UNCHECKED-allow path.
+    let mut open_asks: Vec<OpenAsk> = Vec::new();
+    match probes.open_asks(project) {
+        Obs::Known(a) => open_asks = a,
+        Obs::Unknown(why) => {
+            wants_unknown = true;
+            wants_note.push(format!(
+                "the mux ask store could not be read (`~/.backlog/asks`): {why}; \
+                 an unreadable ask store is treated as work remaining"
+            ));
+        }
+    }
     let work_known = pending.is_some() || !held.is_empty() || !wants_note.is_empty();
+    if unknown.is_empty() && !work_known && !open_asks.is_empty() {
+        let list = open_asks
+            .iter()
+            .map(|a| format!("- {}: {}", a.id, a.question))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut msg = format!(
+            "fde stop-gate (P-driver): no work remains for {project} except {} open question(s) \
+             awaiting a human answer (parked mux asks); this stop is allowed. Report them and run \
+             `backlog driver unregister`; after a human answers, restart /fde:loop to resume:\n{list}",
+            open_asks.len()
+        );
+        if let Some((t, run)) = elsewhere {
+            msg.push_str(&format!(
+                "\nAlso: pending task {} ({}) is held by another session's run {run}.",
+                t.id, t.title
+            ));
+        }
+        return Outcome::Allow(msg);
+    }
     if unknown.is_empty() && !work_known {
         if let Some((t, run)) = elsewhere {
             return Outcome::Allow(format!(
@@ -367,6 +410,9 @@ mod tests {
         }
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             Obs::Known(WantsState::None)
+        }
+        fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
+            Obs::Known(vec![])
         }
     }
 
@@ -601,6 +647,9 @@ mod wants_tests {
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             self.wants.clone()
         }
+        fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
+            Obs::Known(vec![])
+        }
     }
 
     #[test]
@@ -631,5 +680,145 @@ mod wants_tests {
             matches!(o, Outcome::Allow(ref m) if m.contains("unregister")),
             "got {o:?}"
         );
+    }
+}
+
+// docs/specs/fde-multiplex.md §6 / §8 T4 / §10 (RED). Seam the implementation must add (tests are
+// written against it; this module does not compile until it exists):
+//   pub struct OpenAsk { pub id: String, pub question: String }   // an `open` ask-store record
+//   Probes::open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>>   // required trait method
+// Tasks parked with an open ask are not returned by `backlog next` (spec §4.1), so they are not
+// "pending": the fakes below model that with `next = None`.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod open_ask_tests {
+    use super::*;
+
+    struct AFake {
+        next: Obs<Option<Task>>,
+        claims: Obs<Vec<String>>,
+        wants: Obs<WantsState>,
+        asks: Obs<Vec<OpenAsk>>,
+    }
+
+    impl AFake {
+        fn idle(asks: Obs<Vec<OpenAsk>>) -> AFake {
+            AFake {
+                next: Obs::Known(None),
+                claims: Obs::Known(vec![]),
+                wants: Obs::Known(WantsState::None),
+                asks,
+            }
+        }
+    }
+
+    impl Probes for AFake {
+        fn liveness(&mut self, _: &str) -> Obs<Liveness> {
+            Obs::Known(Liveness::Live)
+        }
+        fn next(&mut self, _: &str) -> Obs<Option<Task>> {
+            self.next.clone()
+        }
+        fn claims(&mut self, _: &str) -> Obs<Vec<String>> {
+            self.claims.clone()
+        }
+        fn holder(&mut self, _: &str, _: &str) -> Obs<Holder> {
+            Obs::Known(Holder::Unclaimed)
+        }
+        fn circuit(&mut self, _: &str) -> Obs<Circuit> {
+            Obs::Known(Circuit::Continue)
+        }
+        fn wants(&mut self, _: &str) -> Obs<WantsState> {
+            self.wants.clone()
+        }
+        fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
+            self.asks.clone()
+        }
+    }
+
+    fn ask(id: &str, q: &str) -> OpenAsk {
+        OpenAsk {
+            id: id.into(),
+            question: q.into(),
+        }
+    }
+
+    fn pending() -> Obs<Option<Task>> {
+        Obs::Known(Some(Task {
+            id: "t-pending".into(),
+            title: "still to do".into(),
+            hashkey: None,
+        }))
+    }
+
+    #[test]
+    fn open_ask_only_allows_and_quotes_id_and_question() {
+        let mut f = AFake::idle(Obs::Known(vec![ask("t1-1700000000", "どちらの方式にしますか?")]));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(
+            matches!(o, Outcome::Allow(ref m)
+                if m.contains("t1-1700000000") && m.contains("どちらの方式にしますか?")),
+            "got {o:?}"
+        );
+    }
+
+    #[test]
+    fn open_ask_allow_quotes_every_open_ask() {
+        let mut f = AFake::idle(Obs::Known(vec![ask("a-1", "Q-one"), ask("b-2", "Q-two")]));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(
+            matches!(o, Outcome::Allow(ref m)
+                if m.contains("a-1") && m.contains("Q-one") && m.contains("b-2") && m.contains("Q-two")),
+            "got {o:?}"
+        );
+    }
+
+    #[test]
+    fn unreadable_ask_store_blocks() {
+        let mut f = AFake::idle(Obs::Unknown("asks dir unreadable".into()));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn unreadable_ask_store_blocks_even_with_nothing_else_pending() {
+        // not folded into the UNCHECKED-allow `Undetermined` path: an explicit block
+        let mut f = AFake::idle(Obs::Unknown("x".into()));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(!matches!(o, Outcome::Undetermined(_) | Outcome::Allow(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn no_open_asks_keeps_existing_allow() {
+        let mut f = AFake::idle(Obs::Known(vec![]));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(
+            matches!(o, Outcome::Allow(ref m) if m.contains("unregister")),
+            "got {o:?}"
+        );
+    }
+
+    #[test]
+    fn pending_task_with_open_asks_still_blocks() {
+        let mut f = AFake::idle(Obs::Known(vec![ask("a-1", "Q")]));
+        f.next = pending();
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn held_claim_with_open_asks_still_blocks() {
+        let mut f = AFake::idle(Obs::Known(vec![ask("a-1", "Q")]));
+        f.claims = Obs::Known(vec!["k1".into()]);
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn wants_remaining_with_open_asks_still_blocks() {
+        let mut f = AFake::idle(Obs::Known(vec![ask("a-1", "Q")]));
+        f.wants = Obs::Known(WantsState::Remaining(1));
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
     }
 }

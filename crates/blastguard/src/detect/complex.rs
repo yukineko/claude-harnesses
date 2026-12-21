@@ -11,7 +11,7 @@
 //! brace expansion, `alias`, function definitions and so on are therefore only refused when a
 //! destructive word sits on the same line. Everything is data in the table.
 
-use super::ast::{self, Analysis, Context, Quoting, SimpleCommand, Value};
+use super::ast::{self, Analysis, Context, Quoting, RedirOp, RedirTarget, SimpleCommand, Value};
 
 struct Table {
     reason: String,
@@ -509,6 +509,42 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         }
         Analysis::Known(s) => s,
     };
+    // `cat x | cat > >(bash)`: the fed command's output -- the pipe's text --
+    // is written into a process substitution whose program reads it (item 76).
+    for c in &script.commands {
+        let fed = matches!(c.context, Context::Pipeline { pos, .. } if pos > 0)
+            || matches!(c.context, Context::Subshell);
+        if !fed {
+            continue;
+        }
+        for r in &c.redirects {
+            let out = matches!(
+                r.op,
+                RedirOp::Out
+                    | RedirOp::Append
+                    | RedirOp::Clobber
+                    | RedirOp::OutErr
+                    | RedirOp::AppendOutErr
+                    | RedirOp::InOut
+            );
+            if !out || r.target != RedirTarget::ProcessSubstitution {
+                continue;
+            }
+            let sink = script.commands.iter().any(|d| {
+                matches!(d.context, Context::ProcessSubstitution)
+                    && d.span.start >= r.span.start
+                    && d.span.end <= r.span.end
+                    && {
+                        let words: Vec<&str> =
+                            d.argv.iter().map(|w| lit(w).unwrap_or(&w.raw)).collect();
+                        text_pipes_into_bare_sink(t, &format!("x|{}", words.join(" ")))
+                    }
+            });
+            if sink {
+                return refuse("実行内容が決まらない");
+            }
+        }
+    }
     let mut complex = script.has_function_definition;
     for c in &script.commands {
         // `sh -c 'literal'`: the script is a line of its own
@@ -630,10 +666,17 @@ fn quoted_segments(text: &str) -> Vec<Vec<String>> {
 /// ignoring quotes and honouring them -- and both bodies are returned, so a
 /// quoted `)` (`$(echo ")" ; bash)`) cannot end the body early unseen.
 fn substitution_bodies(text: &str) -> Vec<String> {
-    fn close(b: &[u8], from: usize, quotes: bool) -> usize {
+    // mode 0: plain; 1: honouring quotes; 2: quotes and backslash escapes
+    // (`$(echo \) ; bash)`: item 76). All readings are united.
+    fn close(b: &[u8], from: usize, mode: u8) -> usize {
+        let quotes = mode >= 1;
         let (mut depth, mut j, mut q) = (1usize, from, None::<u8>);
         while j < b.len() {
             let c = b[j];
+            if mode == 2 && c == b'\\' && q != Some(b'\'') {
+                j += 2;
+                continue;
+            }
             match q {
                 Some(qc) if c == qc => q = None,
                 Some(_) => {}
@@ -655,8 +698,8 @@ fn substitution_bodies(text: &str) -> Vec<String> {
     let b = text.as_bytes();
     for i in 0..b.len() {
         if (b[i] == b'$' || b[i] == b'<') && b.get(i + 1) == Some(&b'(') {
-            for quotes in [false, true] {
-                let end = close(b, i + 2, quotes);
+            for mode in [0u8, 1, 2] {
+                let end = close(b, i + 2, mode);
                 let body = text.get(i + 2..end).unwrap_or("").to_string();
                 if !out.contains(&body) {
                     out.push(body);

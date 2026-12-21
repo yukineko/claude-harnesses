@@ -162,13 +162,16 @@ Update 2026-12-21 (later 28): item 76 FIXED, pushed 30b6c63d6 (0.2.1865; RED 90a
 85. (review 30b6 F4, p3 fail-open, pre-existing; bash prints HIT) still Allow: `cat &> >(bash)` (the `&>` op as parsed is not in the list?), `cat > >(bash -c "bash")`, `(echo "echo x") > >(bash)`, unfed `echo x > >(bash)` (a determined program, so section 0 may allow it -- check the ruling first).
 Update 2026-12-21 (later 29): item 85 FIXED, pushed cbcb39774 (0.2.1867; RED e47b3ebd5): procsub commands judged with text_program_reads_stdin; any procsub inside a fed command's span is checked; an output redirection's own text is scanned for `>(…)` bodies (`&>` target is a word); unparseable fallback scans `>(…)` too. Review cbcb: push.
 86. (review cbcb F4, p3 over-refusal, fail-closed) `cat f | cat >(bash)`, `echo x | echo >(bash)` (bare `>(…)` argument: bash never gets the pipe), and a quoted `"x>(bash)"` redirect target are refused.
-87. (review cbcb F6, p3 fail-open, pre-existing) still Allow: `cat f | cat > >(xargs bash)`, `echo x | cat > >(exec bash -c bash)`.'''
+87. (review cbcb F6, p3 fail-open, pre-existing) still Allow: `cat f | cat > >(xargs bash)`, `echo x | cat > >(exec bash -c bash)`.
+Update 2026-12-21 (later 30): item 87 FIXED, pushed 805278148 (0.2.1869; RED c8b1e74f6): behind a wrapper word, a shell -c at any later word is read (`exec|env|nice|timeout … sh -c sh`). `> >(xargs bash)` dropped (no HIT: xargs passes data as arguments). Review 8052: push.
+88. (review 8052 F2, p3 over-refusal, fail-closed) `echo x | echo $(env echo bash -c bash)` is refused (any-later-word scan behind a wrapper).
+89. (review 8052 F3, p3 fail-open, pre-existing) still Allow: `echo x | echo $(chroot / bash -c bash)`, `$(ssh host bash)` (remote), `$(env sh -c 'exec "$0"' bash)`, setsid.'''
 created_at = 1797676908
-updated_at = 1797817977
+updated_at = 1797818642
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 58
+rev = 59
 
 [task.repro]
 outcome = "reproduced"

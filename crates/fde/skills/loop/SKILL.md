@@ -103,6 +103,7 @@ esac
 
 ただし次は `--resolve` に通さず、`crates/fde/skills/fde/SKILL.md` のとおり人間に止まる:
 `ratify = "human"` の target の批准、仕様判断の Ask、delete / production / payment / external send / customer submission。
+claim 済みの課題に属するものは、セッションを塞がず 3-1c のとおり park して人間の判断に残す（人間の判断であることは変わらない）。
 
 ## Step 1 — 状態の確認
 
@@ -115,6 +116,9 @@ run id は `flow-<SESSION>`（D-5。名前は旧ループのまま）を使う�
 ```bash
 backlog driver register --session-id "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
 ```
+
+driver の同時登録数は `~/.backlog/config.toml` の `driver_slots`（既定 2）で上限が決まる（docs/specs/fde-multiplex.md §10）。
+slot が埋まっていて register が拒否されたら、この session は driver にならない。リトライのループにせず、拒否理由を逐語で報告して終わる（エラーではなく、上限による正常な出口）。
 
 ## Step 2.5 — flow-watch を Monitor で武装
 
@@ -166,6 +170,8 @@ backlog next --claim --project "$PWD"
 
 - pending のピックは常にこの `backlog next --claim` で行う（`backlog list` でピックしない）。
 - wants list（docs/specs/wants-list.md §3 / §8。順序は p0 → p1 → ready の want → p2）: `backlog next --claim` の**直前**に毎サイクル `backlog want promote --next --project "$PWD"` を実行する。exit 2（判定不能）ならそのサイクルを止めて報告し、盲目的に claim しない。promote が通った want は `want:<ID>` タグ付きの task になり、そのまま claim される。
+- `backlog next --claim` は、人間が回答済みの課題（park した ask に回答が付いたもの）を**先に**返す。answered の課題を claim したら、新規の課題として intake し直さず、ask record（`~/.backlog/asks/<slug>/<id>`）から回答（選択された label）を読み、その回答を前提に中断した箇所から続ける（3-1c）。
+- 素の `backlog next` と stop-gate は park 中の課題を無視する。
 - mirror が無効な project では sync は何もしない。失敗は停止理由ではない。
 - 空なら Step 4 へ。`backlog next` の予期しないエラーは「空」と読まない。報告して次のサイクルで取り直す。
 
@@ -185,6 +191,30 @@ issue キューに claim できるものが無く、`backlog want list --project
 2. **別の** agent（実装者ではない）に RED テストを書かせ、HEAD で FAIL することを観測してから `backlog want ready <ID> --repro-test CMD`。次のサイクルの `want promote --next` が task にする。
 3. テストが書けない要望: 可逆なら `backlog want specify <ID> --untestable <理由>` で根拠を残し、実施し、`interventions record --kind D` で「測れないので判断で決めた」と記録する。不可逆（delete / production / payment / external send / customer submission）または可逆性が判定不能なら `AskUserQuestion` で人間に返す。
    - 閉じ方: D 記録を書いたあと `backlog want done <ID> --decision-record <D 記録の参照>` で閉じる（specified かつ `--untestable` の want だけが通る。oracle は人間の事後レビュー）。D 記録が書けなかったら閉じずに報告する。
+
+### 3-1c. 課題固有の人間判断は park する（docs/specs/fde-multiplex.md §4 / §6）
+
+claim 済みの 1 課題について人間の判断が要る（不可逆・可逆性が判定不能・仕様判断の Ask）とき、`AskUserQuestion` でセッションを塞がない。次のとおり park して次の課題へ進む。
+
+1. 質問文と選択肢（label ごとの説明）をファイルに書く（Write）。
+2. park する。ask が open で書かれ、claim は解放される。
+
+```bash
+backlog ask park --task <ID> --question-file <F> --project "$PWD"
+```
+
+3. 出力の ask id を報告に残し、`backlog next --claim` で次の課題へ進む。この課題を待たない。
+
+人間は**どのセッションでも**答えられる。保存された質問文に `[mux-ask <id> <fp>]` が含まれる `AskUserQuestion` を出し、選択肢の label を保存された選択肢と同じにすると、fde の hook が選ばれた label を逐語で記録する。
+`<id>` は ask record のファイル名（`~/.backlog/asks/<slug>/` 配下の stem）、`<fp>` は保存された質問文の sha256 の先頭 12 文字（小文字 hex）:
+
+```bash
+shasum -a 256 <保存された質問文のファイル> | cut -c1-12
+```
+
+答えが記録されると、その課題は `backlog next --claim` が最初に返す。答えを読んで続きから再開する（3-1）。
+
+即時の `AskUserQuestion` を残すのは、1 つの claim 済み課題に属さない問いだけ（session 全体に関する質問など）。
 
 ### 3-1b. compass の補充（D-4 / D-5）
 
@@ -260,6 +290,7 @@ fde intake done [TARGET]
 - 人間の批准待ち（stop-gate が systemMessage で待機通知を出す。block はしない）
 - ユーザーによる明示的な停止の指示
 - condukt の circuit の trip
+- 残りがすべて人間の回答待ち（park 済みの open ask）で、stop-gate が open ask を列挙して Allow したとき（docs/specs/fde-multiplex.md §10「終了する」）。ループを終え、Step 4 でその open ask（id と質問）を逐語で報告する。待ち続けず、回答を促さず、再登録もしない
 
 止まる理由ではない（2026-12-15）: session-master の queue に pending があること。この session が所有するブランチに main へ未 merge の commit がある間は stop-gate が block し(backlog driver 登録は上の手順で `/fde:loop` が明示的に行う。SessionStart の自動登録は 2026-12-16 に撤去した)、queue 待ちは block の理由にも解除の理由にもならない。merge を積んだら backlog の次の作業へ進む
 
@@ -293,5 +324,5 @@ compass pivot-check
 
    pivot と判定されたら、pivot するかどうかはゴールの話なので自答しない。結果を逐語で報告し、人間に返す。
 
-4. サマリを報告する: 計測待ち（`awaiting-measurement` の仮説と据え置いた理由）、閉じた課題、`backlog fail` にした課題とその理由、未解決・未測定（逐語）、停止した出口。
+4. サマリを報告する: 計測待ち（`awaiting-measurement` の仮説と据え置いた理由）、閉じた課題、`backlog fail` にした課題とその理由、park 中の open ask（id と質問・選択肢。逐語）、未解決・未測定（逐語）、停止した出口。
    完了後の流れ（merge・push・納品・事後レビュー）は fde skill の (f) に従う。

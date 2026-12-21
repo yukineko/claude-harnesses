@@ -336,15 +336,17 @@ pub(crate) fn next_unfixed(
 /// least one candidate was skipped due to undetermined re-run location, returns
 /// Err (REFUSED) instead, because the queue is not judged empty — those
 /// candidates are pending but unverifiable.
-pub(crate) fn claim_rechecked(
+pub(crate) fn claim_rechecked_skipping(
     tasks_path: &Path,
     tag: Option<&str>,
     project: Option<&str>,
     identity: &str,
     session_id: Option<&str>,
     store_root: Option<&Path>,
-    only: Option<&str>,
+    pick: (Option<&str>, &HashSet<String>),
 ) -> Result<Option<task::Task>> {
+    // `pick` = (`--id` target, tasks never to be candidates).
+    let (only, extra_skip) = pick;
     const REFUSED: &str = "backlog next --claim REFUSED to claim (this is NOT \"no pending \
                            tasks\" — nothing was claimed and the queue was not judged empty)";
     // `--id`: every other task is excluded up front, so the pick (both the
@@ -353,6 +355,9 @@ pub(crate) fn claim_rechecked(
         Some(id) => all_ids_except(tasks_path, id)?,
         None => HashSet::new(),
     };
+    // Tasks parked behind an open human question (docs/specs/fde-multiplex.md
+    // §4.1) are never candidates.
+    skip.extend(extra_skip.iter().cloned());
     let mut undetermined: Vec<(String, String, String)> = Vec::new();
     let mut moved_rounds = 0usize;
     loop {

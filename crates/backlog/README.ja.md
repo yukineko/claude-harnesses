@@ -294,6 +294,8 @@ claimant が直前に fail したタスクは `claimed` と表示されないが
 - lease を解放するのは、保有セッションが実行する `backlog unclaim <ID>` だけである。`done`/`fail`/`cancel` は lease を解放しない。
   `edit --status pending` も lease を解放しない。終端でないタスクの lease は、holder の
   最後の生存観測から 1h で期限切れになるか、holder が `unclaim` するまで除外を続ける。
+- `ask park --task <ID> --question-file <F>`（fde-multiplex）: 質問を `~/.backlog/asks/<project-slug>/` に先に記録してから claim を解放する（書込み失敗なら claim は保持）。`next --claim` は open な ask を持つタスクを除外/拒否し、answered なタスクを他の pending より先に返して ask に `consumed_at` を付け、ask store が読めなければ非0で終わる。
+- `driver register` は、そのプロジェクトの live driver が `driver_slots`（`~/.backlog/config.toml` のトップレベル整数、既定 2）を満たしていると拒否される。live 数や上限が判定不能でも拒否。parallelguard の負荷上限は未接続（`src/driver/slots.rs` の TODO）。
 - `unclaim <ID>` が書くのは ledger だけで、トラックされた store は書かない（そのため primary でも実行できる）。
   `CLAUDE_CODE_SESSION_ID` が lease の session と一致するとき、ID の生きた lease を取り除く。タスクは
   `pending` のままで、すぐに再び claim できる。生きた lease が無い・lease が他セッションのもの・lease に

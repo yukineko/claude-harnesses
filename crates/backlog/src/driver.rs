@@ -126,6 +126,15 @@ fn is_stale(info: &DriverInfo, now: i64) -> bool {
     now.saturating_sub(info.heartbeat_at) > LOCK_STALE_TTL_SECS
 }
 
+mod slots;
+
+/// [`register_at`] on the default registry, refused first when the project's
+/// live drivers already fill the slot cap (docs/specs/fde-multiplex.md §3).
+pub fn register_checked(session_id: &str, pid: u32, project: &str) -> Result<DriverInfo> {
+    slots::check(session_id, project)?;
+    register_at(session_id, pid, project, None)
+}
+
 /// Register (or refresh) this session as a driver of `project`.
 ///
 /// Non-exclusive by construction: the file is keyed by session id, so a second

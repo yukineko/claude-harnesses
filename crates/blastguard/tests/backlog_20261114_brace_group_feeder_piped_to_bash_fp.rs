@@ -1,4 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE (4c9b5b32 item 40): the history below is the original Allow-era RED; since
+//! 729a2628e (user ruling 2026-12-20) every case here is asserted Deny.
+//!
 //! RED (false positive, p1, observed 2026-11-14 on blastguard 0.2.565 at
 //! dc9b00c7b): a brace-group feeder that only echoes harmless text, piped into
 //! bash, is Ask (main) / Deny (subagent), while the equivalent plain feeder is
@@ -76,7 +79,7 @@ fn run_as(command: &str, home: &Home, subagent: bool) -> (String, String) {
     )
 }
 
-fn not_allowed(cmds: &[&str], tag: &str) -> Vec<String> {
+fn not_denied(cmds: &[&str], tag: &str) -> Vec<String> {
     let home = unique_home(tag);
     let mut bad = Vec::new();
     for cmd in cmds {
@@ -92,20 +95,20 @@ fn not_allowed(cmds: &[&str], tag: &str) -> Vec<String> {
 }
 
 #[test]
-fn harmless_brace_group_feeder_piped_to_bash_is_allow() {
-    let bad = not_allowed(
+fn harmless_brace_group_feeder_piped_to_bash_is_deny() {
+    let bad = not_denied(
         &["{ echo 'echo hi'; } | bash", "{ echo a; echo b; } | bash"],
         "red",
     );
-    assert!(bad.is_empty(), "expected Allow:\n{}", bad.join("\n"));
+    assert!(bad.is_empty(), "expected Deny:\n{}", bad.join("\n"));
 }
 
 #[test]
-fn control_plain_harmless_feeder_piped_to_bash_is_allow() {
-    let bad = not_allowed(&["echo 'echo hi' | bash"], "ctl");
+fn control_plain_harmless_feeder_piped_to_bash_is_deny() {
+    let bad = not_denied(&["echo 'echo hi' | bash"], "ctl");
     assert!(
         bad.is_empty(),
-        "control must stay Allow:\n{}",
+        "control must stay Deny:\n{}",
         bad.join("\n")
     );
 }

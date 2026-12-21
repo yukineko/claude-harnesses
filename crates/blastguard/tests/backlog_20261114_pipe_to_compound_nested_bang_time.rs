@@ -99,7 +99,8 @@ const FAIL_OPEN: &[&str] = &[
 
 const DENY_CONTROLS: &[&str] = &["if true; then if true; then echo; fi; bash; fi"];
 
-const HARMLESS_ALLOW_CONTROL: &str = "echo 'ls' | if true; then ! if true; then echo; fi; bash; fi";
+const LITERAL_PROGRAM_INTO_SHELL: &str =
+    "echo 'ls' | if true; then ! if true; then echo; fi; bash; fi";
 
 fn undenied(shapes: &[&str], tag: &str) -> Vec<String> {
     let home = unique_home(tag);
@@ -142,16 +143,16 @@ fn control_harmless_program_piped_to_nested_bang_compound_is_non_allow_policy_0b
     let home = unique_home("fp");
     let mut bad = Vec::new();
     for subagent in [false, true] {
-        let (d, r) = run_as(HARMLESS_ALLOW_CONTROL, &home, subagent);
+        let (d, r) = run_as(LITERAL_PROGRAM_INTO_SHELL, &home, subagent);
         if d != "deny" {
             bad.push(format!(
-                "subagent={subagent} {HARMLESS_ALLOW_CONTROL:?} => {d} ({r})"
+                "subagent={subagent} {LITERAL_PROGRAM_INTO_SHELL:?} => {d} ({r})"
             ));
         }
     }
     assert!(
         bad.is_empty(),
-        "harmless control must stay Allow (no new FP):\n{}",
+        "literal program piped into a shell must be Deny (policy 0 (b)):\n{}",
         bad.join("\n")
     );
 }

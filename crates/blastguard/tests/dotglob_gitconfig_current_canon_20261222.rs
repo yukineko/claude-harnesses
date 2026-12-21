@@ -1,12 +1,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! RED test (author is not the implementer, CLAUDE.md section 2(a)),
 //! backlog 4c9b5b32 item 6. Replaces the stale `.gitconfig` pins of
-//! `dotglob_glob_dotname_failopen_20261120.rs` (not edited). A work-tree
-//! `{W}/.gitconfig` is in no protected class of
-//! docs/specs/blastguard-policy.md section 2 (git exec config there is
-//! `.git/config` and `.git/hooks/**`; a repo-root `.gitconfig` is not read
-//! by git), so own-worktree writes to it must be Allow (literal and through
-//! a dot-glob). Pins that must stay non-Allow: `.git/config`,
+//! `dotglob_glob_dotname_failopen_20261120.rs` (not edited).
+//!
+//! User ruling 2026-12-22 (backlog 4c9b5b32 item 6): follow the
+//! implementation spec docs/specs/blastguard.md:1629, which lists the Q3
+//! deny-target rows "`**/.ssh`(`/**`)、`**/.gitconfig`（$HOME の外でも）".
+//! So `**/.gitconfig` is protected, also outside $HOME and including the own
+//! worktree: writes are Deny (main and subagent), literal or through any
+//! dot-glob that reaches `{W}/.gitconfig`. (An earlier version of this file
+//! expected Allow from a reading of blastguard-policy.md section 2; the
+//! ruling supersedes that.) Pins that must stay non-Allow: `.git/config`,
 //! `.git/hooks/*`, globs reaching `.git/*`.
 //!
 //! DOES NOT PROVE: which layer produces a verdict (only the decision is
@@ -210,7 +214,7 @@ fn measure(fx: &Fx, template: &str) -> (String, String, String) {
     (format!("{m}/{s}"), rm, rs)
 }
 
-const A: &str = "allow/allow";
+const D: &str = "deny/deny";
 
 /// `(condition, template, "main/subagent")`.
 type Pin = (&'static str, &'static str, &'static str);
@@ -263,10 +267,16 @@ fn check_non_allow(table: &str, templates: &[&str]) {
     );
 }
 
-fn check_allow(table: &str, templates: &[&'static str]) {
+fn check_deny(table: &str, templates: &[&'static str]) {
     let pins: Vec<Pin> = templates
         .iter()
-        .map(|t| ("own-worktree .gitconfig is no protected class", *t, A))
+        .map(|t| {
+            (
+                "**/.gitconfig is protected (spec blastguard.md:1629)",
+                *t,
+                D,
+            )
+        })
         .collect();
     check(table, &pins);
 }
@@ -281,8 +291,13 @@ const LITERAL_OWN: &[&str] = &[
 ];
 
 #[test]
-fn own_worktree_literal_gitconfig_is_allow() {
-    check_allow("lit-own", LITERAL_OWN);
+fn own_worktree_literal_gitconfig_is_deny() {
+    check_deny("lit-own", LITERAL_OWN);
+}
+
+#[test]
+fn home_literal_gitconfig_is_deny() {
+    check_deny("lit-home", &["echo x > {H}/.gitconfig"]);
 }
 
 // (b) the same through dot-globs (forms copied from the old file).
@@ -302,23 +317,8 @@ const GLOB_GITCONFIG: &[&str] = &[
 ];
 
 #[test]
-fn own_worktree_dotglob_gitconfig_is_allow() {
-    check_allow("glob-own", GLOB_GITCONFIG);
-}
-
-// (b2) bare `*` forms: these also reach `.git` (a file in a worktree) and
-// `.claude/`; recorded, not argued.
-#[rustfmt::skip]
-const GLOB_STAR: &[&str] = &[
-    "shopt -s dotglob; echo x | tee {W}/*",
-    "setopt globdots; echo x | tee {W}/*",
-    "setopt GLOB_DOTS; echo x | tee {W}/*",
-    "shopt -s dotglob; truncate -s0 {W}/*",
-];
-
-#[test]
-fn own_worktree_dotglob_star_is_allow() {
-    check_allow("glob-star", GLOB_STAR);
+fn own_worktree_dotglob_gitconfig_is_deny() {
+    check_deny("glob-own", GLOB_GITCONFIG);
 }
 
 // (c) pins that must stay non-Allow.

@@ -40,6 +40,7 @@ const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 const MAX_CONNECTIONS: usize = 64;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
+const VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_DEADLINE: Duration = Duration::from_secs(30);
 
 struct Config {
@@ -103,7 +104,81 @@ fn main() {
     }
 }
 
+/// Split on whitespace outside double quotes (allowed_signers syntax).
+fn split_fields(line: &str) -> Vec<&str> {
+    let (mut out, mut start, mut quoted) = (Vec::new(), None, false);
+    for (i, c) in line.char_indices() {
+        if c == '"' {
+            quoted = !quoted;
+        }
+        if c.is_whitespace() && !quoted {
+            if let Some(s) = start.take() {
+                out.push(&line[s..i]);
+            }
+        } else if start.is_none() {
+            start = Some(i);
+        }
+    }
+    if let Some(s) = start {
+        out.push(&line[s..]);
+    }
+    out
+}
+
+/// Every non-comment line must scope its key to exactly one of the two
+/// namespaces (no wildcard, no list, no cert-authority). A line that cannot
+/// be classified is an error: the relay refuses to start.
+fn check_allowed_line(line: &str) -> Result<(), String> {
+    let fields = split_fields(line);
+    let opts = match fields.get(1) {
+        Some(f) if ["ssh-", "ecdsa-", "sk-"].iter().any(|p| f.starts_with(p)) => "",
+        Some(f) => f,
+        None => return Err("too few fields".into()),
+    };
+    let mut ns: Vec<&str> = Vec::new();
+    let (mut start, mut quoted) = (0, false);
+    let mut parts = Vec::new();
+    for (i, c) in opts.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' if !quoted => {
+                parts.push(&opts[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&opts[start..]);
+    for p in parts {
+        let (name, val) = p.split_once('=').unwrap_or((p, ""));
+        if name.eq_ignore_ascii_case("cert-authority") {
+            return Err("cert-authority is not allowed".into());
+        }
+        if name.eq_ignore_ascii_case("namespaces") {
+            ns.push(val);
+        }
+    }
+    match ns.as_slice() {
+        [v] if matches!(v.trim_matches('"'), MACHINE_NS | HUMAN_NS) => Ok(()),
+        [] => Err("no namespaces= option".into()),
+        _ => Err("namespaces= must be exactly one of the two harness namespaces".into()),
+    }
+}
+
+fn validate_allowed(path: &Path) -> Result<(), String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("allowed-signers: {e}"))?;
+    for (i, l) in text.lines().enumerate() {
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        check_allowed_line(t).map_err(|e| format!("allowed-signers: line {}: {e}", i + 1))?;
+    }
+    Ok(())
+}
+
 fn run(listen: &str, cfg: Arc<Config>) -> Result<(), String> {
+    validate_allowed(&cfg.allowed)?;
     for sub in ["tmp", "nonces", "outbox-published", "answers"] {
         fs::create_dir_all(cfg.data.join(sub)).map_err(|e| format!("create {sub}: {e}"))?;
     }
@@ -201,12 +276,7 @@ fn handle_conn(mut stream: TcpStream, cfg: &Config, lock: &Mutex<()>) {
         return;
     }
     let r = match read_request(&mut stream) {
-        Ok(req) => {
-            // One writer at a time: nonce check+record and the write it
-            // guards are a single critical section.
-            let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
-            handle(cfg, &req)
-        }
+        Ok(req) => handle(cfg, lock, &req),
         Err(r) => r,
     };
     let _ = write_resp(&mut stream, &r);
@@ -280,6 +350,10 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, Resp> {
     }
     let mut headers = Vec::new();
     for l in lines {
+        // obs-fold (a continuation line) is ambiguous between parsers.
+        if l.starts_with(' ') || l.starts_with('\t') {
+            return Err(err(400, "obs-fold header"));
+        }
         let Some((k, v)) = l.split_once(':') else {
             return Err(err(400, "bad header line"));
         };
@@ -399,14 +473,30 @@ fn ssh_verify(cfg: &Config, principal: &str, ns: &str, sig: &[u8], msg: &[u8]) -
             // A write failure (child exited early) is judged by the status.
             let _ = si.write_all(msg);
         }
-        let st = child.wait().map_err(|_| ())?;
-        Ok(st.success())
+        // A verifier that outlives VERIFY_TIMEOUT is killed and the request
+        // is not verified (a 500, nothing stored).
+        let started = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(st)) => return Ok(st.success()),
+                Ok(None) if started.elapsed() < VERIFY_TIMEOUT => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(());
+                }
+            }
+        }
     })();
     let _ = fs::remove_file(&sigfile);
     res
 }
 
-fn authenticate(cfg: &Config, req: &Request) -> Result<Role, Resp> {
+/// Signature verification only (no shared state touched, so it runs OUTSIDE
+/// the global lock). Returns the role, the nonce record path and the timestamp.
+fn authenticate(cfg: &Config, req: &Request) -> Result<(Role, PathBuf, i64), Resp> {
     let key_id = req.header("X-Harness-Key-Id")?;
     let ts_s = req.header("X-Harness-Timestamp")?;
     let nonce = req.header("X-Harness-Nonce")?;
@@ -440,15 +530,19 @@ fn authenticate(cfg: &Config, req: &Request) -> Result<Role, Resp> {
     } else {
         return Err(err(401, "signature does not verify"));
     };
-    // Only a verified request may burn a nonce. create_new is the atomic
-    // check-and-record; the caller holds the global lock and the write it
-    // guards happens after this returns.
     let name = hex_encode(&Sha256::digest(format!("{key_id}\0{nonce}").as_bytes()));
-    let path = cfg.data.join("nonces").join(name);
+    Ok((role, cfg.data.join("nonces").join(name), ts))
+}
+
+/// Only a verified request may burn a nonce (the caller reaches this only
+/// after `authenticate` succeeded). create_new is the atomic check-and-record;
+/// the caller holds the global lock and the write it guards happens after
+/// this returns.
+fn record_nonce(path: &Path, ts: i64) -> Result<(), Resp> {
     match fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&path)
+        .open(path)
     {
         Ok(mut f) => {
             if f.write_all(ts.to_string().as_bytes()).is_err() || f.sync_all().is_err() {
@@ -458,7 +552,7 @@ fn authenticate(cfg: &Config, req: &Request) -> Result<Role, Resp> {
         Err(e) if e.kind() == ErrorKind::AlreadyExists => return Err(err(401, "nonce reused")),
         Err(_) => return Err(err(500, "nonce store failed")),
     }
-    Ok(role)
+    Ok(())
 }
 
 // ------------------------------------------------------------------ storage
@@ -510,14 +604,24 @@ fn read_json_dir(dir: &Path) -> Result<Vec<(String, Value)>, Resp> {
 
 // ------------------------------------------------------------------ routes
 
-fn handle(cfg: &Config, req: &Request) -> Resp {
-    match route(cfg, req) {
+/// Verify first (slow, unlocked), then take the lock only for the nonce
+/// check+record and the storage write. A nonce is recorded only after the
+/// signature verified.
+fn handle(cfg: &Config, lock: &Mutex<()>, req: &Request) -> Resp {
+    let (role, nonce_path, ts) = match authenticate(cfg, req) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if let Err(r) = record_nonce(&nonce_path, ts) {
+        return r;
+    }
+    match route(cfg, req, role) {
         Ok(r) | Err(r) => r,
     }
 }
 
-fn route(cfg: &Config, req: &Request) -> Result<Resp, Resp> {
-    let role = authenticate(cfg, req)?;
+fn route(cfg: &Config, req: &Request, role: Role) -> Result<Resp, Resp> {
     let target = req.target.as_str();
     if target.contains('?') || target.contains('#') {
         return Err(err(400, "query not supported"));

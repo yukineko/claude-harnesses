@@ -867,8 +867,40 @@ fn is_stdin_path(w: &str) -> bool {
             || p.contains('$')
             || p.contains('`')
     };
+    // A run-time part (`${X}/dev/stdin`, `/dev/fd/$N`, `"$D/stdin"`, `$P`)
+    // may make the path stdin (item 84; section 3: undetermined resolves to
+    // the restrictive side) unless a literal segment rules it out
+    // (`$HOME/.env`, `./lib/$NAME.sh`).
+    let runtime = |p: &str| p.contains('$') || p.contains('`');
+    if runtime(w) {
+        return w.replace(['\'', '"'], "").split('/').all(|p| {
+            runtime(p)
+                || matches!(
+                    p,
+                    "" | "."
+                        | ".."
+                        | "dev"
+                        | "stdin"
+                        | "fd"
+                        | "proc"
+                        | "self"
+                        | "thread-self"
+                        | "task"
+                        | "root"
+                )
+                || p.chars().all(|c| c.is_ascii_digit())
+        });
+    }
+    // `/proc/self/root/dev/stdin`: /proc/<P>/root is `/` (item 84)
+    let mut rest = parts.as_slice();
+    while let ["proc", pid, "root", tail @ ..] = rest {
+        if !process(pid) {
+            break;
+        }
+        rest = tail;
+    }
     w.trim_matches(['\'', '"']).starts_with('/')
-        && match parts.as_slice() {
+        && match rest {
             ["dev", "stdin"] => true,
             ["dev", "fd", n] => fd0(n),
             ["proc", pid, "fd", n] => process(pid) && fd0(n),

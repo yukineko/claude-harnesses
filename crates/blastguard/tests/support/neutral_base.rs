@@ -119,6 +119,11 @@
 //! calibrates; an override in `$TMPDIR` (`/private/var/folders/...`) is
 //! rejected by the second probe.)
 
+// Test-support helper: finding no location-neutral base MUST abort the calling
+// test, so the panic is the contract. The test files that include this module
+// already allow `clippy::panic` crate-wide.
+#![allow(clippy::panic)]
+
 // A test that includes this module must also include `support/bounded.rs` as
 // `mod bounded` at its crate root (the calibration spawn below uses it).
 use crate::bounded;

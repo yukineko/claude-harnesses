@@ -8,6 +8,11 @@
 //!
 //! Include it with `#[path = "support/bounded.rs"] mod bounded;`.
 
+// Test-support helper: a spawn / wait / IO failure or a missed deadline MUST
+// abort the calling test, so the panics below are the contract. The test
+// files that include this module already allow `clippy::panic` crate-wide.
+#![allow(clippy::panic)]
+
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, ExitStatus, Output, Stdio};

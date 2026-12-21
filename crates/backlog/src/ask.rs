@@ -11,8 +11,12 @@
 //! (the same key the claim ledger uses). Fields:
 //!
 //! - `task_id`, `question` (verbatim), `status` = `"open"` | `"answered"`,
-//!   `answer` (set by the PostToolUse hook, never by a model-writable CLI —
-//!   spec §4.3), `parked_by`, `parked_at`;
+//!   `answer` (set by the PostToolUse hook, or by `ask apply-signed` after it
+//!   verified an OpenSSH signature from a trusted key — never from unsigned
+//!   input; spec §4.3, D10), `parked_by`, `parked_at`;
+//! - optional `options` (`[{label, description}]`, from `ask park
+//!   --options-file`) and `question_fp` (SHA-256 over question + options,
+//!   what a remote human's signature must cover; spec §4.4);
 //! - `consumed_at` (unix seconds): set by `next --claim` when it hands the
 //!   answered task back out. The status stays `"answered"`; a record with
 //!   `consumed_at` no longer earns resume priority, so one answer does not
@@ -32,6 +36,8 @@ use clap::Subcommand;
 use harness_core::config::base_dir;
 use serde::{Deserialize, Serialize};
 
+mod remote_answer;
+
 use crate::claim_ledger::{self, ReleaseRefusal};
 use crate::claim_recheck;
 use crate::lock::project_slug;
@@ -49,6 +55,18 @@ pub enum AskAction {
         /// File holding the question text (recorded verbatim).
         #[arg(long)]
         question_file: PathBuf,
+        /// Optional JSON file `[{"label","description"}]` of the answers a
+        /// remote human may pick; stored with a `question_fp` (spec §4.4).
+        #[arg(long)]
+        options_file: Option<PathBuf>,
+    },
+    /// Verify an OpenSSH-signed answer locally and, only if it verifies, mark
+    /// the named open ask answered (remote-coordination R1, §4.3). Accepts
+    /// only signed input, so it may be model-callable (spec D10).
+    ApplySigned {
+        /// JSON `{"payload": ..., "signature": ...}`.
+        #[arg(long)]
+        answer_file: PathBuf,
     },
 }
 
@@ -68,6 +86,12 @@ struct AskRecord {
     parked_at: i64,
     #[serde(default)]
     consumed_at: Option<i64>,
+    /// Answers a remote human may pick (only when parked with `--options-file`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    options: Option<Vec<remote_answer::AskOption>>,
+    /// SHA-256 over question + options (see [`remote_answer::question_fp`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    question_fp: Option<String>,
 }
 
 fn asks_dir(identity: &str) -> PathBuf {
@@ -301,11 +325,23 @@ pub(crate) fn dispatch(action: AskAction, identity: Result<String>) -> Result<()
         AskAction::Park {
             task,
             question_file,
-        } => park(identity, &task, &question_file),
+            options_file,
+        } => park(identity, &task, &question_file, options_file.as_deref()),
+        AskAction::ApplySigned { answer_file } => {
+            // Signed input is verified against the machine-wide ask store;
+            // the project identity plays no part in it.
+            let asks = base_dir("backlog").join("asks");
+            remote_answer::apply_signed(&asks, &answer_file, write_atomic)
+        }
     }
 }
 
-fn park(identity: Result<String>, id: &str, question_file: &Path) -> Result<()> {
+fn park(
+    identity: Result<String>,
+    id: &str,
+    question_file: &Path,
+    options_file: Option<&Path>,
+) -> Result<()> {
     let refuse = |why: String| anyhow!("backlog ask park REFUSED for {id}: {why}");
     let identity = identity.map_err(|e| {
         refuse(format!(
@@ -323,6 +359,13 @@ fn park(identity: Result<String>, id: &str, question_file: &Path) -> Result<()> 
     if question.trim().is_empty() {
         return Err(refuse("the question is empty".into()));
     }
+    let options = options_file
+        .map(remote_answer::read_options)
+        .transpose()
+        .map_err(|e| refuse(format!("{e:#}")))?;
+    let question_fp = options
+        .as_deref()
+        .map(|o| remote_answer::question_fp(&question, o));
     let dir = asks_dir(&identity);
     let existing = load_records(&dir)
         .map_err(|e| refuse(format!("the ask store could not be read: {e:#}")))?;
@@ -347,6 +390,8 @@ fn park(identity: Result<String>, id: &str, question_file: &Path) -> Result<()> 
         parked_by: Some(session.clone()),
         parked_at: store::now_unix(),
         consumed_at: None,
+        options,
+        question_fp,
     };
     let value = serde_json::to_value(&rec)?;
     // Record first: if this fails the claim is untouched.

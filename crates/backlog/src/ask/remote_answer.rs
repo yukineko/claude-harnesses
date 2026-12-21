@@ -1,0 +1,379 @@
+//! `backlog ask apply-signed` — apply an OpenSSH-signed human answer to an open
+//! ask after verifying it LOCALLY (docs/specs/remote-coordination.md §4.3,
+//! §4.4, R1; D10: the CLI may be model-callable because it accepts only signed
+//! input). No network.
+//!
+//! The answer file is JSON `{"payload": "<answer-v1 text>", "signature":
+//! "<armored SSHSIG>"}`. The payload is eight `key: value` lines in this exact
+//! order: `answer-v1`, `ask-id`, `question-fp`, `answer`, `target-machine`,
+//! `nonce`, `issued_at`, `expires_at`. The signature is checked with
+//! `ssh-keygen -Y verify` (namespace [`NAMESPACE`], allowed signers
+//! `$HOME/.harness/remote/trusted-keys`); its EXIT STATUS decides, never its
+//! text. Every check runs before anything is written, and the single write goes
+//! through the ask store's atomic writer under an exclusive lock file.
+//!
+//! Fail-closed (CLAUDE.md §3): any input that cannot be determined (clock,
+//! unreadable key/machine-id/answer file, `ssh-keygen` missing or failing) is a
+//! refusal with a non-zero exit, and the ask record is left byte-identical.
+//!
+//! Not covered here (R2): nonce replay bookkeeping.
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use anyhow::{anyhow, bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+/// The OpenSSH signature namespace an answer must be signed under.
+pub(crate) const NAMESPACE: &str = "harness-answer-v1@yukineko";
+
+/// One selectable answer of an ask (`ask park --options-file`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct AskOption {
+    pub label: String,
+    pub description: String,
+}
+
+/// Lowercase hex SHA-256 of the question followed by, per option in order,
+/// `"\n" + label + "\x1f" + description` (spec §4.4: what the human saw).
+pub(crate) fn question_fp(question: &str, options: &[AskOption]) -> String {
+    let mut pre = question.to_owned();
+    for o in options {
+        pre.push('\n');
+        pre.push_str(&o.label);
+        pre.push('\x1f');
+        pre.push_str(&o.description);
+    }
+    Sha256::digest(pre.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Parse and validate an `--options-file` (JSON `[{label, description}]`).
+pub(crate) fn read_options(path: &Path) -> Result<Vec<AskOption>> {
+    let bytes = std::fs::read(path).with_context(|| format!("options file {}", path.display()))?;
+    let opts: Vec<AskOption> = serde_json::from_slice(&bytes).with_context(|| {
+        format!(
+            "options file {} is not a JSON [{{label, description}}]",
+            path.display()
+        )
+    })?;
+    if opts.is_empty() {
+        bail!("options file {} lists no options", path.display());
+    }
+    for (i, o) in opts.iter().enumerate() {
+        if o.label.trim().is_empty() {
+            bail!("option {i} has an empty label");
+        }
+        if opts[..i].iter().any(|p| p.label == o.label) {
+            bail!("option label {:?} appears twice", o.label);
+        }
+    }
+    Ok(opts)
+}
+
+#[derive(Deserialize)]
+struct AnswerFile {
+    payload: String,
+    signature: String,
+}
+
+struct Payload {
+    ask_id: String,
+    question_fp: String,
+    answer: String,
+    target_machine: String,
+    issued_at: i64,
+    expires_at: i64,
+}
+
+const KEYS: [&str; 7] = [
+    "ask-id",
+    "question-fp",
+    "answer",
+    "target-machine",
+    "nonce",
+    "issued_at",
+    "expires_at",
+];
+
+fn parse_payload(text: &str) -> Result<Payload> {
+    let mut lines = text.split('\n');
+    if lines.next() != Some("answer-v1") {
+        bail!("payload is not an answer-v1 message");
+    }
+    let mut vals: Vec<&str> = Vec::new();
+    for key in &KEYS {
+        let line = lines
+            .next()
+            .ok_or_else(|| anyhow!("payload is missing the {key} line"))?;
+        let rest = line
+            .strip_prefix(key)
+            .and_then(|r| r.strip_prefix(": "))
+            .ok_or_else(|| anyhow!("payload line for {key} is malformed"))?;
+        vals.push(rest);
+    }
+    // Exactly one trailing newline, nothing after it.
+    if lines.next() != Some("") || lines.next().is_some() {
+        bail!("payload has trailing content");
+    }
+    if vals.iter().any(|v| v.is_empty()) {
+        bail!("payload has an empty field");
+    }
+    let int = |s: &str, what: &str| -> Result<i64> {
+        s.parse::<i64>()
+            .map_err(|e| anyhow!("payload {what} is not an integer: {e}"))
+    };
+    Ok(Payload {
+        ask_id: vals[0].to_owned(),
+        question_fp: vals[1].to_owned(),
+        answer: vals[2].to_owned(),
+        target_machine: vals[3].to_owned(),
+        issued_at: int(vals[5], "issued_at")?,
+        expires_at: int(vals[6], "expires_at")?,
+    })
+}
+
+fn home() -> Result<PathBuf> {
+    std::env::var_os("HOME")
+        .filter(|h| !h.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| anyhow!("HOME is unset, so trusted-keys cannot be located"))
+}
+
+fn run_ssh_keygen(args: &[&std::ffi::OsStr], stdin: Option<&[u8]>) -> Result<std::process::Output> {
+    let mut child = Command::new("ssh-keygen")
+        .args(args)
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("ssh-keygen could not be started")?;
+    if let (Some(data), Some(mut si)) = (stdin, child.stdin.take()) {
+        si.write_all(data).context("write to ssh-keygen")?;
+    }
+    child
+        .wait_with_output()
+        .context("ssh-keygen did not finish")
+}
+
+/// Verify `signature` over `payload` against `trusted` (allowed_signers).
+/// Only a zero exit status of both `find-principals` and `verify` is a pass.
+fn verify_signature(trusted: &Path, payload: &str, signature: &str) -> Result<()> {
+    let dir = std::env::temp_dir().join(format!(
+        "backlog-apply-signed-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| anyhow!("clock: {e}"))?
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).with_context(|| format!("create {}", dir.display()))?;
+    let result = (|| -> Result<()> {
+        let sig = dir.join("answer.sig");
+        std::fs::write(&sig, signature).context("write signature file")?;
+        let found = run_ssh_keygen(
+            &[
+                "-Y".as_ref(),
+                "find-principals".as_ref(),
+                "-f".as_ref(),
+                trusted.as_os_str(),
+                "-s".as_ref(),
+                sig.as_os_str(),
+            ],
+            None,
+        )?;
+        if !found.status.success() {
+            bail!("the signing key is not in trusted-keys (or the signature is unreadable)");
+        }
+        let principals = String::from_utf8_lossy(&found.stdout).into_owned();
+        let principal = principals
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .ok_or_else(|| anyhow!("no trusted principal matches the signature"))?
+            .to_owned();
+        let verified = run_ssh_keygen(
+            &[
+                "-Y".as_ref(),
+                "verify".as_ref(),
+                "-f".as_ref(),
+                trusted.as_os_str(),
+                "-I".as_ref(),
+                principal.as_ref(),
+                "-n".as_ref(),
+                NAMESPACE.as_ref(),
+                "-s".as_ref(),
+                sig.as_os_str(),
+            ],
+            Some(payload.as_bytes()),
+        )?;
+        if !verified.status.success() {
+            bail!("the signature does not verify against trusted-keys");
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+/// Exclusive create-new lock file, released on every exit path. A lock that
+/// stays held past the budget refuses (never reaped, never ignored).
+struct Lock(PathBuf);
+
+impl Lock {
+    fn acquire(path: PathBuf) -> Result<Lock> {
+        let start = Instant::now();
+        loop {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&path)
+            {
+                Ok(_) => return Ok(Lock(path)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if start.elapsed() > Duration::from_secs(5) {
+                        bail!("{} is held by another apply; retry later", path.display());
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(e) => return Err(e).with_context(|| format!("lock {}", path.display())),
+            }
+        }
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn now_unix() -> Result<i64> {
+    let d = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| anyhow!("the clock cannot be read: {e}"))?;
+    i64::try_from(d.as_secs()).map_err(|_| anyhow!("the clock is out of range"))
+}
+
+/// The single ask record named `<ask_id>.json` under any slug of `asks`.
+fn find_record(asks: &Path, ask_id: &str) -> Result<PathBuf> {
+    if ask_id.contains(['/', '\\', '\0']) || ask_id == "." || ask_id == ".." {
+        bail!("ask-id {ask_id:?} is not a record name");
+    }
+    let rd = std::fs::read_dir(asks).with_context(|| format!("read {}", asks.display()))?;
+    let mut hits = Vec::new();
+    for entry in rd {
+        let dir = entry
+            .with_context(|| format!("read {}", asks.display()))?
+            .path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let cand = dir.join(format!("{ask_id}.json"));
+        match std::fs::symlink_metadata(&cand) {
+            Ok(m) if m.is_file() => hits.push(cand),
+            Ok(_) => bail!("{} is not a regular file", cand.display()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("stat {}", cand.display())),
+        }
+    }
+    match hits.len() {
+        1 => Ok(hits.remove(0)),
+        0 => bail!("no ask record {ask_id}"),
+        _ => bail!("ask-id {ask_id} matches several records"),
+    }
+}
+
+/// Entry point: verify `answer_file` and, only if everything holds, mark the
+/// named ask answered.
+pub(crate) fn apply_signed(
+    asks: &Path,
+    answer_file: &Path,
+    write: impl Fn(&Path, &serde_json::Value) -> Result<()>,
+) -> Result<()> {
+    let refuse = |why: String| anyhow!("backlog ask apply-signed REFUSED: {why}");
+    run(asks, answer_file, write).map_err(|e| refuse(format!("{e:#}")))
+}
+
+fn run(
+    asks: &Path,
+    answer_file: &Path,
+    write: impl Fn(&Path, &serde_json::Value) -> Result<()>,
+) -> Result<()> {
+    let raw = std::fs::read(answer_file)
+        .with_context(|| format!("answer file {}", answer_file.display()))?;
+    let af: AnswerFile = serde_json::from_slice(&raw).context("answer file is not valid")?;
+    if af.signature.trim().is_empty() {
+        bail!("the answer is unsigned");
+    }
+    let p = parse_payload(&af.payload)?;
+
+    let remote = home()?.join(".harness").join("remote");
+    let trusted = remote.join("trusted-keys");
+    let meta = std::fs::metadata(&trusted).context("trusted-keys cannot be read")?;
+    if !meta.is_file() || meta.len() == 0 {
+        bail!("trusted-keys is not a non-empty file");
+    }
+    verify_signature(&trusted, &af.payload, &af.signature)?;
+
+    let machine = std::fs::read_to_string(remote.join("machine-id"))
+        .context("this machine's id (machine-id) cannot be read")?;
+    let machine = machine
+        .lines()
+        .next()
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .ok_or_else(|| anyhow!("this machine's id is empty"))?;
+    if p.target_machine != machine {
+        bail!("the answer targets another machine");
+    }
+
+    let now = now_unix()?;
+    if p.issued_at > now {
+        bail!("issued_at is in the future");
+    }
+    if p.expires_at <= now || p.expires_at <= p.issued_at {
+        bail!("the answer has expired");
+    }
+
+    let _lock = Lock::acquire(asks.join(".apply-signed.lock"))?;
+    let path = find_record(asks, &p.ask_id)?;
+    let mut rec: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(&path).with_context(|| format!("read {}", path.display()))?,
+    )
+    .with_context(|| format!("ask record {} is not valid", path.display()))?;
+    if rec["status"].as_str() != Some("open") {
+        bail!("the ask is not open");
+    }
+    let question = rec["question"]
+        .as_str()
+        .ok_or_else(|| anyhow!("the ask record has no question"))?;
+    let options: Vec<AskOption> = serde_json::from_value(rec["options"].clone())
+        .context("the ask record has no usable options")?;
+    let stored_fp = rec["question_fp"]
+        .as_str()
+        .ok_or_else(|| anyhow!("the ask record has no question_fp"))?;
+    if question_fp(question, &options) != stored_fp {
+        bail!("the ask record's question_fp does not match its question and options");
+    }
+    if p.question_fp != stored_fp {
+        bail!("the signed question-fp is not the stored question and options");
+    }
+    if !options.iter().any(|o| o.label == p.answer) {
+        bail!("the signed answer is not one of the stored options");
+    }
+    rec["status"] = serde_json::json!("answered");
+    rec["answer"] = serde_json::json!(p.answer);
+    write(&path, &rec)?;
+    println!("applied: {} answered with {:?}", p.ask_id, p.answer);
+    Ok(())
+}

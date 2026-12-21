@@ -25,6 +25,7 @@ use std::process::{Command, Stdio};
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Subcommand};
 
+mod relay;
 mod sync;
 
 /// Namespace an answer must be signed under (see `ask::remote_answer`).
@@ -70,14 +71,30 @@ enum RemoteAction {
     /// found there (remote-coordination R4)
     Sync {
         /// Directory standing in for the relay
+        #[arg(long, conflicts_with = "relay", required_unless_present = "relay")]
+        transport_dir: Option<PathBuf>,
+        /// Relay URL (plain http://host[:port]; TLS is the reverse proxy's job)
         #[arg(long)]
-        transport_dir: PathBuf,
+        relay: Option<String>,
     },
 }
 
 pub fn run(args: &RemoteArgs) -> Result<()> {
-    if let RemoteAction::Sync { transport_dir } = &args.action {
-        return sync::run(transport_dir).map_err(|e| anyhow!("backlog remote sync FAILED: {e:#}"));
+    if let RemoteAction::Sync {
+        transport_dir,
+        relay,
+    } = &args.action
+    {
+        let transport = match (transport_dir, relay) {
+            (Some(d), None) => sync::Transport::Dir(d.clone()),
+            (None, Some(u)) => sync::Transport::Relay(u.clone()),
+            _ => {
+                return Err(anyhow!(
+                    "backlog remote sync needs exactly one of --transport-dir or --relay"
+                ))
+            }
+        };
+        return sync::run(&transport).map_err(|e| anyhow!("backlog remote sync FAILED: {e:#}"));
     }
     run_in(&remote_dir()?, &args.action).map_err(|e| anyhow!("backlog remote REFUSED: {e:#}"))
 }

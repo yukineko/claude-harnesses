@@ -1,7 +1,7 @@
 //! `backlog remote sync --transport-dir D` — publish open asks to, and fetch
 //! signed answers from, a transport directory (docs/specs/remote-coordination.md
-//! §4.5, §5, R4). The transport is a plain directory standing in for a relay;
-//! this module never speaks to a network itself.
+//! §4.5, §5, R4) or, with `--relay URL`, from the HTTP relay (R6, relay.rs).
+//! Verification of fetched answers is the same in-process code for both.
 //!
 //! Layout (choices of the R4 tests, tests/remote_r4_sync.rs):
 //! - publish: `D/outbox-published/<machine>/<ask-id>.json`
@@ -43,9 +43,21 @@ use sha2::{Digest, Sha256};
 use super::remote_dir;
 use crate::ask;
 
-pub(crate) fn run(transport: &Path) -> Result<()> {
+/// Where asks are published to and answers fetched from. Verification and
+/// application of fetched answers is shared (`fetch`), whatever the transport.
+pub(crate) enum Transport {
+    Dir(PathBuf),
+    Relay(String),
+}
+
+pub(crate) fn run(transport: &Transport) -> Result<()> {
     let remote = remote_dir()?;
     let machine = machine_id(&remote)?;
+    // A relay needs its machine key and a speakable URL before anything else.
+    let relay = match transport {
+        Transport::Relay(url) => Some(super::relay::Relay::new(url, &machine, &remote)?),
+        Transport::Dir(_) => None,
+    };
     let mut problems: Vec<String> = Vec::new();
 
     // 1. Local outbox: what must be published (written before touching the
@@ -77,22 +89,29 @@ pub(crate) fn run(transport: &Path) -> Result<()> {
     }
 
     // 2. Publish.
-    if !transport.is_dir() {
-        let pending: Vec<String> = open.iter().map(|(i, _)| i.clone()).collect();
-        eprintln!(
+    if let Transport::Dir(transport) = transport {
+        if !transport.is_dir() {
+            let pending: Vec<String> = open.iter().map(|(i, _)| i.clone()).collect();
+            eprintln!(
             "unreachable: transport {} is not an existing directory; not published: {} (retained in the outbox)",
             transport.display(),
             pending.join(", ")
         );
-        bail!("transport unreachable: nothing published, nothing fetched");
+            bail!("transport unreachable: nothing published, nothing fetched");
+        }
     }
-    let pubdir = transport.join("outbox-published").join(&machine);
     for p in json_files(&outbox)? {
         let name = p.file_name().map(|n| n.to_owned()).unwrap_or_default();
         let id = p.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
         let res = std::fs::read(&p)
             .with_context(|| format!("read {}", p.display()))
-            .and_then(|bytes| publish_one(&pubdir, &name, &bytes));
+            .and_then(|bytes| match (transport, &relay) {
+                (Transport::Dir(t), _) => {
+                    publish_one(&t.join("outbox-published").join(&machine), &name, &bytes)
+                }
+                (Transport::Relay(_), Some(r)) => r.publish(&name.to_string_lossy(), &bytes),
+                (Transport::Relay(_), None) => bail!("relay transport was not initialised"),
+            });
         match res {
             Ok(()) => {
                 if let Err(e) = std::fs::remove_file(&p) {
@@ -109,8 +128,12 @@ pub(crate) fn run(transport: &Path) -> Result<()> {
     }
 
     // 3. Fetch.
-    let answers = transport.join("answers").join(&machine);
-    match fetch(&answers, &remote) {
+    let answers = match (transport, &relay) {
+        (Transport::Dir(t), _) => Ok(t.join("answers").join(&machine)),
+        (Transport::Relay(_), Some(r)) => r.fetch_to_dir(&remote),
+        (Transport::Relay(_), None) => Err(anyhow!("relay transport was not initialised")),
+    };
+    match answers.and_then(|a| fetch(&a, &remote)) {
         Ok(rejected) => {
             for f in &rejected {
                 problems.push(format!("rejected {f}"));

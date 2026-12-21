@@ -200,8 +200,10 @@ claim 済みの 1 課題について人間の判断が要る（不可逆・可�
 2. park する。ask が open で書かれ、claim は解放される。
 
 ```bash
-backlog ask park --task <ID> --question-file <F> --project "$PWD"
+backlog ask park --task <ID> --question-file <F>
 ```
+
+project は cwd で決まる（`--project` フラグは無い）。claim を持ったまま、課題の project の作業ツリーから実行する。
 
 3. 出力の ask id を報告に残し、`backlog next --claim` で次の課題へ進む。この課題を待たない。
 
@@ -209,8 +211,10 @@ backlog ask park --task <ID> --question-file <F> --project "$PWD"
 `<id>` は ask record のファイル名（`~/.backlog/asks/<slug>/` 配下の stem）、`<fp>` は保存された質問文の sha256 の先頭 12 文字（小文字 hex）:
 
 ```bash
-shasum -a 256 <保存された質問文のファイル> | cut -c1-12
+shasum -a 256 <F> | cut -c1-12
 ```
+
+`<F>` は park に渡した `--question-file` のファイルそのもの（park 後に編集しないこと。編集すると fp がずれ、答えは記録されない）。
 
 答えが記録されると、その課題は `backlog next --claim` が最初に返す。答えを読んで続きから再開する（3-1）。
 

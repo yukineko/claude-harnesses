@@ -172,13 +172,17 @@ Update 2026-12-21 (later 32): item 90 FIXED, pushed a1ebef3cc (0.2.1873; RED 9e8
 91. (review a1eb F2, p3 over-refusal, fail-closed; same class as item 81/88) `echo hi | env -u sh echo bash`, `env echo sh bash`, `env sh -c x bash`, `env python sh` are refused although no shell reads the pipe.
 Update 2026-12-21 (later 33): item 84 FIXED, pushed 7bd2f1264 (0.2.1877; RED a15b662c5 + c89ddb3c1): a run-time source path in a fed position may be stdin unless a literal segment rules it out (section 3); the old literal reading is united and a `..` segment is no ruling-out. 0.2.1875 alone was held by review 7689 (F1 deny->allow for `/usr/$X/../../dev/stdin`, bash HIT) and fixed by 0.2.1877 before any push. Review 7bd2: push.
 92. (review 7bd2 F2, p3 over-refusal, fail-closed) `cat f | . "$DIR/../lib/x.sh"` is refused (any run-time word with `..`).
-93. (review 7bd2 F3, p3 fail-open, pre-existing) `cat x | . $(echo /dev/stdin)` is Allow (a substitution as the sourced path).'''
+93. (review 7bd2 F3, p3 fail-open, pre-existing) `cat x | . $(echo /dev/stdin)` is Allow (a substitution as the sourced path).
+Update 2026-12-21 (later 34): item 93 FIXED, pushed 93f40078f (0.2.1879; RED 1279bb5a2): a run-time source path holding `$(` is also read with each `$(...)` collapsed to one run-time part (united). Review 93f4: push.
+94. (review 93f4 F5, p3 over-refusal, fail-closed) `cat x | . "$(echo a/b)"`, `. $(echo a)$(echo /dev/stdin)` are refused (a whole-substitution sourced path is undetermined).
+95. (review 93f4 F6, p3 UNVERIFIED) the `$(...)` collapse balances parens without quotes; only additive, so a miscount can miss a new deny, not lose an old one.
+Status after this session segment: every fail-open item found by the reviews of 2026-12-21 is fixed and pushed. Left in 4c9b5b32: items needing a human call (1, 50), item 6 (ruling-consistent RED for dotglob pins), the second half of item 55, env_exec_vars_followup (known red), p3 over-refusals (fail-closed) 36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, and the remote/run-time-$0 residues of 89 (`$(ssh host bash)`, `$(env sh -c 'exec "$0"' bash)`).'''
 created_at = 1797676908
-updated_at = 1797820736
+updated_at = 1797821240
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 62
+rev = 63
 
 [task.repro]
 outcome = "reproduced"

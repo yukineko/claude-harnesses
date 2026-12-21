@@ -183,3 +183,17 @@ fail-closed（判定不能は制限側）:
 1. 並列数: 「上限 2 (推奨)」 — `slots = min(2, load_cap)`。負荷が高ければ 1 に下がってよい。
 2. 全部が答え待ち: 「終了する (推奨)」 — 待ちの質問を一覧で報告して driver を終了する。答えた後の再起動で再開。
 3. 同時編集: 「触る plugin が重ならないものだけ (推奨)」 — 同じ plugin（crate）を触る 2 課題は直列。衝突テスト（§7 U2・U3）が通ったら広げる。
+
+## 11. 実装状況と残課題（2026-12-22）
+
+実装済み（push 済み）: backlog 0.3.198〜0.3.201（`ask park`、answered-first の claim 順、`driver_slots` 上限、
+plain `next` が open ask の task を数えない・ask store 読めず→非 0）、fde 0.1.331〜0.1.332（stop-gate の open asks
+一覧つき Allow・ask store Unknown→Block、`[mux-ask <id> <fp>]` 回答 hook）。
+
+残課題（レビューで CONFIRMED / UNVERIFIED、後回し。CLAUDE.md §0）:
+- load_cap（parallelguard）未接続。上限は `driver_slots` のみ（cd72 F7）。
+- テストの抜け: `--id` 拒否の文言、ask park の rollback、slot の自セッション除外（cd72 F5）。
+- 回答 hook は表示された質問文と保存された質問の一致を見ない（marker の fp のみ）。人間のクリックが要るが、別の質問に marker を付けて見せれば記録されうる（b676 F4、UNVERIFIED）。
+- ask store が読めないとき、fde の pending probe は Undetermined（既存の unchecked allow）に落ちる（682f F4、既存挙動）。
+- `backlog_20261113_k4_shallow_clone_fix` が一時ディレクトリ名衝突で flaky（682f F5、既存）。
+- 未着手: T5（同一 target への `fde intake` 並行）、T7（lockstep version 行だけの conflict を max+1 で解決）、T8（merge ロック）。

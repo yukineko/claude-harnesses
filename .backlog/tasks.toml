@@ -179,13 +179,19 @@ Update 2026-12-21 (later 34): item 93 FIXED, pushed 93f40078f (0.2.1879; RED 127
 Status after this session segment: every fail-open item found by the reviews of 2026-12-21 is fixed and pushed. Left in 4c9b5b32: items needing a human call (1, 50), item 6 (ruling-consistent RED for dotglob pins), the second half of item 55, env_exec_vars_followup (known red), p3 over-refusals (fail-closed) 36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, and the remote/run-time-$0 residues of 89 (`$(ssh host bash)`, `$(env sh -c 'exec "$0"' bash)`).
 Update 2026-12-21 (later 35): item 1 DONE, pushed 1f4ce0573 (blastguard 0.2.1881). User rulings (AskUserQuestion): 「旧ファイルを削除 (推奨)」, then, after check-test-weakening blocked the deletion as "stricter than ackable" (verbatim: "deleted macro-template test file whose generated test names cannot be enumerated; removed generated tests cannot be ruled out"), 「gate に ack 経路を追加 (推奨)」. Gate 2417755bb (RED 122409802): ack kind `macro-file-unenumerable` for exactly one deleted non-enumerable macro file. Deletion 175b14891 with the ack line. Review 8284 F4 found the deletion dropped 64 still-valid rows; ported macro-free by a separate author in 3397c2cef (glob_and_config_ported_pins_20261221.rs, mutation-checked). Review 1f4c: every old row ported with the same expectation or superseded by ruling 2026-12-10/11; push.
 Note: the canon file header's "NOT pinned (open detector issues)" (`{W}/.githooks/pre-*` globs, `tee -a {P}/hooks/hooks.json`) is stale: both pass at today's main (item 2 of this task may be resolved; verify).
-Item 50 remainder: user ruling 「3 つとも Deny (推奨)」 -- plain `cd` then `rm .claude/settings.json` (main/other tree; own-worktree .claude/settings*.json stays Allow per ruling 2026-12-10), `rm .githooks/pre-commit`, `rm ~/.ssh/...` must be Deny. Next.'''
+Item 50 remainder: user ruling 「3 つとも Deny (推奨)」 -- plain `cd` then `rm .claude/settings.json` (main/other tree; own-worktree .claude/settings*.json stays Allow per ruling 2026-12-10), `rm .githooks/pre-commit`, `rm ~/.ssh/...` must be Deny. Next.
+Update 2026-12-22: item 50 DONE, pushed b0063cb7d (0.2.1883): user ruling keeps 2026-12-10 (.claude/** not protected); .githooks and ~/.ssh rm after plain cd were already deny/deny (pinned). Item 2 confirmed resolved by review b006 (own-worktree .githooks globs consistent; pinned in glob_and_config_ported_pins_20261221.rs).
+Item 6 DONE, pushed b13a59d3f (0.2.1886): user ruling 2026-12-22 「実装仕様に合わせて Deny を維持」 -- **/.gitconfig protected incl. own worktree (docs/specs/blastguard.md:1629; policy section 2 updated). RED 284cbc9e8; fix 1f6faf931 by a separate implementer agent (truncate operands go through redirect_glob_deny_target). Review b13a: push.
+96. (review b13a F2, p3 over-refusal, fail-closed) under dotglob `truncate -s0 /tmp/*` is refused (a bare * may match .gitconfig), consistent with `: > /tmp/*`.
+97. (review b13a F4, pre-existing) `cargo clippy -p blastguard --all-targets` fails with -D clippy::panic in tests/support/bounded.rs (118, 168, 186), identical at b0063cb7d.
+98. (review b13a F5, UNVERIFIED) `truncate -s0 $HOME/.gitconfig` may be Allow (probe ran with a temporary HOME).
+Left: second half of item 55 (policy docs line 219 vs ruling 2026-12-10; env -S dormant rule), env_exec_vars_followup red, p3 over-refusals (36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, 96), 98, residues of 89.'''
 created_at = 1797676908
-updated_at = 1797858982
+updated_at = 1797883844
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 64
+rev = 65
 
 [task.repro]
 outcome = "reproduced"

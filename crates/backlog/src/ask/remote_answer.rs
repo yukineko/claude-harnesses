@@ -16,7 +16,11 @@
 //! unreadable key/machine-id/answer file, `ssh-keygen` missing or failing) is a
 //! refusal with a non-zero exit, and the ask record is left byte-identical.
 //!
-//! Not covered here (R2): nonce replay bookkeeping.
+//! Replay (R2): under the same lock as the record write, the nonce store is
+//! read and checked, the nonce appended, and only then the record written. An
+//! identical replay (same nonce, same ask, ask already answered with that
+//! answer) prints "replay" and writes nothing; a nonce used for anything else
+//! is refused.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -87,6 +91,7 @@ struct Payload {
     question_fp: String,
     answer: String,
     target_machine: String,
+    nonce: String,
     issued_at: i64,
     expires_at: i64,
 }
@@ -124,6 +129,9 @@ fn parse_payload(text: &str) -> Result<Payload> {
     if vals.iter().any(|v| v.is_empty()) {
         bail!("payload has an empty field");
     }
+    if vals[4].chars().any(|c| c.is_whitespace() || c.is_control()) {
+        bail!("payload nonce contains whitespace or control characters");
+    }
     let int = |s: &str, what: &str| -> Result<i64> {
         s.parse::<i64>()
             .map_err(|e| anyhow!("payload {what} is not an integer: {e}"))
@@ -133,6 +141,7 @@ fn parse_payload(text: &str) -> Result<Payload> {
         question_fp: vals[1].to_owned(),
         answer: vals[2].to_owned(),
         target_machine: vals[3].to_owned(),
+        nonce: vals[4].to_owned(),
         issued_at: int(vals[5], "issued_at")?,
         expires_at: int(vals[6], "expires_at")?,
     })
@@ -225,36 +234,77 @@ fn verify_signature(trusted: &Path, payload: &str, signature: &str) -> Result<()
     result
 }
 
-/// Exclusive create-new lock file, released on every exit path. A lock that
-/// stays held past the budget refuses (never reaped, never ignored).
-struct Lock(PathBuf);
+/// Exclusive `flock(2)` on the lock file. The kernel drops the lock when the
+/// holder dies, so a crashed apply can never block remote answers forever.
+/// The file itself is never removed (removing it would let two holders lock
+/// different inodes). A lock still held past the budget refuses.
+struct Lock(std::fs::File);
 
 impl Lock {
     fn acquire(path: PathBuf) -> Result<Lock> {
+        use std::os::fd::AsRawFd;
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)
+            .with_context(|| format!("lock {}", path.display()))?;
         let start = Instant::now();
         loop {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(_) => return Ok(Lock(path)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if start.elapsed() > Duration::from_secs(5) {
-                        bail!("{} is held by another apply; retry later", path.display());
-                    }
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                Err(e) => return Err(e).with_context(|| format!("lock {}", path.display())),
+            // SAFETY: `file` owns a valid open descriptor for this whole call.
+            let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+            if rc == 0 {
+                return Ok(Lock(file));
             }
+            let e = std::io::Error::last_os_error();
+            if e.kind() != std::io::ErrorKind::WouldBlock {
+                return Err(e).with_context(|| format!("lock {}", path.display()));
+            }
+            if start.elapsed() > Duration::from_secs(5) {
+                bail!("{} is held by another apply; retry later", path.display());
+            }
+            std::thread::sleep(Duration::from_millis(50));
         }
     }
 }
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        use std::os::fd::AsRawFd;
+        // SAFETY: valid descriptor; closing the file would release it anyway.
+        let _ = unsafe { libc::flock(self.0.as_raw_fd(), libc::LOCK_UN) };
     }
+}
+
+/// Used-nonce store `$HOME/.harness/remote/nonces`: append-only, one
+/// `nonce<TAB>ask-id<TAB>answer` line per applied answer. Missing file = no
+/// nonce used yet; anything unreadable or malformed is a refusal.
+fn read_nonces(path: &Path) -> Result<Vec<(String, String, String)>> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e).context("the used-nonce store (nonces) cannot be read"),
+    };
+    let mut out = Vec::new();
+    for line in text.lines() {
+        let f: Vec<&str> = line.split('\t').collect();
+        if f.len() != 3 || f.iter().any(|x| x.is_empty()) {
+            bail!("the used-nonce store (nonces) is malformed");
+        }
+        out.push((f[0].to_owned(), f[1].to_owned(), f[2].to_owned()));
+    }
+    Ok(out)
+}
+
+fn append_nonce(path: &Path, p: &Payload) -> Result<()> {
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .open(path)
+        .context("the used-nonce store (nonces) cannot be written")?;
+    f.write_all(format!("{}\t{}\t{}\n", p.nonce, p.ask_id, p.answer).as_bytes())
+        .and_then(|()| f.sync_all())
+        .context("the used-nonce store (nonces) cannot be written")
 }
 
 fn now_unix() -> Result<i64> {
@@ -346,13 +396,32 @@ fn run(
     }
 
     let _lock = Lock::acquire(asks.join(".apply-signed.lock"))?;
+    let nonce_path = remote.join("nonces");
+    let used = read_nonces(&nonce_path)?;
     let path = find_record(asks, &p.ask_id)?;
     let mut rec: serde_json::Value = serde_json::from_slice(
         &std::fs::read(&path).with_context(|| format!("read {}", path.display()))?,
     )
     .with_context(|| format!("ask record {} is not valid", path.display()))?;
+    if let Some((_, ask, ans)) = used.iter().find(|(n, _, _)| *n == p.nonce) {
+        if *ask == p.ask_id
+            && *ans == p.answer
+            && rec["status"].as_str() == Some("answered")
+            && rec["answer"].as_str() == Some(p.answer.as_str())
+        {
+            println!(
+                "replay: {} already answered with {:?}; nothing written",
+                p.ask_id, p.answer
+            );
+            return Ok(());
+        }
+        bail!("the nonce was already used for another answer");
+    }
     if rec["status"].as_str() != Some("open") {
-        bail!("the ask is not open");
+        bail!(
+            "the ask is not open (status: {}); an earlier answer is kept",
+            rec["status"].as_str().unwrap_or("unknown")
+        );
     }
     let question = rec["question"]
         .as_str()
@@ -371,6 +440,7 @@ fn run(
     if !options.iter().any(|o| o.label == p.answer) {
         bail!("the signed answer is not one of the stored options");
     }
+    append_nonce(&nonce_path, &p)?;
     rec["status"] = serde_json::json!("answered");
     rec["answer"] = serde_json::json!(p.answer);
     write(&path, &rec)?;

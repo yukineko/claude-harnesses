@@ -14,8 +14,12 @@ use std::path::{Path, PathBuf};
 
 pub const STATUS_CAPTURED: &str = "captured";
 pub const STATUS_READY: &str = "ready";
+pub const STATUS_SPECIFIED: &str = "specified";
+pub const STATUS_QUEUED: &str = "queued";
+pub const STATUS_DONE: &str = "done";
+pub const STATUS_DROPPED: &str = "dropped";
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Want {
     pub id: String,
     pub title: String,
@@ -28,6 +32,23 @@ pub struct Want {
     pub project: String,
     pub status: String,
     pub captured_at: i64,
+    /// Draft done criteria (`want specify --criteria`); never adopted.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub criteria: String,
+    /// Why no test can be written (`want specify --untestable`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub untestable: String,
+    /// The RED command observed failing at `want ready`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub repro_test: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub drop_reason: String,
+    /// The backlog task id once promoted.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub task_id: String,
+    /// Why the last promote was refused.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub last_error: String,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -108,6 +129,37 @@ pub enum WantAction {
         #[arg(long)]
         project: Option<String>,
     },
+    /// captured -> specified: store draft criteria (--criteria FILE) or an
+    /// untestable reason (--untestable REASON); exactly one.
+    Specify {
+        id: String,
+        #[arg(long)]
+        criteria: Option<PathBuf>,
+        #[arg(long)]
+        untestable: Option<String>,
+    },
+    /// -> ready, only when CMD FAILS behaviourally (same runner as `add`).
+    Ready {
+        id: String,
+        #[arg(long = "repro-test")]
+        repro_test: String,
+    },
+    /// ready -> queued via the ordinary `backlog add --repro-test` gate
+    /// (p1, tag `want:<ID>`); `--next` picks one ready want, and only when
+    /// `backlog next` is a p2 issue or nothing.
+    Promote {
+        id: Option<String>,
+        #[arg(long)]
+        next: bool,
+    },
+    /// queued -> done.
+    Done { id: String },
+    /// -> dropped (reason required).
+    Drop {
+        id: String,
+        #[arg(long)]
+        reason: String,
+    },
 }
 
 /// Run a `want` subcommand against the store beside `tasks_path`; returns the
@@ -129,6 +181,24 @@ pub fn dispatch(tasks_path: &Path, action: WantAction, now: i64) -> i32 {
         ),
         WantAction::List { status, project: _ } => list(tasks_path, status.as_deref()),
         WantAction::Next { project: _ } => next(tasks_path),
+        WantAction::Specify {
+            id,
+            criteria,
+            untestable,
+        } => specify(tasks_path, &id, criteria.as_deref(), untestable.as_deref()),
+        WantAction::Ready { id, repro_test } => ready(tasks_path, &id, &repro_test, now),
+        WantAction::Promote { id, next } => match (id, next) {
+            (Some(id), false) => promote(tasks_path, &id),
+            (None, true) => promote_next(tasks_path),
+            _ => {
+                eprintln!("want promote: give exactly one of ID or --next");
+                2
+            }
+        },
+        WantAction::Done { id } => transition(tasks_path, "done", &id, &[STATUS_QUEUED], |w| {
+            w.status = STATUS_DONE.into();
+        }),
+        WantAction::Drop { id, reason } => drop_want(tasks_path, &id, &reason),
     }
 }
 
@@ -188,6 +258,7 @@ pub fn add(
         project: project.to_string(),
         status: STATUS_CAPTURED.to_string(),
         captured_at: now,
+        ..Want::default()
     });
     if let Err(why) = save(&path, wants) {
         eprintln!("want add: nothing written ({why})");
@@ -257,6 +328,389 @@ pub fn next(tasks_path: &Path) -> i32 {
         None => {
             println!("{{\"want\":null}}");
             0
+        }
+    }
+}
+
+/// Locked read-modify-write of one want. Unknown id, unreadable store, lock
+/// failure, primary tree or a refusing `f` all exit 2 with nothing written.
+fn mutate<F>(tasks_path: &Path, cmd: &str, id: &str, f: F) -> i32
+where
+    F: FnOnce(&mut Want) -> Result<(), String>,
+{
+    let path = wants_path(tasks_path);
+    if let Err(why) = harness_core::primary_tree::refuse_if_primary(&path, &format!("want {cmd}")) {
+        eprintln!("{why}");
+        return 2;
+    }
+    let Some(_guard) = try_acquire_tasks_lock(&path) else {
+        eprintln!(
+            "want {cmd}: REFUSED, nothing written (could not acquire {}.lock; no unlocked write)",
+            path.display()
+        );
+        return 2;
+    };
+    let mut wants = match load(&path) {
+        Ok(w) => w,
+        Err(why) => {
+            eprintln!("want {cmd}: REFUSED, nothing written ({why})");
+            return 2;
+        }
+    };
+    let Some(w) = wants.iter_mut().find(|w| w.id == id) else {
+        eprintln!("want {cmd}: REFUSED, nothing written (unknown want id {id})");
+        return 2;
+    };
+    if let Err(why) = f(w) {
+        eprintln!("want {cmd}: REFUSED, nothing written ({why})");
+        return 2;
+    }
+    if let Err(why) = save(&path, wants) {
+        eprintln!("want {cmd}: nothing written ({why})");
+        return 2;
+    }
+    println!("want {cmd}: {id}");
+    0
+}
+
+fn require_status(w: &Want, allowed: &[&str]) -> Result<(), String> {
+    if allowed.contains(&w.status.as_str()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "want {} is {}, needs one of {allowed:?}",
+            w.id, w.status
+        ))
+    }
+}
+
+fn transition(
+    tasks_path: &Path,
+    cmd: &str,
+    id: &str,
+    allowed: &[&str],
+    set: impl FnOnce(&mut Want),
+) -> i32 {
+    mutate(tasks_path, cmd, id, |w| {
+        require_status(w, allowed)?;
+        set(w);
+        Ok(())
+    })
+}
+
+/// `want specify ID --criteria FILE | --untestable REASON`.
+pub fn specify(
+    tasks_path: &Path,
+    id: &str,
+    criteria: Option<&Path>,
+    untestable: Option<&str>,
+) -> i32 {
+    let (crit, untest) = match (criteria, untestable) {
+        (Some(f), None) => match std::fs::read_to_string(f) {
+            Ok(t) if !t.trim().is_empty() => (t, String::new()),
+            Ok(_) => {
+                eprintln!(
+                    "want specify: REFUSED, nothing written ({} is empty)",
+                    f.display()
+                );
+                return 2;
+            }
+            Err(e) => {
+                eprintln!(
+                    "want specify: REFUSED, nothing written (cannot read {}: {e})",
+                    f.display()
+                );
+                return 2;
+            }
+        },
+        (None, Some(r)) if !r.trim().is_empty() => (String::new(), r.to_string()),
+        _ => {
+            eprintln!("want specify: REFUSED, give exactly one non-empty --criteria FILE or --untestable REASON");
+            return 2;
+        }
+    };
+    transition(
+        tasks_path,
+        "specify",
+        id,
+        &[STATUS_CAPTURED, STATUS_SPECIFIED],
+        |w| {
+            w.criteria = crit;
+            w.untestable = untest;
+            w.status = STATUS_SPECIFIED.into();
+        },
+    )
+}
+
+/// `want ready ID --repro-test CMD`: ready only on a behavioural FAIL of CMD,
+/// judged by the same runner/allowlist as `backlog add --repro-test`.
+pub fn ready(tasks_path: &Path, id: &str, cmd: &str, now: i64) -> i32 {
+    let allowed = [STATUS_CAPTURED, STATUS_SPECIFIED];
+    match load(&wants_path(tasks_path)) {
+        Err(why) => {
+            eprintln!("want ready: REFUSED, nothing written ({why})");
+            return 2;
+        }
+        Ok(ws) => match ws.iter().find(|w| w.id == id) {
+            None => {
+                eprintln!("want ready: REFUSED, nothing written (unknown want id {id})");
+                return 2;
+            }
+            Some(w) => {
+                if let Err(why) = require_status(w, &allowed) {
+                    eprintln!("want ready: REFUSED, nothing written ({why})");
+                    return 2;
+                }
+            }
+        },
+    }
+    let cwd = match std::env::current_dir() {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("want ready: REFUSED, nothing written (no cwd: {e})");
+            return 2;
+        }
+    };
+    let repro = crate::evidence::run_repro(&cwd, cmd, now);
+    if repro.outcome != crate::task::REPRO_REPRODUCED {
+        eprintln!(
+            "want ready: REFUSED, nothing written (repro outcome {}: {})",
+            repro.outcome, repro.detail
+        );
+        return 2;
+    }
+    mutate(tasks_path, "ready", id, |w| {
+        require_status(w, &allowed)?;
+        w.repro_test = cmd.to_string();
+        w.status = STATUS_READY.into();
+        Ok(())
+    })
+}
+
+/// `want drop ID --reason R`.
+pub fn drop_want(tasks_path: &Path, id: &str, reason: &str) -> i32 {
+    if reason.trim().is_empty() {
+        eprintln!("want drop: REFUSED, nothing written (--reason is empty)");
+        return 2;
+    }
+    transition(
+        tasks_path,
+        "drop",
+        id,
+        &[
+            STATUS_CAPTURED,
+            STATUS_SPECIFIED,
+            STATUS_READY,
+            STATUS_QUEUED,
+        ],
+        |w| {
+            w.drop_reason = reason.to_string();
+            w.status = STATUS_DROPPED.into();
+        },
+    )
+}
+
+fn tagged_tasks(tasks_path: &Path, tag: &str) -> Result<Vec<crate::task::Task>, String> {
+    crate::store::list(tasks_path, Some(tag), None, None)
+        .map_err(|e| format!("cannot read tasks.toml: {e}"))
+}
+
+/// Max weight among pending p1 tasks, plus 1: the promoted task leads its tier.
+fn p1_lead_weight(tasks_path: &Path) -> Result<f64, String> {
+    let all = crate::store::list(tasks_path, Some("p1"), None, None)
+        .map_err(|e| format!("cannot read tasks.toml: {e}"))?;
+    let max = all
+        .iter()
+        .filter(|t| t.status == crate::task::STATUS_PENDING)
+        .fold(0.0_f64, |m, t| m.max(t.weight));
+    Ok(max + 1.0)
+}
+
+/// File the task through the real `backlog add --repro-test` (the ordinary
+/// repro gate; no bypass). A refusal is returned as `Err(stderr tail)`.
+fn file_task(w: &Want, tag: &str, weight: f64) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| format!("cannot locate backlog: {e}"))?;
+    let project = if w.project.is_empty() {
+        std::env::current_dir()
+            .map_err(|e| format!("no cwd: {e}"))?
+            .to_string_lossy()
+            .into_owned()
+    } else {
+        w.project.clone()
+    };
+    let notes = format!("{}\n(promoted from want {})", w.notes, w.id);
+    let out = std::process::Command::new(exe)
+        .args(["add", "--title", &w.title, "--project", &project])
+        .args([
+            "--priority",
+            "p1",
+            "--tag",
+            tag,
+            "--repro-test",
+            &w.repro_test,
+        ])
+        .args(["--weight", &weight.to_string(), "--notes", &notes])
+        .output()
+        .map_err(|e| format!("cannot run backlog add: {e}"))?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    let tail: String = err
+        .trim()
+        .chars()
+        .rev()
+        .take(500)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    Err(format!("backlog add refused ({}): {tail}", out.status))
+}
+
+/// `want promote ID`. Idempotent on the `want:<ID>` tag.
+pub fn promote(tasks_path: &Path, id: &str) -> i32 {
+    let path = wants_path(tasks_path);
+    if let Err(why) = harness_core::primary_tree::refuse_if_primary(&path, "want promote") {
+        eprintln!("{why}");
+        return 2;
+    }
+    let Some(_guard) = try_acquire_tasks_lock(&path) else {
+        eprintln!(
+            "want promote: REFUSED, nothing written (could not acquire {}.lock)",
+            path.display()
+        );
+        return 2;
+    };
+    let mut wants = match load(&path) {
+        Ok(w) => w,
+        Err(why) => {
+            eprintln!("want promote: REFUSED, nothing written ({why})");
+            return 2;
+        }
+    };
+    let Some(idx) = wants.iter().position(|w| w.id == id) else {
+        eprintln!("want promote: REFUSED, nothing written (unknown want id {id})");
+        return 2;
+    };
+    if wants[idx].status == STATUS_QUEUED {
+        println!("want promote: {id} already queued");
+        return 0;
+    }
+    if let Err(why) = require_status(&wants[idx], &[STATUS_READY]) {
+        eprintln!("want promote: REFUSED, nothing written ({why})");
+        return 2;
+    }
+    let tag = format!("want:{id}");
+    let existing = match tagged_tasks(tasks_path, &tag) {
+        Ok(t) => t,
+        Err(why) => {
+            eprintln!("want promote: REFUSED, nothing written ({why})");
+            return 2;
+        }
+    };
+    if existing.is_empty() {
+        let weight = match p1_lead_weight(tasks_path) {
+            Ok(w) => w,
+            Err(why) => {
+                eprintln!("want promote: REFUSED, nothing written ({why})");
+                return 2;
+            }
+        };
+        if let Err(why) = file_task(&wants[idx], &tag, weight) {
+            wants[idx].last_error = why.clone();
+            if let Err(e) = save(&path, wants) {
+                eprintln!("want promote: last_error not recorded ({e})");
+            }
+            eprintln!("want promote: REFUSED, want stays ready ({why})");
+            return 2;
+        }
+    }
+    let task_id = match tagged_tasks(tasks_path, &tag) {
+        Ok(t) if !t.is_empty() => t[0].id.clone(),
+        _ => {
+            eprintln!("want promote: cannot reconcile a task tagged {tag}; want not queued");
+            return 2;
+        }
+    };
+    wants[idx].status = STATUS_QUEUED.into();
+    wants[idx].task_id = task_id.clone();
+    wants[idx].last_error.clear();
+    if let Err(why) = save(&path, wants) {
+        eprintln!("want promote: task {task_id} exists but want not updated ({why})");
+        return 2;
+    }
+    println!("want promote: {id} -> task {task_id}");
+    0
+}
+
+/// May a want be promoted now? True when `backlog next` is empty or p2.
+fn next_allows_promote(project: &str) -> Result<bool, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("cannot locate backlog: {e}"))?;
+    let out = std::process::Command::new(exe)
+        .args(["next", "--project", project])
+        .output()
+        .map_err(|e| format!("cannot run backlog next: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "backlog next failed ({}): {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let text = text.trim();
+    if text == "no pending tasks" {
+        return Ok(true);
+    }
+    let v: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("cannot parse backlog next: {e}"))?;
+    let tags = v
+        .get("tags")
+        .and_then(|t| t.as_array())
+        .ok_or("backlog next output has no tags")?;
+    Ok(!tags
+        .iter()
+        .any(|t| matches!(t.as_str(), Some("p0") | Some("p1"))))
+}
+
+/// `want promote --next`: one ready want, only if `backlog next` is p2/empty.
+pub fn promote_next(tasks_path: &Path) -> i32 {
+    let wants = match load(&wants_path(tasks_path)) {
+        Ok(w) => w,
+        Err(why) => {
+            eprintln!("want promote: {why}");
+            return 2;
+        }
+    };
+    let Some(w) = wants
+        .iter()
+        .filter(|w| w.status == STATUS_READY)
+        .min_by_key(|w| (prio_rank(&w.priority), w.captured_at))
+    else {
+        println!("want promote: no ready want");
+        return 0;
+    };
+    let project = if w.project.is_empty() {
+        match std::env::current_dir() {
+            Ok(c) => c.to_string_lossy().into_owned(),
+            Err(e) => {
+                eprintln!("want promote: no cwd ({e})");
+                return 2;
+            }
+        }
+    } else {
+        w.project.clone()
+    };
+    match next_allows_promote(&project) {
+        Ok(true) => promote(tasks_path, &w.id),
+        Ok(false) => {
+            println!("want promote: not promoting, backlog next is p0/p1");
+            0
+        }
+        Err(why) => {
+            eprintln!("want promote: cannot determine backlog next, not promoting ({why})");
+            2
         }
     }
 }

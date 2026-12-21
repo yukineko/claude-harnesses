@@ -894,8 +894,60 @@ fn candidates(text: &str) -> Vec<String> {
     out
 }
 
+/// `env -S STRING` / `--split-string STRING` (also `-SSTRING`, `--split-string=STRING`, bundled
+/// `-iS…`): the command line env runs, as shell text — the operand split by env's own rules
+/// ([`crate::detect::env_split_argv`]), each word quoted, then the words after the operand. Without
+/// this the policy rows only see `env`'s `-S` as a value-taking option and never the split words
+/// (`env -S 'sudo ls'` was not read as `sudo ls`, backlog 4c9b5b32 item 55). `None` when the call
+/// has no `-S`, or when the operand or a later word is undetermined or does not split.
+fn env_split_script(v: &[WordVal]) -> Option<String> {
+    let quote = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
+    let mut i = 1;
+    while let Some(w) = v.get(i) {
+        let t = known(w)?;
+        if t == "--" || !t.starts_with('-') {
+            if t != "--" && t.contains('=') {
+                i += 1;
+                continue;
+            }
+            return None;
+        }
+        if matches!(t, "-u" | "-C" | "-P" | "--unset" | "--chdir") {
+            i += 2;
+            continue;
+        }
+        let (operand, next) = if t == "--split-string" {
+            (known(v.get(i + 1)?)?, i + 2)
+        } else if let Some(inline) = t.strip_prefix("--split-string=") {
+            (inline, i + 1)
+        } else if !t.starts_with("--") && t.contains('S') {
+            let at = t.find('S')?;
+            // A value-taking letter before `S` swallows the rest of the token.
+            if t[1..at].contains(['u', 'C', 'P']) {
+                return None;
+            }
+            match &t[at + 1..] {
+                "" => (known(v.get(i + 1)?)?, i + 2),
+                inline => (inline, i + 1),
+            }
+        } else {
+            i += 1;
+            continue;
+        };
+        let mut words = crate::detect::env_split_argv(operand).ok()?;
+        for rest in &v[next..] {
+            words.push(known(rest)?.to_string());
+        }
+        return Some(words.iter().map(|w| quote(w)).collect::<Vec<_>>().join(" "));
+    }
+    None
+}
+
 pub(crate) fn shell_c_script(v: &[WordVal]) -> Option<String> {
     let name = basename(known(v.first()?)?);
+    if name == "env" {
+        return env_split_script(v);
+    }
     if !matches!(name, "sh" | "bash" | "zsh" | "dash" | "ksh") {
         return None;
     }

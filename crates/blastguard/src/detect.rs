@@ -130,6 +130,7 @@ mod script_file_decide;
 mod secrets;
 pub(crate) mod sed_in_place;
 mod sed_w;
+pub(crate) use executors::env_split_argv;
 pub(crate) use sed_w::w_names_use_variable;
 mod shell_stages;
 

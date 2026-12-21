@@ -2,7 +2,7 @@
 rust-version.workspace = true
 license.workspace = true
 name = "backlog"
-version = "0.3.201"
+version = "0.3.203"
 edition = "2021"
 description = "Cross-project task queue for Claude Code with cycle-type tags, a SessionStart hook that injects pending work, and subcommands to add, list, claim and finish tasks."
 
@@ -12,7 +12,9 @@ path = "src/main.rs"
 
 [dependencies]
 harness-core = { path = "../harness-core" }
-serde = { workspace = true }
+# Driver slots are capped by parallelguard's admission limit (load cap).
+parallelguard = { path = "../parallelguard" }
+serde ={ workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
 clap = { workspace = true }

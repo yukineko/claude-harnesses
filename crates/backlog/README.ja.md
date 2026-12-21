@@ -72,6 +72,10 @@ backlog list --status pending
 backlog next                                                 # 次の項目をピック
 backlog want add --title T [--notes N] [--priority p0|p1|p2]  # やりたいこと（repro 不要。.backlog/wants.toml、worktree から書く。docs/specs/wants-list.md）
 backlog want list [--status S] / backlog want next           # 壊れた store は exit 2（空を返さない）
+backlog want specify ID --criteria FILE | --untestable REASON  # captured -> specified（下書き保持・未採用）
+backlog want ready ID --repro-test CMD                        # CMD が behavioural FAIL のときだけ ready（それ以外は exit 非0・無書込）
+backlog want promote ID | --next                              # ready -> queued。通常の `backlog add --repro-test` 門を通す（p1 + want:ID タグ、冪等）。--next は `backlog next` が p2/空のときだけ 1 件
+backlog want done ID / backlog want drop ID --reason R       # queued -> done / dropped（理由必須）。未知 ID は exit 2
 backlog done <id> --test "cargo test -p x" --red-rev <rev>  # 解決する（HEAD で GREEN を実測。REV は記録のみで RED は実行しない）
 backlog done <id> --doc-only <commit>                        # または doc だけの祖先 commit
 backlog done <id> --duplicate-of <id>                        # または重複

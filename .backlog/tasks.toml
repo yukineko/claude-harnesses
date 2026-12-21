@@ -154,13 +154,16 @@ Update 2026-12-21 (later 25): items 77, 78 FIXED, pushed 5cf49060b (0.2.1859; RE
 80. (review 5cf4 F3, p3 fail-open) still Allow, bash runs the pipe: `. /dev//stdin`, `. /dev/fd/00` (path spelling: normalise repeated / and leading zeros); also `timeout 5 source /dev/stdin` (option value stops the lead skip), `true && . /dev/stdin`, `command . /dev/stdin`, `. <(cat)`, `eval "$(cat)"`.
 81. (review 5cf4 F2, p3 FP, consistent with `env echo bash`) behind a wrapper any later sink-named word is taken as the sink: `cat x | builtin echo bash`.
 Update 2026-12-21 (later 26): items 79, 80 FIXED, pushed a94da367f (0.2.1861; RED 62c6b6243): is_stdin_path normalises repeated / and `.` segments and reads the fd as a number; `-` removed (`. -` / `source -` never read stdin in bash, zsh, sh, dash -- observed). Review a94d: push.
-82. (review a94d F5, p3 fail-open, pre-existing) still Allow: `cat x | . -- /dev/stdin` (bash prints HIT: `--` not skipped), `. /proc/thread-self/fd/0`, `. /proc/$$/fd/0`, `. /proc/self/../self/fd/0`.'''
+82. (review a94d F5, p3 fail-open, pre-existing) still Allow: `cat x | . -- /dev/stdin` (bash prints HIT: `--` not skipped), `. /proc/thread-self/fd/0`, `. /proc/$$/fd/0`, `. /proc/self/../self/fd/0`.
+Update 2026-12-21 (later 27): item 82 FIXED, pushed 114c8bffb (0.2.1863; RED c927f5b6c): `--` skipped before the sourced path; is_stdin_path resolves `..` and accepts /proc/<self|thread-self|digits|run-time word>/[task/<T>/]fd/0; parsed fed path uses raw text for non-literal words. Review 114c: push.
+83. (review 114c F5, p3 over-refusal, fail-closed, no action) lexical `..` collapse refuses `/dev/fd/0/../0`, `/proc/self/cwd/../fd/0`, `/proc/1/fd/0` (foreign pid). Informational.
+84. (review 114c F6, p3, UNVERIFIED on Linux) run-time-built source paths still Allow: `. ${X}/dev/stdin`, `. /proc/self/fd/$X`, `. /dev/fd/${X}`, `. /proc/self/root/dev/stdin`.'''
 created_at = 1797676908
-updated_at = 1797816087
+updated_at = 1797816667
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 55
+rev = 56
 
 [task.repro]
 outcome = "reproduced"

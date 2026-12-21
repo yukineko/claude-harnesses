@@ -179,3 +179,64 @@ fn control_ls_amp_redirect() {
 fn control_and_then_read() {
     assert_allow(r#"true && read -r line"#);
 }
+
+// ---- review bcf0 F1: escaped < / > before a real separator ----
+
+#[test]
+fn escaped_gt_amp_then_read_with_input() {
+    assert_not_allow(r#"echo a\>&read PAGER < f; export PAGER; git log"#);
+}
+
+#[test]
+fn escaped_gt_amp_then_read() {
+    assert_not_allow(r#"echo a\>&read PAGER; export PAGER; git log"#);
+}
+
+#[test]
+fn escaped_gt_pipe_after_quoted_var_then_read() {
+    assert_not_allow(r#"echo "$P"\>|read PAGER; export PAGER; git log"#);
+}
+
+#[test]
+fn escaped_lt_amp_then_read_with_input() {
+    assert_not_allow(r#"echo a\<&read PAGER < f; export PAGER; git log"#);
+}
+
+#[test]
+fn escaped_gt_pipe_after_assignment_word_then_read() {
+    assert_not_allow(r#"echo a=\>|read PAGER; export PAGER; git log"#);
+}
+
+// ---- review bcf0 F2: redirection before the command word ----
+
+#[test]
+fn and_amp_redirect_before_read() {
+    assert_not_allow(r#"true &&>/dev/null read PAGER < f; export PAGER; git log"#);
+}
+
+#[test]
+fn or_redirect_before_read() {
+    assert_not_allow(r#"true ||>f read PAGER < f; export PAGER; git log"#);
+}
+
+#[test]
+fn semicolon_redirect_before_read() {
+    assert_not_allow(r#"echo a; >f read PAGER < f; export PAGER; git log"#);
+}
+
+// ---- controls (Allow today) ----
+
+#[test]
+fn control_dup_out_space() {
+    assert_allow(r#"echo a >& 2"#);
+}
+
+#[test]
+fn control_clobber_no_space() {
+    assert_allow(r#"ls >|log"#);
+}
+
+#[test]
+fn control_single_quoted_redirect_text() {
+    assert_allow(r#"echo 'a>&b'"#);
+}

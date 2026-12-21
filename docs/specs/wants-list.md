@@ -198,8 +198,8 @@ fail-closed（判定不能 → 制限側）:
 
 ## 8. 人間の裁定（2026-12-22、AskUserQuestion。§2・§3 の該当箇所より優先する）
 
-1. 順序: 「issue を先」。§3 の順序は **p0 issue → p1/p2 issue → `ready` の want** に改める。
-   want の starvation 可視化（`--stale`）は残す（issue が尽きない限り want は回らない、という代償を人間が受け入れた）。
+1. 順序: 「p0,p1,want-list,p2にしたい」（同日、先の「issue を先」を上書き）。§3 の順序は
+   **p0 issue → p1 issue → `ready` の want → p2 issue** に改める。`--stale` の可視化は残す。
 2. 置き場: 「git 管理にする」。§2 の `~/.backlog/wants/<slug>.toml`（追跡外）は採らない。want store は
    **repo 内の追跡ファイル `.backlog/wants.toml`**（`tasks.toml` とは別ファイル・別型 `Want`）とし、worktree で
    書いて main へ merge する（CLAUDE.md §8）。代償として、別 worktree で書いた want は merge されるまで走っている

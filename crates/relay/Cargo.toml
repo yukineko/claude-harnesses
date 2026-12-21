@@ -1,0 +1,26 @@
+# relay -- the remote-coordination relay server (docs/specs/remote-coordination.md R5).
+#
+# NOT a Claude Code plugin: a server binary deployed on the user's VPS, so it
+# carries no `.claude-plugin/plugin.json` (check-plugin-versions.py skips crates
+# without one, the same way it skips harness-core / progeffect).
+#
+# TEST-AUTHOR STUB: this manifest and src/main.rs exist ONLY so that
+# tests/r5_relay.rs (CARGO_BIN_EXE_relay) can compile. src/main.rs implements
+# no behaviour. The implementer owns dependencies and the binary.
+[package]
+name = "relay"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Minimal relay server for remote ask coordination (signed requests, MCP list_asks/submit_answer, opaque answer storage)."
+
+[[bin]]
+name = "relay"
+path = "src/main.rs"
+
+[dev-dependencies]
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tempfile = { workspace = true }

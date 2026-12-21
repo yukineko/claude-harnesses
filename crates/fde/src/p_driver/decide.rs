@@ -523,3 +523,66 @@ mod tests {
         assert!(m.contains("x; y"));
     }
 }
+
+// RED (docs/specs/wants-list.md §4 "stop-gate", §6 tests 14-16, §8): the wants
+// list is part of "work remaining". The seam named by the spec is
+// `Probes::wants(&mut self, project) -> Obs<WantsState>` with
+// `WantsState::{None, Remaining(n)}`; neither exists yet, so this module does
+// not compile until it does.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wants_tests {
+    use super::*;
+
+    struct WFake {
+        wants: Obs<WantsState>,
+    }
+
+    impl Probes for WFake {
+        fn liveness(&mut self, _: &str) -> Obs<Liveness> {
+            Obs::Known(Liveness::Live)
+        }
+        fn next(&mut self, _: &str) -> Obs<Option<Task>> {
+            Obs::Known(None)
+        }
+        fn claims(&mut self, _: &str) -> Obs<Vec<String>> {
+            Obs::Known(vec![])
+        }
+        fn holder(&mut self, _: &str, _: &str) -> Obs<Holder> {
+            Obs::Known(Holder::Unclaimed)
+        }
+        fn circuit(&mut self, _: &str) -> Obs<Circuit> {
+            Obs::Known(Circuit::Continue)
+        }
+        fn wants(&mut self, _: &str) -> Obs<WantsState> {
+            self.wants.clone()
+        }
+    }
+
+    #[test]
+    fn stop_gate_blocks_when_wants_remain() {
+        let mut f = WFake {
+            wants: Obs::Known(WantsState::Remaining(2)),
+        };
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn stop_gate_blocks_when_wants_unknown() {
+        let mut f = WFake {
+            wants: Obs::Unknown("wants.toml unreadable".into()),
+        };
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Block(_)), "got {o:?}");
+    }
+
+    #[test]
+    fn stop_gate_allows_when_issues_and_wants_empty() {
+        let mut f = WFake {
+            wants: Obs::Known(WantsState::None),
+        };
+        let o = decide_project("s", "/p", &mut f);
+        assert!(matches!(o, Outcome::Allow(ref m) if m.contains("unregister")), "got {o:?}");
+    }
+}

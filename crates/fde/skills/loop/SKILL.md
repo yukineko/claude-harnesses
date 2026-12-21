@@ -164,12 +164,12 @@ hypothesis measure <ID>   # 計測待ちの各 ID について 1 件ずつ
 各サイクルの先頭で、まず `backlog sync --apply` で GitHub issues と照合し、その後にピックする。
 
 ```bash
-backlog sync --apply --project "$PWD"   # 失敗しても続ける（報告して照合なしで進む）
+backlog sync --apply   # 失敗しても続ける（報告して照合なしで進む）
 backlog next --claim --project "$PWD"
 ```
 
 - pending のピックは常にこの `backlog next --claim` で行う（`backlog list` でピックしない）。
-- wants list（docs/specs/wants-list.md §3 / §8。順序は p0 → p1 → ready の want → p2）: `backlog next --claim` の**直前**に毎サイクル `backlog want promote --next --project "$PWD"` を実行する。exit 2（判定不能）ならそのサイクルを止めて報告し、盲目的に claim しない。promote が通った want は `want:<ID>` タグ付きの task になり、そのまま claim される。
+- wants list（docs/specs/wants-list.md §3 / §8。順序は p0 → p1 → ready の want → p2）: `backlog next --claim` の**直前**に毎サイクル `backlog want promote --next` を実行する。exit 2（判定不能）ならそのサイクルを止めて報告し、盲目的に claim しない。promote が通った want は `want:<ID>` タグ付きの task になり、そのまま claim される。
 - `backlog next --claim` は、人間が回答済みの課題（park した ask に回答が付いたもの）を**先に**返す。answered の課題を claim したら、新規の課題として intake し直さず、ask record（`~/.backlog/asks/<slug>/<id>`）から回答（選択された label）を読み、その回答を前提に中断した箇所から続ける（3-1c）。
 - 素の `backlog next` と stop-gate は park 中の課題を無視する。
 - mirror が無効な project では sync は何もしない。失敗は停止理由ではない。

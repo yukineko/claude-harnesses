@@ -630,7 +630,7 @@ const TASKS_LOCK_POLICY: TasksLockPolicy = TasksLockPolicy {
 /// RAII guard for the tasks-file-scoped advisory lock. Removes the lockfile on
 /// EVERY drop path — Ok return, Err return, or panic-unwind — so the lock is
 /// always released.
-struct TasksLockGuard {
+pub(crate) struct TasksLockGuard {
     path: PathBuf,
 }
 
@@ -795,7 +795,7 @@ fn tasks_lock_is_abandoned_with(lock_path: &Path, policy: TasksLockPolicy) -> bo
 /// (see [`with_tasks_lock_aware`]); the other production mutators refuse too
 /// (see [`with_tasks_lock_required`]). Only the `#[cfg(test)]`
 /// [`with_tasks_lock`] proceeds unprotected.
-fn try_acquire_tasks_lock(path: &Path) -> Option<TasksLockGuard> {
+pub(crate) fn try_acquire_tasks_lock(path: &Path) -> Option<TasksLockGuard> {
     try_acquire_tasks_lock_with(path, TASKS_LOCK_POLICY)
 }
 

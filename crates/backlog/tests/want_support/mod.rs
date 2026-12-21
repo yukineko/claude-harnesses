@@ -1,0 +1,135 @@
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! Shared fixture for the `want_*.rs` RED tests (docs/specs/wants-list.md §6, §8).
+//! Builds a throw-away git repo (primary checkout on `main`, a committed
+//! `.backlog/tasks.toml`) plus one linked worktree, and an isolated HOME, so
+//! nothing here can touch the real repo's `.backlog` or `~/.backlog`.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+
+pub struct Fx {
+    pub _tmp: tempfile::TempDir,
+    pub primary: PathBuf,
+    pub linked: PathBuf,
+    pub home: PathBuf,
+}
+
+pub const SEED_TASKS: &str = "# seeded issue store\n";
+
+pub fn git(cwd: &Path, args: &[&str]) -> String {
+    let out = harness_core::git_env::scrub(&mut Command::new("git"))
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(cwd)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .output()
+        .expect("git runs");
+    assert!(
+        out.status.success(),
+        "git {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+pub fn fixture() -> Fx {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
+    let primary = base.join("primary");
+    let home = base.join("home");
+    std::fs::create_dir_all(&primary).unwrap();
+    std::fs::create_dir_all(&home).unwrap();
+    git(&primary, &["init", "-q", "-b", "main"]);
+    std::fs::write(primary.join("README"), "x\n").unwrap();
+    std::fs::create_dir_all(primary.join(".backlog")).unwrap();
+    std::fs::write(primary.join(".backlog/tasks.toml"), SEED_TASKS).unwrap();
+    git(&primary, &["add", "-A"]);
+    git(&primary, &["commit", "-q", "-m", "init"]);
+    let linked = base.join("linked");
+    git(
+        &primary,
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "feature",
+            linked.to_str().unwrap(),
+        ],
+    );
+    Fx {
+        _tmp: tmp,
+        primary,
+        linked,
+        home,
+    }
+}
+
+fn command(fx: &Fx, cwd: &Path, args: &[&str]) -> Command {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_backlog"));
+    harness_core::git_env::scrub(&mut c);
+    c.args(args)
+        .env("HOME", &fx.home)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env_remove("BACKLOG_DISABLE")
+        .current_dir(cwd)
+        .stdin(Stdio::null());
+    c
+}
+
+pub fn run(fx: &Fx, cwd: &Path, args: &[&str]) -> (i32, String, String) {
+    let out = command(fx, cwd, args).output().expect("backlog runs");
+    (
+        out.status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+pub fn spawn(fx: &Fx, cwd: &Path, args: &[&str]) -> Child {
+    command(fx, cwd, args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("backlog spawns")
+}
+
+pub fn wants_path(root: &Path) -> PathBuf {
+    root.join(".backlog").join("wants.toml")
+}
+
+pub fn tasks_path(root: &Path) -> PathBuf {
+    root.join(".backlog").join("tasks.toml")
+}
+
+pub fn want_add(fx: &Fx, cwd: &Path, title: &str) -> (i32, String, String) {
+    run(
+        fx,
+        cwd,
+        &[
+            "want",
+            "add",
+            "--title",
+            title,
+            "--project",
+            cwd.to_str().unwrap(),
+        ],
+    )
+}
+
+pub fn want_list(fx: &Fx, cwd: &Path) -> (i32, String, String) {
+    run(
+        fx,
+        cwd,
+        &["want", "list", "--project", cwd.to_str().unwrap()],
+    )
+}
+
+pub fn want_next(fx: &Fx, cwd: &Path) -> (i32, String, String) {
+    run(
+        fx,
+        cwd,
+        &["want", "next", "--project", cwd.to_str().unwrap()],
+    )
+}

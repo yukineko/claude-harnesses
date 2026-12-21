@@ -27,6 +27,7 @@ mod red_writeback;
 mod store;
 mod task;
 mod timefmt;
+mod wants;
 use timefmt::format_unix_datetime;
 
 #[cfg(test)]
@@ -410,6 +411,15 @@ enum Command {
     Driver {
         #[command(subcommand)]
         action: DriverAction,
+    },
+
+    /// The wants list (docs/specs/wants-list.md): things the user wants done,
+    /// kept apart from the issue queue. Stored in the git-tracked
+    /// `.backlog/wants.toml` of the current checkout; written from a linked
+    /// worktree only. Exit 2 = could not determine / could not write.
+    Want {
+        #[command(subcommand)]
+        action: wants::WantAction,
     },
 }
 
@@ -1749,6 +1759,20 @@ fn run(cli: Cli) -> Result<()> {
 
         Command::Uninstall { dry_run } => {
             install::uninstall(dry_run)?;
+        }
+
+        Command::Want { action } => {
+            let tasks = match store_path() {
+                Ok(p) => p,
+                Err(why) => {
+                    eprintln!("want: {why}");
+                    std::process::exit(2);
+                }
+            };
+            let code = wants::dispatch(&tasks, action, now_unix());
+            if code != 0 {
+                std::process::exit(code);
+            }
         }
 
         Command::Lock { action } => match action {

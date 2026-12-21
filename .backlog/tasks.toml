@@ -148,13 +148,17 @@ Update 2026-12-21 (later 23): item 75 FIXED, pushed df6bcaacf (0.2.1855; RED 07f
 76. (review df6b F3, p3 fail-open, pre-existing) bash reads the pipe but Allow: `echo x | echo $(echo \) ; bash)` (escaped paren ends the body early), `echo x | cat > >(bash)` (output process substitution is a sink of the fed command's output -- arguably not "the pipe" but a program fed by text the command writes).
 Update 2026-12-21 (later 24): item 74 FIXED (command -v part), pushed e548252eb (0.2.1857; RED cc615f4ac): a `command -v|-V NAME` segment is a lookup. The `'$(bash)'` single-quote FP is left (narrowing by quote tracking = the item 49/67 shape). Review e548: push; D record for F1.
 77. (review e548 F1, p2 fail-open, pre-existing) `. /dev/stdin` / `source /dev/stdin` (also /dev/fd/0, /proc/self/fd/0?) in a fed command runs the pipe: `cat x | echo $(. /dev/stdin)`, `$(true; . /dev/stdin)`, `bash -c '. /dev/stdin'` are Allow (bash and zsh print HIT).
-78. (review e548 F4, p3, pre-existing) `builtin command bash` in a fed position is Allow (`builtin` is not a pipe wrapper).'''
+78. (review e548 F4, p3, pre-existing) `builtin command bash` in a fed position is Allow (`builtin` is not a pipe wrapper).
+Update 2026-12-21 (later 25): items 77, 78 FIXED, pushed 5cf49060b (0.2.1859; RED 084eac03d): `.`/`source` of /dev/stdin, /dev/fd/0, /proc/self/fd/0 in a fed command (parsed and text paths) is a bare sink; `builtin` is a wrapper (in code: blastguard refused a sed edit of rules/complex_forms.toml as a protected gate/config path, so the rules file was not touched). Review 5cf4: push.
+79. (review 5cf4 F1, p3 FP) is_stdin_path includes `-`, but `. -` / `source -` do NOT read stdin in bash or zsh: `cat f | source -` is refused. Remove `-`.
+80. (review 5cf4 F3, p3 fail-open) still Allow, bash runs the pipe: `. /dev//stdin`, `. /dev/fd/00` (path spelling: normalise repeated / and leading zeros); also `timeout 5 source /dev/stdin` (option value stops the lead skip), `true && . /dev/stdin`, `command . /dev/stdin`, `. <(cat)`, `eval "$(cat)"`.
+81. (review 5cf4 F2, p3 FP, consistent with `env echo bash`) behind a wrapper any later sink-named word is taken as the sink: `cat x | builtin echo bash`.'''
 created_at = 1797676908
-updated_at = 1797814970
+updated_at = 1797815526
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 53
+rev = 54
 
 [task.repro]
 outcome = "reproduced"

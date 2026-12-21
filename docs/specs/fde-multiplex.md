@@ -197,3 +197,11 @@ plain `next` が open ask の task を数えない・ask store 読めず→非 0
 - ask store が読めないとき、fde の pending probe は Undetermined（既存の unchecked allow）に落ちる（682f F4、既存挙動）。
 - `backlog_20261113_k4_shallow_clone_fix` が一時ディレクトリ名衝突で flaky（682f F5、既存）。
 - 未着手: T5（同一 target への `fde intake` 並行）、T7（lockstep version 行だけの conflict を max+1 で解決）、T8（merge ロック）。
+
+追記（2026-12-22、T7・T8 push 済み）: `scripts/resolve-version-conflict.py`（version 行だけの conflict を max+1 で解決。
+marketplace は brace 深さで entry を特定、Cargo.lock は `[[package]]` block 単位）と `scripts/integrate-branch.py`
+（`HARNESS_MERGE_LOCK` 既定 `~/.harness/merge.lock` のマシン全体ロック → `git merge --no-ff` → conflict なら resolver →
+失敗は `merge --abort`）。残課題: SIGTERM でロックが残る（次回 stale reap で回復、e64e F1）、linked worktree から
+実行するとその branch に merge する（main tree の強制なし、e64e F2）、commit 失敗分岐と想定外エラー exit のテスト欠如
+（e64e F3）、実 hook 下での動作は未確認（e64e F5）、diff3 base の解釈・重複 plugins キー・BOM のテスト欠如（1f1a F5/F8）。
+未着手: T5、および integrate-branch を merge 手順（skill / 運用）へ組み込むこと。

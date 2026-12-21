@@ -145,13 +145,16 @@ Update 2026-12-21 (later 21): item 48 FIXED, pushed 8449622e8 (0.2.1852; RED 231
 75. (review 8449 F4, p3 fail-open, pre-existing) bash reads the pipe but still Allow: `echo ${x:-$(bash)}`, `echo $(x=1 bash)`, `cat <(bash)`, `echo $(echo ")" ; bash)`, `bash -c 'case x in x) bash;; esac'`, `x=1 bash` in a -c program.
 Update 2026-12-21 (later 22): items 73, 40 (and item 3's F7) DONE, pushed 62b7c127f (0.2.1853, tests only, 9a9b0de2c by a separate author): the `echo 'ls' | { if true; then echo; fi; bash; }` control moved to a policy-0(b) deny test; Allow-era names/messages/helpers in the 729a2628e files and the nested_bang_time const reworded to match their Deny assertions. Review 62b7: push.
 Update 2026-12-21 (later 23): item 75 FIXED, pushed df6bcaacf (0.2.1855; RED 07fcac0dc): substitution_bodies takes `<(…)` and matches parens both ignoring and honouring quotes (united); text_program_reads_stdin skips NAME=VALUE words and also reads after each case-arm `pattern)`; an unparseable line is refused when a substitution after its first `|` reads stdin. Review df6b: push (93 differential probes, 0 deny->allow, 0 common FPs).
-76. (review df6b F3, p3 fail-open, pre-existing) bash reads the pipe but Allow: `echo x | echo $(echo \) ; bash)` (escaped paren ends the body early), `echo x | cat > >(bash)` (output process substitution is a sink of the fed command's output -- arguably not "the pipe" but a program fed by text the command writes).'''
+76. (review df6b F3, p3 fail-open, pre-existing) bash reads the pipe but Allow: `echo x | echo $(echo \) ; bash)` (escaped paren ends the body early), `echo x | cat > >(bash)` (output process substitution is a sink of the fed command's output -- arguably not "the pipe" but a program fed by text the command writes).
+Update 2026-12-21 (later 24): item 74 FIXED (command -v part), pushed e548252eb (0.2.1857; RED cc615f4ac): a `command -v|-V NAME` segment is a lookup. The `'$(bash)'` single-quote FP is left (narrowing by quote tracking = the item 49/67 shape). Review e548: push; D record for F1.
+77. (review e548 F1, p2 fail-open, pre-existing) `. /dev/stdin` / `source /dev/stdin` (also /dev/fd/0, /proc/self/fd/0?) in a fed command runs the pipe: `cat x | echo $(. /dev/stdin)`, `$(true; . /dev/stdin)`, `bash -c '. /dev/stdin'` are Allow (bash and zsh print HIT).
+78. (review e548 F4, p3, pre-existing) `builtin command bash` in a fed position is Allow (`builtin` is not a pipe wrapper).'''
 created_at = 1797676908
-updated_at = 1797814293
+updated_at = 1797814970
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 52
+rev = 53
 
 [task.repro]
 outcome = "reproduced"

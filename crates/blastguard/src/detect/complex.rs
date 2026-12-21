@@ -345,6 +345,21 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
     }
     if let Some(pos) = fed_pos {
         // `env bash` / `sudo -u x sh`: behind a wrapper the sink is the first sink word after it.
+        // `chroot /srv/bash bash`, `env -u sh bash` (item 90): a wrapper
+        // argument named like a sink stops the first-sink scan below, so
+        // every later sink word that is bare (or reads stdin by flag) is
+        // checked too. Additive.
+        if pos > 0 && wrapper_word(t, name) {
+            let words: Vec<&str> = c.argv.iter().map(|w| lit(w).unwrap_or(&w.raw)).collect();
+            if (1..words.len()).any(|k| {
+                let n = base(words[k]);
+                t.pipe_sinks.iter().any(|s| s == n)
+                    && (shell_reads_stdin_flag(n, words[k + 1..].iter().copied())
+                        || only_options_and_redirections(&words[k + 1..]))
+            }) {
+                return Some(true);
+            }
+        }
         let sink_at = if t.pipe_sinks.iter().any(|s| s == name) || fns.iter().any(|f| f == name) {
             Some(0)
         } else if wrapper_word(t, name) {
@@ -911,6 +926,17 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
                     .get(lead + 1..)
                     .and_then(|r| r.iter().find(|a| **a != "--"))
                     .is_some_and(|a| is_stdin_path(a))
+            {
+                return true;
+            }
+            // item 90: behind a wrapper, any later bare sink word (united)
+            if words.first().is_some_and(|w| wrapper_word(t, &name_of(w)))
+                && (1..words.len()).any(|k| {
+                    let n = name_of(words[k]);
+                    t.pipe_sinks.iter().any(|s| *s == n)
+                        && (shell_reads_stdin_flag(&n, words[k + 1..].iter().copied())
+                            || only_options_and_redirections(&words[k + 1..]))
+                })
             {
                 return true;
             }

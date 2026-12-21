@@ -70,6 +70,8 @@ backlog add --title "Fix X" --project "$PWD" --priority p1 \
   --repro-test "bash tests/repro_fix_x.sh"                  # コミット済みテストが HEAD で落ちた時だけ起票
 backlog list --status pending
 backlog next                                                 # 次の項目をピック
+backlog want add --title T [--notes N] [--priority p0|p1|p2]  # やりたいこと（repro 不要。.backlog/wants.toml、worktree から書く。docs/specs/wants-list.md）
+backlog want list [--status S] / backlog want next           # 壊れた store は exit 2（空を返さない）
 backlog done <id> --test "cargo test -p x" --red-rev <rev>  # 解決する（HEAD で GREEN を実測。REV は記録のみで RED は実行しない）
 backlog done <id> --doc-only <commit>                        # または doc だけの祖先 commit
 backlog done <id> --duplicate-of <id>                        # または重複

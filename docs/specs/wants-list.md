@@ -196,7 +196,12 @@ fail-closed（判定不能 → 制限側）:
   want store をマシンローカル・追跡外にしたので、同期は後で `export`/`import` か relay 経由で足す。今はやらない。
 - want の自動優先度付け・自動分解・外部 tracker（GitHub issue）への mirror。
 
-## 8. 人間に確認したい点（ゴールのみ）
+## 8. 人間の裁定（2026-12-22、AskUserQuestion。§2・§3 の該当箇所より優先する）
 
-1. 要望を p1/p2 の保守 issue より先に回す（§3 順序 2.）でよいか。保守が積み残る代償を受け入れるか。
-2. 要望をマシンローカル store（git に載らない）に置く方針でよいか。複数マシン間の共有はリモート連携フェーズまで待つか。
+1. 順序: 「issue を先」。§3 の順序は **p0 issue → p1/p2 issue → `ready` の want** に改める。
+   want の starvation 可視化（`--stale`）は残す（issue が尽きない限り want は回らない、という代償を人間が受け入れた）。
+2. 置き場: 「git 管理にする」。§2 の `~/.backlog/wants/<slug>.toml`（追跡外）は採らない。want store は
+   **repo 内の追跡ファイル `.backlog/wants.toml`**（`tasks.toml` とは別ファイル・別型 `Want`）とし、worktree で
+   書いて main へ merge する（CLAUDE.md §8）。代償として、別 worktree で書いた want は merge されるまで走っている
+   driver から見えない（人間がこれを受け入れた）。lock・fail-closed（§5）はそのまま。§6 のテスト 3・4 は
+   「linked worktree の `.backlog/wants.toml` に書く／主作業ツリーへの書き込みは拒否する」に読み替える。

@@ -191,8 +191,9 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
     match probes.wants(project) {
         Obs::Known(WantsState::None) => {}
         Obs::Known(WantsState::Remaining(n)) => wants_note.push(format!(
-            "{n} want(s) remain in the wants list (process them: `backlog want list --project {project}`, \
-             then `backlog want next`)"
+            "{n} want(s) remain in the wants list: see `backlog want list --project {project}`; \
+             run `backlog want promote --next` and follow the /fde:loop wants step \
+             (specify -> RED test -> ready -> promote); to release the loop, run `backlog driver unregister`"
         )),
         Obs::Unknown(why) => {
             wants_unknown = true;

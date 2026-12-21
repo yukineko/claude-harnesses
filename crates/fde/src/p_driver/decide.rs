@@ -95,6 +95,15 @@ pub trait Probes {
     fn circuit(&mut self, project: &str) -> Obs<Circuit>;
     /// The wants list (docs/specs/wants-list.md §4): wants not yet done/dropped.
     fn wants(&mut self, project: &str) -> Obs<WantsState>;
+    /// Mux asks (docs/specs/fde-multiplex.md §4.1) whose status is `open`.
+    fn open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>>;
+}
+
+/// One parked ask awaiting a human answer (`~/.backlog/asks/<slug>/<id>.json`, status `open`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenAsk {
+    pub id: String,
+    pub question: String,
 }
 
 /// Wants-list work remaining (docs/specs/wants-list.md §4 stop-gate).
@@ -203,7 +212,41 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
             ));
         }
     }
+    // Open mux asks (docs/specs/fde-multiplex.md §6): parked tasks are not pending, so with no
+    // other work the driver ends and reports them (§10 ruling 2). An unreadable ask store is an
+    // EXPLICIT block (like wants), never the UNCHECKED-allow path.
+    let mut open_asks: Vec<OpenAsk> = Vec::new();
+    match probes.open_asks(project) {
+        Obs::Known(a) => open_asks = a,
+        Obs::Unknown(why) => {
+            wants_unknown = true;
+            wants_note.push(format!(
+                "the mux ask store could not be read (`~/.backlog/asks`): {why}; \
+                 an unreadable ask store is treated as work remaining"
+            ));
+        }
+    }
     let work_known = pending.is_some() || !held.is_empty() || !wants_note.is_empty();
+    if unknown.is_empty() && !work_known && !open_asks.is_empty() {
+        let list = open_asks
+            .iter()
+            .map(|a| format!("- {}: {}", a.id, a.question))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut msg = format!(
+            "fde stop-gate (P-driver): no work remains for {project} except {} open question(s) \
+             awaiting a human answer (parked mux asks); this stop is allowed. Report them and run \
+             `backlog driver unregister`; after a human answers, restart /fde:loop to resume:\n{list}",
+            open_asks.len()
+        );
+        if let Some((t, run)) = elsewhere {
+            msg.push_str(&format!(
+                "\nAlso: pending task {} ({}) is held by another session's run {run}.",
+                t.id, t.title
+            ));
+        }
+        return Outcome::Allow(msg);
+    }
     if unknown.is_empty() && !work_known {
         if let Some((t, run)) = elsewhere {
             return Outcome::Allow(format!(
@@ -367,6 +410,9 @@ mod tests {
         }
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             Obs::Known(WantsState::None)
+        }
+        fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
+            Obs::Known(vec![])
         }
     }
 
@@ -600,6 +646,9 @@ mod wants_tests {
         }
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             self.wants.clone()
+        }
+        fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
+            Obs::Known(vec![])
         }
     }
 

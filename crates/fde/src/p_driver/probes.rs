@@ -13,7 +13,7 @@ use harness_core::boundary;
 use harness_core::verdict::Determination;
 use serde_json::Value;
 
-use super::decide::{Circuit, Holder, Liveness, Obs, Probes, Task, WantsState};
+use super::decide::{Circuit, Holder, Liveness, Obs, OpenAsk, Probes, Task, WantsState};
 
 /// Per-subprocess bound. Five probes at most per project (driver status, next,
 /// claims, is-claimed, circuit); the hook timeout is 60s, so 5 x 10s stays
@@ -386,7 +386,101 @@ pub fn parse_wants(stdout: &str) -> Obs<WantsState> {
     })
 }
 
+/// The project-slug bucket (backlog `project_slug`, 16 hex digits) under which `session`'s
+/// driver record for `project` lives. backlog itself wrote that record into the bucket named by
+/// its own `project_slug`, so reading the bucket name back reproduces the slug exactly without
+/// re-implementing backlog's project canonicalisation. No matching record → `Unknown`.
+fn driver_bucket_slug(drivers_root: &Path, session_id: &str, project: &str) -> Obs<String> {
+    let buckets = match boundary::read_dir_entries_checked(drivers_root) {
+        Determination::Known(None) => {
+            return Obs::Unknown(format!("{} does not exist", drivers_root.display()))
+        }
+        Determination::Known(Some(b)) => b,
+        Determination::Undetermined(why) => return Obs::Unknown(why.as_str().to_string()),
+    };
+    let file = format!("{}.driver", session_slug(session_id));
+    for bucket in buckets {
+        if is_session_worktree_bucket(&bucket) || !bucket.is_dir() {
+            continue;
+        }
+        match boundary::read_to_string(&bucket.join(&file)) {
+            Determination::Known(None) => {}
+            Determination::Known(Some(text)) => {
+                if parse_record(&text).as_deref() == Some(project) {
+                    return match bucket.file_name().and_then(|n| n.to_str()) {
+                        Some(n) => Obs::Known(n.to_string()),
+                        None => Obs::Unknown(format!("non-UTF-8 bucket {}", bucket.display())),
+                    };
+                }
+            }
+            Determination::Undetermined(why) => return Obs::Unknown(why.as_str().to_string()),
+        }
+    }
+    Obs::Unknown(format!(
+        "no driver record for project {project} to name its ask-store slug"
+    ))
+}
+
+/// Read `<asks_root>/<slug>/*.json` (read-only) and return the records whose status is `open`.
+/// A missing directory is an empty store (backlog's `load_records`); any other IO error, an
+/// unparseable record or a status other than `open`/`answered` is `Unknown`.
+pub fn scan_open_asks(asks_dir: &Path) -> Obs<Vec<OpenAsk>> {
+    let entries = match boundary::read_dir_entries_checked(asks_dir) {
+        Determination::Known(None) => return Obs::Known(Vec::new()),
+        Determination::Known(Some(e)) => e,
+        Determination::Undetermined(why) => return Obs::Unknown(why.as_str().to_string()),
+    };
+    let mut out = Vec::new();
+    for path in entries {
+        if !path.extension().is_some_and(|x| x == "json") || !path.is_file() {
+            continue;
+        }
+        let text = match boundary::read_to_string(&path) {
+            Determination::Known(Some(t)) => t,
+            Determination::Known(None) => {
+                return Obs::Unknown(format!("{} vanished while reading", path.display()))
+            }
+            Determination::Undetermined(why) => return Obs::Unknown(why.as_str().to_string()),
+        };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else {
+            return Obs::Unknown(format!("ask record {} is not valid JSON", path.display()));
+        };
+        match v.get("status").and_then(Value::as_str) {
+            Some("open") => {}
+            Some("answered") => continue,
+            other => {
+                return Obs::Unknown(format!(
+                    "ask record {} has unknown status {other:?}",
+                    path.display()
+                ))
+            }
+        }
+        let (Some(id), Some(question)) = (
+            path.file_stem().and_then(|s| s.to_str()),
+            v.get("question").and_then(Value::as_str),
+        ) else {
+            return Obs::Unknown(format!(
+                "ask record {} has no question string",
+                path.display()
+            ));
+        };
+        out.push(OpenAsk {
+            id: id.to_string(),
+            question: question.to_string(),
+        });
+    }
+    Obs::Known(out)
+}
+
 impl Probes for Real {
+    fn open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>> {
+        let base = harness_core::config::base_dir("backlog");
+        match driver_bucket_slug(&base.join("drivers"), &self.session, project) {
+            Obs::Known(slug) => scan_open_asks(&base.join("asks").join(slug)),
+            Obs::Unknown(w) => Obs::Unknown(w),
+        }
+    }
+
     fn wants(&mut self, project: &str) -> Obs<WantsState> {
         let o = run(
             "backlog",
@@ -481,6 +575,27 @@ impl Probes for Real {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_open_asks_reads_only_open_and_fails_closed() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("asks");
+        assert_eq!(scan_open_asks(&dir), Obs::Known(vec![]), "missing dir");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a-1.json"), r#"{"status":"open","question":"Q1"}"#).unwrap();
+        std::fs::write(dir.join("b-2.json"), r#"{"status":"answered","question":"Q2"}"#).unwrap();
+        assert_eq!(
+            scan_open_asks(&dir),
+            Obs::Known(vec![OpenAsk {
+                id: "a-1".into(),
+                question: "Q1".into()
+            }])
+        );
+        std::fs::write(dir.join("c-3.json"), r#"{"status":"weird","question":"Q"}"#).unwrap();
+        assert!(matches!(scan_open_asks(&dir), Obs::Unknown(_)));
+        std::fs::write(dir.join("c-3.json"), "{").unwrap();
+        assert!(matches!(scan_open_asks(&dir), Obs::Unknown(_)));
+    }
 
     #[test]
     fn an_unlocatable_sibling_is_unknown_never_a_spawn() {

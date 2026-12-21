@@ -5,12 +5,10 @@
 //! `slots` is the operator's `driver_slots` (top-level integer in
 //! `~/.backlog/config.toml`, human-edited; default [`DEFAULT_SLOTS`] per §10).
 //!
-//! TODO(fde-multiplex T3, load cap): the spec's `slots = min(user_cap,
-//! load_cap)` also wants parallelguard's admission limit. That limit lives in
-//! the `parallelguard` binary crate, which backlog does not depend on and has no
-//! cheap, callable query for; shelling out or inventing a load reading here
-//! would be a made-up measurement. Until a callable seam exists the cap is the
-//! operator's `driver_slots` alone.
+//! Load cap: the effective cap is `min(driver_slots, parallelguard admission
+//! limit)`, floor 1 (the first driver is always admitted). The limit comes from
+//! the linked `parallelguard::load::admission_limit_with`; undeterminable load
+//! is limit 1 (restrictive).
 //!
 //! Fail-closed: a `config.toml` that exists but cannot be read or parsed, or a
 //! `driver_slots` that is not an integer >= 1, refuses registration (a cap that
@@ -73,5 +71,38 @@ pub(super) fn check(session_id: &str, project: &str) -> Result<()> {
              (driver_slots in ~/.backlog/config.toml)"
         )));
     }
+    // The first slot is always admitted (floor 1): the system never fully stops.
+    if others >= 1 {
+        let limit = load_limit();
+        if others >= limit {
+            return Err(refuse(format!(
+                "the machine load admits only {limit} concurrent driver(s) \
+                 (parallelguard admission limit; undeterminable load counts as 1) \
+                 and {others} are live"
+            )));
+        }
+    }
     Ok(())
+}
+
+/// parallelguard's admission limit for the current load (floor 1). Same input
+/// seams as the `parallelguard` binary (`PARALLELGUARD_PROC_ROOT`,
+/// `PARALLELGUARD_CORES`). Anything undeterminable (unreadable thresholds,
+/// unparseable core count, missing proc data) resolves to the restrictive 1.
+fn load_limit() -> usize {
+    let cores = match std::env::var("PARALLELGUARD_CORES") {
+        Ok(v) => v.trim().parse::<u32>().ok(),
+        Err(_) => std::thread::available_parallelism()
+            .ok()
+            .and_then(|n| u32::try_from(n.get()).ok()),
+    };
+    let sample = match std::env::var_os("PARALLELGUARD_PROC_ROOT").filter(|v| !v.is_empty()) {
+        Some(root) => parallelguard::load::sample_from_proc(Path::new(&root), cores),
+        None => parallelguard::load::sample_host(cores),
+    };
+    let Ok(loaded) = parallelguard::config::load() else {
+        return 1;
+    };
+    let limit = parallelguard::load::admission_limit_with(&sample, &loaded.thresholds);
+    usize::try_from(limit).unwrap_or(usize::MAX).max(1)
 }

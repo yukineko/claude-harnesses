@@ -440,10 +440,28 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
         })
     };
     let mut hit = false;
-    for owned in quote_aware_pieces(command) {
+    // Both readings are scanned and their hits united (review bcf0 F1): the
+    // redirection-aware split can only ADD hits to the 0.2.1846 split, never
+    // hide one, even where it mistakes an escaped `\>` for an operator.
+    let mut all_pieces = quote_aware_pieces(command, false);
+    all_pieces.extend(quote_aware_pieces(command, true));
+    for owned in all_pieces {
         let all: Vec<&str> = owned.iter().map(String::as_str).collect();
-        let start = all.iter().take_while(|x| prefix(x)).count();
-        let w = &all[start..];
+        // Prefix words, and redirections (`>f`, `&>/dev/null`, `> f`) that may
+        // stand before the command word (review bcf0 F2).
+        let mut start = 0;
+        while let Some(x) = all.get(start) {
+            let op = x.trim_start_matches(|c: char| c.is_ascii_digit());
+            if prefix(x) {
+                start += 1;
+            } else if op.starts_with(['<', '>']) || op.starts_with("&>") {
+                let bare = op.trim_start_matches(['<', '>', '&', '|']).is_empty();
+                start += if bare { 2 } else { 1 };
+            } else {
+                break;
+            }
+        }
+        let w = all.get(start..).unwrap_or(&[]);
         let Some(head) = w.first().copied() else {
             continue;
         };
@@ -537,17 +555,20 @@ fn redirection_amp(prev: Option<char>, c: char, next: Option<char>) -> bool {
 
 /// The `;` / `&` / `|` / newline pieces of `command`, ignoring quoting, each
 /// split at blanks -- except that a redirection's `&` / `|` does not split.
-fn plain_pieces(command: &str) -> Vec<Vec<String>> {
+fn plain_pieces(command: &str, keep_redir: bool) -> Vec<Vec<String>> {
     let chars: Vec<char> = command.chars().collect();
     let mut pieces: Vec<String> = vec![String::new()];
     for (i, &c) in chars.iter().enumerate() {
         let sep = match c {
             ';' | '\n' => true,
-            '&' | '|' => !redirection_amp(
-                i.checked_sub(1).map(|j| chars[j]),
-                c,
-                chars.get(i + 1).copied(),
-            ),
+            '&' | '|' => {
+                !keep_redir
+                    || !redirection_amp(
+                        i.checked_sub(1).map(|j| chars[j]),
+                        c,
+                        chars.get(i + 1).copied(),
+                    )
+            }
             _ => false,
         };
         if sep {
@@ -562,8 +583,8 @@ fn plain_pieces(command: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-fn quote_aware_pieces(command: &str) -> Vec<Vec<String>> {
-    let plain = || plain_pieces(command);
+fn quote_aware_pieces(command: &str, keep_redir: bool) -> Vec<Vec<String>> {
+    let plain = || plain_pieces(command, keep_redir);
     // Constructs whose quoting this scanner does not model -- a `#` comment
     // (its quote opens nothing), a here-document body, `$'…'`, a quote nested
     // in `$(…)` / backticks, a backslash -- take the plain split: a quote the
@@ -612,7 +633,9 @@ fn quote_aware_pieces(command: &str) -> Vec<Vec<String>> {
                 quote = Some(c);
                 word.push(c);
             }
-            (None, '&' | '|') if redirection_amp(word.chars().last(), c, chars.clone().next()) => {
+            (None, '&' | '|')
+                if keep_redir && redirection_amp(word.chars().last(), c, chars.clone().next()) =>
+            {
                 word.push(c);
             }
             (None, ';' | '&' | '|' | '\n') => {

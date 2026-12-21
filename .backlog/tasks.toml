@@ -167,13 +167,15 @@ Update 2026-12-21 (later 30): item 87 FIXED, pushed 805278148 (0.2.1869; RED c8b
 88. (review 8052 F2, p3 over-refusal, fail-closed) `echo x | echo $(env echo bash -c bash)` is refused (any-later-word scan behind a wrapper).
 89. (review 8052 F3, p3 fail-open, pre-existing) still Allow: `echo x | echo $(chroot / bash -c bash)`, `$(ssh host bash)` (remote), `$(env sh -c 'exec "$0"' bash)`, setsid.
 Update 2026-12-21 (later 31): item 89 FIXED (chroot/setsid part), pushed deededfba (0.2.1871; RED d17fbd53e, argued from documented semantics, not run): `chroot` and `setsid` are wrapper words. `$(ssh host bash)` (remote) and `$(env sh -c 'exec "$0"' bash)` (run-time $0) are left. Review deed: push.
-90. (review deed F3, p3 fail-open, pre-existing) `cat f | chroot /srv/bash bash` is Allow: the skip loop stops at the directory word named like a sink.'''
+90. (review deed F3, p3 fail-open, pre-existing) `cat f | chroot /srv/bash bash` is Allow: the skip loop stops at the directory word named like a sink.
+Update 2026-12-21 (later 32): item 90 FIXED, pushed a1ebef3cc (0.2.1873; RED 9e8dc7694): behind a wrapper word every later bare sink word is a hit (parsed and text paths; additive). `sudo -u bash bash` not testable (sudo is on the denylist); `timeout --signal=bash` dropped (RED author's probe was refused by blastguard). Review a1eb: push.
+91. (review a1eb F2, p3 over-refusal, fail-closed; same class as item 81/88) `echo hi | env -u sh echo bash`, `env echo sh bash`, `env sh -c x bash`, `env python sh` are refused although no shell reads the pipe.'''
 created_at = 1797676908
-updated_at = 1797819200
+updated_at = 1797819756
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 60
+rev = 61
 
 [task.repro]
 outcome = "reproduced"

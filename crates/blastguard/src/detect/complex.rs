@@ -325,11 +325,26 @@ fn judge_command(t: &Table, c: &SimpleCommand, fns: &[String]) -> Option<bool> {
     {
         return Some(true);
     }
+    // `cat x | . /dev/stdin`, `cat x | builtin source /dev/fd/0` (items 77, 78)
+    if fed_pos.is_some_and(|p| p > 0) {
+        let words: Vec<&str> = c.argv.iter().map(|w| lit(w).unwrap_or("")).collect();
+        let lead = words
+            .iter()
+            .take_while(|w| wrapper_word(t, base(w)) || w.starts_with('-'))
+            .count();
+        if words
+            .get(lead)
+            .is_some_and(|w| matches!(base(w), "." | "source"))
+            && words.get(lead + 1).is_some_and(|a| is_stdin_path(a))
+        {
+            return Some(true);
+        }
+    }
     if let Some(pos) = fed_pos {
         // `env bash` / `sudo -u x sh`: behind a wrapper the sink is the first sink word after it.
         let sink_at = if t.pipe_sinks.iter().any(|s| s == name) || fns.iter().any(|f| f == name) {
             Some(0)
-        } else if t.pipe_wrappers.iter().any(|s| s == name) {
+        } else if wrapper_word(t, name) {
             c.argv
                 .iter()
                 .position(|w| lit(w).is_some_and(|s| t.pipe_sinks.iter().any(|k| k == base(s))))
@@ -722,6 +737,22 @@ fn text_program_reads_stdin(t: &Table, prog: &str, depth: usize) -> bool {
     })
 }
 
+/// A path that names the process's own stdin (items 77, 78): sourcing it
+/// (`. /dev/stdin`, `source /dev/fd/0`) runs the pipe as a shell program.
+fn is_stdin_path(w: &str) -> bool {
+    matches!(
+        w.trim_matches(['\'', '"']),
+        "/dev/stdin" | "/dev/fd/0" | "/proc/self/fd/0" | "-"
+    )
+}
+
+/// `builtin` runs the next word as a builtin -- a wrapper in front of a sink
+/// (`builtin command bash`, `builtin source /dev/stdin`: item 78). Kept here,
+/// not in the rules table, which only the user edits.
+fn wrapper_word(t: &Table, name: &str) -> bool {
+    name == "builtin" || t.pipe_wrappers.iter().any(|s| s == name)
+}
+
 fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
     // After the first `|`, every `&`- / `;`- / newline-separated piece is a
     // command of its own that may read the pipe (`( (true & bash) )`, review
@@ -751,9 +782,21 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
                 let w = w.trim_matches(['\'', '"']);
                 w.rsplit('/').next().unwrap_or(w).to_string()
             };
+            // `. /dev/stdin` / `source /dev/fd/0` at the head or behind wrappers
+            let lead = words
+                .iter()
+                .take_while(|w| wrapper_word(t, &name_of(w)) || w.starts_with('-'))
+                .count();
+            if words
+                .get(lead)
+                .is_some_and(|w| matches!(name_of(w).as_str(), "." | "source"))
+                && words.get(lead + 1).is_some_and(|a| is_stdin_path(a))
+            {
+                return true;
+            }
             let mut i = 0;
             while i < words.len()
-                && (t.pipe_wrappers.iter().any(|s| *s == name_of(words[i]))
+                && (wrapper_word(t, &name_of(words[i]))
                 // after a wrapper, every word up to the sink is the wrapper's
                 // (option values like `timeout 5`, `nice -n 5`, `env -u X`;
                 // backlog 4c9b5b32 item 42)

@@ -583,7 +583,11 @@ mod tests {
         assert_eq!(scan_open_asks(&dir), Obs::Known(vec![]), "missing dir");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a-1.json"), r#"{"status":"open","question":"Q1"}"#).unwrap();
-        std::fs::write(dir.join("b-2.json"), r#"{"status":"answered","question":"Q2"}"#).unwrap();
+        std::fs::write(
+            dir.join("b-2.json"),
+            r#"{"status":"answered","question":"Q2"}"#,
+        )
+        .unwrap();
         assert_eq!(
             scan_open_asks(&dir),
             Obs::Known(vec![OpenAsk {

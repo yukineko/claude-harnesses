@@ -256,8 +256,108 @@ fn unclaim(dir: &Path, id: &str) -> Result<(), String> {
     }
 }
 
+/// Longest a run waits for another intake on the same target.
+const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Held per-target intake lock: an flock on `intake.lock` in the target's
+/// state dir. Released on drop; the lock file (and the target dir, when it is
+/// then empty) is removed while still holding the lock so a refused intake
+/// leaves the state dir as it found it.
+struct TargetLock {
+    file: std::fs::File,
+    path: PathBuf,
+}
+
+impl Drop for TargetLock {
+    fn drop(&mut self) {
+        // Best-effort cleanup of an empty marker; the lock itself is released
+        // when `file` closes. Waiters re-verify the inode after locking, so an
+        // unlink here can never let two holders in.
+        let _ = std::fs::remove_file(&self.path);
+        if let Some(dir) = self.path.parent() {
+            let _ = std::fs::remove_dir(dir);
+        }
+        let _ = &self.file;
+    }
+}
+
+/// Take the exclusive per-target intake lock. The kernel drops an flock when
+/// its holder dies, so a dead holder never needs reaping and a live one is
+/// never stolen from. After locking, the path's inode must still be the one
+/// locked (the previous holder unlinks on release); otherwise retry.
+/// `Err(msg)` = could not take it (timeout or undeterminable): the caller
+/// refuses with exit 2 and never proceeds without the lock.
+fn lock_target(state_dir: &Path, state_key: &str) -> Result<TargetLock, String> {
+    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::io::AsRawFd;
+    let dir = state::target_dir(state_dir, state_key);
+    let path = dir.join("intake.lock");
+    let start = std::time::Instant::now();
+    loop {
+        if start.elapsed() >= LOCK_WAIT {
+            return Err(format!(
+                "timed out after {}s waiting for {} (another intake holds it)",
+                LOCK_WAIT.as_secs(),
+                path.display()
+            ));
+        }
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        let f = match std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+        {
+            Ok(f) => f,
+            // The dir was removed by a releasing holder between create and open.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("cannot open {}: {e}", path.display())),
+        };
+        // SAFETY: flock on a valid fd owned by `f`.
+        let r = unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+        if r != 0 {
+            let e = std::io::Error::last_os_error();
+            match e.raw_os_error() {
+                Some(c) if c == libc::EWOULDBLOCK || c == libc::EINTR => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    continue;
+                }
+                _ => return Err(format!("cannot lock {}: {e}", path.display())),
+            }
+        }
+        let fd_ino = f
+            .metadata()
+            .map_err(|e| format!("cannot stat the locked fd: {e}"))?
+            .ino();
+        match std::fs::metadata(&path) {
+            Ok(m) if m.ino() == fd_ino => return Ok(TargetLock { file: f, path }),
+            // Unlinked/replaced by the previous holder: we hold a dead inode.
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("cannot stat {}: {e}", path.display())),
+        }
+    }
+}
+
 /// `fde intake`. Exit codes: 0 ok, 1 refused, 2 undetermined.
+///
+/// "Not registered -> claim -> register" runs under a per-target lock so
+/// concurrent intakes on one target cannot both pass the registration check.
 pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -> i32 {
+    let _lock = match lock_target(state_dir, &target.state_key) {
+        Ok(l) => l,
+        Err(why) => {
+            say(format!(
+                "fde intake: refused: the per-target lock could not be taken ({why}); nothing was claimed or registered"
+            ));
+            return 2;
+        }
+    };
+    run_locked(task, spec, target, state_dir)
+}
+
+fn run_locked(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -> i32 {
     // fde-t17 R1: a primary work tree shared with linked worktrees is never a
     // target; refused before anything is claimed or registered.
     if let Some((code, msg)) = crate::delegate::shared_primary_refusal(&target.root) {

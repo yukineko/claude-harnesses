@@ -60,7 +60,10 @@ struct Fx {
 
 impl Fx {
     fn new() -> Fx {
-        let dir = tempfile::Builder::new().prefix("fde-mux-").tempdir().unwrap();
+        let dir = tempfile::Builder::new()
+            .prefix("fde-mux-")
+            .tempdir()
+            .unwrap();
         let root = dir.path().canonicalize().unwrap();
         let home = root.join("home");
         let state = root.join("state");
@@ -150,8 +153,14 @@ fn mux_ask_exact_label_records_answered() {
     assert_eq!(v["task_id"], "task1");
     assert_eq!(v["question"], ASK_Q);
     assert_eq!(v["parked_by"], "sess-driver");
-    assert!(v["consumed_at"].is_null(), "consumed_at must stay unset: {v}");
-    assert!(claims_success(&notes), "success must be reported: {notes:?}");
+    assert!(
+        v["consumed_at"].is_null(),
+        "consumed_at must stay unset: {v}"
+    );
+    assert!(
+        claims_success(&notes),
+        "success must be reported: {notes:?}"
+    );
 }
 
 #[test]
@@ -246,7 +255,10 @@ fn mux_ask_unwritable_store_reports_failure_and_no_success() {
     let after = fx.bytes();
     fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
     fs::set_permissions(&fx.rec, fs::Permissions::from_mode(0o644)).unwrap();
-    assert_eq!(after, before, "an unwritable store must not change the record");
+    assert_eq!(
+        after, before,
+        "an unwritable store must not change the record"
+    );
     assert!(!claims_success(&notes), "must not claim success: {notes:?}");
     assert!(
         notes.iter().any(|n| n.contains("nothing recorded")),

@@ -753,7 +753,10 @@ mod open_ask_tests {
 
     #[test]
     fn open_ask_only_allows_and_quotes_id_and_question() {
-        let mut f = AFake::idle(Obs::Known(vec![ask("t1-1700000000", "どちらの方式にしますか?")]));
+        let mut f = AFake::idle(Obs::Known(vec![ask(
+            "t1-1700000000",
+            "どちらの方式にしますか?",
+        )]));
         let o = decide_project("s", "/p", &mut f);
         assert!(
             matches!(o, Outcome::Allow(ref m)
@@ -785,7 +788,10 @@ mod open_ask_tests {
         // not folded into the UNCHECKED-allow `Undetermined` path: an explicit block
         let mut f = AFake::idle(Obs::Unknown("x".into()));
         let o = decide_project("s", "/p", &mut f);
-        assert!(!matches!(o, Outcome::Undetermined(_) | Outcome::Allow(_)), "got {o:?}");
+        assert!(
+            !matches!(o, Outcome::Undetermined(_) | Outcome::Allow(_)),
+            "got {o:?}"
+        );
     }
 
     #[test]

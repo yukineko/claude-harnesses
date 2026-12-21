@@ -139,34 +139,125 @@ def get_plugin(lines):
     return name, ver, idx
 
 
+XYZ = re.compile("^" + VER + "$")
+
+
+def scan_market(lines):
+    """Structural scan of marketplace.json. -> list of (name, version, index)
+    for every plugin entry (object directly inside the top-level `plugins`
+    array) that has exactly ONE direct "name" and ONE direct "version" string
+    key, both belonging to that entry's own braces (brace depth, not line
+    order). Nested "version" keys (deeper than the entry) are ignored. An
+    entry that is unusable (missing/duplicate name or version, non x.y.z)
+    contributes nothing, so a diff on its version line is refused."""
+    text = "".join(lines)
+    n = len(text)
+    stack = []  # frames: [kind, key, expect]; kind in root/obj/arr/plugins/entry
+    out = []
+    cur = None
+    line = 0
+    i = 0
+    last = None  # last string token (value, line)
+
+    def top_expect():
+        return stack[-1][0] in ("root", "obj", "entry") and stack[-1][2]
+
+    while i < n:
+        c = text[i]
+        if c == "\n":
+            line += 1
+        elif c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                if text[j] == "\\":
+                    j += 1
+                if j < n and text[j] == "\n":
+                    raise Refuse("marketplace.json: newline inside string")
+                j += 1
+            if j >= n:
+                raise Refuse("marketplace.json: unterminated string")
+            val = text[i + 1:j]
+            if stack and stack[-1][0] in ("root", "obj", "entry") and stack[-1][2]:
+                if stack[-1][0] == "entry" and stack[-1][1] in ("name", "version"):
+                    cur[stack[-1][1]].append((val, line))
+                stack[-1][2] = False
+            last = (val, line)
+            i = j
+        elif c == ":":
+            if not stack or stack[-1][0] not in ("root", "obj", "entry") or last is None:
+                raise Refuse("marketplace.json: unexpected ':'")
+            stack[-1][1] = last[0]
+            stack[-1][2] = True
+        elif c in "{[":
+            kind = "obj" if c == "{" else "arr"
+            if stack:
+                p = stack[-1]
+                if p[0] == "root" and c == "[" and p[1] == "plugins" and p[2]:
+                    kind = "plugins"
+                elif p[0] == "plugins" and c == "{":
+                    kind = "entry"
+                    cur = {"name": [], "version": []}
+                if p[0] in ("root", "obj", "entry"):
+                    p[2] = False
+            elif c == "{":
+                kind = "root"
+            stack.append([kind, None, False])
+        elif c in "}]":
+            if not stack:
+                raise Refuse("marketplace.json: unbalanced brackets")
+            kind = stack.pop()[0]
+            if kind == "entry":
+                if (len(cur["name"]) == 1 and len(cur["version"]) == 1
+                        and XYZ.match(cur["version"][0][0])):
+                    out.append((cur["name"][0][0], cur["version"][0][0], cur["version"][0][1]))
+                cur = None
+        elif c == ",":
+            if stack and stack[-1][0] in ("root", "obj", "entry"):
+                stack[-1][2] = False
+        i += 1
+    if stack:
+        raise Refuse("marketplace.json: unbalanced brackets")
+    return out
+
+
+def scan_lock(lines):
+    """Block-bounded scan of Cargo.lock. -> list of (name, version, index) for
+    each [[package]] block with exactly one top-level name and version line."""
+    out = []
+    blk = None
+
+    def close():
+        if blk is not None and len(blk["n"]) == 1 and len(blk["v"]) == 1:
+            out.append((blk["n"][0], blk["v"][0][0], blk["v"][0][1]))
+
+    for i, l in enumerate(lines):
+        s = strip(l)
+        if s.startswith("["):
+            close()
+            blk = {"n": [], "v": []} if s == "[[package]]" else None
+            continue
+        if blk is None:
+            continue
+        m = NAME_TOML.match(s)
+        if m:
+            blk["n"].append(m.group(1))
+        m = CARGO_VER.match(s)
+        if m:
+            blk["v"].append((s.split('"')[1], i))
+    close()
+    return out
+
+
+def scan_entries(lines, kind):
+    return scan_market(lines) if kind == "market" else scan_lock(lines)
+
+
 def entries(lines, kind):
     """name -> (version, index) for each entry of marketplace / Cargo.lock.
     Duplicate names are returned as None (ambiguous)."""
     res = {}
-    cur = None
-    for i, l in enumerate(lines):
-        s = strip(l)
-        if kind == "lock":
-            if s == "[[package]]":
-                cur = None
-                continue
-            m = NAME_TOML.match(s)
-            if m:
-                cur = m.group(1)
-                continue
-            m = CARGO_VER.match(s)
-            if m and cur is not None:
-                res[cur] = None if cur in res else (s.split('"')[1], i)
-                cur = None
-        else:
-            m = NAME_JSON.match(s)
-            if m:
-                cur = m.group(1)
-                continue
-            m = JSON_VER.match(s)
-            if m and cur is not None:
-                res[cur] = None if cur in res else (".".join(m.group(2, 3, 4)), i)
-                cur = None
+    for name, ver, idx in scan_entries(lines, kind):
+        res[name] = None if name in res else (ver, idx)
     return res
 
 
@@ -211,6 +302,9 @@ def check_hunks(path, kind, segs):
     """Validate every hunk differs only in version line(s). -> set of crate names."""
     names = set()
     ours_lines = view(segs, "ours")
+    idxmap = {}
+    if kind in ("market", "lock"):
+        idxmap = {idx: name for name, _v, idx in scan_entries(ours_lines, kind)}
     pos = 0  # index into ours_lines of the current segment start
     nhunks = 0
     for s in segs:
@@ -225,7 +319,10 @@ def check_hunks(path, kind, segs):
             if lo == lt:
                 continue
             p = pos + k
-            if not (is_version_line(kind, ours_lines, p)):
+            if kind in ("market", "lock"):
+                if p not in idxmap:
+                    raise Refuse(f"{path}: differing line {strip(lo)!r} is not the exact version line of a named entry")
+            elif not (is_version_line(kind, ours_lines, p)):
                 raise Refuse(f"{path}: hunk differs in a non-version line: {strip(lo)!r} vs {strip(lt)!r}")
             if kind in ("cargo", "lock"):
                 mo, mt = CARGO_VER.match(strip(lo)), CARGO_VER.match(strip(lt))
@@ -238,7 +335,7 @@ def check_hunks(path, kind, segs):
                     raise Refuse(f"{path}: version line differs beyond the version")
             if lo.endswith("\r\n") != lt.endswith("\r\n"):
                 raise Refuse(f"{path}: line endings differ")
-            owner = line_owner(kind, ours_lines, p)
+            owner = idxmap[p] if kind in ("market", "lock") else line_owner(kind, ours_lines, p)
             if owner is None:
                 raise Refuse(f"{path}: cannot determine which crate the version line belongs to")
             names.add(owner)

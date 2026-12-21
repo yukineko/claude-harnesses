@@ -336,6 +336,8 @@ yet is still not handed out until the lease ages out.
   `done`, `fail` and `cancel` do not release a lease, and neither does `edit --status pending`. A leased
   non-terminal task stays excluded until the lease ages out (1h after the
   holder was last seen alive) or its holder runs `unclaim`.
+- `ask park --task <ID> --question-file <F>` (fde-multiplex): records the question under `~/.backlog/asks/<project-slug>/` first, then releases the claim (a failed write keeps it). `next --claim` skips/refuses a task with an open ask, hands an answered task out before all other pending ones (then sets `consumed_at` on the ask), and exits non-zero if the ask store is unreadable.
+- `driver register` is refused when live drivers for the project already fill `driver_slots` (top-level integer in `~/.backlog/config.toml`, default 2); an undeterminable live count or cap refuses too. The parallelguard load cap is not wired yet (TODO in `src/driver/slots.rs`).
 - `unclaim <ID>` writes only the ledger (never the tracked store, so it is
   allowed from the primary tree): it removes the live lease on ID when
   `CLAUDE_CODE_SESSION_ID` equals the lease's session, and the task, still

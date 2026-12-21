@@ -1,3 +1,4 @@
+mod ask;
 mod audit_open;
 mod claim_cmd;
 use claim_cmd::claim_identity;
@@ -283,6 +284,12 @@ enum Command {
         /// closure's discard_reason and appended to the notes)
         #[arg(long)]
         reason: String,
+    },
+
+    /// Park a claimed task behind a human question (docs/specs/fde-multiplex.md)
+    Ask {
+        #[command(subcommand)]
+        action: ask::AskAction,
     },
 
     /// ABOLISHED (user ruling 2026-11-13): always refused; use `recheck`
@@ -1275,7 +1282,7 @@ fn run(cli: Cli) -> Result<()> {
                          {why}"
                     ));
                 }
-                claim_recheck::claim_rechecked(
+                ask::claim_rechecked(
                     &tasks_path,
                     tag.as_deref(),
                     effective_project.as_deref(),
@@ -1641,6 +1648,11 @@ fn run(cli: Cli) -> Result<()> {
             claim_cmd::run_unclaim(claim_identity(scope.as_deref()), &id)?;
         }
 
+        Command::Ask { action } => {
+            let scope = read_project_scope(&location, None, false, "ask")?;
+            ask::dispatch(action, claim_identity(scope.as_deref()))?;
+        }
+
         Command::Cancel { id, reason } => {
             let tasks_path = write_store_path("backlog cancel")?;
             store::mark_cancelled(&tasks_path, &id, &reason)?;
@@ -1864,7 +1876,7 @@ fn run(cli: Cli) -> Result<()> {
                 session_id,
                 project,
             } => {
-                let info = driver::register_at(&session_id, std::process::id(), &project, None)?;
+                let info = driver::register_checked(&session_id, std::process::id(), &project)?;
                 println!("{}", serde_json::to_string_pretty(&info)?);
             }
             DriverAction::Heartbeat {

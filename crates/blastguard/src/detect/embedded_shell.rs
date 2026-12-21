@@ -528,13 +528,42 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
 /// (item 67). The quote characters stay in the words. A line whose quotes do
 /// not close falls back to the plain split, which over-reads rather than
 /// under-reads.
+/// Whether the `&` / `|` at `c` belongs to a redirection operator rather than
+/// separating commands: `<&` `>&` `>|` (after `<`/`>`) and `&>` / `&>>`
+/// (item 71: `read <&3 PAGER` was cut before the name).
+fn redirection_amp(prev: Option<char>, c: char, next: Option<char>) -> bool {
+    matches!(prev, Some('<' | '>')) || (c == '&' && next == Some('>'))
+}
+
+/// The `;` / `&` / `|` / newline pieces of `command`, ignoring quoting, each
+/// split at blanks -- except that a redirection's `&` / `|` does not split.
+fn plain_pieces(command: &str) -> Vec<Vec<String>> {
+    let chars: Vec<char> = command.chars().collect();
+    let mut pieces: Vec<String> = vec![String::new()];
+    for (i, &c) in chars.iter().enumerate() {
+        let sep = match c {
+            ';' | '\n' => true,
+            '&' | '|' => !redirection_amp(
+                i.checked_sub(1).map(|j| chars[j]),
+                c,
+                chars.get(i + 1).copied(),
+            ),
+            _ => false,
+        };
+        if sep {
+            pieces.push(String::new());
+        } else if let Some(last) = pieces.last_mut() {
+            last.push(c);
+        }
+    }
+    pieces
+        .iter()
+        .map(|p| p.split_whitespace().map(str::to_string).collect())
+        .collect()
+}
+
 fn quote_aware_pieces(command: &str) -> Vec<Vec<String>> {
-    let plain = || {
-        command
-            .split([';', '&', '|', '\n'])
-            .map(|p| p.split_whitespace().map(str::to_string).collect())
-            .collect()
-    };
+    let plain = || plain_pieces(command);
     // Constructs whose quoting this scanner does not model -- a `#` comment
     // (its quote opens nothing), a here-document body, `$'…'`, a quote nested
     // in `$(…)` / backticks, a backslash -- take the plain split: a quote the
@@ -581,6 +610,9 @@ fn quote_aware_pieces(command: &str) -> Vec<Vec<String>> {
             (Some(_), _) => word.push(c),
             (None, '\'' | '"') => {
                 quote = Some(c);
+                word.push(c);
+            }
+            (None, '&' | '|') if redirection_amp(word.chars().last(), c, chars.clone().next()) => {
                 word.push(c);
             }
             (None, ';' | '&' | '|' | '\n') => {

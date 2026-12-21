@@ -152,13 +152,15 @@ Update 2026-12-21 (later 24): item 74 FIXED (command -v part), pushed e548252eb 
 Update 2026-12-21 (later 25): items 77, 78 FIXED, pushed 5cf49060b (0.2.1859; RED 084eac03d): `.`/`source` of /dev/stdin, /dev/fd/0, /proc/self/fd/0 in a fed command (parsed and text paths) is a bare sink; `builtin` is a wrapper (in code: blastguard refused a sed edit of rules/complex_forms.toml as a protected gate/config path, so the rules file was not touched). Review 5cf4: push.
 79. (review 5cf4 F1, p3 FP) is_stdin_path includes `-`, but `. -` / `source -` do NOT read stdin in bash or zsh: `cat f | source -` is refused. Remove `-`.
 80. (review 5cf4 F3, p3 fail-open) still Allow, bash runs the pipe: `. /dev//stdin`, `. /dev/fd/00` (path spelling: normalise repeated / and leading zeros); also `timeout 5 source /dev/stdin` (option value stops the lead skip), `true && . /dev/stdin`, `command . /dev/stdin`, `. <(cat)`, `eval "$(cat)"`.
-81. (review 5cf4 F2, p3 FP, consistent with `env echo bash`) behind a wrapper any later sink-named word is taken as the sink: `cat x | builtin echo bash`.'''
+81. (review 5cf4 F2, p3 FP, consistent with `env echo bash`) behind a wrapper any later sink-named word is taken as the sink: `cat x | builtin echo bash`.
+Update 2026-12-21 (later 26): items 79, 80 FIXED, pushed a94da367f (0.2.1861; RED 62c6b6243): is_stdin_path normalises repeated / and `.` segments and reads the fd as a number; `-` removed (`. -` / `source -` never read stdin in bash, zsh, sh, dash -- observed). Review a94d: push.
+82. (review a94d F5, p3 fail-open, pre-existing) still Allow: `cat x | . -- /dev/stdin` (bash prints HIT: `--` not skipped), `. /proc/thread-self/fd/0`, `. /proc/$$/fd/0`, `. /proc/self/../self/fd/0`.'''
 created_at = 1797676908
-updated_at = 1797815526
+updated_at = 1797816087
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 54
+rev = 55
 
 [task.repro]
 outcome = "reproduced"

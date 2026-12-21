@@ -25,6 +25,7 @@ mod lock;
 mod merge_driver;
 mod recheck;
 mod red_writeback;
+mod remote_trust;
 mod store;
 mod task;
 mod timefmt;
@@ -292,6 +293,7 @@ enum Command {
         action: ask::AskAction,
     },
 
+    Remote(remote_trust::RemoteArgs),
     /// ABOLISHED (user ruling 2026-11-13): always refused; use `recheck`
     Defer(defer::DeferArgs),
     /// Re-run open rows' repros: reproduced stays open, else auto-cancelled
@@ -1656,12 +1658,11 @@ fn run(cli: Cli) -> Result<()> {
             let tasks_path = write_store_path("backlog cancel")?;
             store::mark_cancelled(&tasks_path, &id, &reason)?;
             println!("cancelled: {id}");
-            // Same mirror as `done`: a cancelled row's issue closes as "not
-            // planned" (sync_plan's STATUS_CANCELLED arm); a failure warns and
-            // leaves it for `backlog sync`.
+            // Same mirror as `done` (closes as "not planned"); failure warns.
             mirror_close_for(&tasks_path, &id);
         }
 
+        Command::Remote(args) => remote_trust::run(&args)?,
         Command::Defer(args) => defer::run(&args)?,
 
         Command::Recheck(args) => {

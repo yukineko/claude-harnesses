@@ -24,12 +24,13 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+use crate::remote_trust::{fingerprint_in, load_revoked, run_ssh_keygen};
 
 /// The OpenSSH signature namespace an answer must be signed under.
 pub(crate) const NAMESPACE: &str = "harness-answer-v1@yukineko";
@@ -72,6 +73,9 @@ pub(crate) fn read_options(path: &Path) -> Result<Vec<AskOption>> {
     for (i, o) in opts.iter().enumerate() {
         if o.label.trim().is_empty() {
             bail!("option {i} has an empty label");
+        }
+        if o.label.chars().any(char::is_control) {
+            bail!("option {i} label contains a tab or control character");
         }
         if opts[..i].iter().any(|p| p.label == o.label) {
             bail!("option label {:?} appears twice", o.label);
@@ -154,24 +158,52 @@ fn home() -> Result<PathBuf> {
         .ok_or_else(|| anyhow!("HOME is unset, so trusted-keys cannot be located"))
 }
 
-fn run_ssh_keygen(args: &[&std::ffi::OsStr], stdin: Option<&[u8]>) -> Result<std::process::Output> {
-    let mut child = Command::new("ssh-keygen")
-        .args(args)
-        .stdin(if stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("ssh-keygen could not be started")?;
-    if let (Some(data), Some(mut si)) = (stdin, child.stdin.take()) {
-        si.write_all(data).context("write to ssh-keygen")?;
+/// Refuse a signature made by a revoked key (R3). The revocation list is read
+/// first (present but unreadable = refuse; absent = none revoked). The signer's
+/// fingerprint comes from `ssh-keygen -Y check-novalidate` (exit status
+/// checked, no trust decision); a fingerprint that cannot be read is a refusal.
+fn reject_revoked(remote: &Path, payload: &str, signature: &str) -> Result<()> {
+    let revoked = load_revoked(remote)?;
+    if revoked.is_empty() {
+        return Ok(());
     }
-    child
-        .wait_with_output()
-        .context("ssh-keygen did not finish")
+    let dir = std::env::temp_dir().join(format!(
+        "backlog-apply-signed-rev-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| anyhow!("clock: {e}"))?
+            .as_nanos()
+    ));
+    std::fs::create_dir(&dir).with_context(|| format!("create {}", dir.display()))?;
+    let result = (|| -> Result<()> {
+        let sig = dir.join("answer.sig");
+        std::fs::write(&sig, signature).context("write signature file")?;
+        let out = run_ssh_keygen(
+            &[
+                "-Y".as_ref(),
+                "check-novalidate".as_ref(),
+                "-n".as_ref(),
+                NAMESPACE.as_ref(),
+                "-s".as_ref(),
+                sig.as_os_str(),
+            ],
+            Some(payload.as_bytes()),
+        )?;
+        if !out.status.success() {
+            bail!(
+                "the signature is unreadable, so the signer cannot be checked against revoked-keys"
+            );
+        }
+        let fp = fingerprint_in(&String::from_utf8_lossy(&out.stdout))
+            .ok_or_else(|| anyhow!("the signer's fingerprint cannot be determined"))?;
+        if revoked.contains(&fp) {
+            bail!("the signing key {fp} is revoked");
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
 }
 
 /// Verify `signature` over `payload` against `trusted` (allowed_signers).
@@ -366,8 +398,17 @@ fn run(
         bail!("the answer is unsigned");
     }
     let p = parse_payload(&af.payload)?;
+    // The nonce store is TSV: a tab or control char in a stored field would
+    // poison it for every later apply (review 7122 F10), so refuse before any
+    // write.
+    for v in [&p.ask_id, &p.answer, &p.nonce] {
+        if v.chars().any(char::is_control) {
+            bail!("the payload has a tab or control character in ask-id, answer or nonce");
+        }
+    }
 
     let remote = home()?.join(".harness").join("remote");
+    reject_revoked(&remote, &af.payload, &af.signature)?;
     let trusted = remote.join("trusted-keys");
     let meta = std::fs::metadata(&trusted).context("trusted-keys cannot be read")?;
     if !meta.is_file() || meta.len() == 0 {

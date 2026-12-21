@@ -16,8 +16,16 @@ does NOT prove: that the replacement's bodies and asserts were carried over (an
 emptied body passes). The finding text says so; the ack reason is where a human
 vouches for it.
 
+Second route (user ruling 2026-12-21, backlog 4c9b5b32 item 1, 「gate に ack
+経路を追加」): a deleted macro file whose generated names CANNOT be enumerated
+passes only when the commit message carries
+`test-weakening-justified: <deleted path>:macro-file-unenumerable - <reason>`.
+Without that exact line it stays Undetermined (exit 2) as before. The line
+vouches for the deletion of that one file only; nothing is proven about the
+removed tests, which is exactly what the human reason states.
+
 Stricter than ackable: a replacement missing any name, no replacement, names that
-cannot be enumerated, a replacement carrying `#[cfg..]`/`#[ignore..]` (the name
+cannot be enumerated (without the second route's line), a replacement carrying `#[cfg..]`/`#[ignore..]` (the name
 may not run), or a replacement name already claimed by another deleted file in
 the same diff, all stay Undetermined (exit 2, not ackable).
 
@@ -342,6 +350,17 @@ def add_finding(results: list, old: str, old_masked: str, added: list, acked: se
     (or raise `undetermined`). The deleted file's own invocation-count drops
     (`test-removed`, "invocations of test-generating macro ...") are subsumed
     by the enumerated-name check."""
+    # Second route: an acknowledged deletion of a non-enumerable macro file.
+    unenum = "macro-file-unenumerable"
+    if (old, unenum) in acked and enumerate_test_names(old_masked) is None:
+        results[:] = [r for r in results if not (
+            r["path"] == old and r["kind"] == "test-removed"
+            and r["detail"].startswith("invocations of test-generating macro"))]
+        results.append({"path": old, "kind": unenum,
+                        "detail": "deleted macro-template test file whose generated test names "
+                                  "cannot be enumerated (human-acknowledged deletion)",
+                        "acknowledged": True, "covered": []})
+        return
     kind = "macro-file-replaced"
     claimed = set()
     for r in results:

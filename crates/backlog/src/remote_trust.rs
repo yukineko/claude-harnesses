@@ -25,6 +25,8 @@ use std::process::{Command, Stdio};
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Subcommand};
 
+mod sync;
+
 /// Namespace an answer must be signed under (see `ask::remote_answer`).
 pub(crate) const ANSWER_NS: &str = "harness-answer-v1@yukineko";
 /// Namespace of machine keys: deliberately different from [`ANSWER_NS`].
@@ -64,9 +66,19 @@ enum RemoteAction {
     },
     /// List the active trusted keys (fingerprint and kind)
     List,
+    /// Publish open asks to a transport directory and apply signed answers
+    /// found there (remote-coordination R4)
+    Sync {
+        /// Directory standing in for the relay
+        #[arg(long)]
+        transport_dir: PathBuf,
+    },
 }
 
 pub fn run(args: &RemoteArgs) -> Result<()> {
+    if let RemoteAction::Sync { transport_dir } = &args.action {
+        return sync::run(transport_dir).map_err(|e| anyhow!("backlog remote sync FAILED: {e:#}"));
+    }
     run_in(&remote_dir()?, &args.action).map_err(|e| anyhow!("backlog remote REFUSED: {e:#}"))
 }
 
@@ -80,6 +92,7 @@ fn run_in(dir: &Path, action: &RemoteAction) -> Result<()> {
         } => enroll(dir, kind, key_file, fingerprint, storage.as_deref()),
         RemoteAction::Revoke { fingerprint } => revoke(dir, fingerprint),
         RemoteAction::List => list(dir),
+        RemoteAction::Sync { .. } => bail!("sync is dispatched before the trust store is opened"),
     }
 }
 

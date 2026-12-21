@@ -871,6 +871,37 @@ fn is_stdin_path(w: &str) -> bool {
     if runtime(w) && (literal_stdin_path(w, &parts) || w.split('/').any(|p| p == "..")) {
         return true;
     }
+    // `. $(echo /dev/stdin)`, `. "$(echo /dev)/stdin"` (item 93): a command
+    // substitution is one run-time value even when its text holds `/`, so
+    // it is also read collapsed to a single run-time part (united).
+    if runtime(w) && w.contains("$(") {
+        let mut collapsed = String::new();
+        let mut rest = w;
+        while let Some(i) = rest.find("$(") {
+            collapsed.push_str(&rest[..i]);
+            collapsed.push_str("$S");
+            let mut depth = 0usize;
+            let mut end = rest.len();
+            for (j, c) in rest[i + 1..].char_indices() {
+                match c {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = i + 1 + j + 1;
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            rest = &rest[end..];
+        }
+        collapsed.push_str(rest);
+        if collapsed != w && is_stdin_path(&collapsed) {
+            return true;
+        }
+    }
     if runtime(w) {
         return w.replace(['\'', '"'], "").split('/').all(|p| {
             runtime(p)

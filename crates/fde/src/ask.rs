@@ -580,3 +580,7 @@ pub fn read(state_dir: &Path, state_key: &str) -> Determination<Option<AskApprov
 #[cfg(test)]
 #[path = "ask/push_grant_tests.rs"]
 mod push_grant_tests;
+
+#[cfg(test)]
+#[path = "ask/mux_ask_tests.rs"]
+mod mux_ask_tests;

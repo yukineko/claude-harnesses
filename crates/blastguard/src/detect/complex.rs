@@ -477,6 +477,16 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
             if text_pipes_into_bare_sink(t, cmd) {
                 return refuse("実行内容が決まらない");
             }
+            // ... nor one inside a substitution of a fed command (item 75:
+            // `cat x | echo ${x:-$(bash)}` does not parse).
+            if let Some((_, fed)) = cmd.split_once('|') {
+                if substitution_bodies(fed)
+                    .iter()
+                    .any(|b| text_program_reads_stdin(t, b, 1))
+                {
+                    return refuse("実行内容が決まらない");
+                }
+            }
             return text_danger(t, cmd, true).then(|| format!("{} [{:?}]", t.reason, cause));
         }
         Analysis::Known(s) => s,
@@ -597,31 +607,46 @@ fn quoted_segments(text: &str) -> Vec<Vec<String>> {
     segs
 }
 
-/// The bodies of the `$(…)` and `` `…` `` substitutions written in `text`.
+/// The bodies of the `$(…)`, `<(…)` and `` `…` `` substitutions written in
+/// `text` (`<(…)` inherits stdin too: item 75). Each `(` is matched twice --
+/// ignoring quotes and honouring them -- and both bodies are returned, so a
+/// quoted `)` (`$(echo ")" ; bash)`) cannot end the body early unseen.
 fn substitution_bodies(text: &str) -> Vec<String> {
+    fn close(b: &[u8], from: usize, quotes: bool) -> usize {
+        let (mut depth, mut j, mut q) = (1usize, from, None::<u8>);
+        while j < b.len() {
+            let c = b[j];
+            match q {
+                Some(qc) if c == qc => q = None,
+                Some(_) => {}
+                None if quotes && (c == b'\'' || c == b'"') => q = Some(c),
+                None if c == b'(' => depth += 1,
+                None if c == b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return j;
+                    }
+                }
+                None => {}
+            }
+            j += 1;
+        }
+        b.len()
+    }
     let mut out = Vec::new();
     let b = text.as_bytes();
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'$' && b.get(i + 1) == Some(&b'(') {
-            let (mut depth, mut j) = (1usize, i + 2);
-            while j < b.len() && depth > 0 {
-                match b[j] {
-                    b'(' => depth += 1,
-                    b')' => depth -= 1,
-                    _ => {}
+    for i in 0..b.len() {
+        if (b[i] == b'$' || b[i] == b'<') && b.get(i + 1) == Some(&b'(') {
+            for quotes in [false, true] {
+                let end = close(b, i + 2, quotes);
+                let body = text.get(i + 2..end).unwrap_or("").to_string();
+                if !out.contains(&body) {
+                    out.push(body);
                 }
-                j += 1;
             }
-            let end = if depth == 0 { j - 1 } else { b.len() };
-            out.push(text.get(i + 2..end).unwrap_or("").to_string());
-            i = j;
-        } else if b[i] == b'`' {
+        } else if b[i] == b'`' && text[..i].matches('`').count() % 2 == 0 {
             let end = text[i + 1..].find('`').map_or(b.len(), |k| i + 1 + k);
             out.push(text.get(i + 1..end).unwrap_or("").to_string());
-            i = end + 1;
-        } else {
-            i += 1;
         }
     }
     out
@@ -646,21 +671,41 @@ fn text_program_reads_stdin(t: &Table, prog: &str, depth: usize) -> bool {
     {
         return true;
     }
+    let assignment = |w: &str| {
+        w.split_once('=').is_some_and(|(n, _)| {
+            !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+    };
     quoted_segments(prog).iter().any(|seg| {
-        let words: Vec<&str> = seg
+        let all: Vec<&str> = seg
             .iter()
             .map(|w| w.trim_start_matches(['(', '{']))
             .filter(|w| !w.is_empty())
-            .skip_while(|w| KEYWORDS.contains(w))
             .collect();
-        let Some(head) = words.first() else {
-            return false;
-        };
-        let name = head.rsplit('/').next().unwrap_or(head);
-        if let Some(inner) = shell_c_program(name, words[1..].iter().copied()) {
-            return text_program_reads_stdin(t, inner, depth + 1);
-        }
-        text_pipes_into_bare_sink(t, &format!("x|{}", words.join(" ")))
+        // Read from the segment start and from after every `pattern)` word (a
+        // case arm: `case x in x) bash;; esac`, item 75); the readings are
+        // united.
+        let starts = std::iter::once(0).chain(
+            all.iter()
+                .enumerate()
+                .filter(|(_, w)| w.ends_with(')') && !w.starts_with("$("))
+                .map(|(k, _)| k + 1),
+        );
+        starts.into_iter().any(|from| {
+            let words: Vec<&str> = all[from.min(all.len())..]
+                .iter()
+                .copied()
+                .skip_while(|w| KEYWORDS.contains(w) || assignment(w))
+                .collect();
+            let Some(head) = words.first() else {
+                return false;
+            };
+            let name = head.rsplit('/').next().unwrap_or(head);
+            if let Some(inner) = shell_c_program(name, words[1..].iter().copied()) {
+                return text_program_reads_stdin(t, inner, depth + 1);
+            }
+            text_pipes_into_bare_sink(t, &format!("x|{}", words.join(" ")))
+        })
     })
 }
 

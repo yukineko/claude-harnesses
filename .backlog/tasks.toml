@@ -476,3 +476,21 @@ updated_at = 1797932429
 weight = 0.0
 rev = 0
 untestable = "Stop hook が transcript 上の複合コマンドの中の add の成否を区別できるかは、transcript fixture を組む設計を決めてからでないと観測を固定できない"
+
+[[task]]
+id = "e43b2721"
+title = "fde stop-gate(C2): subagent の deny と、起票手順文の付かない deny（reviewgate 等・panic 経路）を検出しない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "C2 は main の transcript と案内文付き deny だけを追う。subagent の transcript は別ファイル。reviewgate など harness_core::gate::issue_hint を使わない gate の deny も対象外。"
+created_at = 1797932434
+updated_at = 1797932434
+weight = 0.0
+rev = 0
+untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"

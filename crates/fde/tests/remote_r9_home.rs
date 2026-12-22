@@ -123,8 +123,9 @@ fn f2_push_grant_lands_in_account_home_not_dollar_home() {
         .arg(&af)
         .env("FDE_STATE_DIR", &state.path)
         .env("HOME", &h.path)
-        .env("FDE_TEST_GRANT_HOME", &a.path)
-        .env("PATH", path);
+        .env("FDE_TEST_GRANT_HOME", &a.path);
+    common::root_store_seam(&mut c, &a.path);
+    c.env("PATH", path);
     for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
         c.env_remove(v);
     }

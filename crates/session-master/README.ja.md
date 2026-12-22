@@ -149,6 +149,9 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
 - **member の drain は拒否**（exit 1。ただし選出（elect）・touch で state を更新することはある）。
   master が落ちても、選出で昇格した member が
   次の drain で旧 master の pending を処理する（failover）。
+- **lock の下で master を再確認する**（2026-12-22）: drain は `drain.lock` / `rollout.lock` を取った直後に state を読み直し、
+  もう master でなければ（冒頭の確認と lock の間に takeover された）何も実行せず `not_master` を返す。item は pending のまま残る。
+  state を読めなければ error（何も実行しない）。
 - 各依頼の結果は item の `outcome` / `result` に記録され、依頼元は `results` / 次の prompt で受け取る。
 
 ## CLI

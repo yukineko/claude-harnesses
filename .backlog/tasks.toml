@@ -531,3 +531,22 @@ updated_at = 1797932443
 weight = 0.0
 rev = 0
 untestable = "観測は隔離 HOME の一回だけで、再現条件（HOME・cwd・gh 設定）が特定できていない"
+
+[[task]]
+id = "5a7a24c9"
+title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-22、孤立 worktree（gitdir 消失）を cwd にしたまま ~/src/.harness-worktrees/<orphan> を rm -rf したら: rm: cannot determine the main checkout, so <path> cannot be placed — refusing。cwd を自 worktree に移すと通った。判定不能→deny は §3 どおりだが、対象が明らかに repo 外のときまで止めるのは誤検知候補。"
+created_at = 1797932447
+updated_at = 1797932447
+weight = 0.0
+rev = 0
+untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"

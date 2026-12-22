@@ -12,8 +12,15 @@
 //! |---|---|
 //! | explicit user stop, no session id, no record, or the worktree directory is gone | silent allow (nothing owned) |
 //! | branch tip is an ancestor of `main` | silent allow (merged) |
-//! | branch tip is not an ancestor of `main` | **block**, naming the branch and the worktree |
+//! | branch tip is not an ancestor of `main` | **block**, naming the branch and the worktree; but while the Stop payload's `background_tasks` has >= 1 element (fde-stopgate-bg R1, ruling 2026-12-22 「動いている間は通知だけ」) an advisory `systemMessage` (background, no `decision`), recorded in the advisory ledger. The initial block returns once the work ends |
 //! | record unreadable / branch unreadable / `main` unresolvable | allow **with a systemMessage** naming the expected branch `session-<id8>` and the worktree path (D2: this axis does not block, never silent) |
+//!
+//! Background tasks (fde-stopgate-bg R1, ruling 2026-12-22 「動いている間は通知だけ」):
+//! while the Stop payload's `background_tasks` has >= 1 element, an unmerged
+//! P-branch is an advisory `systemMessage` (no `decision`) instead of a block;
+//! when the work ends the block returns. This applies only to the determined
+//! unmerged case: when ownership cannot be determined the first stop still
+//! blocks (初回 block), and only a `stop_hook_active` re-entry is a bounded allow.
 //!
 //! D3: pending `session-master` queue items are not consulted at all: they are
 //! neither work that blocks nor a reason to lift a block.
@@ -108,11 +115,47 @@ fn merged_into_main(wt: &Path) -> Result<bool, String> {
 /// Undeterminable ownership (record, branch or main unreadable) is fail-closed
 /// (CLAUDE.md §3): the first stop BLOCKS; only a `stop_hook_active` re-entry is
 /// allowed, visibly — the same bound as P-condukt's `block_undetermined_bounded`.
+#[cfg(test)]
 pub fn evaluate_at(
     root: &Path,
     session: Option<&str>,
     user_stop: bool,
     stop_hook_active: bool,
+) -> Outcome {
+    judge(root, session, user_stop, stop_hook_active, 0, &mut None)
+}
+
+/// Like [`evaluate_at`], with the number of running background tasks of the
+/// Stop payload (fde-stopgate-bg R1). Only the determined "unmerged" arm
+/// reacts to `background >= 1`: it becomes an advisory `Allow` and the owned
+/// worktree is returned (for the advisory ledger). Every undeterminable path
+/// is unchanged (first stop blocks, re-entry is a bounded allow).
+pub fn evaluate_at_background(
+    root: &Path,
+    session: Option<&str>,
+    user_stop: bool,
+    stop_hook_active: bool,
+    background: usize,
+) -> (Outcome, Option<PathBuf>) {
+    let mut advisory = None;
+    let o = judge(
+        root,
+        session,
+        user_stop,
+        stop_hook_active,
+        background,
+        &mut advisory,
+    );
+    (o, advisory)
+}
+
+fn judge(
+    root: &Path,
+    session: Option<&str>,
+    user_stop: bool,
+    stop_hook_active: bool,
+    background: usize,
+    advisory: &mut Option<PathBuf>,
 ) -> Outcome {
     let Some(session) = session.map(str::trim).filter(|s| !s.is_empty()) else {
         return Outcome::AllowSilent;
@@ -164,6 +207,16 @@ pub fn evaluate_at(
     };
     match merged_into_main(&wt) {
         Ok(true) => Outcome::AllowSilent,
+        Ok(false) if background > 0 => {
+            *advisory = Some(wt.clone());
+            Outcome::Allow(format!(
+                "fde stop-gate: advisory only: {background} background task(s) are still \
+                 running, so this stop is allowed although this session owns branch {branch} \
+                 (worktree {}) with commits not merged into main. The goal is not reached \
+                 until it is merged: when the background work ends, merge it.",
+                wt.display()
+            ))
+        }
         Ok(false) => Outcome::Block(format!(
             "fde stop-gate: this session owns branch {branch} (worktree {}), which has \
              commits not merged into main. The goal is not reached: merge it (or hand it to \
@@ -176,9 +229,14 @@ pub fn evaluate_at(
 }
 
 /// Judge the owned-branch axis against the real driver registry.
-pub fn evaluate(session: Option<&str>, user_stop: bool, stop_hook_active: bool) -> Outcome {
+pub fn evaluate(
+    session: Option<&str>,
+    user_stop: bool,
+    stop_hook_active: bool,
+    background: usize,
+) -> (Outcome, Option<PathBuf>) {
     let root = harness_core::config::base_dir("backlog").join("drivers");
-    evaluate_at(&root, session, user_stop, stop_hook_active)
+    evaluate_at_background(&root, session, user_stop, stop_hook_active, background)
 }
 
 #[cfg(test)]

@@ -54,6 +54,26 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 4. 未登録の検出は `fde status` の stderr による。state dir(`~/.fde/targets/`)を Bash で直接覗かない
    (gate が拒否する)。
 
+## Ask の出し方(hook が判定する。autonomy-enforce-1)
+
+- **推奨がはっきりしていれば聞かずに選び**、`fde decide --question <Q> --chosen <C> --alternatives <A>... --why <W>` で記録する
+  (interventions の D レコード。記録できなければ exit 2 で、必要なものが stderr に出る)。
+- **僅差・人間の判断が要るもの**は、質問文に `[close-call: 理由]` を付ける内容として
+  `fde pending add --question <Q> --need <必要なもの> [--options <O>...]` に積み、区切りでまとめて聞く(1 回 4 問まで)。
+  回答は `fde pending resolve <id> --answer <A>`。一覧は `fde pending list`。
+- **不可能なら**、何をしてほしいか・何があればできるかを `--need` に書いて止まる(`--need` が空の項目は積めない)。
+  他の判定がすべて allow で background task が無い stop では、`fde stop-gate` が未解決の一覧を出して 1 回 block する
+  (同じ一覧では 2 回止めない。pending が読めないときは止めずに `systemMessage` で言う)。
+- **push の許可は聞かない**: 委任経路(`push.toml` の `remotes` にあり `push-human.toml` が無い)の `[push-grant …]` Ask は
+  ask-gate が拒否する。`fde push-grant --delegated` を使う。
+- **戻せない操作**は `[irreversible: <delete|production|payment|external-send|customer-submission>]` を付けて聞く。
+- `fde ask-gate`(PreToolUse、`AskUserQuestion`)は、ラベルが `(Recommended)` で終わる選択肢を持つ質問に
+  `[close-call: 理由]` も `[irreversible: …]` も無ければ拒否する。`[fde-ratify `・`[fde-forget `・`[fde-handover ` を含む質問は対象外。
+  宣言の真偽は検査しない。判定できないときと ask-gate 自身の失敗は allow。
+- **規則を memory に置かない**: `fde memory-gate`(PreToolUse、`Write|Edit|MultiEdit`)は、memory ディレクトリの
+  `type: feedback` や `type` の無いメモの書き込みを拒否する。コードにする(`fde pending add` か backlog)。
+  Bash 経由の memory への書き込みは判定しない(既知の抜け)。
+
 ## 不変条件(外さない)
 
 1. **批准前に target を変更しない。** `fde gate`(PreToolUse hook、matcher `Bash|Edit|Write|MultiEdit|NotebookEdit`)が、
@@ -209,11 +229,13 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 
 ### 判定不能(exit 2 / undetermined)の項目は止めずに記録し、自動で merge も push もしない
 
-要件の記録が読めない・`fde evidence` が exit 2 になるなど、判定不能(undetermined)になった項目は、**人間に聞いて止まらない**。fde はその要件を
+要件の記録が読めない・`fde evidence` が exit 2 になるなど、判定不能(undetermined)になった項目は、**その場では聞かない**。人間の手が要るものは
+`fde pending add --need <何があればできるか>` に積んで区切りでまとめて聞く。fde はその要件を
 `undetermined`(RED / GREEN / failed とは別。理由を逐語で)と記録し、`depends_on` で依存していない独立な要件は進める(`fde run next` は未完了・
 判定不能の要件に依存する要件を出さない)。判定不能の項目が 1 つでもあれば run は完了ではない(`fde report` は 0 にならず、`fde deliver` は拒否する)。
-**その項目の作業は自動で merge せず、自動で push もしない**(これは**この手順の指示であって、fde 自身の仕組みではない**: コードは強制しない。
-守るのはこの手順を読んだ agent で、完了レビュー entry にもそう書かれる)。判定不能の理由はレビュー entry に逐語で載り、人間が事後に判断する。
+**その項目の作業は自動で merge せず、自動で push もしない**(push は `fde push-grant --delegated` が、同じ repo の登録 target の
+`fde report` が clean でなければ拒否する。merge を止める仕組みは fde に無く、この手順を読んだ agent が守る。完了レビュー entry にも
+そう書かれる)。判定不能の理由はレビュー entry に逐語で載り、人間が事後に判断する。
 
 ### 人間に聞いて止まってよいのは次の 3 つだけ
 
@@ -221,13 +243,14 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 2. **`ratify = "human"` と書いた target**: 人間の批准を AskUserQuestion で得る。
 3. **戻せない・外に出る操作の Ask**: delete(削除)、production(本番)、payment(支払い)、external send(外部送信)、customer submission(顧客への提出)。
 
-これ以外(最終確認・merge・push の許可・判定不能の項目)では止めない。
+これ以外(最終確認・merge・push の許可・判定不能の項目)ではその場で止めない。僅差・不可能・判定不能で人間が要るものは
+`fde pending` に積み、区切りの stop でまとめて聞く(上の「Ask の出し方」)。
 
 ## 未批准 target・納品・後始末の細かい挙動(fde-t16)
 
 読み取りだけの fde 呼び出し: 未批准 target があっても、`fde --version`・`fde -V`・`fde --help`・`fde -h`・`fde help` の単独呼び出し(引数はこの 1 語だけ。呼び出し名は PATH の `fde` か plugin bin の絶対パス)は gate が通す。`fde help ratify` や連結・リダイレクト・環境変数の前置は従来どおり拒否される。fde の版や使い方を確かめるのに登録や批准は要らない。
 
-未批准 target から抜ける: cwd が未批准 target の中でも、`cd <絶対パス>` の単独呼び出し(引数は 1 つ、オプション・引用符・`.`/`..` の要素なし)は、そのパスが実在するディレクトリで、解決した結果が登録済みのどの target・state dir・push-grants の中でもなければ通る(例 `cd /tmp`)。抜けたあとの cwd は target の外なので、続く呼び出しはその cwd と語で判定される。EnterWorktree はセッション全体を別の worktree に隔離する操作なので、未批准 target から抜ける手段には使わない。抜けるには `cd` を使う。
+未批准 target から抜ける: cwd が未批准 target の中でも、`cd <絶対パス>` の単独呼び出し(引数は 1 つ、オプション・引用符・`.`/`..` の要素なし)は、そのパスが実在するディレクトリで、解決した結果が登録済みのどの target・state dir・push-grants の中でもなければ通る(例 `cd /tmp`)。抜けたあとの cwd は target の外なので、続く呼び出しはその cwd と語で判定される。EnterWorktree はセッション全体を別の worktree に隔離する操作なので、未批准 target から抜ける手段には使わない。抜けるには `cd` を使う。`cd /tmp` で repo の外に出ても、SendMessage は session-master の gate が判定し、`main` 宛てと自セッションの subagent(agentId)宛てなら通り、それ以外は Deny される(0.1.340〜。それまでは repo の外からの SendMessage はすべて Deny だった)。
 
 `fde deliver --out DIR` の作成: DIR が無く(symlink でもなく)親が存在するなら、場所の検査(target・state dir の外)と文書の生成が成功したあと、DIR を 1 階層だけ作って書く。親も無いときは何も作らず exit 1 で、stderr に `mkdir -p <DIR>` を示す(深い作成はしない。誤ったパスに木を作らないため)。DIR を作ったあとの書き込み失敗・衝突では、書いたファイルと、自分が作った空の DIR を消す。作成時に DIR が既にあった(競合・dangling symlink)ときは exit 1 で、その DIR には触らない。
 

@@ -60,6 +60,12 @@
   宛先が登録済みセッションの name / id（8 文字以上の prefix 可）なら、それが master のときだけ allow、
   member なら Deny。自 session の transcript に現れる subagent（agentId / Agent・Task tool_use の name）
   なら allow。それ以外は Deny。
+  **repo の外**（cwd のどの祖先にも `.git` が無い）から送るときは、自セッションの subagent と確かめられないときは Deny、
+  確かめられたときだけ Allow（`main` 宛て、または宛先が自セッションの transcript〈ファイル名が `<session_id>.jsonl`〉の
+  `type=user` 行のトップレベル `toolUseResult.agentId` と完全一致し、その tool_result が Agent / Task の tool_use を指すとき）。
+  input.name・tool_use の input 内の agentId・本文・別セッションの transcript は根拠にならない。
+  `.git` が読めない・gitfile 破損・state / lock 失敗は repo の外ではなく判定不能で、従来どおり Deny
+  （reason に「判定不能」と原因を書く）。
 - **受信側**（`session-master hook prompt`、UserPromptSubmit。裁定 2026-12-13「session 間メッセージは
   master とだけ」）: member の prompt に `<cross-session-message from="X">` があるとき、X が登録名 /
   id / 8 文字以上の id prefix で現 master に解決できなければ `{"decision":"block","reason":...}`。
@@ -76,14 +82,14 @@
 | 判定不能の原因 | 結果 |
 |---|---|
 | payload を読めない・parse できない | Deny |
-| repo が見つからない・`.git` が読めない・canonicalize 失敗 | master 専用操作なら Deny（「判定不能」と原因を reason に書く） |
+| repo が見つからない・`.git` が読めない・canonicalize 失敗 | master 専用操作なら Deny（「判定不能」と原因を reason に書く）。SendMessage は、cwd の祖先に `.git` が無い（repo の外）ときだけ `main` 宛てと自セッションの subagent 宛てなら Allow、それ以外と `.git` が読めない・gitfile 破損は Deny |
 | state.json の読み書き失敗・lock 取得失敗 | 同上 |
 | `SESSION_MASTER_NOW` が不正 | 同上（CLI は exit 2） |
 | 構文解析に失敗・command 名や `-c`/`eval` 引数が非 literal・深さ上限超過・git の未知 subcommand・未知プログラムの引数に git 等 | 本文の文字列に関係なく master 専用扱い（kind `other` で queue へ） |
 | merge 対象の HEAD が読めない・同じ program に cd/pushd/popd/checkout/switch | master 専用扱い |
 | 分類器の panic | 判定不能 → master 専用扱い |
 | gate 本体の panic | `run_pretooluse_guarded` が exit 2（block） |
-| SendMessage の宛先が確かめられない | Deny |
+| SendMessage の宛先が確かめられない（repo の外では `main` と自セッションの subagent 以外） | Deny |
 | launcher が binary を見つけられない | `gate` は deny JSON、`hook *` は stderr + exit 1 |
 
 master 専用でない Bash は、heartbeat に失敗しても allow のまま（判定がそこに依存しないため。
@@ -143,6 +149,9 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
 - **member の drain は拒否**（exit 1。ただし選出（elect）・touch で state を更新することはある）。
   master が落ちても、選出で昇格した member が
   次の drain で旧 master の pending を処理する（failover）。
+- **lock の下で master を再確認する**（2026-12-22）: drain は `drain.lock` / `rollout.lock` を取った直後に state を読み直し、
+  もう master でなければ（冒頭の確認と lock の間に takeover された）何も実行せず `not_master` を返す。item は pending のまま残る。
+  state を読めなければ error（何も実行しない）。
 - 各依頼の結果は item の `outcome` / `result` に記録され、依頼元は `results` / 次の prompt で受け取る。
 
 ## CLI
@@ -154,6 +163,22 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
 `--session` 省略時は `CLAUDE_CODE_SESSION_ID`、`--cwd` 省略時はカレント。
 exit: 0 = ok（role は master）、1 = 拒否（member / in_progress でない。role は member）、
 2 = 判定不能（stderr に理由）または usage error。
+
+### takeover（届かない master からの引き継ぎ、2026-12-22）
+
+`session-master takeover --reason T`: 呼び出したセッションが master になる（仕様:
+`docs/specs/session-master-takeover.md`）。選出はプロセスの生死を優先するので、idle なバックグラウンド
+セッションのように**生きているが誰も開けない master** は降格せず、以前は kill するしかなかった。
+ユーザーが引き継ぎを指示したときだけ使う（reason は self-declared で、指示の有無は CLI から観測できない）。
+
+- 成功: `{"master": <me>, "previous": <旧 master|null>, "taken_over": true}`。state の `takeovers`
+  （直近 20 件、`status` にも出る）に `{from, to, at, reason}` を記録し、旧 master の次の prompt に
+  降格と「takeover by <me>: <reason>」を通知する。旧 master のプロセスは止めない。
+- 既に master: 何も変えず `taken_over: false`。
+- 拒否（exit 1・master と takeovers は変えない。呼び出し元の heartbeat だけは保存される）: `--reason` が空、queue に `in_progress` の item がある
+  （旧 master が実行中かもしれず二重実行を防げない）、`drain.lock` が保持されている（background push 実行中）。
+- state / lock を判定できない: exit 2。
+- gate: member が自分の session で呼ぶのは Allow、他セッションの `--session` 付きは Control として Deny。
 
 ### git hook による join（2026-12-13）
 

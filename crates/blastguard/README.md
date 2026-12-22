@@ -133,6 +133,11 @@ delimiter line (backlog 4a1cf1ad).
   whose symlinks cannot be resolved (a loop, an unreadable link) → `ask`.
   `/var` (`$TMPDIR`, `/var/tmp`) is not in the set.
 - Other **Edit / MultiEdit / NotebookEdit** calls are partial edits → allowed.
+- **`~/.claude` and Windows profiles**: deleting (`rm`, `unlink`, `rmdir`)
+  `$HOME/.claude` itself or `~/.claude/*`, or `/mnt/<drive>/Users/<name>` itself
+  or a direct entry of it, is a `deny`. Everything else, the direct entries of
+  `~/.claude` included, is judged by the other rules
+  (`docs/specs/blastguard-rm-claude-winhome.md`).
 
 **This table lists shapes, not verdicts.** Since 0.2.51 the delete/truncate
 rows above (`rm`, `find -delete`, `truncate`, `shred`, `>`, `git clean -f`,

@@ -104,6 +104,10 @@ pub fn status_json(st: &State, group: &str, common_dir: &str, now: i64, ttl: i64
             Err(e) => json!({"id": i.id, "error": format!("serialize 失敗: {e}")}),
         })
         .collect();
+    let takeovers = match serde_json::to_value(&st.takeovers) {
+        Ok(v) => v,
+        Err(e) => json!({"error": format!("serialize 失敗: {e}")}),
+    };
     json!({
         "group": group,
         "common_dir": common_dir,
@@ -113,7 +117,75 @@ pub fn status_json(st: &State, group: &str, common_dir: &str, now: i64, ttl: i64
         "master": master,
         "members": members,
         "queue": queue,
+        "takeovers": takeovers,
     })
+}
+
+/// `takeover --reason TEXT`: the caller becomes master, replacing a master it
+/// cannot reach (e.g. an idle background session whose live process keeps
+/// the role through `elect`). See docs/specs/session-master-takeover.md.
+///
+/// Refused (exit 1, nothing changed beyond the caller's own heartbeat) when
+/// the reason is blank, an item is `in_progress` (the old master may be
+/// running it), or `drain.lock` is held (a background push is running).
+/// Undeterminable state/lock is an error (exit 2) via `with_state`.
+pub fn takeover(session: &str, cwd: &Path, reason: Option<&str>) -> Result<Reply, String> {
+    let reason = reason.map(str::trim).unwrap_or("");
+    if reason.is_empty() {
+        return Ok(Reply::refuse(
+            1,
+            "session-master takeover: --reason が無い・空なので拒否（誰の指示で何故引き継ぐかを書く）".into(),
+        ));
+    }
+    let cwd_s = cwd.display().to_string();
+    state::with_state(cwd, |st, ctx| -> Result<Reply, String> {
+        st.touch(session, &cwd_s, ctx.now);
+        if st.is_master(session) {
+            return Ok(Reply::ok(json!({
+                "master": session, "previous": session, "taken_over": false,
+            })));
+        }
+        if let Some(i) = st.queue.iter().find(|i| i.status == "in_progress") {
+            return Ok(Reply::refuse(
+                1,
+                format!(
+                    "session-master takeover: queue の {} ({}) が in_progress。旧 master が実行中かもしれず \
+                     二重実行を防げないので拒否。master が complete するまで待つ。",
+                    i.id, i.kind
+                ),
+            ));
+        }
+        // Hold drain.lock across the swap so a background push cannot start
+        // under the old master mid-takeover.
+        let lock_file = state::lock_path(&ctx.group.key, "drain.lock")?;
+        let Some(_drain) = state::try_lock(&lock_file)? else {
+            return Ok(Reply::refuse(
+                1,
+                "session-master takeover: drain.lock が保持されている（background push 実行中）ので拒否。終わってから再実行する。"
+                    .into(),
+            ));
+        };
+        let previous = st.master.clone();
+        // A stale "you were demoted" notice for the caller no longer holds.
+        st.takeover_notices.remove(session);
+        st.master = Some(session.to_string());
+        st.promoted_at = Some(ctx.now);
+        st.takeovers.push(state::Takeover {
+            from: previous.clone(),
+            to: session.to_string(),
+            at: ctx.now,
+            reason: reason.to_string(),
+        });
+        let excess = st.takeovers.len().saturating_sub(state::TAKEOVER_KEEP);
+        st.takeovers.drain(..excess);
+        if let Some(old) = &previous {
+            st.takeover_notices
+                .insert(old.clone(), format!("takeover by {session}: {reason}"));
+        }
+        Ok(Reply::ok(json!({
+            "master": session, "previous": previous, "taken_over": true,
+        })))
+    })?
 }
 
 pub fn status(cwd: &Path) -> Result<Reply, String> {

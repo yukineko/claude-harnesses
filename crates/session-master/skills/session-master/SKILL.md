@@ -37,6 +37,13 @@ Stop は block しない。queue が残っていれば systemMessage で件数�
 - Bash 以外の依頼（裁定・相談など）は
   `session-master request --kind relay|other --command "<内容>" [--note "<補足>"]`。
 - member 同士の SendMessage は Deny される。宛先は master のみ。
+- **master に届かない**（idle なバックグラウンドセッション等でユーザーが開けず、プロセスが生きているので
+  選出でも降格しない）とき、ユーザーが引き継ぎを指示したら
+  `session-master takeover --reason "<ユーザー指示の要約>"` で自分が master になる。
+  旧 master のプロセスは止めない（次の prompt で降格と reason が通知される）。拒否されるのは
+  `--reason` が空、queue に `in_progress` の item がある（旧 master が実行中かもしれない）、
+  `drain.lock` が保持されている（background push 実行中）のとき（exit 1・master は変わらない）。
+  ユーザーの指示なしに自分の判断で takeover しない。
 
 ## 宛先名の登録
 
@@ -48,6 +55,10 @@ session-master name <NAME>
 ```
 
 登録されていない名前・確かめられない宛先への SendMessage は Deny（判定不能は制限側）。
+
+repo の外（cwd のどの祖先にも `.git` が無い。例: `cd /tmp` した後）から送る SendMessage は、
+宛先が `main` のとき、または自セッションの subagent の agentId（transcript に Claude Code が記録したもの）
+のときだけ Allow。それ以外は Deny で、reason に「判定不能」と原因が出る。`.git` が読めない場合も Deny。
 
 ## status の読み方
 

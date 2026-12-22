@@ -280,6 +280,9 @@
 - 効果: `$HOME/.claude/**` と repo の `.claude/**` への書き込み・削除（`rm -rf` を含む。Bash と
   Write/Edit の両方）は Allow。§2 から「ホームの Claude 設定」クラスと `.claude/settings*.json` を外した。
   `.claude` ディレクトリそのもの（`rm -rf ~/.claude`）は本裁定で固定していない。
+- 2026-12-22 の改訂: **削除に限り**、`$HOME/.claude` 本体と `~/.claude/*`、WSL から見た Windows の
+  プロファイル `/mnt/<drive>/Users/<name>` 本体と直下のエントリは Deny。`~/.claude` の直下以下の削除は
+  2026-12-10 裁定どおり Allow のまま。Windows ホームの深い場所と書き込みは変えない。正典は [blastguard-rm-claude-winhome.md](blastguard-rm-claude-winhome.md)。
   テスト: `tests/claude_dir_allow_red_20261210.rs`、`tests/orphan_plugin_cache_rm_red_20261210.rs`。
 
 ## 5. 追補: Bash の編集と git の裁定（ユーザー裁定 2026-12-08）と実装の対応

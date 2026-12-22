@@ -1993,7 +1993,7 @@ pub fn decision_json(verdict: &Verdict) -> String {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": decision,
-            "permissionDecisionReason": reason,
+            "permissionDecisionReason": crate::hint_gate::hinted(decision, reason),
         }
     })
     .to_string()

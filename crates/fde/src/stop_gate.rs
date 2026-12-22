@@ -10,9 +10,15 @@
 //! |---|---|---|
 //! | no owned target, or every owned target reports `Clean` | empty | 0 |
 //! | an owned target is determined not done | `{"decision":"block","reason":...}` naming the root, the incomplete requirement ids and `fde report` | 0 |
-//! | an owned target is determined not done, nothing is undetermined, and the payload's `background_tasks` is an array with >= 1 element (fde-t14 R1) | `{"systemMessage":...}` advisory (no `decision`) naming the root, "not done" and the task count; one line per target is first appended to `<state dir>/stop-advisory.jsonl`, and if that append fails the stop blocks as above | 0 |
+//! | an owned target is determined not done, nothing is undetermined, and the payload's `background_tasks` is an array with >= 1 element (fde-t14 R1) | `{"systemMessage":...}` advisory (no `decision`) naming the root, "not done" and the task count; one line per root (unfinished targets plus the owned worktree, same path once) is appended to `<state dir>/stop-advisory.jsonl` once, after the final output is known and only if it is not a block; if that append fails the stop blocks as above | 0 |
+//! | the session owns a branch (P-branch) not merged into main, no block applies, and `background_tasks` has >= 1 element (fde-stopgate-bg R1, ruling 2026-12-22 「動いている間は通知だけ」) | `{"systemMessage":...}` advisory (no `decision`) naming the branch and that a merge is still needed; P-driver and P-condukt blocks stay blocks and carry no advisory wording (R3) | 0 |
 //! | undeterminable (enumeration / owner / registration / evidence unreadable, missing `session_id`, unparsable stdin) and `stop_hook_active` is false | `{"decision":"block","reason":...}` | 0 |
 //! | undeterminable and `stop_hook_active` is true | `{"systemMessage":reason}` (bounded allow, never silent) | 0 |
+//!
+//! P-pending ([`crate::pending::apply_to_stop`], autonomy-enforce-1 R5) runs last:
+//! an otherwise allowed stop with no background task and unresolved
+//! `fde pending` items blocks, once per session per unresolved list
+//! (`stop_hook_active` is not consulted).
 //!
 //! P-condukt repeat waiver (ruling 2026-09-18): a P-condukt block whose reason
 //! was already blocked once in this session (repeat ledger key `"autoflow"`)
@@ -59,6 +65,11 @@ pub enum Outcome {
     /// waiting on a human ratification, an unreadable `target.toml`, or an
     /// explicit user stop.
     Notice(String),
+    /// Allow because background tasks are running (fde-t14 R1, fde-stopgate-bg
+    /// R1): a `systemMessage` like [`Outcome::Notice`], but its text is advisory
+    /// wording that must never be mixed into a block reason (R3). The ledger row
+    /// is written once, from the final output (R4), not here.
+    Advisory(String),
     /// Block: a determined incomplete target.
     Block(String),
     /// Block unless `stop_hook_active`: could not determine.
@@ -97,6 +108,20 @@ fn append_advisory(
         .open(state_dir.join(ADVISORY_LEDGER))?;
     f.write_all(buf.as_bytes())?;
     f.flush()
+}
+
+/// Add `path` (canonicalized when possible) to the ledger roots unless the same
+/// path is already there (A1/A5: one row per path).
+fn add_root(roots: &mut Vec<String>, path: &Path) {
+    let canon = |s: &str| {
+        std::fs::canonicalize(s)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| s.to_owned())
+    };
+    let want = canon(&path.display().to_string());
+    if !roots.iter().any(|r| canon(r) == want) {
+        roots.push(want);
+    }
 }
 
 /// A `fde report` line summarising the advisory ledger for `root`
@@ -154,11 +179,27 @@ fn id_lines(text: &str) -> Vec<&str> {
 /// `background` is the number of elements of the payload's `background_tasks`
 /// array (fde-t14 R1); it is `0` when the key is absent, not an array, or an
 /// empty array, all of which keep the historical block (restrictive).
+///
+/// The second element is the set of unfinished-target roots to record in the
+/// advisory ledger when (and only when) the stop's final output is an advisory;
+/// it is non-empty only for an [`Outcome::Advisory`].
 pub fn evaluate(
     state_dir: &Path,
     session: Option<&str>,
     user_stop: bool,
     background: usize,
+) -> (Outcome, Vec<String>) {
+    let mut roots = Vec::new();
+    let o = judge_targets(state_dir, session, user_stop, background, &mut roots);
+    (o, roots)
+}
+
+fn judge_targets(
+    state_dir: &Path,
+    session: Option<&str>,
+    user_stop: bool,
+    background: usize,
+    advisory_roots: &mut Vec<String>,
 ) -> Outcome {
     let session = match session {
         Some(s) if !s.trim().is_empty() => s,
@@ -279,22 +320,17 @@ pub fn evaluate(
     }
     if !blocks.is_empty() && undetermined.is_empty() && background > 0 {
         // fde-t14 R1: background work is running, so this stop is only an
-        // advisory. The downgrade is recorded first; a failed append is a
-        // failure to record, which keeps the block below.
-        match append_advisory(state_dir, session, &block_roots, background) {
-            Ok(()) => {
-                let mut all = notes;
-                all.extend(blocks);
-                return Outcome::Notice(format!(
-                    "fde stop-gate: advisory only: {background} background task(s) are still running, \
-                     so this stop is allowed although an owned target is not done (未完了).\n{}",
-                    all.join("\n")
-                ));
-            }
-            Err(why) => blocks.push(format!(
-                "the advisory could not be recorded in {ADVISORY_LEDGER} ({why}), so the block stands"
-            )),
-        }
+        // advisory. The ledger row is appended by `run`, once, after the final
+        // output is known (fde-stopgate-bg R4): a later P-driver / P-branch /
+        // P-condukt block must leave no row.
+        let mut all = notes;
+        all.extend(blocks);
+        *advisory_roots = block_roots;
+        return Outcome::Advisory(format!(
+            "fde stop-gate: advisory only: {background} background task(s) are still running, \
+             so this stop is allowed although an owned target is not done (未完了).\n{}",
+            all.join("\n")
+        ));
     }
     if !blocks.is_empty() {
         let mut all = blocks;
@@ -363,7 +399,8 @@ pub fn combine(report: Outcome, driver: Driver) -> Outcome {
                 format!("{d}\nfde stop-gate (P-report) could not determine as well: {r}")
             }
             Outcome::Notice(n) => format!("{n}\n{d}"),
-            Outcome::Allow => d,
+            // R3: advisory wording never appears in a block reason.
+            Outcome::Advisory(_) | Outcome::Allow => d,
         });
     }
     let join = |base: String| match &d_msg {
@@ -374,6 +411,7 @@ pub fn combine(report: Outcome, driver: Driver) -> Outcome {
         Outcome::Block(r) => Outcome::Block(join(r)),
         Outcome::Undetermined(r) => Outcome::Undetermined(join(r)),
         Outcome::Notice(n) => Outcome::Notice(join(n)),
+        Outcome::Advisory(n) => Outcome::Advisory(join(n)),
         Outcome::Allow => d_msg.map_or(Outcome::Allow, Outcome::Notice),
     }
 }
@@ -433,11 +471,17 @@ pub fn combine_condukt_with(
 ) -> Outcome {
     match condukt {
         Condukt::AllowSilent => prior,
-        Condukt::Block(c) if matches!(prior, Outcome::Allow | Outcome::Notice(_)) => {
+        Condukt::Block(c)
+            if matches!(
+                prior,
+                Outcome::Allow | Outcome::Notice(_) | Outcome::Advisory(_)
+            ) =>
+        {
             if must_yield(&c) {
                 let w = condukt_waiver_notice(&c);
                 match prior {
                     Outcome::Notice(n) => Outcome::Notice(format!("{n}\n{w}")),
+                    Outcome::Advisory(n) => Outcome::Advisory(format!("{n}\n{w}")),
                     _ => Outcome::Notice(w),
                 }
             } else {
@@ -453,12 +497,13 @@ pub fn combine_condukt_with(
                 format!("{c}\nfde stop-gate (P-report/P-driver) could not determine as well: {r}")
             }
             Outcome::Notice(n) => format!("{n}\n{c}"),
-            Outcome::Allow => c,
+            Outcome::Advisory(_) | Outcome::Allow => c,
         }),
         Condukt::Allow(m) => match prior {
             Outcome::Block(r) => Outcome::Block(format!("{r}\n{m}")),
             Outcome::Undetermined(r) => Outcome::Undetermined(format!("{r}\n{m}")),
             Outcome::Notice(n) => Outcome::Notice(format!("{n}\n{m}")),
+            Outcome::Advisory(n) => Outcome::Advisory(format!("{n}\n{m}")),
             Outcome::Allow => Outcome::Notice(m),
         },
     }
@@ -468,7 +513,7 @@ pub fn combine_condukt_with(
 pub fn render(outcome: &Outcome, stop_hook_active: bool) -> Option<Value> {
     match outcome {
         Outcome::Allow => None,
-        Outcome::Notice(m) => Some(json!({"systemMessage": m})),
+        Outcome::Notice(m) | Outcome::Advisory(m) => Some(json!({"systemMessage": m})),
         Outcome::Block(r) => Some(json!({"decision": "block", "reason": r})),
         Outcome::Undetermined(r) if !stop_hook_active => {
             Some(json!({"decision": "block", "reason": r}))
@@ -520,12 +565,17 @@ pub fn run() -> ! {
             .and_then(|v| v.get("transcript_path"))
             .and_then(Value::as_str)
             .is_some_and(stop_intent::user_requested_stop);
+        let mut ledger_dir: Option<std::path::PathBuf> = None;
+        let mut ledger_roots: Vec<String> = Vec::new();
         let outcome = if payload.is_none() {
             Outcome::Undetermined("the Stop payload on stdin is not valid JSON".to_owned())
         } else {
             match target::state_dir() {
                 Determination::Known(dir) => {
-                    evaluate(&dir, session.as_deref(), user_stop, background)
+                    let (o, roots) = evaluate(&dir, session.as_deref(), user_stop, background);
+                    ledger_roots = roots;
+                    ledger_dir = Some(dir);
+                    o
                 }
                 Determination::Undetermined(why) => Outcome::Undetermined(format!(
                     "cannot resolve the fde state directory: {}",
@@ -542,11 +592,17 @@ pub fn run() -> ! {
         // P-branch (2026-12-15 "stop only at the goal"): a session that owns a
         // committed branch not merged into main has not reached its goal.
         // Pending session-master queue items are deliberately not consulted.
-        let outcome = combine_condukt_with(
-            outcome,
-            p_branch::evaluate(session.as_deref(), user_stop, active),
-            |_| false,
-        );
+        // fde-stopgate-bg R1: with background tasks running, the determined
+        // "unmerged" arm is an advisory. It is folded in after every block
+        // predicate (below) so a block never carries its wording (R3).
+        let (branch, branch_worktree) =
+            p_branch::evaluate(session.as_deref(), user_stop, active, background);
+        let (branch_advisory, branch) = match (branch, branch_worktree) {
+            (Condukt::Allow(m), Some(wt)) => (Some((m, wt)), Condukt::AllowSilent),
+            (other, _) => (None, other),
+        };
+        let branch_spoke = branch_advisory.is_some() || branch != Condukt::AllowSilent;
+        let outcome = combine_condukt_with(outcome, branch, |_| false);
         // Piece 5: P-condukt (autoflow's Stop gate) is the third predicate.
         let condukt = p_condukt::evaluate(&p_condukt::Input {
             session: session.as_deref(),
@@ -569,6 +625,67 @@ pub fn run() -> ! {
             waived.set(y);
             y
         });
+        let outcome = match branch_advisory {
+            Some((m, wt)) => match outcome {
+                // A block (or an undetermined first stop) wins: no advisory
+                // wording, no ledger row for the worktree.
+                Outcome::Block(_) | Outcome::Undetermined(_) => outcome,
+                Outcome::Allow => {
+                    add_root(&mut ledger_roots, &wt);
+                    Outcome::Advisory(m)
+                }
+                Outcome::Notice(n) => {
+                    add_root(&mut ledger_roots, &wt);
+                    Outcome::Notice(format!("{n}\n{m}"))
+                }
+                Outcome::Advisory(n) => {
+                    add_root(&mut ledger_roots, &wt);
+                    Outcome::Advisory(format!("{n}\n{m}"))
+                }
+            },
+            None => outcome,
+        };
+        // gate-block-to-issue C2 / C3: the unfiled-deny predicate, folded in
+        // before the ledger so a block it raises writes no advisory row.
+        let outcome = if payload.is_none() {
+            outcome
+        } else {
+            let transcript = payload
+                .as_ref()
+                .and_then(|v| v.get("transcript_path"))
+                .and_then(Value::as_str);
+            crate::stop_deny::fold(outcome, transcript, active)
+        };
+        // R4: the ledger is appended once, from the FINAL output, only when it
+        // is not a block. A failed append is a failure to record: block.
+        let outcome = match (&outcome, ledger_dir.as_deref(), session.as_deref()) {
+            (Outcome::Advisory(_) | Outcome::Notice(_), Some(dir), Some(sid))
+                if !ledger_roots.is_empty() =>
+            {
+                match append_advisory(dir, sid, &ledger_roots, background) {
+                    Ok(()) => outcome,
+                    Err(why) => Outcome::Block(format!(
+                        "fde stop-gate: the advisory could not be recorded in {ADVISORY_LEDGER} \
+                         ({why}), so the block stands"
+                    )),
+                }
+            }
+            (Outcome::Advisory(_) | Outcome::Notice(_), _, _) if !ledger_roots.is_empty() => {
+                Outcome::Block(format!(
+                    "fde stop-gate: the advisory could not be recorded in {ADVISORY_LEDGER} \
+                     (no state directory or session id), so the block stands"
+                ))
+            }
+            _ => outcome,
+        };
+        // P-pending (autonomy-enforce-1 R5), lowest priority: only when the
+        // other predicates allow, and none of P-driver / P-branch was left
+        // unchecked or had something to say.
+        let outcome = if driver_unchecked || branch_spoke {
+            outcome
+        } else {
+            crate::pending::apply_to_stop(outcome, session.as_deref(), background, user_stop)
+        };
         let rendered = render(&outcome, active);
         let blocks = rendered
             .as_ref()
@@ -719,10 +836,11 @@ mod driver_stop_context_tests {
     #[test]
     fn user_stop_turns_block_into_allow_saying_so() {
         for bg in [0usize, 3] {
-            match driver_with_stop_context(blk(), true, bg) {
-                Driver::Allow(m) => assert!(m.contains("explicit"), "msg: {m}"),
-                other => panic!("expected Allow, got {other:?}"),
-            }
+            let out = driver_with_stop_context(blk(), true, bg);
+            assert!(
+                matches!(&out, Driver::Allow(m) if m.contains("explicit")),
+                "expected Allow, got {out:?}"
+            );
         }
     }
 

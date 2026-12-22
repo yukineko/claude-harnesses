@@ -13,7 +13,10 @@ use harness_core::gate::Protection;
 pub const PROTECTION: Protection = Protection {
     protects: "The session's files and uncommitted work (the project tree and \
         its git state under .git/), system directories such as /etc and \
-        /Library, and the gate/hook/policy files (exclude::is_protected_path) \
+        /Library, $HOME/.claude as a whole (itself or $HOME/.claude/*) and \
+        Windows user profiles (/mnt/<drive>/Users/<name>) with their direct \
+        entries (deletion), \
+        and the gate/hook/policy files (exclude::is_protected_path) \
         whose modification switches a guard off - except copies of those \
         files strictly inside a linked git worktree checkout under a worktree \
         storage root, which are that checkout's own tracked work \

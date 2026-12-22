@@ -296,7 +296,7 @@ fde intake done [TARGET]
 - condukt の circuit の trip
 - 残りがすべて人間の回答待ち（park 済みの open ask）で、stop-gate が open ask を列挙して Allow したとき（docs/specs/fde-multiplex.md §10「終了する」）。ループを終え、Step 4 でその open ask（id と質問）を逐語で報告する。待ち続けず、回答を促さず、再登録もしない
 
-止まる理由ではない（2026-12-15）: session-master の queue に pending があること。この session が所有するブランチに main へ未 merge の commit がある間は stop-gate が block し(backlog driver 登録は上の手順で `/fde:loop` が明示的に行う。SessionStart の自動登録は 2026-12-16 に撤去した)、queue 待ちは block の理由にも解除の理由にもならない。merge を積んだら backlog の次の作業へ進む
+止まる理由ではない（2026-12-15）: session-master の queue に pending があること。この session が所有するブランチに main へ未 merge の commit がある間は stop-gate が block し(backlog driver 登録は上の手順で `/fde:loop` が明示的に行う。SessionStart の自動登録は 2026-12-16 に撤去した)、queue 待ちは block の理由にも解除の理由にもならない(なお background 作業が走っている間は、所有ブランチの未 merge も 2026-12-22 以降は block ではなく advisory の systemMessage 通知になる。作業が終われば block に戻る)。merge を積んだら backlog の次の作業へ進む
 
 出口ではない補足: background 作業（Stop payload の `background_tasks` が 1 件以上）が走っている間の stop は、未完了 target があっても stop-gate は block せず systemMessage の advisory を出す（`<state dir>/stop-advisory.jsonl` に記録され、`fde report` が件数と最終時刻を出す）。advisory は完了ではなく出口にしない: background 作業が終わったら `fde report` が 0 になるまで続ける。
 

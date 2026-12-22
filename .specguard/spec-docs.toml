@@ -1645,3 +1645,8 @@ reason = "Section 0 step 2 / section 2 (deny only system harm; a complex or unre
 path = "crates/blastguard/src/detect/env_chdir.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "The cwd walk line (cd / pushd / env -C / git -C decide each command's working directory): env_changes_dir makes the base unknown for any env chdir spelling, env_literal_chdir lets a plain env -C /abs be judged additionally against /abs (backlog 4c9b5b32 items 27-35, 29)."
+
+[[spec]]
+path = "crates/blastguard/src/scope/protected_tops.rs"
+doc = "docs/specs/blastguard-rm-claude-winhome.md"
+reason = "R1/R2/R5: deny rm/unlink/rmdir of ~/.claude itself (+ ~/.claude/*) and /mnt/<d>/Users/<name> (+ direct entries); this file is the whole decision"

@@ -1314,6 +1314,12 @@ class CertificateBindsTheDiffNotTheOperation(GateTestCase):
             "precondition: this worktree's HEAD was rewound to C0",
         )
 
+        self.assertEqual(
+            h.git("log", "-g", "-1", "--format=%H", "HEAD").stdout.strip(),
+            c1,
+            "precondition: the newest reflog entry is still C1 (the rewind was "
+            "not logged)",
+        )
         proc = h.commit("ungated onto a parent the gate never judged", "--no-verify")
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
@@ -1338,8 +1344,9 @@ class CertificateBindsTheDiffNotTheOperation(GateTestCase):
             "precondition: git recorded an ordinary commit, NOT an amend; "
             "observed subject: %r" % subject,
         )
+        # Read reflog entries directly: git 2.43 `rev-parse HEAD@{1}` gives C0 here, not entry 2.
         self.assertEqual(
-            h.git("rev-parse", "HEAD@{1}").stdout.strip(),
+            h.git("log", "-g", "--format=%H", "HEAD").stdout.split()[1],
             certified_head,
             "precondition: the reflog gap must leave the certified commit one "
             "step back, so the HEAD@{1} test alone WOULD certify this commit",

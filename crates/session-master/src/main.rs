@@ -40,6 +40,7 @@ struct Args {
     ack: bool,
     rollout_only: bool,
     push_only: bool,
+    reason: Option<String>,
 }
 
 fn parse_args(raw: Vec<String>) -> Result<Args, String> {
@@ -59,6 +60,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
         ack: false,
         rollout_only: false,
         push_only: false,
+        reason: None,
     };
     while let Some(x) = it.next() {
         let mut val = |flag: &str| it.next().ok_or_else(|| format!("{flag} に値が無い"));
@@ -71,6 +73,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
             "--note" => a.note = Some(val("--note")?),
             "--outcome" => a.outcome = Some(val("--outcome")?),
             "--result" => a.result = Some(val("--result")?),
+            "--reason" => a.reason = Some(val("--reason")?),
             "--ack" => a.ack = true,
             "--rollout-only" => a.rollout_only = true,
             "--push-only" => a.push_only = true,
@@ -84,7 +87,7 @@ fn parse_args(raw: Vec<String>) -> Result<Args, String> {
 fn usage() -> String {
     "usage: session-master <register [--name N]|heartbeat|leave|name <NAME>|role|status|\
      request --kind K --command C [--note T]|next|complete <ID> --outcome ok|failed [--result T]|\
-     results [--ack]|drain [--rollout-only]|gate|git-hook <pre-commit|pre-push>|hook <session-start|prompt|stop|drain|session-end>|--version> \
+     results [--ack]|takeover --reason T|drain [--rollout-only]|gate|git-hook <pre-commit|pre-push>|hook <session-start|prompt|stop|drain|session-end>|--version> \
      [--session ID] [--cwd DIR]"
         .to_string()
 }
@@ -162,6 +165,10 @@ fn cli(a: Args) -> Result<Reply, String> {
             session::role(&s, &c)
         }
         "status" => session::status(&cwd_of(&a)?),
+        "takeover" => {
+            let (s, c) = need(&a)?;
+            session::takeover(&s, &c, a.reason.as_deref())
+        }
         "request" => {
             let (s, c) = need(&a)?;
             match (&a.kind, &a.command) {

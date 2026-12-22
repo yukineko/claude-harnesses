@@ -95,6 +95,26 @@ pub struct State {
     pub queue: Vec<Item>,
     #[serde(default)]
     pub next_id: u64,
+    /// Explicit role handovers (`session-master takeover`), newest last,
+    /// capped at [`TAKEOVER_KEEP`].
+    #[serde(default)]
+    pub takeovers: Vec<Takeover>,
+    /// Takeover notices not yet shown to the demoted master, keyed by its
+    /// session id. Consumed by that session's next `hook prompt`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub takeover_notices: BTreeMap<String, String>,
+}
+
+/// How many takeover records `state.json` keeps.
+pub const TAKEOVER_KEEP: usize = 20;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Takeover {
+    /// The master that was replaced; `None` when there was none.
+    pub from: Option<String>,
+    pub to: String,
+    pub at: i64,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

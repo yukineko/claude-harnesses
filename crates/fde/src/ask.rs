@@ -169,7 +169,7 @@ const PUSH_GRANT_PREFIX: &str = "[push-grant ";
 
 /// `(remote_url, remote_ref, sha)` of one `[push-grant <url> <ref> <sha>]`
 /// marker. An all-zero sha means "delete this ref".
-type PushGrant = (String, String, String);
+pub(crate) type PushGrant = (String, String, String);
 
 #[derive(serde::Serialize)]
 struct PushGrantFile<'a> {
@@ -190,7 +190,7 @@ fn is_grantable_ref(r: &str) -> bool {
 }
 
 /// Every well-formed push-grant marker in `question`; malformed ones are skipped.
-fn push_grant_markers(question: &str) -> Vec<PushGrant> {
+pub(crate) fn push_grant_markers(question: &str) -> Vec<PushGrant> {
     let mut out = Vec::new();
     let mut rest = question;
     while let Some(i) = rest.find(PUSH_GRANT_PREFIX) {

@@ -1027,6 +1027,7 @@ pub fn add_with_weight(
             // only reproduced rows, and this test-only add stands in for a
             // reproduced `backlog add`.
             repro: Some(fixture_reproduced_repro(now)),
+            untestable: None,
             closure: None,
             touched_files: Vec::new(),
         };
@@ -3446,6 +3447,7 @@ mod tests {
             issue_body_synced_rev: None,
             rev: 0,
             repro: None,
+            untestable: None,
             closure: None,
             touched_files: Vec::new(),
         };
@@ -3536,6 +3538,7 @@ mod tests {
                     issue_body_synced_rev: None,
                     rev: 0,
                     repro: None,
+                    untestable: None,
                     closure: None,
                     touched_files: Vec::new(),
                 });
@@ -4127,6 +4130,7 @@ mod tests {
                     issue_body_synced_rev: None,
                     rev: 0,
                     repro: None,
+                    untestable: None,
                     closure: None,
                     touched_files: Vec::new(),
                 });
@@ -4713,6 +4717,7 @@ mod tests {
                             issue_body_synced_rev: None,
                             rev: 0,
                             repro: None,
+                            untestable: None,
                             closure: None,
                             touched_files: Vec::new(),
                         });
@@ -4792,6 +4797,7 @@ mod tests {
                 issue_body_synced_rev: None,
                 rev: 0,
                 repro: None,
+                untestable: None,
                 closure: None,
                 touched_files: Vec::new(),
             }],
@@ -4917,6 +4923,7 @@ mod tests {
             rev: 0,
             // Reproduced, so `next` may hand it out (2026-10-15 contract).
             repro: Some(fixture_reproduced_repro(100)),
+            untestable: None,
             closure: None,
             touched_files: Vec::new(),
         };
@@ -5821,6 +5828,7 @@ mod tests {
                 issue_body_synced_rev: None,
                 rev: 0,
                 repro: None,
+                untestable: None,
                 closure: None,
                 touched_files: Vec::new(),
             }],
@@ -5947,6 +5955,7 @@ mod tests {
             issue_body_synced_rev: None,
             rev: 0,
             repro: None,
+            untestable: None,
             closure: None,
             touched_files: Vec::new(),
         }

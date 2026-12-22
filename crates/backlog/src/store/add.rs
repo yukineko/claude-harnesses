@@ -78,22 +78,36 @@ pub fn add_with_weight_and_github_push<R: Fn(&[&str]) -> Option<(bool, String)>>
         Intake {
             status: STATUS_PENDING,
             repro: Some(fixture_reproduced_repro(now)),
+            untestable: None,
         },
     )
 }
 
 /// Where a new finding lands and what was observed about it.
 ///
-/// Only a `reproduced` repro outcome may be filed at all (user rulings
+/// Apart from a declared-untestable finding ([`Intake::untestable`]), only a
+/// `reproduced` repro outcome may be filed at all (user rulings
 /// 2026-10-04: 「testがないなら起票してはならない」). Every other outcome is NOT a
-/// task and nothing is written for it (user ruling 2026-10-15). [`Intake::reproduced`] is the only production
-/// constructor and returns `None` for anything that did not reproduce.
+/// task and nothing is written for it (user ruling 2026-10-15).
+/// [`Intake::reproduced`] returns `None` for anything that did not reproduce.
 pub struct Intake {
     pub status: Status,
     pub repro: Option<Repro>,
+    /// Set only by [`Intake::untestable`]; `repro` is then `None`.
+    pub untestable: Option<String>,
 }
 
 impl Intake {
+    /// `add --untestable` (user ruling p-6ceabdc7): `Some(pending)` with no
+    /// repro and the reason verbatim; `None` for a blank reason.
+    pub fn untestable(reason: &str) -> Option<Self> {
+        (!reason.trim().is_empty()).then(|| Intake {
+            status: STATUS_PENDING,
+            repro: None,
+            untestable: Some(reason.to_string()),
+        })
+    }
+
     /// `Some(pending)` exactly when `repro` observed the problem; `None`
     /// otherwise (not reproduced, or undetermined) — such a finding is not
     /// filed.
@@ -101,6 +115,7 @@ impl Intake {
         (repro.outcome == crate::task::REPRO_REPRODUCED).then_some(Intake {
             status: STATUS_PENDING,
             repro: Some(repro),
+            untestable: None,
         })
     }
 }
@@ -209,6 +224,7 @@ where
             issue_body_synced_rev: None,
             rev: 0,
             repro: intake.repro,
+            untestable: intake.untestable,
             closure: None,
             touched_files: Vec::new(),
         };
@@ -352,6 +368,7 @@ mod land_order_tests {
         Intake {
             status: STATUS_PENDING,
             repro: Some(fixture_reproduced_repro(1000)),
+            untestable: None,
         }
     }
 

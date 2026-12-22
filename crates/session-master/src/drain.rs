@@ -562,7 +562,23 @@ fn rollout_command(main: &Path, args: &[String]) -> Command {
     c
 }
 
+/// `Some(master label)` when `session` is no longer master, read fresh from
+/// state. Called while holding drain.lock / rollout.lock, so a takeover that
+/// landed after drain's phase-1 check is seen before anything runs. No
+/// election here: the stored role decides. Unreadable state is an error
+/// (nothing runs).
+fn not_master_now(session: &str, cwd: &Path) -> Result<Option<String>, String> {
+    state::with_state(cwd, |st, _ctx| {
+        if st.is_master(session) {
+            None
+        } else {
+            Some(st.master_label())
+        }
+    })
+}
+
 fn rollout_phase(
+    session: &str,
     cwd: &Path,
     group_key: &str,
     main: &Path,
@@ -577,6 +593,9 @@ fn rollout_phase(
             json!({"items": items.len(), "ran": false, "deferred": "別の rollout が実行中"}),
         );
     };
+    if let Some(m) = not_master_now(session, cwd)? {
+        return Ok(json!({"items": items.len(), "ran": false, "not_master": m}));
+    }
     // Unparsable / non-allowlisted requests fail with a reason; the script is
     // never run for them and there is no fallback to the default rollout.
     let mut ids: Vec<String> = Vec::new();
@@ -760,7 +779,12 @@ pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
                     } else {
                         PUSH_TIMEOUT_CLI
                     };
-                    push_res = push_phase(cwd, &group_key, &main, &push, limit, bg)?;
+                    // Re-check under the lock: a takeover between the phase-1
+                    // check and this lock demoted us (sm-takeover follow-up).
+                    push_res = match not_master_now(session, cwd)? {
+                        Some(m) => json!({"items": push.len(), "ran": false, "not_master": m}),
+                        None => push_phase(cwd, &group_key, &main, &push, limit, bg)?,
+                    };
                 }
             }
         }
@@ -783,7 +807,7 @@ pub fn drain(session: &str, cwd: &Path, mode: Mode) -> Result<Reply, String> {
             }
         }
     } else {
-        rollout_phase(cwd, &group_key, &main, &rollout)?
+        rollout_phase(session, cwd, &group_key, &main, &rollout)?
     };
     Ok(Reply::ok(json!({"push": push_res, "rollout": rollout_res})))
 }

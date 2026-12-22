@@ -439,6 +439,11 @@ git の probe の失敗・タイムアウト（各呼び出し 1.5 秒）・解�
 この節の判定。ライブラリ利用（`detect::detect`、`SafeRoots::none()`）には一時・
 キャッシュのルートも git probe も無いので、従来の判定のまま。
 
+`~/.claude` と Windows ホーム: `$HOME/.claude` 本体と `~/.claude/*`、`/mnt/<drive>/Users/<name>`
+本体とその直下のエントリの削除（`rm`・`unlink`・`rmdir`）は常に `deny` する。`~/.claude` の直下以下と、
+Windows ホームの直下より深い場所はこの節の判定のまま
+（`docs/specs/blastguard-rm-claude-winhome.md`）。
+
 ### 塞いでいないもの
 
 - 呼び出しをまたぐ TOCTOU（*別の*ツール呼び出し・並行セッションが判定と `rm` の間に

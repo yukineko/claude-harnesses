@@ -78,6 +78,22 @@ fn load(path: &Path) -> Result<Vec<Want>, String> {
         .map_err(|e| format!("cannot parse {}: {e}", path.display()))
 }
 
+/// Per-status counts of the wants list for the R7 status mirror. `None` =
+/// undetermined: the file is missing OR unreadable/unparseable. Never an empty
+/// map standing in for "could not read" (CLAUDE.md §3).
+pub fn status_counts(tasks_path: &Path) -> Option<std::collections::BTreeMap<String, u64>> {
+    let path = wants_path(tasks_path);
+    if !path.exists() {
+        return None;
+    }
+    let wants = load(&path).ok()?;
+    let mut counts = std::collections::BTreeMap::new();
+    for w in wants {
+        *counts.entry(w.status).or_insert(0u64) += 1;
+    }
+    Some(counts)
+}
+
 fn save(path: &Path, wants: Vec<Want>) -> Result<(), String> {
     use std::io::Write;
     let text = toml::to_string(&WantFile { wants }).map_err(|e| format!("serialize: {e}"))?;

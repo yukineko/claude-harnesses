@@ -117143,3 +117143,138 @@ rev = "17fc82dc93e5509f64e3016f00a976d90529c1c0"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ba173b45"
+title = "R9 I5: fde remote-apply --help (and backlog ask help) still say fde re-verifies via `backlog ask verify-signed`"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "remote",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "I5 (CLAUDE.md section 4 prose/behaviour mismatch): `fde remote-apply --help` and `backlog ask --help` (and any ask verify-signed/apply-signed help) still say fde re-verifies through `backlog ask verify-signed`; fde now verifies in-process via harness_core::remote_sig. Fix the help text in crates/fde/src/main.rs (and backlog's). RED: crates/fde/tests/remote_apply_help_text.rs (fde help only; backlog help not covered)."
+created_at = 1797961552
+updated_at = 1797962618
+weight = 0.0
+issue_number = 2198
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2198"
+issue_closed_at = 1797962621
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test remote_apply_help_text"
+rev = "0bd871baa8d76dcc911907f2596e022679f4e397"
+observed_at = 1797961552
+detail = """
+exit 101:  failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+   Compiling fde v0.1.361 (/Users/yuki/src/.harness-worktrees/red-r9fu/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.95s
+     Running tests/remote_apply_help_text.rs (target/debug/deps/remote_apply_help_text-7c893d82035d17ba)
+error: test failed, to rerun pass `-p fde --test remote_apply_help_text`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test remote_apply_help_text"
+exit = 0
+passed = 2
+rev = "8ac36882bfca1491a9bb596afb990598b21cd585"
+observed_at = 1797962602
+output_digest = "sha256:a5b36030f33df0313161b9088d327e9ff1c2754c541f12228354e10da0c76646"
+excerpt = """
+
+running 2 tests
+test help_does_not_claim_reverification_through_backlog ... ok
+test help_states_in_process_verification ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
+
+   Compiling harness-core v0.2.197 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/harness-core)
+   Compiling overwatch v0.2.147 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/overwatch)
+   Compiling fde v0.1.362 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.04s
+     Running tests/remote_apply_help_text.rs (target/debug/deps/remote_apply_help_text-6ec0f86f23d29aee)
+"""
+
+[task.closure.red]
+rev = "0bd871baa8d76dcc911907f2596e022679f4e397"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a79299c7"
+title = "R9 I6: backlog remote sync with root-owned store missing lacks sudo setup hint"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "remote",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "I6: `backlog remote sync` with the root store missing only says machine-id cannot be read, without the sudo setup instructions that `remote list`/`verify-signed` give; the chown hint names a path that does not exist yet. RED: crates/backlog/tests/remote_sync_missing_store.rs (feature test-grant-dir)."
+created_at = 1797961570
+updated_at = 1797962636
+weight = 0.0
+issue_number = 2199
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2199"
+issue_closed_at = 1797962639
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --features test-grant-dir --test remote_sync_missing_store"
+rev = "0bd871baa8d76dcc911907f2596e022679f4e397"
+observed_at = 1797961570
+detail = """
+exit 101:  measured; 0 filtered out; finished in 0.52s
+
+   Compiling backlog v0.3.238 (/Users/yuki/src/.harness-worktrees/red-r9fu/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.22s
+     Running tests/remote_sync_missing_store.rs (target/debug/deps/remote_sync_missing_store-692a3ecf3ea36d7d)
+error: test failed, to rerun pass `-p backlog --test remote_sync_missing_store`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p backlog --features test-grant-dir --test remote_sync_missing_store"
+exit = 0
+passed = 2
+rev = "8ac36882bfca1491a9bb596afb990598b21cd585"
+observed_at = 1797962622
+output_digest = "sha256:6635b8e3e72b3626ac20282050bdac50a1fbbfbb4dcc8e129c22a40b026b13ec"
+excerpt = """
+
+running 2 tests
+test remote_list_with_missing_store_gives_sudo_setup ... ok
+test remote_sync_with_missing_store_fails_and_gives_sudo_setup ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.49s
+
+   Compiling toml_edit v0.22.27
+   Compiling tinyvec_macros v0.1.1
+   Compiling tinyvec v1.11.0
+   Compiling unicode-normalization v0.1.25
+   Compiling toml v0.8.23
+   Compiling harness-core v0.2.197 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/harness-core)
+   Compiling parallelguard v0.1.63 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/parallelguard)
+   Compiling backlog v0.3.239 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.61s
+     Running tests/remote_sync_missing_store.rs (target/debug/deps/remote_sync_missing_store-cd949b9b0aea37d3)
+"""
+
+[task.closure.red]
+rev = "0bd871baa8d76dcc911907f2596e022679f4e397"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

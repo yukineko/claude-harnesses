@@ -273,6 +273,9 @@ fn r1_claude_dir_whole_content_glob() {
     check("r1glob", Where::Worktree, &[("rm -rf ~/.claude/*", D)]);
 }
 
+/// Exception (2026-12-22 ruling p-43625be7, "preserve evidence";
+/// docs/specs/gate-block-to-issue.md A1): `.claude/projects` itself is Deny,
+/// here and in the cwd-relative rows below.
 #[test]
 fn r1_claude_direct_entries_recursive_stay_allow() {
     check(
@@ -280,16 +283,16 @@ fn r1_claude_direct_entries_recursive_stay_allow() {
         Where::Worktree,
         &[
             ("rm -rf ~/.claude/settings.json", A),
-            ("rm -rf ~/.claude/projects", A),
+            ("rm -rf ~/.claude/projects", D),
             ("rm -rf ~/.claude/plugins", A),
-            ("rm -rf $HOME/.claude/projects", A),
+            ("rm -rf $HOME/.claude/projects", D),
             ("rm -rf ${HOME}/.claude/plugins", A),
             ("rm -rf {H}/.claude/settings.json", A),
-            ("rm -rf {H}/.claude/projects", A),
+            ("rm -rf {H}/.claude/projects", D),
             ("rm -rf {H}/.claude/plugins/", A),
-            ("rm -fr ~/.claude/projects", A),
+            ("rm -fr ~/.claude/projects", D),
             ("rm -r -f ~/.claude/plugins", A),
-            ("rm --recursive --force {H}/.claude/projects", A),
+            ("rm --recursive --force {H}/.claude/projects", D),
         ],
     );
 }
@@ -318,7 +321,8 @@ const RELATIVE: &[Pin] = &[
     ("rm -fr .claude", D),
     ("rm -r -f .claude", D),
     ("rm --recursive --force .claude", D),
-    ("rm -rf .claude/projects", A),
+    // 2026-12-22 ruling p-43625be7: the transcript root itself is Deny.
+    ("rm -rf .claude/projects", D),
     ("rm -rf .claude/plugins", A),
     ("rm -rf .claude/settings.json", A),
     ("rm .claude/settings.json", A),
@@ -341,7 +345,8 @@ fn r1_cwd_relative_after_cd_home() {
         Where::Worktree,
         &[
             ("cd ~ && rm -rf .claude", D),
-            ("cd {H} && rm -rf .claude/projects", A),
+            // 2026-12-22 ruling p-43625be7: the transcript root itself is Deny.
+            ("cd {H} && rm -rf .claude/projects", D),
         ],
     );
 }

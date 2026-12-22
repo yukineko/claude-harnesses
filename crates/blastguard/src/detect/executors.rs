@@ -1461,6 +1461,64 @@ fn env_split_command_line(words: &[&str], source: &str) -> Result<String, String
     Ok(line)
 }
 
+/// What `env -S` runs, read off a parsed command's words for the complex-form gate
+/// ([`super::complex`]), the layer that gives `bash -c "$X"` its Deny.
+pub(super) enum EnvSplitRead {
+    /// This command has no `-S` operand: it is not an `env -S` call site.
+    NotSplit,
+    /// What runs cannot be determined: a word that is not a literal (`$X`, `$(..)`,
+    /// backticks), an operand [`env_split_argv`] cannot split (`$`, an open quote,
+    /// a bad escape), or a later word that is not a literal.
+    Undetermined,
+    /// The command line env builds (each word quoted), to be judged like any line.
+    Line(String),
+}
+
+/// `words` is the command's argv with `None` for a word whose text is not
+/// statically known and `Some(text)` (quotes already removed) otherwise.
+pub(super) fn env_split_read(words: &[Option<&str>]) -> EnvSplitRead {
+    let Some(first) = words.first().copied().flatten() else {
+        return EnvSplitRead::NotSplit;
+    };
+    if first.rsplit('/').next() != Some("env") {
+        return EnvSplitRead::NotSplit;
+    }
+    // A word the text does not determine may be the `-S` flag itself; the shape
+    // test below needs text, so it stands in as a lone unprintable word.
+    let texts: Vec<&str> = words[1..].iter().map(|w| w.unwrap_or("\u{1}")).collect();
+    let Some(operand_words) = env_split_string_operand(&texts) else {
+        return EnvSplitRead::NotSplit;
+    };
+    if operand_words.is_empty() {
+        return EnvSplitRead::NotSplit;
+    }
+    let Some(all) = words[1..].iter().copied().collect::<Option<Vec<&str>>>() else {
+        return EnvSplitRead::Undetermined;
+    };
+    let Some(operand_words) = env_split_string_operand(&all) else {
+        return EnvSplitRead::Undetermined;
+    };
+    let Ok(mut argv) = env_split_argv(operand_words[0]) else {
+        return EnvSplitRead::Undetermined;
+    };
+    argv.extend(operand_words[1..].iter().map(|w| (*w).to_string()));
+    if argv.is_empty() {
+        return EnvSplitRead::NotSplit;
+    }
+    let line = argv
+        .iter()
+        .map(|a| shell_word(a))
+        .collect::<Vec<_>>()
+        .join(" ");
+    // A leading option or assignment is env's own: keep `env` in front so the
+    // line still reads as env's command.
+    if is_assignment(&argv[0]) || argv[0].starts_with('-') {
+        EnvSplitRead::Line(format!("env {line}"))
+    } else {
+        EnvSplitRead::Line(line)
+    }
+}
+
 /// The verdict for `env -S` / `--split-string`: the command line env really
 /// runs ([`env_split_command_line`]; Ask when it cannot be settled), plus the
 /// legacy shell-text readings ([`env_split_string_payloads`]). A Deny from

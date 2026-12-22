@@ -114,6 +114,7 @@ mod postreview;
 mod push_delegate;
 mod ratify;
 mod remote_apply;
+mod remote_gate;
 mod run_driver;
 mod sandbox_cfg;
 mod sandbox_profiles;

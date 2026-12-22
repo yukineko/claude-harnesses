@@ -20,7 +20,6 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Subcommand};
@@ -178,42 +177,11 @@ pub(crate) fn run_ssh_keygen(
     args: &[&std::ffi::OsStr],
     stdin: Option<&[u8]>,
 ) -> Result<std::process::Output> {
-    let mut child = Command::new("ssh-keygen")
-        .args(args)
-        .stdin(if stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("ssh-keygen could not be started")?;
-    if let (Some(data), Some(mut si)) = (stdin, child.stdin.take()) {
-        si.write_all(data).context("write to ssh-keygen")?;
-    }
-    child
-        .wait_with_output()
-        .context("ssh-keygen did not finish")
+    // One implementation, absolute ssh-keygen path (harness_core::remote_sig).
+    harness_core::remote_sig::run_ssh_keygen(args, stdin)
 }
 
-/// `SHA256:` + 43 base64 characters (the `ssh-keygen -lf` form).
-fn valid_fingerprint(f: &str) -> bool {
-    f.strip_prefix("SHA256:").is_some_and(|b| {
-        b.len() == 43
-            && b.chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
-    })
-}
-
-/// The first `SHA256:...` token of ssh-keygen's text output, if it is a
-/// well-formed fingerprint.
-pub(crate) fn fingerprint_in(text: &str) -> Option<String> {
-    text.split_whitespace()
-        .find(|t| t.starts_with("SHA256:"))
-        .filter(|t| valid_fingerprint(t))
-        .map(str::to_owned)
-}
+use harness_core::remote_sig::{fingerprint_in, valid_fingerprint};
 
 /// Read a store file. `Ok(None)` only when it is absent; any other failure
 /// (directory, permissions, non-UTF-8) is an error, never "empty".

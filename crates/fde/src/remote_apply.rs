@@ -3,8 +3,9 @@
 //! classes: ratification, push grant, forget, handover.
 //!
 //! `backlog ask apply-signed` runs this after its own checks and marks the ask
-//! answered only on exit 0. fde does not trust that: it re-verifies through
-//! `backlog ask verify-signed` (the exit status is the verdict), takes the
+//! answered only on exit 0. fde does not trust that: it re-verifies the
+//! signature itself, in process, with the verifier shared with backlog
+//! (`harness_core::remote_sig`; no `PATH`-resolved program decides), takes the
 //! class and its parameters from the STORED ask record (never from argv or the
 //! payload), and writes exactly the record the interactive `fde ask-record`
 //! hook writes (the same writer functions), after re-checking the class's
@@ -13,7 +14,7 @@
 //! or compare refuses: no record is written (CLAUDE.md §3).
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::Value;
 
@@ -57,8 +58,14 @@ pub fn apply(ask_id: &str, answer_file: &Path, state_dir: &Path) -> Result<Strin
             "the signed ask-id {payload_ask:?} is not the ask being applied ({ask_id:?})"
         ));
     }
-    verify_with_backlog(answer_file)?;
-    let question = stored_open_question(ask_id)?;
+    let signed = verify_in_process(answer_file)?;
+    let (question, stored_fp) = stored_open_question(ask_id)?;
+    if signed.question_fp != stored_fp {
+        return Err(format!(
+            "the signed question-fp {:?} is not the stored ask's question_fp",
+            signed.question_fp
+        ));
+    }
     let class = class_of(&question)?;
     if answer != class.label() {
         return Ok(format!(
@@ -86,7 +93,11 @@ pub fn apply(ask_id: &str, answer_file: &Path, state_dir: &Path) -> Result<Strin
                     "{rref} is at {at} here, not {sha}: it moved after the ask; ask again"
                 ));
             }
-            let home = harness_core::config::home();
+            // F2: the grant lives under the ACCOUNT home (the same one the
+            // credential helper reads), never `$HOME`, which a caller sets.
+            let home = crate::push_delegate::grant_home().ok_or_else(|| {
+                "the account home cannot be determined, so no push grant is written".to_string()
+            })?;
             ask::write_push_grant(&grant, &session, Some(&home), ask::now_secs())
         }
         Class::Forget { key } => ask::record_forget(state_dir, &key, &session),
@@ -118,27 +129,26 @@ fn field(payload: &str, name: &str) -> Result<String, String> {
     }
 }
 
-/// Re-verify the signature: `backlog ask verify-signed`'s exit status only.
-fn verify_with_backlog(file: &Path) -> Result<(), String> {
-    let st = Command::new("backlog")
-        .args(["ask", "verify-signed", "--answer-file"])
-        .arg(file)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map_err(|e| format!("cannot run `backlog ask verify-signed`: {e}"))?;
-    if st.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "`backlog ask verify-signed` refused the answer ({st})"
-        ))
+/// Verify the signed answer in this process (harness_core::remote_sig, the
+/// verifier `backlog ask apply-signed` also uses): OpenSSH signature against
+/// `$HOME/.harness/remote/trusted-keys` by the absolute-path `ssh-keygen`,
+/// revocation, machine, expiry, and the nonce not already spent. No `PATH`
+/// lookup of any verifier, so a shim cannot stand in for it.
+fn verify_in_process(file: &Path) -> Result<harness_core::remote_sig::Payload, String> {
+    use harness_core::remote_sig as sig;
+    let remote = sig::remote_dir().map_err(|e| format!("{e:#}"))?;
+    let v = sig::verify_answer(file, &remote, sig::MachineCheck::IfEnrolled)
+        .map_err(|e| format!("signature refused: {e:#}"))?;
+    let used = sig::read_nonces(&remote.join("nonces")).map_err(|e| format!("{e:#}"))?;
+    if used.iter().any(|(n, _, _)| *n == v.payload.nonce) {
+        return Err("the signed answer's nonce was already used".to_string());
     }
+    Ok(v.payload)
 }
 
-/// The `question` of the one stored ask record named `ask_id`, which must be open.
-fn stored_open_question(ask_id: &str) -> Result<String, String> {
+/// The `question` and `question_fp` of the one stored ask record named
+/// `ask_id`, which must be open.
+fn stored_open_question(ask_id: &str) -> Result<(String, String), String> {
     if ask_id.is_empty() || ask_id.contains(['/', '\\', '\0']) || ask_id == "." || ask_id == ".." {
         return Err(format!("ask-id {ask_id:?} is not a record name"));
     }
@@ -172,10 +182,17 @@ fn stored_open_question(ask_id: &str) -> Result<String, String> {
     if rec.get("status").and_then(Value::as_str) != Some("open") {
         return Err(format!("the ask {ask_id} is not open"));
     }
-    rec.get("question")
+    let question = rec
+        .get("question")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| "the ask record has no question".to_string())
+        .ok_or_else(|| "the ask record has no question".to_string())?;
+    let fp = rec
+        .get("question_fp")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| "the ask record has no question_fp".to_string())?;
+    Ok((question, fp))
 }
 
 /// The class of the stored question: exactly one marker of exactly one class.

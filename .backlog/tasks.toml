@@ -494,3 +494,21 @@ updated_at = 1797932434
 weight = 0.0
 rev = 0
 untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"
+
+[[task]]
+id = "edf0a0ee"
+title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "gate-block-to-issue B の実装判断。起票した課題を自動で次の処理に回すなら例外の裁定が要る。あわせて未検証の判断2点: recheck は untestable 行を cancel しない / edit --repro-test 受理で untestable 理由を消す。merge_driver と GitHub mirror が untestable を保持するかも未確認。"
+created_at = 1797932438
+updated_at = 1797932438
+weight = 0.0
+rev = 0
+untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"

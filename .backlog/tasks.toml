@@ -278,3 +278,31 @@ exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.01s
      Running tests/takeover_followup_rolloutlock_20261222.rs (target/debug/deps/takeover_followup_rolloutlock_20261222-dbb961daaf7df820)
 error: test failed, to rerun pass `-p session-master --test takeover_followup_rolloutlock_20261222`"""
+
+[[task]]
+id = "561d569f"
+title = "session-master: master に戻った旧 master の prompt に古い takeover 降格通知が出る"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "session-master",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "takeover で残った takeover_notices[A] は、B が leave して A が選出で master に戻った後でも A の次の prompt で「master → member に降格した」と出る（同時に「このセッションは master」も出る）。takeover し返す経路は session.rs で消しているので問題ない。直し方: hook prompt で is_master なら通知を出さずに捨てる、または elect で昇格した時に消す。表示のみ。716e41d9e の push 前検証の指摘。"
+created_at = 1797918659
+updated_at = 1797918659
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test takeover_followup_notice_20261222 -- --ignored"
+rev = "9937fd839a140d75dd486d7454b328371121a064"
+observed_at = 1797918659
+detail = """
+exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.22s
+     Running tests/takeover_followup_notice_20261222.rs (target/debug/deps/takeover_followup_notice_20261222-7695c52dc2cb7d8c)
+error: test failed, to rerun pass `-p session-master --test takeover_followup_notice_20261222`"""

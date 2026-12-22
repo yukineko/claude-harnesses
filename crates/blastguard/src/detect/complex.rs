@@ -321,6 +321,89 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
                     }
                 }
             }
+            // Wrappers that start their command word after their own options and (for some) a
+            // fixed operand (c8b4-2). A non-literal where an option is expected stops
+            // option skipping, so the word there is judged as the command word (refused).
+            "builtin" | "setsid" | "nohup" | "unbuffer" => {
+                i = skip_wrapper_options(argv, i, &[]);
+            }
+            "timeout" => {
+                i = skip_wrapper_options(argv, i, &["-k", "-s", "--kill-after", "--signal"]) + 1;
+            }
+            "stdbuf" => {
+                i = skip_wrapper_options(
+                    argv,
+                    i,
+                    &["-i", "-o", "-e", "--input", "--output", "--error"],
+                );
+            }
+            "ionice" => {
+                let at = skip_wrapper_options(
+                    argv,
+                    i,
+                    &[
+                        "-c",
+                        "-n",
+                        "-p",
+                        "-P",
+                        "-u",
+                        "--class",
+                        "--classdata",
+                        "--pid",
+                    ],
+                );
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| matches!(s, "-p" | "-P" | "-u" | "--pid" | "--pgid" | "--uid"))
+                {
+                    return false; // adjusts running processes, starts nothing
+                }
+                i = at;
+            }
+            "chrt" => {
+                let at = skip_wrapper_options(argv, i, &["-T", "-P", "-D"]);
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| s == "-p" || s == "--pid")
+                {
+                    return false; // adjusts a running process, starts nothing
+                }
+                i = at + 1; // PRIO
+            }
+            "taskset" => {
+                let at = skip_wrapper_options(argv, i, &[]);
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| s == "-p" || s == "--pid")
+                {
+                    return false;
+                }
+                i = at + 1; // MASK (or -c LIST)
+            }
+            "caffeinate" => {
+                i = skip_wrapper_options(argv, i, &["-t", "-w"]);
+            }
+            "watch" => {
+                i = skip_wrapper_options(argv, i, &["-n", "--interval"]);
+            }
+            "flock" => {
+                let at = skip_wrapper_options(
+                    argv,
+                    i,
+                    &["-w", "--timeout", "-E", "--conflict-exit-code"],
+                );
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| s.starts_with("-c") || s.starts_with("--command"))
+                {
+                    return false; // `-c STRING` payload is judged by the payload reader
+                }
+                i = at + 1; // FILE
+            }
             _ => return false,
         }
         match argv.get(i) {
@@ -329,6 +412,22 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
             Some(_) => {}
         }
     }
+}
+
+/// Index of the first word after a wrapper's own options. `with_value` lists options whose value
+/// is the NEXT word (attached forms like `-oL` / `--signal=KILL` are one word). A non-literal
+/// word ends the options (it is then judged as the command word / operand).
+fn skip_wrapper_options(argv: &[ast::Word], mut i: usize, with_value: &[&str]) -> usize {
+    while let Some(s) = argv.get(i).and_then(lit) {
+        if s == "--" {
+            return i + 1;
+        }
+        if !(s.starts_with('-') && s.len() > 1) {
+            break;
+        }
+        i += if with_value.contains(&s) { 2 } else { 1 };
+    }
+    i.min(argv.len())
 }
 
 /// The first word an `xargs` invocation starts (after its own options).

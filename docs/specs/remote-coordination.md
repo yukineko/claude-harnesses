@@ -59,7 +59,7 @@
 
 ### 4.1 信頼の根（trust root）はローカルにある
 
-- 各マシンは `~/.harness/remote/trusted-keys`（仮称）に「この人間の**回答署名鍵**の公開鍵」と「この人間の**マシン鍵**の公開鍵」を持つ。回答を受理する根拠はこのファイルだけ。
+- 各マシンは `/etc/harness/remote/trusted-keys`（§14 で root 所有の置き場へ移した。当初は `~/.harness/remote/` 下の仮称だった）に「この人間の**回答署名鍵**の公開鍵」と「この人間の**マシン鍵**の公開鍵」を持つ。回答を受理する根拠はこのファイルだけ。
   **relay が教えた鍵は信頼しない**（relay が侵害されても、攻撃者が鍵を足せない）。
 - 登録（enrollment）は**人間がそのマシン上で**行う儀式: 公開鍵の fingerprint を人間が目視確認して `trust` する。リモートからの自動登録経路は作らない。
 - 失効（revoke）は各マシンのファイルから該当鍵を消すだけで即時有効。失効した鍵の署名は、過去に署名され queue に残っていたものでも適用しない。
@@ -232,7 +232,7 @@ fail-closed（判定不能は制限側）:
 ## 12. 進捗（2026-12-22 時点、すべて main に push 済み）
 
 - R1 `backlog ask apply-signed`（OpenSSH 署名・fp・期限・machine-id の検証後にだけ適用）、`ask park --options-file`。
-- R2 nonce store（`~/.harness/remote/nonces`）、同一回答の replay は exit 0 "replay"、適用ロックは flock。
+- R2 nonce store（`~/.harness/remote/nonces`。§14 の後も nonce だけはユーザー領域に残る）、同一回答の replay は exit 0 "replay"、適用ロックは flock。
 - R3 `backlog remote enroll/revoke/list`（回答鍵と machine 鍵を namespace で分離、失効リスト優先）。
 - R4 `backlog remote sync --transport-dir`（outbox/inbox/quarantine）。拒否された回答が残る間は sync が非 0。
 - R5 `crates/relay`（非 plugin の bin crate）: 署名付き HTTP、±300s、nonce 永続、MCP `list_asks`/`submit_answer`。
@@ -347,3 +347,87 @@ relay は何も変わらない。relay が批准・grant・forget を成立さ�
 - push grant の「git の事実の再判定」を、現行の push 時 gate（`fde push-grant` / gate の sha 照合）と完全に同じ判定にできるか（今回の RED は cwd リポジトリの `<ref>` の sha 一致だけを要求する）。
 - 回答署名鍵が model から読めない保管にあるか（§4.1 の登録時確認に依存。R8 から変わらず）。
 - `forget` / `handover` の消費側が、リモート経路で書かれた記録を対話経路の記録と区別なく受け取るか（`ask-approval.json` の消費は RED で観測する。他は未観測）。
+
+## 14. 信頼鍵ストアの OS 権限による保護
+
+### 14.1 動機と裁定
+
+3 回のレビュー（verdict-476a.json の H1-H3, H8）が示したとおり、ユーザーのホーム配下にある信頼鍵ストアは**テキストゲートでは守れない**。
+model は引用符（`en''roll`）、親ディレクトリ相対パス、インタプリタ経由で同じ書き込みができる。ゲートは「書き込めないこと」を保証できず、
+保証できるのは OS の権限だけである。
+
+**ユーザー裁定（2026-12-23、AskUserQuestion、選択肢の逐語）: 「OS 権限を足す (推奨)」。** 内容は、信頼鍵ストアを root 所有・ユーザー書き込み不可にし、
+登録（enroll）に sudo を要求し、検証側が所有者とモードを確かめて満たさなければ拒否する。fde の gate（`crates/fde/src/remote_gate.rs`）は**補助**として残す
+（主たる防御ではない。§7 の「ゲートの実体は local」とも矛盾しない: 判定は検証コード＋OS 権限で、外部サービスは何も増えない）。
+
+### 14.2 置き場所
+
+macOS・Linux とも `/etc/harness/remote/` とする（判断。Linux の慣習に合わせ、macOS でも `/etc` は root 所有で存在する）。
+
+| ファイル | 置き場 | 理由 |
+|---|---|---|
+| `trusted-keys` | `/etc/harness/remote/` | 受理の根拠。書き換えられると偽の回答が通る |
+| `revoked-keys` | `/etc/harness/remote/` | 失効の根拠。消されると失効した鍵が復活する |
+| `machine-id` | `/etc/harness/remote/` | 回答の宛先束縛。書き換えられると他マシン宛の回答が通る |
+| `nonces` | `<アカウントホーム>/.harness/remote/`（従来どおり） | 毎回の適用で書くのでユーザー書き込みが要る |
+
+`machine-key`（relay 認証用の秘密鍵）も従来どおりユーザー領域に残る（§4.2。これは回答の受理根拠ではない）。
+
+**残余リスク（nonce をユーザー領域に残すこと）**: model が `nonces` を消せば、**既に人間が署名した回答**の replay が再び可能になる。
+ただしその回答は `target-machine`・fp・`expires_at` で束縛されたままで、replay で成立するのは「人間が一度承認した同じ回答の再適用」だけ。
+被害は期限内に限られ、新しい承認の偽造にはならない（偽造には信頼鍵が要り、それは root 所有）。測っていない: 期限内 replay が実害になる Ask クラスの列挙。
+
+### 14.3 検証側の規則（拒否が既定）
+
+`verify_answer`（および `backlog remote list` が読む経路）は、署名・payload を見る**前に**ストアを検査する。次をすべて満たさない限り Err（拒否）:
+
+1. `trusted-keys`（必須）、存在する `revoked-keys` と `machine-id` の各ファイル（`machine-id` が無いことの扱いは従来どおり `MachineCheck` が決める）、およびそこへ至る **`/` から各ファイルまでの全ディレクトリ**が
+   - uid 0 の所有であること、
+   - group / world 書き込み不可であること（`mode & 0o022 == 0`）、
+   - symlink でないこと（`lstat` で見る。ファイルもディレクトリも）、
+   - ファイルは通常ファイル、ディレクトリはディレクトリであること。
+2. `stat`/`lstat` が失敗した（不在・権限・IO）場合は拒否。`trusted-keys` の不在も拒否（空の信頼 = 受理ゼロではなく、判定不能として扱う）。
+   `revoked-keys` の不在のみ「失効なし」を意味する（既存規則 R3 のまま。root 所有のディレクトリ内の不在はユーザーが作れない）。
+3. 拒否メッセージは、人間がそのまま実行できる**具体的な sudo コマンド**を含む（例: `sudo chown root /etc/harness/remote/trusted-keys`、
+   `sudo chmod 0644 /etc/harness/remote/trusted-keys`、`sudo chmod 0755 /etc/harness/remote`）。違反したパスごとに 1 組。
+
+**`ssh-keygen`（H8）**: 検証が起動する `ssh-keygen`（`SSH_KEYGEN_CANDIDATES` の最初の通常ファイル）自身も、uid 0 所有・group/world 書き込み不可・symlink でない
+ことを `lstat` で確認し、満たさなければ起動せず拒否する。署名検証の判定が「model が差し替えられるバイナリの終了ステータス」に依存してはならないため。
+（候補ディレクトリまでの親の検査は今回やらない。Homebrew の `/opt/homebrew` はユーザー所有で、最初の候補 `/usr/bin` が通る環境では到達しない。未測定として §14.7。）
+
+### 14.4 enroll / revoke
+
+- `sudo backlog remote enroll …` / `sudo backlog remote revoke …` が `/etc/harness/remote/` へ**原子的に**（同一ディレクトリの一時ファイル → rename）書く。
+  ファイルは mode `0644`、ディレクトリは `0755`（無ければ作る）。所有は root。
+- root（実効 uid 0）でなければ、何も書かずに拒否する。メッセージは「`sudo backlog remote enroll …` で実行せよ」と実行すべきコマンドを示す。
+- `backlog remote list` は読み取りだけなので root は要らない（検証側の規則 14.3 は適用される）。
+- `--storage presence-required` の attestation など R3 の他の規則は変えない。
+
+### 14.5 gate の位置づけ
+
+`crates/fde/src/remote_gate.rs` は補助として残す: model が `backlog remote enroll` を直接叩く試みを早期に止め、人間に見える形で拒否する。
+gate をすり抜ける書き込みがあっても、OS 権限がそれを実際に失敗させる。逆に gate が通したことは何も保証しない（§0 の自己申告禁止と同じ）。
+
+### 14.6 テスト用 seam（feature `test-grant-dir` のときだけ有効。本番ビルドには存在しない）
+
+テストは root 所有の `/etc` を作れないため、次の環境変数だけが効く（feature 無しのビルドでは読まれない）:
+
+- `HARNESS_TEST_TRUST_DIR`: ストアの置き場（`remote_dir` の代わりに使う。空なら無視）。
+- `HARNESS_TEST_TRUST_OWNER_UID`: 「root」として扱う uid。所有者の期待値と、enroll の「root か」の判定（実効 uid との比較）の両方に使う。
+- `HARNESS_TEST_TRUST_ANCHOR`: 「`/`」の代わりに検査を始めるディレクトリ。**アンカー自体は検査せず**、アンカー配下の各ディレクトリとファイルを検査する
+  （テスト用の一時ディレクトリは `/` から見ると root 所有ではないため）。アンカーがストアの祖先でなければ拒否。
+- `HARNESS_TEST_SSH_KEYGEN`: `ssh-keygen` の候補リストの代わりに使う単一パス。この seam を使うときだけ、`ssh-keygen` の所有者の期待値が
+  `HARNESS_TEST_TRUST_OWNER_UID` になる（seam なしの `ssh-keygen` は常に uid 0 を期待する）。
+
+公開 API（テストが固定する名前。実装は同じ名前で足す）:
+`harness_core::remote_sig::trust_store_check(dir: &Path) -> anyhow::Result<()>`（14.3 の 1・2。seam 有効時はアンカー基準）、
+`harness_core::remote_sig::ssh_keygen_check(path: &Path) -> anyhow::Result<()>`（14.3 の ssh-keygen）。
+`verify_answer` は先頭で `trust_store_check(remote)` を呼ぶ。`ssh_keygen_path()` は選んだ候補に `ssh_keygen_check` をかけて Err を返す。
+
+### 14.7 未測定
+
+- 任意の macOS で `/etc` → `/private/etc` が symlink であること: 14.3 は「全ディレクトリが symlink でない」ので、`/etc` 自体が symlink の macOS では
+  `/etc/harness/remote` を**そのまま辿ると拒否される**。実装は正規化済みの実パス（`/private/etc/harness/remote`）を使うか、`/etc` を明示的な既知 symlink として許す必要がある。
+  この選択は判断であり未測定（RED テストは seam 下でアンカー配下の symlink 拒否だけを固定し、`/etc` の扱いは固定しない）。
+- 候補ディレクトリまでの `ssh-keygen` の親の検査。
+- 期限内 replay が実害になる Ask クラス。

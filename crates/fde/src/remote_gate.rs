@@ -7,12 +7,14 @@
 
 use harness_core::verdict::Verdict;
 
-use crate::gate::{invokes_fde_verb, only_prints_text, word_invokes_fde_verb};
+use std::path::Path;
+
+use crate::gate::{guard_area, invokes_fde_verb, only_prints_text, word_invokes_fde_verb, Checked};
 
 const VERB: &str = "remote-apply";
 
 /// `Some(violation)` when the Bash `command` invokes `fde remote-apply`.
-pub(crate) fn remote_apply_verdict(command: &str) -> Option<Verdict> {
+fn remote_apply_verdict(command: &str) -> Option<Verdict> {
     if word_invokes_fde_verb(command, VERB)
         || (invokes_fde_verb(command, VERB) && !only_prints_text(command))
     {
@@ -21,6 +23,61 @@ pub(crate) fn remote_apply_verdict(command: &str) -> Option<Verdict> {
              answer; only `backlog ask apply-signed` may run it (run from Bash it would write \
              ratification / push-grant / forget / handover records without a human answer)",
         ));
+    }
+    None
+}
+
+const HUMAN_ONLY: &str = "the remote trust store (`~/.harness/remote/trusted-keys`, \
+    `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those \
+    files. The human registers keys by typing `! backlog remote enroll ...` in the prompt \
+    or by running it in their own terminal";
+
+/// `backlog [opts] remote enroll|revoke` anywhere in `command` (text check on
+/// delimiter-split tokens: wrappers, env prefixes, absolute paths, `sh -c`,
+/// `&&` all reduce to the same tokens). Over-broad on purpose (denies).
+fn invokes_trust_change(command: &str) -> bool {
+    let toks: Vec<&str> = command
+        .split(|c: char| c.is_whitespace() || "<>|;&()'\"`".contains(c))
+        .filter(|t| !t.is_empty())
+        .collect();
+    let Some(first) = toks
+        .iter()
+        .position(|t| t.rsplit('/').next() == Some("backlog"))
+    else {
+        return false;
+    };
+    toks[first + 1..]
+        .windows(2)
+        .any(|w| w[0] == "remote" && (w[1] == "enroll" || w[1] == "revoke"))
+}
+
+/// The Bash-command rules of this module: `fde remote-apply`, and
+/// `backlog remote enroll|revoke` (not when the command only prints text).
+pub(crate) fn bash_verdict(command: &str) -> Option<Verdict> {
+    if invokes_trust_change(command) && !only_prints_text(command) {
+        return Some(Verdict::violation(HUMAN_ONLY));
+    }
+    remote_apply_verdict(command)
+}
+
+/// The human-only files of `gate::state_dir_guard`: `<fde_home>/push-human.toml`
+/// (generic state-dir verdict) and the trust-store files under both
+/// `$HOME` (where `harness_core::remote_sig` reads them) and the account home.
+/// A trust path that cannot be resolved denies.
+pub(crate) fn human_only_files(checked: &Checked, fde_home: &Path, home: &Path) -> Option<Verdict> {
+    if let Some(v) = guard_area(checked, &fde_home.join("push-human.toml")) {
+        return Some(v);
+    }
+    let by_home = match harness_core::remote_sig::remote_dir() {
+        Ok(d) => d,
+        Err(_) => return Some(Verdict::violation(HUMAN_ONLY)),
+    };
+    for dir in [by_home, home.join(".harness").join("remote")] {
+        for f in ["trusted-keys", "revoked-keys"] {
+            if guard_area(checked, &dir.join(f)).is_some() {
+                return Some(Verdict::violation(HUMAN_ONLY));
+            }
+        }
     }
     None
 }

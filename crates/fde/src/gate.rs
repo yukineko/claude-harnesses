@@ -1128,7 +1128,7 @@ fn self_forget_verdict(
 
 /// A request with its path / cwd canonicalized (`path` / `cwd`) and as given
 /// (`raw_*`, absolute; used for the lexical match against a gone root).
-enum Checked {
+pub(crate) enum Checked {
     Path {
         tool: String,
         path: PathBuf,
@@ -1146,7 +1146,7 @@ enum Checked {
 }
 
 /// One path candidate of a Bash command ([`crate::bashwords::word_paths`]).
-enum BashWord {
+pub(crate) enum BashWord {
     /// A resolvable word: `canonical` is `cwd.join(word)` (cwd canonical)
     /// through [`canonical_lenient`]; `raw` is `raw_cwd.join(word)` with `.` /
     /// `..` applied lexically (for the gone-root match).
@@ -1618,7 +1618,7 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
     }
     // `fde ask-record` / `fde remote-apply`: not Bash-callable, target or not.
     if let Request::Bash { command, .. } = &req {
-        if let Some(v) = crate::remote_gate::remote_apply_verdict(command) {
+        if let Some(v) = crate::remote_gate::bash_verdict(command) {
             return v;
         }
         if invokes_ask_record(command) || word_invokes_ask_record(command) {
@@ -1937,12 +1937,12 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
     let fde_home = home.join(".fde");
     guard_area(&checked, state)
         .or_else(|| guard_area(&checked, &fde_home.join("push-grants")))
-        .or_else(|| guard_area(&checked, &fde_home.join("push-human.toml")))
+        .or_else(|| crate::remote_gate::human_only_files(&checked, &fde_home, &home))
 }
 
 /// One protected path of [`state_dir_guard`]: `Some` when `checked` writes
 /// into (or may reach) `state`.
-fn guard_area(checked: &Checked, state: &Path) -> Option<Verdict> {
+pub(crate) fn guard_area(checked: &Checked, state: &Path) -> Option<Verdict> {
     let canonical = match canonical_lenient(state) {
         Determination::Known(c) => c,
         Determination::Undetermined(why) => return Some(why.into_verdict()),

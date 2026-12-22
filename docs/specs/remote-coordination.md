@@ -228,3 +228,23 @@ fail-closed（判定不能は制限側）:
 1. スマホ必須か → 「別マシン(PC)のみ (推奨)」。第 1 段は R1〜R7 を先に完成させ、スマホ署名器（U2）は R8 以降。
 2. 質問文を relay に平文で置いてよいか → 「平文でよい (推奨)」。D7 を裁定として確定。暗号化は R10。
 3. 共有 claim はゴールに入るか → 「入れない (推奨)」。各マシンは自分のキューを持ち、relay は Ask 中継と鏡だけ。
+
+## 12. 進捗（2026-12-22 時点、すべて main に push 済み）
+
+- R1 `backlog ask apply-signed`（OpenSSH 署名・fp・期限・machine-id の検証後にだけ適用）、`ask park --options-file`。
+- R2 nonce store（`~/.harness/remote/nonces`）、同一回答の replay は exit 0 "replay"、適用ロックは flock。
+- R3 `backlog remote enroll/revoke/list`（回答鍵と machine 鍵を namespace で分離、失効リスト優先）。
+- R4 `backlog remote sync --transport-dir`（outbox/inbox/quarantine）。拒否された回答が残る間は sync が非 0。
+- R5 `crates/relay`（非 plugin の bin crate）: 署名付き HTTP、±300s、nonce 永続、MCP `list_asks`/`submit_answer`。
+  allowed_signers は namespace 1 つ・principal は単一の有効 id のみ（ワイルドカード等は起動拒否）。
+- R6 `backlog remote sync --relay URL`（http は loopback のみ。公開 IP は https を system curl で、`--relay-ca` で CA 固定。
+  非 loopback の平文 http は `--allow-insecure-http` なしでは拒否）。
+- R7 status 鏡: `PUT /v1/status/<machine>`、MCP `get_status`（古い・未同期は "unknown"、0 件にしない）。
+- R8 人間側 CLI `backlog remote asks` / `backlog remote answer`（fp を手元で再計算、ラベル完全一致、既定 TTL 4h）。
+  relay の `submit_answer` は同じ ask への再回答で置き換える（D 記録: 期限切れ後の再署名のため）。
+
+判断で決めたこと（D 記録済み）: D10（署名必須の apply CLI は model から呼べてよい）、https は curl 経由、submit_answer の置き換え。
+進行中: 適用済み・置き換えられた回答を relay から削除する ACK（置き換え後に sync が非 0 のまま残る liveness 問題の解消）。
+後回し（p2）: relay の時計逆行で stale 判定が延びる、quarantine の上限なし、relay への PUT 200 で保存を確認しない、
+enroll/revoke の store に lock なし、`--storage presence-required` は自己申告（測れない）。
+未着手: スマホ署名器（R8 後段・U2）、他の Ask クラス（R9: 批准・push grant・forget）、VPS への実配備（U4）。

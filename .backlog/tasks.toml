@@ -476,14 +476,13 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log."
+notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log. Untestable for now: single non-reproducing failure; no deterministic repro yet (12/12 reruns passed)."
 created_at = 1797975724
 updated_at = 1797975724
 weight = 0.0
 issue_number = 2201
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
 rev = 0
-untestable = "single non-reproducing failure; no deterministic repro yet"
 
 [[task]]
 id = "0346355b"
@@ -496,11 +495,10 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "main == origin/main at 43c6b89bc (W3, Q4 residual pushed). Run scripts/rollout-plugins.sh without --canary via master queue once silent-Ask (a5cdfa4b) is pushed. Do not run concurrently with subagents (load spike observed)."
+notes = "main == origin/main at 43c6b89bc (W3, Q4 residual pushed). Run scripts/rollout-plugins.sh without --canary via master queue once silent-Ask (a5cdfa4b) is pushed. Do not run concurrently with subagents (load spike observed). Untestable: operational step, routed through the master queue."
 created_at = 1797975737
 updated_at = 1797975737
 weight = 0.0
 issue_number = 2202
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2202"
 rev = 0
-untestable = "operational step, member session must route through master queue"

@@ -284,9 +284,10 @@ enroll/revoke の store に lock なし、`--storage presence-required` は自�
    `fde remote-apply --ask-id <ID> --answer-file <F>` を実行する。exit 0 のときだけ answered にする。非 0・`fde` が起動できない → apply-signed は非 0 で、ask は `open` のまま
    バイト同一（人間は署名し直せる）。marker の無い ask は `fde` を呼ばない（R1 のまま）。
 4. **局所アクション**: `fde remote-apply` は
-   a. `backlog ask verify-signed --answer-file <F>`（新設・読み取り専用。apply-signed と同じ検証で何も書かない・nonce も消費しない）を実行し、**終了ステータス**で判定する。
-      `backlog` が無い・起動不能・非 0 は拒否（判定不能 = 制限側。`apply-signed` を呼んだのが誰であっても fde は呼び出し元を信用しない: model が `fde remote-apply` を
-      直接叩ける前提で、署名の再検証だけが関門になる）。
+   a. 署名を**プロセス内で**再検証する（共有検証器 `harness_core::remote_sig::verify_answer`。apply-signed と同じ検証で何も書かない・nonce も消費しない。
+      `backlog` は呼ばない — PATH 上の `backlog` を差し替える偽装（review b9a5 F1）を閉じるため、ae8db5ca4 で `backlog ask verify-signed` 経由から移した）。
+      検証失敗・判定不能は拒否（制限側。`apply-signed` を呼んだのが誰であっても fde は呼び出し元を信用しない: model が `fde remote-apply` を
+      直接叩ける前提で、署名の再検証だけが関門になる）。`backlog ask verify-signed` は人間・スクリプト向けの読み取り専用コマンドとして残る。
    b. 保存済みの ask レコード（`$HOME/.backlog/asks/*/<ID>.json`）を読み、`status == open`・payload の `ask-id == --ask-id` を要求し、marker と回答ラベルを**保存側から**取る。
    c. クラス別に、既存のローカル記録関数を**通す**（弱めない）:
       - 批准: `[fde-ratify]` + `批准する`。state_key が登録済み、かつ marker の `fp` が登録 spec の**現在の**指紋に一致すること（古ければ拒否）。書くものは対話経路と同じ
@@ -304,7 +305,7 @@ relay は何も変わらない。relay が批准・grant・forget を成立さ�
 
 ### 13.3 ローカルに残るもの
 
-- 署名検証（apply-signed と `verify-signed` の 2 重。fde は backlog の判定を信用せず自分で再実行する）。
+- 署名検証（apply-signed と fde 内の `remote_sig::verify_answer` の 2 重。fde は backlog の判定を信用せず自分で再実行する）。
 - 各クラスの事実判定: 批准の指紋照合、push の git 事実（ref → sha）、forget の登録指紋、handover の owner。
 - 記録の書式と消費側（`ratify --by-ask` 等）。リモート経路は新しい書式を作らず、対話経路と同じファイルを書く。
 - relay が落ちている間・回答が無い間は、ローカルの `AskUserQuestion` / hook 経路が今までどおり使える（§1 の 3）。
@@ -313,7 +314,7 @@ relay は何も変わらない。relay が批准・grant・forget を成立さ�
 
 | 状況 | 振る舞い |
 |---|---|
-| 署名の改竄・無署名・期限切れ・失効鍵 | apply-signed が拒否（`fde` は呼ばれない）。fde 直叩きでも `verify-signed` が非 0 で拒否 |
+| 署名の改竄・無署名・期限切れ・失効鍵 | apply-signed が拒否（`fde` は呼ばれない）。fde 直叩きでも fde 内の `remote_sig::verify_answer` が拒否 |
 | `backlog` / `fde` が見つからない・起動不能 | 拒否。ask は open のまま |
 | 批准: spec が ask 後に変わった（指紋不一致） | 拒否。古い承認を新しい spec に流用しない |
 | push grant: ask 後に `<ref>` が動いた（sha 不一致） | 拒否。新しい sha へ黙って grant しない。人間は新しい ask に答え直す |
@@ -340,7 +341,7 @@ relay は何も変わらない。relay が批准・grant・forget を成立さ�
   クラスの局所アクションは行わない。fde は何も書かない。fde は引き続き 1 回呼ばれ、ラベルを見て記録せず exit 0 で返す。
 - **Q-R9-3（決定）**: 順序は「局所アクションを先に実行し、成功後に answered を書く」。answered の書き込みが失敗したら ask は open のまま残り、
   再試行は冪等な再適用になる（§13.4 の「記録あり・ask open」はこの再試行で解消する）。
-- **Q-R9-4（決定）**: fde は `backlog ask verify-signed` に依存し、その終了ステータスで判定する。backlog が無ければ拒否。検証コードの harness-core への移動は延期。
+- **Q-R9-4（決定・改訂 2026-12-23）**: 当初は fde が `backlog ask verify-signed` の終了ステータスに依存する決定だったが、PATH shim による偽装（review b9a5 F1）を受けて検証コードを harness-core（`remote_sig`）へ移し、fde はプロセス内で検証する（ae8db5ca4）。backlog の有無は判定に影響しない。
 
 ### 13.7 未測定
 

@@ -36,7 +36,7 @@ use clap::Subcommand;
 use harness_core::config::base_dir;
 use serde::{Deserialize, Serialize};
 
-mod remote_answer;
+pub(crate) mod remote_answer;
 
 use crate::claim_ledger::{self, ReleaseRefusal};
 use crate::claim_recheck;

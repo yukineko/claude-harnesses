@@ -677,6 +677,24 @@ fn route(cfg: &Config, req: &Request, role: Role) -> Result<Resp, Resp> {
             write_file(cfg, &dest, &req.body, true)?;
             Ok(resp(200, json!({"stored": true}).to_string()))
         }
+        ("DELETE", ["", "v1", kind @ ("outbox" | "answers"), machine, file]) => {
+            // Ack (R9): the owning machine removes an ask / its answer once
+            // applied or superseded. Runs under the global storage lock held
+            // by `handle`; ids validated as for PUT.
+            let (machine, ask) = (check_id(machine)?, check_ask_file(file)?);
+            own(&role, machine)?;
+            let dir = if *kind == "outbox" {
+                "outbox-published"
+            } else {
+                "answers"
+            };
+            let dest = cfg.data.join(dir).join(machine).join(format!("{ask}.json"));
+            match std::fs::remove_file(&dest) {
+                Ok(()) => Ok(resp(200, json!({"deleted": true}).to_string())),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(err(404, "no such file")),
+                Err(_) => Err(err(500, "storage delete failure")),
+            }
+        }
         ("PUT", ["", "v1", "status", machine]) => {
             let machine = check_id(machine)?;
             own(&role, machine)?;
@@ -937,7 +955,9 @@ fn submit_answer(cfg: &Config, id: &Value, args: &Value) -> Result<Resp, Resp> {
         .join("answers")
         .join(machine)
         .join(format!("{ask}.json"));
-    write_file(cfg, &dest, &bytes, false)?;
+    // Latest signed answer wins (D8 re-signing, correcting an unapplied
+    // answer). Atomic tmp+rename; safety stays on the machine (R1-R3).
+    write_file(cfg, &dest, &bytes, true)?;
     Ok(tool_text(
         id,
         &json!({"stored": format!("{machine}/{ask}.json")}),

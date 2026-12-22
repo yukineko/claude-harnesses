@@ -50,7 +50,7 @@ fn f2_push_grant_lands_in_account_home_not_dollar_home() {
         .trim()
         .to_owned();
 
-    let dir = h.path.join(".backlog/asks/proj-slug");
+    let dir = a.path.join(".backlog/asks/proj-slug");
     fs::create_dir_all(&dir).unwrap();
     let q = format!("[push-grant https://example.invalid/r.git refs/heads/main {sha}]");
     let rec = json!({
@@ -72,7 +72,7 @@ fn f2_push_grant_lands_in_account_home_not_dollar_home() {
         .status()
         .unwrap();
     assert!(st.success(), "premise: keygen");
-    let remote = h.path.join(".harness/remote");
+    let remote = a.path.join(".harness/remote");
     fs::create_dir_all(&remote).unwrap();
     let publ = fs::read_to_string(keys.path.join("human.pub")).unwrap();
     fs::write(

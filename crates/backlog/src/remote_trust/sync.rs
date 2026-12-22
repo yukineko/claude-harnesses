@@ -58,7 +58,18 @@ pub(crate) enum Transport {
 pub(crate) fn run(transport: &Transport, status_source: super::StatusSource<'_>) -> Result<()> {
     // `machine-id` lives in the root-owned store; all other state (outbox,
     // inbox, quarantine, machine-key, nonces) stays in the per-user dir.
-    let machine = machine_id(&remote_dir()?)?;
+    // When the id cannot be read, the cause is usually a missing or unsafe
+    // store: surface `trust_store_check`'s refusal (the same `sudo` setup
+    // instructions `remote list` prints). If the store looks fine, the
+    // original machine-id error stands. Either way sync fails.
+    let store = remote_dir()?;
+    let machine = match machine_id(&store) {
+        Ok(m) => m,
+        Err(e) => {
+            harness_core::remote_sig::trust_store_check(&store)?;
+            return Err(e);
+        }
+    };
     let remote = harness_core::remote_sig::user_remote_dir()?;
     // A relay needs its machine key and a speakable URL before anything else.
     let relay = match transport {

@@ -824,7 +824,9 @@ fn submit_answer(cfg: &Config, id: &Value, args: &Value) -> Result<Resp, Resp> {
         .join("answers")
         .join(machine)
         .join(format!("{ask}.json"));
-    write_file(cfg, &dest, &bytes, false)?;
+    // Latest signed answer wins (D8 re-signing, correcting an unapplied
+    // answer). Atomic tmp+rename; safety stays on the machine (R1-R3).
+    write_file(cfg, &dest, &bytes, true)?;
     Ok(tool_text(
         id,
         &json!({"stored": format!("{machine}/{ask}.json")}),

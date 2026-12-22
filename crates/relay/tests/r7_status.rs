@@ -362,7 +362,6 @@ fn stored_files(data: &Path) -> Vec<String> {
 
 // ---------------------------------------------------------------- tests
 
-
 fn snap(machine: &str, synced_at: i64) -> Value {
     json!({
         "machine": machine,
@@ -416,7 +415,9 @@ fn snapshot_is_stored_and_returned_by_get_status() {
     assert_eq!(a["stale"], false, "{a}");
     assert_eq!(a["synced_at"], t, "{a}");
     assert_eq!(a["snapshot"], snap("machine-a", t), "verbatim: {a}");
-    let age = a["age_secs"].as_i64().unwrap_or_else(|| panic!("age_secs: {a}"));
+    let age = a["age_secs"]
+        .as_i64()
+        .unwrap_or_else(|| panic!("age_secs: {a}"));
     assert!((0..60).contains(&age), "age_secs {age}");
 }
 
@@ -472,7 +473,10 @@ fn machine_cannot_put_another_machines_status_or_forge_the_body() {
     let t = now();
     // A writes B's path.
     let (s, b) = r.put_status(&r.ma, "machine-b", &snap("machine-b", t).to_string());
-    assert!(!ok2xx(s) && s >= 400, "A -> B path must be refused: {s} {b}");
+    assert!(
+        !ok2xx(s) && s >= 400,
+        "A -> B path must be refused: {s} {b}"
+    );
     // A writes its own path but claims to be B in the body.
     let (s, b) = r.put_status(&r.ma, "machine-a", &snap("machine-b", t).to_string());
     assert!(!ok2xx(s) && s >= 400, "body machine mismatch: {s} {b}");

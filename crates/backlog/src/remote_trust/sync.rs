@@ -18,7 +18,12 @@
 //! - `quarantine/<name>.<hash8>.json`: bytes of an answer that was refused.
 //! - `inbox/<name>`: a copy of an answer that was applied.
 //!
-//! Answer files are NEVER deleted from the transport. An applied answer is
+//! Acknowledge (R9): an answer that was applied, was applied earlier from the
+//! same bytes, or is superseded (validly signed, ask no longer open: reported
+//! once as "superseded", not a failure) is acknowledged by deleting its answer
+//! file and its outbox file from the transport (relay: signed DELETE, 404 =
+//! done; dir: file removal). A failed delete fails the sync and is retried.
+//! An applied answer is also
 //! recorded as `inbox/<stem>.<hash8>.json` (same bytes: skipped next time;
 //! replay would be a no-op through the R2 nonce store anyway). A refused answer
 //! is retried on every sync (it may become valid, e.g. once a key is enrolled);
@@ -134,9 +139,20 @@ pub(crate) fn run(transport: &Transport, status_source: super::StatusSource<'_>)
         (Transport::Relay(_), None) => Err(anyhow!("relay transport was not initialised")),
     };
     match answers.and_then(|a| fetch(&a, &remote)) {
-        Ok(rejected) => {
-            for f in &rejected {
+        Ok(fetched) => {
+            for f in &fetched.rejected {
                 problems.push(format!("rejected {f}"));
+            }
+            // 3b. Acknowledge (R9): remove what is dealt with from the
+            //     transport. Local state is already final; a failed delete
+            //     fails the sync and is retried (the answer is seen again and
+            //     is a no-op / superseded). Outbox first, answer last, so a
+            //     partial failure leaves the answer to trigger the retry.
+            for name in &fetched.ack {
+                if let Err(e) = acknowledge(transport, relay.as_ref(), &machine, name) {
+                    eprintln!("acknowledge of {name} failed: {e:#}");
+                    problems.push(format!("acknowledge of {name} failed"));
+                }
             }
         }
         Err(e) => {
@@ -335,10 +351,44 @@ fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     res
 }
 
-/// Apply every answer file in `answers`. Returns the names of refused files.
-/// An unreadable directory is an `Err` ("fetch failed"); a directory that does
-/// not exist yet means the relay holds no answers for this machine.
-fn fetch(answers: &Path, remote: &Path) -> Result<Vec<String>> {
+/// Delete the ask's outbox file and its answer file from the transport. Both
+/// are attempted; a file that is already gone is success.
+fn acknowledge(
+    transport: &Transport,
+    relay: Option<&super::relay::Relay>,
+    machine: &str,
+    name: &str,
+) -> Result<()> {
+    let gone = |p: &Path| match std::fs::remove_file(p) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(anyhow!("remove {}: {e}", p.display())),
+    };
+    let (a, b) = match (transport, relay) {
+        (Transport::Dir(t), _) => (
+            gone(&t.join("outbox-published").join(machine).join(name)),
+            gone(&t.join("answers").join(machine).join(name)),
+        ),
+        (Transport::Relay(_), Some(r)) => (r.delete("outbox", name), r.delete("answers", name)),
+        (Transport::Relay(_), None) => bail!("relay transport was not initialised"),
+    };
+    a.and(b)
+}
+
+/// What `fetch` found: refused files (fail the sync) and the names of files
+/// that are dealt with and may be acknowledged (R9): applied now, applied
+/// earlier from the same bytes, or superseded (validly signed but the ask is
+/// no longer open).
+#[derive(Default)]
+struct Fetched {
+    rejected: Vec<String>,
+    ack: Vec<String>,
+}
+
+/// Apply every answer file in `answers`. An unreadable directory is an `Err`
+/// ("fetch failed"); a directory that does not exist yet means the relay holds
+/// no answers for this machine.
+fn fetch(answers: &Path, remote: &Path) -> Result<Fetched> {
     let files = match json_files(answers) {
         Ok(f) => f,
         Err(e) => {
@@ -347,12 +397,13 @@ fn fetch(answers: &Path, remote: &Path) -> Result<Vec<String>> {
                 .filter_map(|c| c.downcast_ref::<std::io::Error>())
                 .any(|io| io.kind() == ErrorKind::NotFound);
             if missing && !answers.exists() {
-                return Ok(Vec::new());
+                return Ok(Fetched::default());
             }
             return Err(e);
         }
     };
     let mut rejected = Vec::new();
+    let mut ack = Vec::new();
     for f in files {
         let name = f
             .file_name()
@@ -376,13 +427,26 @@ fn fetch(answers: &Path, remote: &Path) -> Result<Vec<String>> {
         let kept_name = format!("{stem}.{hash}.json");
         let inbox = remote.join("inbox").join(&kept_name);
         if inbox.is_file() {
-            continue; // already applied from these exact bytes
+            ack.push(name); // already applied from these exact bytes
+            continue;
         }
         match ask::apply_signed_file(&f) {
             Ok(()) => {
                 if let Err(e) = keep(&remote.join("inbox"), &kept_name, &bytes) {
                     eprintln!("applied {name} but the inbox copy failed: {e:#}");
                 }
+                ack.push(name);
+            }
+            Err(e)
+                if e.chain().any(|c| {
+                    c.downcast_ref::<ask::remote_answer::Refused>()
+                        .is_some_and(|r| r.not_open)
+                }) =>
+            {
+                // R9: validly signed, but the ask can take no answer any more
+                // (an earlier one stands). Reported once, acked, not a failure.
+                eprintln!("superseded {name} (ask {stem}): {e:#}; acknowledged");
+                ack.push(name);
             }
             Err(e) => {
                 eprintln!("rejected {name}: {e:#}");
@@ -398,7 +462,7 @@ fn fetch(answers: &Path, remote: &Path) -> Result<Vec<String>> {
             }
         }
     }
-    Ok(rejected)
+    Ok(Fetched { rejected, ack })
 }
 
 fn keep(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {

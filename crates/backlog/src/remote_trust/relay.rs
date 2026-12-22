@@ -163,6 +163,19 @@ impl Relay {
         self.request("PUT", &path, bytes).map(|_| ())
     }
 
+    /// DELETE one of this machine's relay files (R9 ack). `kind` is `outbox`
+    /// or `answers`; `name` is `<ask-id>.json`. A 404 means it is already
+    /// gone, which is the state we want, so it is success; every other
+    /// failure is an `Err` (the caller retries on the next sync).
+    pub(crate) fn delete(&self, kind: &str, name: &str) -> Result<()> {
+        let path = format!("/v1/{kind}/{}/{}", self.machine, name);
+        match self.request("DELETE", &path, b"") {
+            Ok(_) => Ok(()),
+            Err(e) if format!("{e:#}").contains("relay answered HTTP 404") => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
     /// PUT this machine's status snapshot (R7, display-only mirror).
     pub(crate) fn put_status(&self, bytes: &[u8]) -> Result<()> {
         let path = format!("/v1/status/{}", self.machine);

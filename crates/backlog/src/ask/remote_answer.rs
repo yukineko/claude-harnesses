@@ -32,6 +32,26 @@ use sha2::{Digest, Sha256};
 
 use crate::remote_trust::{fingerprint_in, load_revoked, run_ssh_keygen};
 
+/// A validly signed answer was refused because the ask is no longer open.
+/// Typed so `remote sync` can tell "superseded" (R9) from other refusals
+/// without matching message text.
+#[derive(Debug)]
+pub(crate) struct AskNotOpen {
+    pub(crate) status: String,
+}
+
+impl std::fmt::Display for AskNotOpen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the ask is not open (status: {}); an earlier answer is kept",
+            self.status
+        )
+    }
+}
+
+impl std::error::Error for AskNotOpen {}
+
 /// The OpenSSH signature namespace an answer must be signed under.
 pub(crate) const NAMESPACE: &str = "harness-answer-v1@yukineko";
 
@@ -422,9 +442,32 @@ pub(crate) fn apply_signed(
     answer_file: &Path,
     write: impl Fn(&Path, &serde_json::Value) -> Result<()>,
 ) -> Result<()> {
-    let refuse = |why: String| anyhow!("backlog ask apply-signed REFUSED: {why}");
-    run(asks, answer_file, write).map_err(|e| refuse(format!("{e:#}")))
+    run(asks, answer_file, write).map_err(|e| {
+        // Same message as before; the typed cause is kept as a flag so
+        // `remote sync` can still tell "ask not open" (R9 superseded).
+        let not_open = e.chain().any(|c| c.downcast_ref::<AskNotOpen>().is_some());
+        anyhow::Error::new(Refused {
+            text: format!("backlog ask apply-signed REFUSED: {e:#}"),
+            not_open,
+        })
+    })
 }
+
+/// The refusal `apply_signed` returns. Displays exactly the CLI message.
+#[derive(Debug)]
+pub(crate) struct Refused {
+    text: String,
+    /// The cause was [`AskNotOpen`].
+    pub(crate) not_open: bool,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for Refused {}
 
 fn run(
     asks: &Path,
@@ -499,10 +542,10 @@ fn run(
         bail!("the nonce was already used for another answer");
     }
     if rec["status"].as_str() != Some("open") {
-        bail!(
-            "the ask is not open (status: {}); an earlier answer is kept",
-            rec["status"].as_str().unwrap_or("unknown")
-        );
+        return Err(AskNotOpen {
+            status: rec["status"].as_str().unwrap_or("unknown").to_owned(),
+        }
+        .into());
     }
     let question = rec["question"]
         .as_str()

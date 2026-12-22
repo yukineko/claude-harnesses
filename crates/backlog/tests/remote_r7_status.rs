@@ -419,7 +419,11 @@ fn proxy_failing_status(upstream: u16) -> u16 {
                 let head = String::from_utf8_lossy(&buf[..head_end]).into_owned();
                 let clen: usize = head
                     .lines()
-                    .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
+                    .find_map(|l| {
+                        l.to_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse().unwrap_or(0))
+                    })
                     .unwrap_or(0);
                 while buf.len() < head_end + clen {
                     match c.read(&mut tmp) {
@@ -498,7 +502,9 @@ fn p1_sync_publishes_a_snapshot_whose_counts_match_the_local_queue() {
     assert_eq!(e["state"], "ok", "{e}");
     let s = &e["snapshot"];
     assert_eq!(s["machine"], MACHINE, "{s}");
-    let t = s["synced_at"].as_i64().unwrap_or_else(|| panic!("synced_at: {s}"));
+    let t = s["synced_at"]
+        .as_i64()
+        .unwrap_or_else(|| panic!("synced_at: {s}"));
     assert!((now() - t).abs() < 120, "synced_at is the sync time: {s}");
     assert_eq!(s["tasks"]["pending_count"], 2, "{s}");
     let mut titles: Vec<String> = s["tasks"]["pending_titles"]
@@ -510,7 +516,11 @@ fn p1_sync_publishes_a_snapshot_whose_counts_match_the_local_queue() {
     titles.sort();
     assert_eq!(titles, vec!["pending alpha", "pending beta"], "{s}");
     assert_eq!(s["tasks"]["in_progress_count"], 1, "{s}");
-    assert_eq!(s["tasks"]["in_progress_titles"], json!(["running gamma"]), "{s}");
+    assert_eq!(
+        s["tasks"]["in_progress_titles"],
+        json!(["running gamma"]),
+        "{s}"
+    );
     assert_eq!(s["asks"]["open"], 1, "the planted open ask: {s}");
     assert_eq!(s["wants"]["state"], "known", "{s}");
     assert_eq!(s["wants"]["counts"]["captured"], 1, "{s}");
@@ -526,7 +536,10 @@ fn p2_unreadable_wants_toml_is_unknown_not_zero() {
     assert_eq!(o.code, 0, "sync still publishes: {}", o.both());
     let w = machine_status(&c)["snapshot"]["wants"].clone();
     assert_eq!(w["state"], "unknown", "{w}");
-    assert!(w.get("counts").is_none(), "no counts (not 0, not {{}}): {w}");
+    assert!(
+        w.get("counts").is_none(),
+        "no counts (not 0, not {{}}): {w}"
+    );
 }
 
 #[test]
@@ -551,13 +564,23 @@ fn p4_snapshot_failure_is_nonzero_but_does_not_block_answer_application() {
     let port = proxy_failing_status(c.relay.port);
     let o2 = c.sync_url(&format!("http://127.0.0.1:{port}"));
     not_usage_error(&o2);
-    assert_ne!(o2.code, 0, "snapshot failure must not look clean: {}", o2.both());
+    assert_ne!(
+        o2.code,
+        0,
+        "snapshot failure must not look clean: {}",
+        o2.both()
+    );
     assert!(
         lc(&o2).contains("status") || lc(&o2).contains("snapshot"),
         "names the failed snapshot: {}",
         o2.both()
     );
     let v: Value = serde_json::from_slice(&std::fs::read(&c.record).unwrap()).unwrap();
-    assert_eq!(v["status"], "answered", "answer still applied: {}", o2.both());
+    assert_eq!(
+        v["status"],
+        "answered",
+        "answer still applied: {}",
+        o2.both()
+    );
     assert_eq!(v["answer"], "Postgres");
 }

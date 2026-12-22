@@ -81,6 +81,12 @@ pub fn run(
             );
             continue;
         }
+        // `add --untestable` (ruling p-6ceabdc7): no repro by declaration, so
+        // there is nothing to re-run and nothing to cancel it for.
+        if t.is_untestable() {
+            println!("untestable\tkept\t{}", t.id);
+            continue;
+        }
         let Some(stored) = t.repro.as_ref() else {
             let reason = format!(
                 "auto-cancel by `backlog recheck` (user ruling 2026-11-13 {NO_DEFERRAL_RULING}): \

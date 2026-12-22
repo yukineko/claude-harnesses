@@ -138,6 +138,7 @@ backlog uninstall                                            # 再び除去す�
   - **not-demonstrated**（環境 unavailable / 起動すらできない）— script の exit 2（この repo の script 規約で「環境が無い」。例: `scripts/tests/blastguard-2287ebae-v9fs-target.sh` の `no v9fs dir`）・exit 126/127、exit 0 だがテストが 0 件（`0 passed; 0 failed`・何にも一致しないフィルタ・`test result:` 行の無い cargo）、pytest exit 4/5、保存済み cmd がパースできない／allowlist 外、script が HEAD で追跡されていない。自動 cancel。
   - **undeterminable**（インフラ要因）— timeout（cargo lock 待ちを含む）、シグナル終了（script の exit ≥128 または exit code 無し）、spawn 失敗、git 問い合わせ失敗、作業ツリーが dirty、不正な `BACKLOG_TEST_TIMEOUT_SECS`、build/compile 失敗（壊れた HEAD がチケットを一斉に close しないため）、`test result: FAILED` も build marker も無い cargo の非 0、pytest の exit 2/3 や build marker。**自動 cancel しない**: `next --claim` は拒否（非 0、行は触らない）、`recheck` は行を残して非 0 終了（CLAUDE.md §3）。
 - 起票側も同じ境界: `add --repro-test` / `edit --repro-test` は reproduced の時だけ書く。script の exit 2 は（以前は RED 扱いだったが）not-demonstrated として拒否される（＝破棄）。
+- テストが書けるなら必ず `--repro-test`、運用・設計・仕様の食い違いなどテストにできないものだけ `--untestable "<理由>"` で起票する（ユーザー裁定 p-6ceabdc7。2つは同時指定できない）。空・空白だけの理由は exit 2 で何も書かない。行は `pending` で理由を逐語で保存し、`list` に `[untestable]` と出る。`recheck` は cancel しないが、`next` / `next --claim` は払い出さない（2026-10-15 の裁定のまま）。`edit --repro-test` が受理されると untestable は外れる。
 
 `add` はタイトルと project から求めた **content hashkey** (`title` を trim → Unicode NFKC → 小文字化 →
 連続空白の1個への圧縮 → 前後の記号除去 したものと project を FNV-1a 64bit で畳み込んだ 16 桁 hex)

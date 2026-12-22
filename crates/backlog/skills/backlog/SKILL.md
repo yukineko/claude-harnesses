@@ -50,7 +50,8 @@ backlog lock release --project <path> [--session-id <id>]   # 保有セッショ
 
 - 見つけたら**まず再現テスト（RED）を書いてコミット**し、`backlog add --repro-test "<cmd>"` で起票する。
   `<cmd>` が HEAD で振る舞いとして失敗（＝再現）した時だけ task が `pending` で書かれる。
-- それ以外は非 0 終了で拒否し、store に何も書かない: `--repro-test` 無し、再現せず、判定不能。
+- それ以外は非 0 終了で拒否し、store に何も書かない: `--repro-test` も `--untestable` も無し、再現せず、判定不能。
+- 運用・設計・仕様の食い違いなど**テストにできないものだけ** `backlog add --untestable "<理由>"` で起票する（`--repro-test` と同時指定は不可、空の理由は拒否）。テストが書けるのに使わない。`list` に `[untestable]` と出て、`recheck` は cancel せず、`next` は払い出さない。
 - `next` / `next --claim` は reproduced な repro の無い行を渡さない。
 - status が `unconfirmed` / `needs-ruling` の行を含む store は `list` / `next` が拒否し、その行を名指しする。
 - `backlog audit-open [--json]` は pending / failed の各行が **記録済みの** 再現テストを持つかを

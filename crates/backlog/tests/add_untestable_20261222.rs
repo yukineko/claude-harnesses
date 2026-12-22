@@ -328,11 +328,17 @@ fn life_done_with_green_test_closes_untestable_row() {
     let f = Fixture::new("unt-done-test");
     let id = add_untestable(&f, "no repro possible", REASON);
     let rev = f.head();
+    // `done --test` refuses a GREEN that reports no `<N> passed` count.
+    f.write_script(
+        "tests/green_counted.sh",
+        "echo 'test result: ok. 1 passed; 0 failed'; exit 0",
+    );
+    f.commit_paths(&["tests/green_counted.sh"], "counted green test");
     let o = f.run(&[
         "done",
         &id,
         "--test",
-        "bash tests/repro_no.sh",
+        "bash tests/green_counted.sh",
         "--red-rev",
         &rev,
     ]);

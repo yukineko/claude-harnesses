@@ -36,6 +36,7 @@ use clap::Subcommand;
 use harness_core::config::base_dir;
 use serde::{Deserialize, Serialize};
 
+mod class_apply;
 pub(crate) mod remote_answer;
 
 use crate::claim_ledger::{self, ReleaseRefusal};
@@ -64,6 +65,14 @@ pub enum AskAction {
     /// the named open ask answered (remote-coordination R1, §4.3). Accepts
     /// only signed input, so it may be model-callable (spec D10).
     ApplySigned {
+        /// JSON `{"payload": ..., "signature": ...}`.
+        #[arg(long)]
+        answer_file: PathBuf,
+    },
+    /// The read-only half of `apply-signed` (remote-coordination R9): the same
+    /// verification, no state change; the exit status (0 = verifies) is the
+    /// verdict. `fde remote-apply` re-verifies through it.
+    VerifySigned {
         /// JSON `{"payload": ..., "signature": ...}`.
         #[arg(long)]
         answer_file: PathBuf,
@@ -331,6 +340,9 @@ pub(crate) fn dispatch(action: AskAction, identity: Result<String>) -> Result<()
             // Signed input is verified against the machine-wide ask store;
             // the project identity plays no part in it.
             apply_signed_file(&answer_file)
+        }
+        AskAction::VerifySigned { answer_file } => {
+            remote_answer::verify_signed(&machine_asks_dir(), &answer_file)
         }
     }
 }

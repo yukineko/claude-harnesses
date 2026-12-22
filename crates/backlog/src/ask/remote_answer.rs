@@ -442,12 +442,24 @@ pub(crate) fn apply_signed(
     answer_file: &Path,
     write: impl Fn(&Path, &serde_json::Value) -> Result<()>,
 ) -> Result<()> {
-    run(asks, answer_file, write).map_err(|e| {
+    refused("apply-signed", run(asks, answer_file, write, false))
+}
+
+/// `ask verify-signed`: every check of [`apply_signed`] and none of its
+/// effects (no lock, no nonce, no record write, no `fde`). The exit status is
+/// the verdict; a nonce already used is refused. `fde remote-apply` re-runs
+/// this while `apply-signed` holds the apply lock, so it must not take it.
+pub(crate) fn verify_signed(asks: &Path, answer_file: &Path) -> Result<()> {
+    refused("verify-signed", run(asks, answer_file, |_, _| Ok(()), true))
+}
+
+fn refused(verb: &str, r: Result<()>) -> Result<()> {
+    r.map_err(|e| {
         // Same message as before; the typed cause is kept as a flag so
         // `remote sync` can still tell "ask not open" (R9 superseded).
         let not_open = e.chain().any(|c| c.downcast_ref::<AskNotOpen>().is_some());
         anyhow::Error::new(Refused {
-            text: format!("backlog ask apply-signed REFUSED: {e:#}"),
+            text: format!("backlog ask {verb} REFUSED: {e:#}"),
             not_open,
         })
     })
@@ -473,6 +485,7 @@ fn run(
     asks: &Path,
     answer_file: &Path,
     write: impl Fn(&Path, &serde_json::Value) -> Result<()>,
+    verify_only: bool,
 ) -> Result<()> {
     let raw = std::fs::read(answer_file)
         .with_context(|| format!("answer file {}", answer_file.display()))?;
@@ -519,9 +532,16 @@ fn run(
         bail!("the answer has expired");
     }
 
-    let _lock = Lock::acquire(asks.join(".apply-signed.lock"))?;
+    let _lock = if verify_only {
+        None
+    } else {
+        Some(Lock::acquire(asks.join(".apply-signed.lock"))?)
+    };
     let nonce_path = remote.join("nonces");
     let used = read_nonces(&nonce_path)?;
+    if verify_only && used.iter().any(|(n, _, _)| *n == p.nonce) {
+        bail!("the nonce was already used");
+    }
     let path = find_record(asks, &p.ask_id)?;
     let mut rec: serde_json::Value = serde_json::from_slice(
         &std::fs::read(&path).with_context(|| format!("read {}", path.display()))?,
@@ -563,6 +583,15 @@ fn run(
     }
     if !options.iter().any(|o| o.label == p.answer) {
         bail!("the signed answer is not one of the stored options");
+    }
+    if verify_only {
+        println!("verified: {} answered with {:?}", p.ask_id, p.answer);
+        return Ok(());
+    }
+    // R9: a class ask's local effect (fde) comes first; its refusal leaves the
+    // nonce unspent and the ask open and byte-identical.
+    if super::class_apply::is_class_ask(question) {
+        super::class_apply::run_fde_remote_apply(&p.ask_id, answer_file)?;
     }
     append_nonce(&nonce_path, &p)?;
     rec["status"] = serde_json::json!("answered");

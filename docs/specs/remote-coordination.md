@@ -244,7 +244,9 @@ fail-closed（判定不能は制限側）:
   relay の `submit_answer` は同じ ask への再回答で置き換える（D 記録: 期限切れ後の再署名のため）。
 
 判断で決めたこと（D 記録済み）: D10（署名必須の apply CLI は model から呼べてよい）、https は curl 経由、submit_answer の置き換え。
-進行中: 適用済み・置き換えられた回答を relay から削除する ACK（置き換え後に sync が非 0 のまま残る liveness 問題の解消）。
+ACK（push 済み）: 適用済み・既に適用済み・置き換えられた回答は sync が relay から削除する（`DELETE /v1/answers|outbox/<machine>/<ask>.json`、自マシンのみ）。
+置き換えられた回答は「superseded」と 1 回報告して削除し exit 0。まだ open な ask への拒否は残して非 0。署名検証は not-open 判定より先なので、偽造回答は superseded 扱いにならない。
+後回し（p2）追加: ACK が削除する outbox のファイル名は回答ファイル名に基づき、署名済み payload の ask_id に基づかない（信頼された回答鍵が必要。review 0d16 F5）。
 後回し（p2）: relay の時計逆行で stale 判定が延びる、quarantine の上限なし、relay への PUT 200 で保存を確認しない、
 enroll/revoke の store に lock なし、`--storage presence-required` は自己申告（測れない）。
 未着手: スマホ署名器（R8 後段・U2）、他の Ask クラス（R9: 批准・push grant・forget）、VPS への実配備（U4）。

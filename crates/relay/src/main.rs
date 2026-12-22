@@ -130,6 +130,15 @@ fn split_fields(line: &str) -> Vec<&str> {
 /// be classified is an error: the relay refuses to start.
 fn check_allowed_line(line: &str) -> Result<(), String> {
     let fields = split_fields(line);
+    // The principal must be exactly one literal id (no glob, list, negation).
+    let principal = fields.first().copied().unwrap_or("");
+    let principal = principal
+        .strip_prefix('"')
+        .and_then(|p| p.strip_suffix('"'))
+        .unwrap_or(principal);
+    if !valid_id(principal) {
+        return Err("principal must be a single id of [A-Za-z0-9._-]".into());
+    }
     let opts = match fields.get(1) {
         Some(f) if ["ssh-", "ecdsa-", "sk-"].iter().any(|p| f.starts_with(p)) => "",
         Some(f) => f,

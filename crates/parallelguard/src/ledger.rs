@@ -254,6 +254,11 @@ impl Ledger {
     }
 
     fn lock(&self) -> io::Result<Guard> {
+        self.lock_n(LOCK_ATTEMPTS)
+    }
+
+    /// `lock` の試行回数指定版。boundary（人間の prompt を止めてはならない経路）は 1 回だけ試す。
+    fn lock_n(&self, attempts: u32) -> io::Result<Guard> {
         fs::create_dir_all(&self.dir)?;
         let file = OpenOptions::new()
             .read(true)
@@ -261,7 +266,7 @@ impl Ledger {
             .create(true)
             .truncate(false)
             .open(self.dir.join("ledger.lock"))?;
-        for _ in 0..LOCK_ATTEMPTS {
+        for _ in 0..attempts {
             match file.try_lock() {
                 Ok(()) => return Ok(Guard { _file: file }),
                 Err(std::fs::TryLockError::WouldBlock) => sleep(LOCK_DELAY),
@@ -431,6 +436,20 @@ impl Ledger {
     /// 台帳 IO 不能時。
     pub fn session_boundary(&self, _session_id: &str, now: u64) -> io::Result<()> {
         self.with_doc(now, |_| ())
+    }
+
+    /// `session_boundary` のロックを 1 回しか試さない版（待たない）。人間の prompt に応える
+    /// boundary hook（UserPromptSubmit / Stop / SessionStart）用: ロックが取れなければ回収を
+    /// 見送って `Err` を返す（呼び出し側が events に記録して exit 0 する）。gate（Agent / Task の
+    /// 台帳判定）のロック待ち `LOCK_ATTEMPTS` / `LOCK_DELAY` は変えない。
+    ///
+    /// # Errors
+    /// ロックが取れない、または台帳 IO 不能時。
+    pub fn session_boundary_nowait(&self, now: u64) -> io::Result<()> {
+        let _g = self.lock_n(1)?;
+        let mut doc = self.load()?;
+        self.reclaim(&mut doc, now);
+        self.save(&doc)
     }
 
     /// 回収後の生存 slot 数。IO 不能は Err（0 に潰さない）。

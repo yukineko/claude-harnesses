@@ -5,7 +5,10 @@ rustc 並列数を制限する GATE クレート。負荷はセッションに�
 状態（台帳・待ち行列・トークン）はすべてセッション横断で共有する。
 
 裁定: ユーザー裁定 2026-12-10（Bash 本数プールを廃止し、負荷ベースへ再設計・unpark）。
-閾値: 全ツール deny = PSI some avg10 >= 60 または MemAvailable < 1GiB。
+閾値: 過負荷 = PSI some avg10 >= 60 または MemAvailable < 1GiB（測れない場合も過負荷）。
+過負荷で deny するのは main の Agent / Task（新規 subagent 起動。FIFO 列に従う）と subagent 内の全ツールだけ
+（ユーザー裁定 2026-12-22）。main の Agent / Task 以外のツールは負荷で止めない（素通し。待たず、列・台帳にも触れない）。
+放置 ticket が列を止めるのは 1 件あたり最大 90 秒（k 件なら k×90 秒）。
 build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 が 120 秒継続（6 サンプル以上）。
 `memory.high` = MemTotal の 3/4。
 
@@ -17,7 +20,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 
 ## module 責務
 
-- `main`: CLI 入口。`gate`（PreToolUse 全ツール）/ `post`（PostToolUse Agent|Task）/
+- `main`: CLI 入口。`gate`（PreToolUse。負荷で止めるのは main の Agent / Task と subagent 内のツールだけ）/ `post`（PostToolUse Agent|Task）/
   `subagent-stop` / `boundary`（SessionStart・UserPromptSubmit・Stop）/ `status` / `rustc-wrapper` /
   `--protects`。`gate` の panic は deny。owner pid は `/proc/<pid>/stat` を親へ辿り最初の `claude`、無ければ 0。
 - `lib`: 下記モジュールを pub で公開する（テストと再利用のため）。
@@ -148,7 +151,7 @@ build freeze = memory PSI >= 60 で freeze、< 20 で thaw。kill = PSI >= 90 �
 
 ## macOS の負荷測定（ユーザー裁定 2026-12-11）
 
-macOS には PSI が無い。以前は「測れない」として全ツールを常に止めていた。
+macOS には PSI が無い。以前は「測れない」として main・subagent の区別なく全ツールを常に止めていた（現在は main の Agent / Task と subagent 内のツールだけ）。
 `PARALLELGUARD_PROC_ROOT` が未指定の macOS では、`load_macos` が OS の公開値を PSI と同じ 0..=100 に写す
 （写し方は試行値）。
 

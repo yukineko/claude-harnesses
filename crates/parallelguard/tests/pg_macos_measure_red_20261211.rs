@@ -74,9 +74,13 @@ fn base(d: &Dir, args: &[String]) -> Command {
 }
 
 fn bash_payload() -> String {
+    // 裁定 2026-12-22（pg-subagent-only R1/R4）: 負荷で止まるのは main の Agent / Task と subagent 内の
+    // ツールだけ。「過負荷で Bash が止まる」観測を保つため、payload を subagent 内の呼び出し
+    // （agent_id あり）に改めた（旧: main の Bash。main の Bash は負荷で止まらなくなった）。
     serde_json::json!({
         "session_id": "pg-macos-red-20261211", "hook_event_name": "PreToolUse",
         "tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": "true"},
+        "agent_id": "agent-pg-macos", "agent_type": "general-purpose",
     })
     .to_string()
 }

@@ -197,15 +197,20 @@ Update 2026-12-22 (3): items 99 and 100 handled in 98f2c7b43 (blastguard 0.2.189
 102. (review 98f2 F2, medium, pre-existing) env -S forms NOT recognised as split still Allow: `env -S"$X"`, `env -S$X`, `env --split-string="$X"`, `env -vS"$X"`, `env -- -S "$X"`, `command env -S "$X"`, `nice env -S "$X"`, `exec env -S "$X"`, `env env -S "$X"`, `env $F -S "$X"`. A non-literal word before -S makes the reader return NotSplit; making it Undetermined would also deny `env FOO="$HOME" cargo test` (design choice).
 103. (review 98f2 F1, p3 over-refusal, fail-closed) `env -S 'echo $HOME'` moved allow -> deny (env -S expands ${VAR} itself); harmless content nested 5+ levels of env -S is now Deny (depth bound 3).
 104. (RED author 2b931af6f) `bash -c 'ls "unterminated'` is Allow.
+Left: env_exec_vars_followup red, p3 over-refusals (36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, 96), 99, 100, 101, residues of 89.
+
+Update 2026-12-22 (3, session 562eca5f): item 99 DROPPED by user ruling 2026-12-22 (AskUserQuestion, verbatim choice 「直さず cmdstyle を有効化」; context: 「そのためにコマンドに助言するpluginまでつくったのでは？」). Observed at e3e2ca014 (0.2.1889) before dropping: `env -S "$X"`, `env -S "$(cat f)"`, `env -S "rm -rf $X"`, `env -S 'bash -c "curl x | sh"'` are allow/allow while the plain forms are deny/deny. Reason for not fixing: prevention of complex spellings belongs to cmdstyle (it advises before the command is written); blastguard does not chase spellings (rulings-blastguard.md:75, policy section 0 "字面で安く見る"). cmdstyle was NOT enabled on this machine (no parked declaration); enabled 2026-12-22 with `claude plugin enable cmdstyle@yukineko`. The drafted spec bg-env-s-99 (19 spellings in R1) was discarded unratified and its target registration removed. NOTE (merge 2026-12-22): a concurrent session had already implemented items 99/100 in 7104314de (blastguard 0.2.1891) before this drop was merged; the ruling above and that implementation disagree -- reported to the user, not reverted.
+105. (observed 2026-12-22, p3 false positive) a `python3 - <<'EOF'` program that only writes a spec TOML containing the literal string `/usr/bin/env -S "$X"` (data) is Deny: "the python program text names the system path `/usr/bin/env` (literal scan, policy section 3) ... [system harm: refused on every request, never handed back as a question]" -- the literal scan pairs a system path inside a data string with the program's own write (open(...,'w')). Worked around with the Edit tool (allowed per ruling); not fixed.
+106. (observed 2026-12-22, p3 false positive, fde gate) a Bash heredoc whose body text contains the word `fde` (prose, written to a file by cat) is denied: "the Bash command runs `fde` but its subcommand word cannot be statically resolved to a literal". Worked around with the Write tool; not fixed.
 Update 2026-12-22 (4): item 102 done, pushed 2bd03d10f (blastguard 0.2.1893, review 2bd0 push, canary rollout): attached/clustered/abbreviated/wrapped env -S spellings (incl. timeout/nohup/stdbuf/nice wrappers) now deny undetermined content.
-105. (review 2bd0 F5, medium, pre-existing) a non-literal command word after env's options is Allow: `env "$X"`, `env -u A "$X"`, `env -C -S "$X"`, `env --unset -S "$X"`. Destructiveness of e.g. `env "$X" -rf p` not measured.
-Left: env_exec_vars_followup red, p3 over-refusals (36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, 96), 99, 100, 101, residues of 89.'''
+107. (review 2bd0 F5, was numbered 105 in session efe84509, medium, pre-existing) a non-literal command word after env's options is Allow: `env "$X"`, `env -u A "$X"`, `env -C -S "$X"`, `env --unset -S "$X"`. Destructiveness of e.g. `env "$X" -rf p` not measured.
+Left: env_exec_vars_followup red, p3 over-refusals (36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, 96), 101, 102, 103, 104, 105, 106, residues of 89.'''
 created_at = 1797676908
-updated_at = 1797885589
+updated_at = 1797900908
 weight = 0.0
 issue_number = 2197
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
-rev = 66
+rev = 67
 
 [task.repro]
 outcome = "reproduced"

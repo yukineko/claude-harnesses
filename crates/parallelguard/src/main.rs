@@ -7,8 +7,10 @@
 //! and acts on that:
 //!
 //! ```text
-//!   PreToolUse(all tools)          -> gate          : wait for headroom, else deny;
-//!                                                     Task/Agent also take a ledger slot
+//!   PreToolUse                     -> gate          : main Task/Agent + every tool inside a subagent:
+//!                                                     wait for headroom, else deny; Task/Agent also
+//!                                                     queue FIFO and take a ledger slot.
+//!                                                     main's other tools are not blocked by load
 //!   PostToolUse(Agent|Task)        -> post          : bind slot to agent id (background)
 //!                                                     or release it (foreground)
 //!   SubagentStop                   -> subagent-stop : release the agent's slot
@@ -19,6 +21,16 @@
 //! that cannot be measured is overload (fail closed). `gate` waits up to
 //! `PARALLELGUARD_WAIT_BUDGET_MS` (default 5000 ms, capped by the 10 s hook
 //! timeout) for headroom before denying with a message that asks to retry.
+//!
+//! Only two kinds of call are stopped by load (user ruling 2026-12-22): a new
+//! subagent launch (the main session's `Task`/`Agent`, ordered by a FIFO queue;
+//! a stale ticket can hold the line up for at most 90 s per ticket, so k stale
+//! tickets cost at most k x 90 s) and every tool call made inside a subagent
+//! (paused while overloaded; the deny asks to retry the same operation, not to
+//! abandon the task). The main session's other tools are not blocked by load:
+//! they return at once, wait nothing, and touch neither queue nor ledger, so a
+//! prompt or an operation that relieves the load always goes through. The
+//! boundary hooks try the ledger lock once and skip the reclaim if it is held.
 //!
 //! The ledger is machine-wide (all sessions share one slot pool whose size is
 //! [`parallelguard::load::admission_limit`]). A background subagent keeps its
@@ -49,6 +61,9 @@ const DEFAULT_WAIT_BUDGET_MS: u64 = 5000;
 const POLL: Duration = Duration::from_millis(250);
 /// Must match `timeout` of the `gate` entry in hooks/hooks.json.
 const HOOK_TIMEOUT: Duration = Duration::from_secs(10);
+/// subagent 内のツール呼び出しを過負荷で止めるときの deny 理由に添える一時停止の通知（R4）。
+const PAUSE_NOTICE: &str = " subagent は過負荷の間、一時停止しています。エラーではありません。\
+     タスクを放棄せず、同じ操作をそのまま再試行してください。";
 const ENV_STATE_DIR: &str = "PARALLELGUARD_STATE_DIR";
 
 fn main() {
@@ -446,6 +461,30 @@ fn decide() -> ToolDecision {
         psi_deny_at: thr.psi_deny_at,
         mem_available_min_kib: thr.mem_available_min_kib,
     };
+    // 振り分け（2026-12-22 裁定 R1/R4）: 負荷で止めるのは Agent / Task の起動と subagent 内の
+    // ツール呼び出しだけ。main の Agent / Task 以外は待たず・止めず・列と台帳にも触れない。
+    // main か subagent か判別できない payload は subagent 扱い（判定不能は制限側）。
+    let is_agent_tool = ledger::consumes_slot(tool_name);
+    let in_subagent = hook::payload_is_subagent(&payload.to_string());
+    if !is_agent_tool && !in_subagent {
+        return ToolDecision::Allow;
+    }
+    let mut sampler = sample;
+    if !is_agent_tool {
+        // subagent 内の Agent / Task 以外: 予算内だけ待ち、下がらなければ一時停止（deny）。
+        // 列にも台帳にも触れない（session_id も要求しない）。
+        return match tool_gate::wait_for_headroom(
+            &mut sampler,
+            &overload,
+            wait_budget(),
+            POLL,
+            HOOK_TIMEOUT,
+        ) {
+            ToolDecision::Allow => ToolDecision::Allow,
+            ToolDecision::Deny(r) => ToolDecision::Deny(format!("{r}{PAUSE_NOTICE}")),
+        };
+    }
+    let pause = if in_subagent { PAUSE_NOTICE } else { "" };
     let session = field(&payload, "session_id");
     if session.is_empty() {
         return ToolDecision::Deny(
@@ -456,21 +495,22 @@ fn decide() -> ToolDecision {
     }
     let queue = queue_at(&state_dir());
     let owner = owner_pid();
-    let mut sampler = sample;
     if let ToolDecision::Deny(r) =
         tool_gate::wait_for_headroom(&mut sampler, &overload, wait_budget(), POLL, HOOK_TIMEOUT)
     {
         return match queue.enqueue(session, owner, now_secs()) {
             Ok(pos) => ToolDecision::Deny(format!(
-                "{r} 順番待ちの列に並びました（前に {pos} 人）。先頭から順に通します。再試行してください。"
+                "{r}{pause} 順番待ちの列に並びました（前に {pos} 人）。先頭から順に通します。再試行してください。"
             )),
             Err(e) => ToolDecision::Deny(format!(
                 "parallelguard: 順番待ちの列を更新できないため保留しました（{e}）。{r} 再試行してください。"
             )),
         };
     }
-    // Load is fine: pass regardless of queue position (the FIFO orders sessions only
-    // while overloaded). An unreadable queue file still denies (cannot determine).
+    // Load is fine, but a non-empty queue still orders Agent / Task (user ruling 2026-12-22
+    // 「先頭から順に通す」): only the head passes; a session behind the head, or not in the
+    // queue yet, is (re-)enqueued at its place / the tail and denied with "前に N 人".
+    // An unreadable queue file still denies (cannot determine).
     let held_head = match queue.turn(session, now_secs()) {
         Ok(queue::Turn::Empty) => false,
         Ok(queue::Turn::Head) => {
@@ -481,17 +521,18 @@ fn decide() -> ToolDecision {
             }
             true
         }
-        Ok(queue::Turn::Behind(_)) => {
-            // Load is fine: order only matters while overloaded. Drop our own
-            // ticket and pass; other sessions' tickets are left alone.
-            if let Err(e) = queue.remove(session) {
-                return ToolDecision::Deny(format!(
-                    "parallelguard: 順番待ちの列から外せないため保留しました（{e}）。再試行してください。"
-                ));
-            }
-            false
+        Ok(queue::Turn::Behind(_) | queue::Turn::Absent) => {
+            // enqueue keeps an existing place (and refreshes its last_seen), else appends.
+            return match queue.enqueue(session, owner, now_secs()) {
+                Ok(pos) => ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちの列に先客がいるため保留しました（前に {pos} 人）。{pause} \
+                     先頭から順に通します。再試行してください。"
+                )),
+                Err(e) => ToolDecision::Deny(format!(
+                    "parallelguard: 順番待ちの列を更新できないため保留しました（{e}）。再試行してください。"
+                )),
+            };
         }
-        Ok(queue::Turn::Absent) => false,
         Err(e) => {
             return ToolDecision::Deny(format!(
                 "parallelguard: 順番待ちの列を判定できないため保留しました（{e}）。再試行してください。"
@@ -695,7 +736,8 @@ fn cmd_observer(sub: &str) {
             }
             ledger.release_agent(agent_id)
         }
-        _ => ledger.session_boundary(session, now_secs()),
+        // boundary は人間の prompt を止めない（R5）: 台帳ロックは 1 回だけ試し、取れなければ回収を見送る。
+        _ => ledger.session_boundary_nowait(now_secs()),
     };
     if let Err(e) = res {
         fail(format!("台帳 IO 失敗: {e}"));

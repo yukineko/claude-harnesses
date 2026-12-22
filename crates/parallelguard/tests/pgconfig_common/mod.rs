@@ -122,9 +122,13 @@ impl Fx {
 
     /// PreToolUse payload（任意の tool_input）を gate に渡す。
     pub fn gate_tool(&self, tool: &str, input: serde_json::Value) -> Output {
+        // 裁定 2026-12-22（pg-subagent-only R1/R4）: 負荷で deny されるのは main の Agent / Task と subagent
+        // 内のツールだけ。閾値・config の観測（過負荷で deny / 閾値未満で allow）を保つため、payload は
+        // subagent 内の呼び出し（agent_id あり）にした（旧: main の呼び出し。main の Bash は負荷で止まらない）。
         let payload = serde_json::json!({
             "session_id": SESSION, "hook_event_name": "PreToolUse",
             "tool_name": tool, "tool_use_id": "t1", "tool_input": input,
+            "agent_id": "agent-pgconfig", "agent_type": "general-purpose",
         })
         .to_string();
         self.run(&["gate"], &payload)

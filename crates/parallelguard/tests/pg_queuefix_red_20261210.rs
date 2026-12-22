@@ -114,6 +114,12 @@ fn idle_load_allows_even_if_live_others_are_queued() {
     );
 }
 
+// 裁定 2026-12-22（pg-subagent-only R1/R2）で期待値を改めた（このファイルの 4 件）:
+//  R1「過負荷で止めるのは Agent / Task の起動と subagent 内のツールだけ」: main の Bash / Read は
+//     負荷でも列でも止まらず、列にも触れない。列を観測する呼び出しは Agent に改めた。
+//  R2「先頭から順に通す」: 上の docstring の「負荷 OK なら列の順位に関係なく即 allow」は、Agent / Task については
+//     撤回された。平常負荷でも列が空でなければ、先頭でない session・列にいない session の Agent は
+//     末尾に並べて「前に N 人」で deny する。先頭の不在者による停止は ticket の TTL（90 秒）で上限が付く。
 #[test]
 fn idle_load_allows_third_in_queue_and_removes_own_ticket() {
     let p = tempfile::tempdir().unwrap();
@@ -124,12 +130,22 @@ fn idle_load_allows_third_in_queue_and_removes_own_ticket() {
     q.enqueue("other2", me(), now()).unwrap();
     q.enqueue("mine", me(), now()).unwrap();
     assert_eq!(q.turn("mine", now()).unwrap(), Turn::Behind(2));
-    let o = gate(p.path(), s.path(), "mine", "Bash", "i1");
-    assert!(is_allow(&o), "3 番目でも allow: {o:?}");
+    // main の Bash は負荷にも列にも止められず、列にも触れない（R1）。
+    let o = gate(p.path(), s.path(), "mine", "Bash", "i0");
+    assert!(is_allow(&o), "main の Bash は列に関係なく allow: {o:?}");
     assert_eq!(
         q.turn("mine", now()).unwrap(),
-        Turn::Absent,
-        "allow 後は自分の ticket が列から消える"
+        Turn::Behind(2),
+        "Bash は列に触れない"
+    );
+    // 3 番目の Agent は平常負荷でも先頭から順（R2）: deny し、位置は変わらない。
+    let o = gate(p.path(), s.path(), "mine", "Agent", "i1");
+    let r = deny_reason(&o).unwrap_or_else(|| panic!("3 番目の Agent は deny のはず: {o:?}"));
+    assert!(r.contains("前に 2 人"), "{r}");
+    assert_eq!(
+        q.turn("mine", now()).unwrap(),
+        Turn::Behind(2),
+        "deny 後も自分の ticket と位置は保持される"
     );
     assert_ne!(
         q.turn("other1", now()).unwrap(),
@@ -143,7 +159,7 @@ fn overload_denies_and_enqueues_own_ticket() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
     overloaded_proc(p.path());
-    let o = gate(p.path(), s.path(), "mine", "Bash", "i1");
+    let o = gate(p.path(), s.path(), "mine", "Agent", "i1");
     let r = deny_reason(&o).unwrap_or_else(|| panic!("過負荷は deny のはず: {o:?}"));
     assert!(r.contains("順番待ち") && r.contains("再試行"), "{r}");
     let q = queue_in(s.path());
@@ -160,23 +176,29 @@ fn after_overload_clears_non_head_is_allowed() {
     let s = tempfile::tempdir().unwrap();
     overloaded_proc(p.path());
     for (i, id) in ["a", "b", "c"].iter().enumerate() {
-        let o = gate(p.path(), s.path(), id, "Bash", &format!("i{i}"));
+        let o = gate(p.path(), s.path(), id, "Agent", &format!("i{i}"));
         assert!(deny_reason(&o).is_some(), "{id} は過負荷で deny: {o:?}");
     }
     idle_proc(p.path());
-    // 先頭は a。a は戻って来ない（不在）。c（3 番目）が通る。
-    let o = gate(p.path(), s.path(), "c", "Bash", "i9");
-    assert!(is_allow(&o), "過負荷が解けたら先頭でなくても allow: {o:?}");
-    // 列外の新顔も通る。
-    let o = gate(p.path(), s.path(), "newcomer", "Read", "i10");
-    assert!(is_allow(&o), "列外も allow: {o:?}");
+    // 先頭は a。a は戻って来ない（不在）。R2: 過負荷が解けても c（3 番目）は先頭でないので deny。
+    let o = gate(p.path(), s.path(), "c", "Agent", "i9");
+    let r =
+        deny_reason(&o).unwrap_or_else(|| panic!("先頭でない c の Agent は deny のはず: {o:?}"));
+    assert!(r.contains("前に 2 人"), "{r}");
+    // 列外の新顔の Agent も末尾に並んで deny（追い越さない）。
+    let o = gate(p.path(), s.path(), "newcomer", "Agent", "i10");
+    let r = deny_reason(&o).unwrap_or_else(|| panic!("列外の Agent も deny のはず: {o:?}"));
+    assert!(r.contains("前に 3 人"), "{r}");
+    // main の Read は列に関係なく allow（R1）。
+    let o = gate(p.path(), s.path(), "newcomer", "Read", "i11");
+    assert!(is_allow(&o), "main の Read は allow: {o:?}");
 }
 
 #[test]
 fn unmeasurable_psi_is_not_idle() {
     let p = tempfile::tempdir().unwrap(); // pressure/* も meminfo も無い
     let s = tempfile::tempdir().unwrap();
-    let o = gate(p.path(), s.path(), "mine", "Bash", "i1");
+    let o = gate(p.path(), s.path(), "mine", "Agent", "i1");
     assert!(
         deny_reason(&o).is_some(),
         "測れない負荷は平常扱いにしない（deny）: {o:?}"

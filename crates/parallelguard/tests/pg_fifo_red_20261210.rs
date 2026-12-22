@@ -274,12 +274,17 @@ fn overloaded_proc(p: &Path) {
     fake_proc(p, 70.0, 8 * 1024 * 1024);
 }
 
+// 裁定 2026-12-22（pg-subagent-only R1/R2）で期待値を改めた:
+//  R1「過負荷で止めるのは Agent / Task の起動と subagent 内のツールだけ」: main の Bash / Read は
+//     列に並ばず常に allow になったので、列を観測するこのテストの呼び出しは Agent に改めた（旧: Bash / Read）。
+//  R2「先頭から順に通す」: 平常負荷でも列が空でなければ、先頭でない session の Agent は
+//     「前に N 人」で deny する（旧: 負荷 OK なら先頭でなくても allow）。
 #[test]
 fn overload_deny_mentions_queue_and_retry() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
     overloaded_proc(p.path());
-    let o = gate(p.path(), s.path(), "s1", "Bash", "i1");
+    let o = gate(p.path(), s.path(), "s1", "Agent", "i1");
     assert_queue_deny(&o, "overload");
 }
 
@@ -288,21 +293,23 @@ fn fifo_order_is_observed_across_sessions() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
     overloaded_proc(p.path());
-    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Bash", "i1"), "s1 過負荷");
+    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Agent", "i1"), "s1 過負荷");
     idle_proc(p.path());
-    // 負荷 OK に戻れば、s2 は列の順位に関係なく即 allow（列は過負荷の間の順序にだけ使う）。
+    // 負荷 OK に戻っても、列に s1 がいる間は s2 は s1 の後ろ（R2: 追い越さない）。
+    let o = gate(p.path(), s.path(), "s2", "Agent", "i2");
+    assert_queue_deny(&o, "負荷 OK でも先頭でなければ deny");
     assert!(
-        is_allow(&gate(p.path(), s.path(), "s2", "Read", "i2")),
-        "負荷 OK なら先頭でなくても allow"
+        deny_reason(&o).is_some_and(|r| r.contains("前に 1 人")),
+        "s1 の後ろ（前に 1 人）: {o:?}"
     );
     // s1 は先頭 -> 通る（ticket を消す）。
-    let o = gate(p.path(), s.path(), "s1", "Bash", "i3");
+    let o = gate(p.path(), s.path(), "s1", "Agent", "i3");
     assert!(is_allow(&o), "s1 先頭は allow: {o:?}");
     // 次は s2。
-    let o = gate(p.path(), s.path(), "s2", "Read", "i4");
+    let o = gate(p.path(), s.path(), "s2", "Agent", "i4");
     assert!(is_allow(&o), "s2 が繰り上がって allow: {o:?}");
     // 列は空に戻り、新顔 s3 も即 allow。
-    let o = gate(p.path(), s.path(), "s3", "Bash", "i5");
+    let o = gate(p.path(), s.path(), "s3", "Agent", "i5");
     assert!(is_allow(&o), "列が空に戻ったら即 allow: {o:?}");
 }
 
@@ -311,13 +318,18 @@ fn fifo_order_when_both_denied_under_overload() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
     overloaded_proc(p.path());
-    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Bash", "i1"), "s1");
-    assert_queue_deny(&gate(p.path(), s.path(), "s2", "Bash", "i2"), "s2");
+    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Agent", "i1"), "s1");
+    assert_queue_deny(&gate(p.path(), s.path(), "s2", "Agent", "i2"), "s2");
     idle_proc(p.path());
-    // 負荷 OK に戻れば、s2 が先に再試行しても先頭でなくて allow。
-    assert!(is_allow(&gate(p.path(), s.path(), "s2", "Bash", "i3")));
-    assert!(is_allow(&gate(p.path(), s.path(), "s1", "Bash", "i4")));
-    assert!(is_allow(&gate(p.path(), s.path(), "s2", "Bash", "i5")));
+    // 負荷 OK に戻っても、s2 が先に再試行したら先頭でないので deny（R2）。先頭の s1 から順に通る。
+    let o = gate(p.path(), s.path(), "s2", "Agent", "i3");
+    assert_queue_deny(&o, "s2 は先頭でない");
+    assert!(
+        deny_reason(&o).is_some_and(|r| r.contains("前に 1 人")),
+        "s2 は s1 の後ろ（前に 1 人）: {o:?}"
+    );
+    assert!(is_allow(&gate(p.path(), s.path(), "s1", "Agent", "i4")));
+    assert!(is_allow(&gate(p.path(), s.path(), "s2", "Agent", "i5")));
 }
 
 #[test]
@@ -339,13 +351,13 @@ fn corrupt_queue_file_denies() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
     overloaded_proc(p.path());
-    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Bash", "i1"), "並ぶ");
+    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Agent", "i1"), "並ぶ");
     corrupt_all_files(s.path());
     idle_proc(p.path());
     // 負荷 OK でも、列を判定できないので deny（空列＝通過とは読まない）。
-    let o = gate(p.path(), s.path(), "s1", "Bash", "i2");
+    let o = gate(p.path(), s.path(), "s1", "Agent", "i2");
     assert!(deny_reason(&o).is_some(), "壊れた列は deny: {o:?}");
-    let o = gate(p.path(), s.path(), "s9", "Read", "i3");
+    let o = gate(p.path(), s.path(), "s9", "Agent", "i3");
     assert!(deny_reason(&o).is_some(), "他セッションも deny: {o:?}");
 }
 
@@ -354,10 +366,10 @@ fn empty_session_id_denies() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
     idle_proc(p.path());
-    let o = gate(p.path(), s.path(), "", "Bash", "i1");
+    let o = gate(p.path(), s.path(), "", "Agent", "i1");
     assert!(deny_reason(&o).is_some(), "session_id 空 (idle): {o:?}");
     overloaded_proc(p.path());
-    let o = gate(p.path(), s.path(), "", "Bash", "i2");
+    let o = gate(p.path(), s.path(), "", "Agent", "i2");
     assert!(deny_reason(&o).is_some(), "session_id 空 (過負荷): {o:?}");
 }
 
@@ -366,7 +378,7 @@ fn queue_file_lives_under_state_dir() {
     let p = tempfile::tempdir().unwrap();
     let s = tempfile::tempdir().unwrap();
     overloaded_proc(p.path());
-    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Bash", "i1"), "s1");
+    assert_queue_deny(&gate(p.path(), s.path(), "s1", "Agent", "i1"), "s1");
     // 全セッション共通: state dir 配下に何かが書かれている（セッション別ディレクトリは作らない）。
     let n = std::fs::read_dir(s.path()).unwrap().count();
     assert!(n > 0, "state dir 配下に列の状態が無い");

@@ -1,7 +1,7 @@
 //! pg-load RED (B): 負荷による PreToolUse deny（追加裁定 2026-12-10）。
 //!
 //! # 設計判断（実装者への契約）
-//! - 対象は **全ツール**（subagent・main の区別なし。Bash / Task / Agent / Read / Edit ... すべて）。
+//! - ライブラリ関数 `gate_decision` はツール名を区別しない（適用対象の振り分けは main.rs の decide。裁定 2026-12-22 で main の Agent / Task 以外は呼ばれない）。
 //!   除外リストは設けない（除外は自己許可の抜け穴になるため）。deny されても会話は続き、
 //!   モデルは待って再試行できる。
 //! - 過負荷 = PSI(cpu/memory/io some avg10) のどれかが `psi_deny_at` 以上、または

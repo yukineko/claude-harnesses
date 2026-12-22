@@ -117,6 +117,16 @@ fn assert_overload_denies(p: &Path, label: &str) {
         let t0 = Instant::now();
         let o = gate(p, s.path(), "8", "s1", t, &format!("id{i}"));
         let el = t0.elapsed();
+        // 裁定 2026-12-22（pg-subagent-only R1）: 過負荷で止めるのは main の Agent / Task と subagent 内の
+        // ツールだけ。この payload は main（agent_id なし）なので、Agent / Task 以外は deny ではなく allow
+        // （旧期待値: 全ツール deny）。
+        if !matches!(*t, "Agent" | "Task") {
+            assert!(
+                is_allow(&o),
+                "{label}/{t}: main の Agent/Task 以外は負荷で止めない: {o:?}"
+            );
+            continue;
+        }
         let r = deny_reason(&o).unwrap_or_else(|| panic!("{label}/{t}: deny でない: {o:?}"));
         assert!(r.contains("再試行"), "{label}/{t}: reason={r}");
         assert!(

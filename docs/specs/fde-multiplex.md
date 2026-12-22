@@ -1,6 +1,6 @@
 # fde-multiplex — fde の多重化（複数の課題を同時に進め、Ask で全体を止めない）
 
-- 状態: 設計（コードなし）。2026-12-22 ユーザー目標への応答。順序は「fdeの多重化、やりたいことリスト、MCPでの外部連携」の 1 番目
+- 状態: 実装済み・push 済み（backlog 0.3.198〜0.3.203、fde 0.1.331〜0.1.337。詳細と残課題は §11）。設計は 2026-12-22 ユーザー目標への応答。順序は「fdeの多重化、やりたいことリスト、MCPでの外部連携」の 1 番目
   （wants list は実装済み: `docs/specs/wants-list.md` §9）。
 - 範囲外: MCP リモート連携（`docs/goals/remote-coordination-20261222.md`）。ここは **1 台のマシン内**の多重化だけ。
 - この文書の「事実」は下の引用で観測したものだけ。観測していない部分は §6 に「未測定」と書く。
@@ -191,7 +191,9 @@ plain `next` が open ask の task を数えない・ask store 読めず→非 0
 一覧つき Allow・ask store Unknown→Block、`[mux-ask <id> <fp>]` 回答 hook）。
 
 残課題（レビューで CONFIRMED / UNVERIFIED、後回し。CLAUDE.md §0）:
-- load_cap（parallelguard）未接続。上限は `driver_slots` のみ（cd72 F7）。
+- ~~load_cap（parallelguard）未接続。上限は `driver_slots` のみ（cd72 F7）。~~ 解消: backlog 0.3.203（cb5d81e52）で
+  driver 登録を `min(driver_slots, parallelguard の admission limit)`（下限 1、負荷が判定できなければ 1）に制限した
+  （`crates/backlog/src/driver/slots.rs`、`tests/mux_load_cap.rs`。2026-12-22 に c7f397859 で 5/5 passed を確認）。
 - テストの抜け: `--id` 拒否の文言、ask park の rollback、slot の自セッション除外（cd72 F5）。
 - 回答 hook は表示された質問文と保存された質問の一致を見ない（marker の fp のみ）。人間のクリックが要るが、別の質問に marker を付けて見せれば記録されうる（b676 F4、UNVERIFIED）。
 - ask store が読めないとき、fde の pending probe は Undetermined（既存の unchecked allow）に落ちる（682f F4、既存挙動）。

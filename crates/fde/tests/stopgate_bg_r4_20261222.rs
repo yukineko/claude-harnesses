@@ -46,7 +46,12 @@ const BRANCH: &str = "session-fde-test"; // `session-<id8>` of TEST_SESSION_ID (
 fn git(dir: &Path, args: &[&str]) {
     let st = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
         .args(args)
         .current_dir(dir)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -99,7 +104,14 @@ fn separate_owned_worktree(f: &Fixture) -> PathBuf {
     let wt = parent.join(BRANCH);
     git(
         &f.project,
-        &["worktree", "add", "-b", BRANCH, wt.to_str().unwrap(), "HEAD"],
+        &[
+            "worktree",
+            "add",
+            "-b",
+            BRANCH,
+            wt.to_str().unwrap(),
+            "HEAD",
+        ],
     );
     fs::write(wt.join("work.txt"), "work\n").unwrap();
     git(&wt, &["add", "work.txt"]);
@@ -179,7 +191,9 @@ fn ledger_lines(state: &Path) -> Vec<Value> {
         .unwrap_or_default()
         .lines()
         .filter(|l| !l.trim().is_empty())
-        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("ledger line not JSON ({e}): {l}")))
+        .map(|l| {
+            serde_json::from_str(l).unwrap_or_else(|e| panic!("ledger line not JSON ({e}): {l}"))
+        })
         .collect()
 }
 
@@ -315,12 +329,7 @@ fn r4_a5_union_of_target_root_and_owned_worktree_distinct_paths() {
         wt.to_str().unwrap().to_owned(),
     ];
     want.sort();
-    assert_eq!(
-        got,
-        want,
-        "A5: one row per root in the union\n{}",
-        o.dbg()
-    );
+    assert_eq!(got, want, "A5: one row per root in the union\n{}", o.dbg());
 }
 
 #[test]

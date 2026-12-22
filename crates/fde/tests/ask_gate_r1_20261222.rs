@@ -84,7 +84,12 @@ fn ask_payload(cwd: &Path, question: &str, labels: &[&str]) -> String {
 
 /// allow = exit 0 かつ deny 出力なし。
 fn assert_allow(out: &Output, why: &str) {
-    assert_eq!(code(out), Some(0), "{why}: exit 0 で応答する: {}", show(out));
+    assert_eq!(
+        code(out),
+        Some(0),
+        "{why}: exit 0 で応答する: {}",
+        show(out)
+    );
     assert_ne!(
         decision(out).as_deref(),
         Some("deny"),
@@ -127,7 +132,9 @@ fn hooks_json_has_askuserquestion_pretooluse_entry_for_ask_gate() {
     let ask = entries
         .iter()
         .find(|e| e["matcher"].as_str() == Some("AskUserQuestion"))
-        .unwrap_or_else(|| panic!("matcher `AskUserQuestion` の PreToolUse entry が無い: {entries:?}"));
+        .unwrap_or_else(|| {
+            panic!("matcher `AskUserQuestion` の PreToolUse entry が無い: {entries:?}")
+        });
     let cmds = commands_of(ask);
     assert!(
         cmds.iter().any(|c| c.ends_with("/bin/fde ask-gate")),
@@ -149,7 +156,10 @@ fn existing_fde_gate_entry_is_unchanged() {
     assert!(cmds[0].ends_with("/bin/fde gate"), "{cmds:?}");
     // 既存 matcher に AskUserQuestion を足していない（足すと全 Ask が gate で deny される）。
     assert!(
-        !gate["matcher"].as_str().unwrap().contains("AskUserQuestion"),
+        !gate["matcher"]
+            .as_str()
+            .unwrap()
+            .contains("AskUserQuestion"),
         "fde gate の matcher に AskUserQuestion を混ぜない"
     );
 }
@@ -201,11 +211,7 @@ fn ask_gate_exempts_human_path_markers_even_with_recommended_label() {
     // 人間経路 marker があれば R2 の対象外で allow。
     let cwd = TempPlace::new("fde-askgate-cwd-");
     let state = TempPlace::new("fde-askgate-state-");
-    for marker in [
-        "[fde-ratify k fp R1]",
-        "[fde-forget k]",
-        "[fde-handover k]",
-    ] {
+    for marker in ["[fde-ratify k fp R1]", "[fde-forget k]", "[fde-handover k]"] {
         let p = ask_payload(
             &cwd.path,
             &format!("確認 {marker}"),
@@ -229,7 +235,12 @@ fn control_ask_gate_is_not_a_noop_it_denies_undeclared_recommended() {
         &["案A (Recommended)", "案B"],
     );
     let out = ask_gate(&cwd.path, &state.path, p.as_bytes());
-    assert_eq!(code(&out), Some(0), "hook は exit 0 で deny を JSON で返す: {}", show(&out));
+    assert_eq!(
+        code(&out),
+        Some(0),
+        "hook は exit 0 で deny を JSON で返す: {}",
+        show(&out)
+    );
     assert_eq!(
         decision(&out).as_deref(),
         Some("deny"),

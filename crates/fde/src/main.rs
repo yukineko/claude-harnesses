@@ -113,6 +113,7 @@ mod platforms;
 mod postreview;
 mod push_delegate;
 mod ratify;
+mod remote_apply;
 mod run_driver;
 mod sandbox_cfg;
 mod sandbox_profiles;
@@ -254,6 +255,15 @@ enum Cmd {
     /// PostToolUse hook entry on AskUserQuestion: records a human Ask approval of a spec
     /// (question carrying `[fde-ratify <state_key> <sha256>]`, answer exactly `批准する`). Always exit 0.
     AskRecord,
+    /// Apply a signed remote answer to a ratification / push-grant / forget / handover Ask (remote-coordination R9; run by `backlog ask apply-signed`). Re-verifies via `backlog ask verify-signed`, takes the class from the stored ask record, writes what `ask-record` writes. Exit 0 applied (or a non-approve answer: nothing written), 1 refused (nothing written).
+    RemoteApply {
+        /// The stored ask's id.
+        #[arg(long)]
+        ask_id: String,
+        /// The signed answer file (`{"payload": ..., "signature": ...}`).
+        #[arg(long)]
+        answer_file: PathBuf,
+    },
     /// Stop hook entry: blocks the stop while a target owned by this session is not complete (same verdict as `fde report`). Reads the Stop payload on stdin; exit 0 with the decision JSON on stdout.
     StopGate,
     /// UserPromptSubmit hook entry: blocks /flow-family and /fde:loop prompts unless permission_mode is bypassPermissions (undeterminable blocks); injects the post-compact resume note once.
@@ -857,6 +867,23 @@ fn run(cmd: Cmd) -> i32 {
         },
         // `main` routes Gate to the guarded PreToolUse entry before calling
         // `run`; reaching here is a wiring error, answered restrictively.
+        Cmd::RemoteApply {
+            ask_id,
+            answer_file,
+        } => match target::state_dir() {
+            Determination::Known(state) => match remote_apply::apply(&ask_id, &answer_file, &state)
+            {
+                Ok(note) => {
+                    println!("{note}");
+                    0
+                }
+                Err(why) => {
+                    let _ = writeln!(std::io::stderr(), "fde remote-apply: refused: {why}");
+                    1
+                }
+            },
+            Determination::Undetermined(why) => undetermined(why.as_str()),
+        },
         Cmd::Gate => undetermined("gate must run through the PreToolUse guard"),
         Cmd::StopGate => undetermined("stop-gate must run through the Stop guard"),
         Cmd::PromptSubmit => undetermined("prompt-submit must run through its guard"),

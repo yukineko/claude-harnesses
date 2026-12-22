@@ -68,8 +68,7 @@ impl Env {
     /// Copy the host's installed interventions (launcher + build) into the temp plugin cache.
     fn install_interventions(&self) {
         let real_home = std::env::var_os("HOME").expect("HOME");
-        let src_root = Path::new(&real_home)
-            .join(".claude/plugins/cache/yukineko/interventions");
+        let src_root = Path::new(&real_home).join(".claude/plugins/cache/yukineko/interventions");
         let mut vers: Vec<PathBuf> = fs::read_dir(&src_root)
             .unwrap_or_else(|e| {
                 panic!(
@@ -153,7 +152,12 @@ fn r4_decide_records_exactly_one_d_record_with_all_fields() {
         .flat_map(|(_, s)| s.lines())
         .filter(|l| !l.trim().is_empty())
         .collect();
-    assert_eq!(lines.len(), 1, "exactly one record: {files:?}\n{}", show(&o));
+    assert_eq!(
+        lines.len(),
+        1,
+        "exactly one record: {files:?}\n{}",
+        show(&o)
+    );
     let rec = lines[0];
     for needle in [Q, C, ALT1, ALT2, WHY] {
         assert!(rec.contains(needle), "record lacks {needle}: {rec}");
@@ -210,8 +214,5 @@ fn r4_decide_exits_2_when_interventions_binary_cannot_be_resolved() {
         "stderr says the interventions recorder is what is needed: {}",
         show(&o)
     );
-    assert!(
-        all_text_files(&e.iv_dir).is_empty(),
-        "nothing was recorded"
-    );
+    assert!(all_text_files(&e.iv_dir).is_empty(), "nothing was recorded");
 }

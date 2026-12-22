@@ -40,7 +40,12 @@ const BRANCH: &str = "session-a1b2c3d4";
 fn git(dir: &Path, args: &[&str]) {
     let st = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
         .args(args)
         .current_dir(dir)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -78,7 +83,14 @@ fn owned_unmerged() -> (Fixture, PathBuf) {
     let wt = parent.join(BRANCH);
     git(
         &f.project,
-        &["worktree", "add", "-b", BRANCH, wt.to_str().unwrap(), "HEAD"],
+        &[
+            "worktree",
+            "add",
+            "-b",
+            BRANCH,
+            wt.to_str().unwrap(),
+            "HEAD",
+        ],
     );
     fs::write(wt.join("work.txt"), "work\n").unwrap();
     git(&wt, &["add", "work.txt"]);

@@ -141,7 +141,7 @@ pub(crate) fn is_hex64(s: &str) -> bool {
 
 /// Every `(state_key, fingerprint, item)` marker in `question`. The old
 /// item-less form `[fde-ratify <key> <fp>]` is not a marker any more.
-fn markers(question: &str) -> Vec<Marker> {
+pub(crate) fn markers(question: &str) -> Vec<Marker> {
     let mut out = Vec::new();
     let mut rest = question;
     while let Some(i) = rest.find(MARKER_PREFIX) {
@@ -208,19 +208,22 @@ pub(crate) fn push_grant_markers(question: &str) -> Vec<PushGrant> {
 }
 
 /// Write the grant file of one marker under `<home>/.fde/push-grants/`.
-fn write_push_grant(
+/// `Ok(note)` when the file was written, `Err(note)` when nothing was.
+pub(crate) fn write_push_grant(
     grant: &PushGrant,
     session: &str,
     home: Option<&Path>,
     now: Option<u64>,
-) -> String {
+) -> Result<String, String> {
     use sha2::{Digest, Sha256};
     let (url, rref, sha) = grant;
     let Some(now) = now else {
-        return "fde ask-record: no push grant written: the clock is unreadable".into();
+        return Err("fde ask-record: no push grant written: the clock is unreadable".into());
     };
     let Some(home) = home else {
-        return "fde ask-record: no push grant written: the account home is undeterminable".into();
+        return Err(
+            "fde ask-record: no push grant written: the account home is undeterminable".into(),
+        );
     };
     let digest: String = Sha256::digest(rref.as_bytes())
         .iter()
@@ -239,18 +242,18 @@ fn write_push_grant(
         session_id: session,
     };
     match state::write_json_atomic(&path, &file) {
-        Determination::Known(()) => {
-            format!("fde ask-record: recorded a push grant for {rref} at {sha}")
-        }
-        Determination::Undetermined(why) => format!(
+        Determination::Known(()) => Ok(format!(
+            "fde ask-record: recorded a push grant for {rref} at {sha}"
+        )),
+        Determination::Undetermined(why) => Err(format!(
             "fde ask-record: no push grant written for {rref}: {}",
             why.as_str()
-        ),
+        )),
     }
 }
 
 /// Every `state_key` in a `[fde-forget <state_key>]` marker of `question`.
-fn forget_markers(question: &str) -> Vec<String> {
+pub(crate) fn forget_markers(question: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = question;
     while let Some(i) = rest.find(FORGET_MARKER_PREFIX) {
@@ -608,33 +611,47 @@ fn record_with(
         notes.extend(record_mux_asks(payload, home));
     }
     for grant in &grants {
-        notes.push(write_push_grant(grant, &session, home, now));
+        notes.push(write_push_grant(grant, &session, home, now).unwrap_or_else(|e| e));
     }
     for key in forgets {
-        notes.push(record_forget(state_dir, &key, &session));
+        notes.push(record_forget(state_dir, &key, &session).unwrap_or_else(|e| e));
     }
     for (key, fp, item) in found {
-        if !crate::ratify::is_registered_key(state_dir, &key) {
-            notes.push(format!(
+        notes.push(record_item(state_dir, &key, fp, item, &session).unwrap_or_else(|e| e));
+    }
+    notes
+}
+
+/// Record the approval of one spec item (`[fde-ratify <key> <fp> <item>]`
+/// answered `批准する`): the one writer of `ask-approval.json`, shared by the
+/// interactive hook and `fde remote-apply`. `Ok(note)` when written,
+/// `Err(note)` when nothing was.
+pub(crate) fn record_item(
+    state_dir: &Path,
+    key: &str,
+    fp: String,
+    item: String,
+    session: &str,
+) -> Result<String, String> {
+    {
+        if !crate::ratify::is_registered_key(state_dir, key) {
+            return Err(format!(
                 "fde ask-record: nothing recorded for {key}: no registered target has this state key"
             ));
-            continue;
         }
         let Some(at) = now_secs() else {
-            notes.push("fde ask-record: nothing recorded: the clock is unreadable".into());
-            continue;
+            return Err("fde ask-record: nothing recorded: the clock is unreadable".into());
         };
         // Keep an earlier approval only when it is for the same spec bytes
         // and was given under the current registration; anything else
         // (another fingerprint, an approval from before `fde begin`, an
         // unreadable registration or approval) starts afresh.
-        let Some(registration) = crate::ratify::registration_fingerprint(state_dir, &key) else {
-            notes.push(format!(
+        let Some(registration) = crate::ratify::registration_fingerprint(state_dir, key) else {
+            return Err(format!(
                 "fde ask-record: nothing recorded for {key}: its registration is unreadable"
             ));
-            continue;
         };
-        let mut a = match read(state_dir, &key) {
+        let mut a = match read(state_dir, key) {
             Determination::Known(Some(old))
                 if old.fingerprint == fp && old.registration == registration =>
             {
@@ -643,7 +660,7 @@ fn record_with(
             _ => AskApproval {
                 schema: SCHEMA,
                 fingerprint: fp,
-                session_id: session.clone(),
+                session_id: session.to_string(),
                 recorded_at: at,
                 items: Vec::new(),
                 registration,
@@ -653,35 +670,34 @@ fn record_with(
             a.items.push(item.clone());
             a.items.sort();
         }
-        let path = state::target_dir(state_dir, &key).join(ASK_APPROVAL_FILE);
+        let path = state::target_dir(state_dir, key).join(ASK_APPROVAL_FILE);
         match state::write_json_atomic(&path, &a) {
-            Determination::Known(()) => notes.push(format!(
+            Determination::Known(()) => Ok(format!(
                 "fde ask-record: recorded the Ask approval of {item} for {key}"
             )),
-            Determination::Undetermined(why) => notes.push(format!(
+            Determination::Undetermined(why) => Err(format!(
                 "fde ask-record: nothing recorded for {key} {item}: {}",
                 why.as_str()
             )),
         }
     }
-    notes
 }
 
 /// Record the removal approval of `key` (registered keys only), bound to the
 /// current registration. Returns the note to print.
-fn record_forget(state_dir: &Path, key: &str, session: &str) -> String {
+pub(crate) fn record_forget(state_dir: &Path, key: &str, session: &str) -> Result<String, String> {
     if !crate::ratify::is_registered_key(state_dir, key) {
-        return format!(
+        return Err(format!(
             "fde ask-record: nothing recorded for {key}: no registered target has this state key"
-        );
+        ));
     }
     let Some(at) = now_secs() else {
-        return "fde ask-record: nothing recorded: the clock is unreadable".into();
+        return Err("fde ask-record: nothing recorded: the clock is unreadable".into());
     };
     let Some(registration) = crate::ratify::registration_fingerprint(state_dir, key) else {
-        return format!(
+        return Err(format!(
             "fde ask-record: nothing recorded for {key}: its registration is unreadable"
-        );
+        ));
     };
     let a = ForgetApproval {
         schema: SCHEMA,
@@ -691,15 +707,13 @@ fn record_forget(state_dir: &Path, key: &str, session: &str) -> String {
     };
     let path = state::target_dir(state_dir, key).join(FORGET_APPROVAL_FILE);
     match state::write_json_atomic(&path, &a) {
-        Determination::Known(()) => {
-            format!("fde ask-record: recorded the Ask approval of removing {key}")
-        }
-        Determination::Undetermined(why) => {
-            format!(
-                "fde ask-record: nothing recorded for {key}: {}",
-                why.as_str()
-            )
-        }
+        Determination::Known(()) => Ok(format!(
+            "fde ask-record: recorded the Ask approval of removing {key}"
+        )),
+        Determination::Undetermined(why) => Err(format!(
+            "fde ask-record: nothing recorded for {key}: {}",
+            why.as_str()
+        )),
     }
 }
 

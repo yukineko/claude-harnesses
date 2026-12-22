@@ -600,6 +600,22 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
                 }
             }
         }
+        // `env -S 'line'`: env splits the operand and runs it, so the line is judged like
+        // `sh -c 'line'`; what cannot be determined is refused the same way (item 99).
+        if depth < 3 {
+            let words: Vec<Option<&str>> = c.argv.iter().map(lit).collect();
+            match super::executors::env_split_read(&words) {
+                super::executors::EnvSplitRead::NotSplit => {}
+                super::executors::EnvSplitRead::Undetermined => {
+                    return refuse("実行内容が決まらない");
+                }
+                super::executors::EnvSplitRead::Line(line) => {
+                    if let Some(r) = complex_form_at(&line, depth + 1, fns) {
+                        return Some(r);
+                    }
+                }
+            }
+        }
         match judge_command(t, c, fns) {
             Some(true) => return refuse("実行内容が決まらない"),
             Some(false) => complex = true,

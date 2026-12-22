@@ -52,7 +52,8 @@ pub fn run() {
             harness_core::usage_log::Outcome::Deny,
             None,
         );
-        println!("{}", deny_json(&reason));
+        let hint = harness_core::gate::issue_hint();
+        println!("{}", deny_json(&format!("{reason}\n{hint}")));
     }
 }
 

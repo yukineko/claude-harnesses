@@ -121,6 +121,7 @@ mod skew;
 mod smoke;
 mod stall;
 mod state;
+mod stop_deny;
 mod stop_gate;
 mod stop_intent;
 mod target;
@@ -539,10 +540,12 @@ fn run_gate() {
         Verdict::Violation(why) => {
             // The exit code carries the block; a failed stdout write does not
             // change it.
+            let why = hint_gate::hinted("deny", why.to_string());
             let _ = writeln!(std::io::stderr(), "fde gate: denied: {why}");
             std::process::exit(EXIT_UNDETERMINED);
         }
         Verdict::Undetermined(why) => {
+            let why = hint_gate::hinted("deny", why.to_string());
             let _ = writeln!(
                 std::io::stderr(),
                 "fde gate: undetermined, so denied: {why}"

@@ -416,6 +416,7 @@ mod tests {
             issue_body_synced_rev: None,
             rev: 0,
             repro: None,
+            untestable: None,
             closure: None,
         }
     }

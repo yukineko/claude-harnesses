@@ -168,6 +168,8 @@ fn apply(path: &Path, id: &str, fields: Fields<'_>, repro: Option<Repro>) -> Res
         }
         if let Some(r) = repro {
             task.repro = Some(r);
+            // A test now exists, so the row is no longer untestable.
+            task.untestable = None;
         }
         touch(task, now_unix());
         save(path, &tasks)

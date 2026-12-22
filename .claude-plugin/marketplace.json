@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1897",
+      "version": "0.2.1901",
       "category": "security",
       "keywords": [
         "hooks",
@@ -82,7 +82,7 @@
     {
       "name": "backlog",
       "description": "Cross-project task queue for Claude Code with cycle-type tags, a SessionStart hook that injects pending work, and subcommands to add, list, claim and finish tasks.",
-      "version": "0.3.225",
+      "version": "0.3.227",
       "category": "workflow",
       "keywords": [
         "backlog",
@@ -577,7 +577,7 @@
     {
       "name": "session-master",
       "description": "Session group orchestration for Claude Code: one master per git common dir, a master-only serial queue, and a fail-closed PreToolUse gate that keeps push / rollout / main merge and cross-session relays on the master.",
-      "version": "0.1.50",
+      "version": "0.1.52",
       "category": "orchestration",
       "keywords": [
         "hooks",
@@ -905,7 +905,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.343",
+      "version": "0.1.347",
       "category": "quality",
       "keywords": [
         "hooks",

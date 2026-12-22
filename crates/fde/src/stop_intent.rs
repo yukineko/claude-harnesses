@@ -141,7 +141,7 @@ fn is_exact_stop_answer(s: &str) -> bool {
 /// `tool_result.content` is either a bare string or an array of
 /// `{type: "text", text: "..."}` blocks — same shape `delegation_audit`
 /// handles.
-fn tool_result_text(block: &Value) -> String {
+pub(crate) fn tool_result_text(block: &Value) -> String {
     match block.get("content") {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Array(items)) => items
@@ -185,6 +185,37 @@ fn origin_is_human_or_absent(obj: &Value) -> bool {
     }
 }
 
+/// A `type: "user"` line a human typed, as far as its envelope says.
+fn is_typed_line(obj: &Value) -> bool {
+    obj.get("type").and_then(Value::as_str) == Some("user")
+        && origin_is_human_or_absent(obj)
+        && match obj.get("promptSource") {
+            None => true,
+            Some(v) => matches!(v.as_str(), Some("typed") | Some("queued")),
+        }
+}
+
+/// Whether this transcript line is a human prompt: the same allowlist
+/// [`user_requested_stop`] reads user text through.
+pub(crate) fn is_human_prompt(obj: &Value) -> bool {
+    let flag = |k: &str| obj.get(k).and_then(Value::as_bool) == Some(true);
+    if flag("isMeta") || flag("isCompactSummary") || !is_typed_line(obj) {
+        return false;
+    }
+    if obj.pointer("/message/role").and_then(Value::as_str) != Some("user") {
+        return false;
+    }
+    let typed = |t: &str| !t.trim().is_empty() && !is_injected_markup(t);
+    match obj.pointer("/message/content") {
+        Some(Value::String(s)) => typed(s),
+        Some(Value::Array(blocks)) => blocks.iter().any(|b| {
+            b.get("type").and_then(Value::as_str) == Some("text")
+                && b.get("text").and_then(Value::as_str).is_some_and(typed)
+        }),
+        _ => false,
+    }
+}
+
 /// The single most-recent user-authored signal in the transcript: either a
 /// freely-typed chat message or the answer to an `AskUserQuestion`, whichever
 /// occurred later. Streams the file line-by-line (one JSON value per line);
@@ -216,12 +247,7 @@ fn last_user_signal(text: &str) -> Option<String> {
         // the human (see module doc). `tool_result` answers are exempt from
         // the origin/promptSource test because they are matched to a real
         // AskUserQuestion tool_use by id, but still need `type == "user"`.
-        let typed_text_ok = top_type == Some("user")
-            && origin_is_human_or_absent(&obj)
-            && match obj.get("promptSource") {
-                None => true,
-                Some(v) => matches!(v.as_str(), Some("typed") | Some("queued")),
-            };
+        let typed_text_ok = is_typed_line(&obj);
         let Some(role) = obj.pointer("/message/role").and_then(Value::as_str) else {
             continue;
         };

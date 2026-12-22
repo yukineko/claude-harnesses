@@ -369,6 +369,12 @@ pub struct Task {
     /// never reopens).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closure: Option<Closure>,
+    /// Why no repro test can be written (`add --untestable`, user ruling
+    /// p-6ceabdc7), stored verbatim. Such a row has no `repro`: `recheck` does
+    /// not cancel it, and `next` / `next --claim` still do not hand it out
+    /// (ruling 2026-10-15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untestable: Option<String>,
 }
 
 impl Task {
@@ -407,6 +413,16 @@ impl Task {
         self.repro
             .as_ref()
             .is_some_and(|r| r.outcome == REPRO_REPRODUCED)
+    }
+
+    /// True when the row has no repro and records a non-blank `untestable`
+    /// reason. A blank (hand-edited) reason does not count.
+    pub fn is_untestable(&self) -> bool {
+        self.repro.is_none()
+            && self
+                .untestable
+                .as_deref()
+                .is_some_and(|r| !r.trim().is_empty())
     }
 
     /// Returns true when the task is deferred past the given unix timestamp.
@@ -605,6 +621,7 @@ mod tests {
             issue_body_synced_rev: None,
             rev: 0,
             repro: None,
+            untestable: None,
             closure: None,
             touched_files: Vec::new(),
         }

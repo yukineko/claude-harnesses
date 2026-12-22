@@ -26,3 +26,9 @@ pub mod runner;
 pub mod state;
 
 pub use protection::Protection;
+
+/// The sentence a blocking PreToolUse gate appends to a deny / ask reason
+/// (docs/specs/gate-block-to-issue.md C1). Wording only: it carries no verdict.
+pub fn issue_hint() -> &'static str {
+    "対処できなければ `backlog add --untestable \"<理由>\"`（または再現テスト付き）で課題にして、次の処理へ進む。"
+}

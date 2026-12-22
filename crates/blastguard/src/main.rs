@@ -706,10 +706,14 @@ fn emit_line_annotated(
         )),
         other => other,
     };
-    let printed = match (&decision, annotation) {
-        (Decision::Deny(r), Some(a)) => Decision::Deny(format!("{r}{a}")),
-        (Decision::Ask(r), Some(a)) => Decision::Ask(format!("{r}{a}")),
-        _ => decision.clone(),
+    // Every blocking reason ends with the issue hint (gate-block-to-issue C1);
+    // the block record carries the same text as stdout.
+    let hint = harness_core::gate::issue_hint();
+    let tail = annotation.unwrap_or_default();
+    let printed = match &decision {
+        Decision::Deny(r) => Decision::Deny(format!("{r}{tail}\n{hint}")),
+        Decision::Ask(r) => Decision::Ask(format!("{r}{tail}\n{hint}")),
+        Decision::Allow => Decision::Allow,
     };
     let (decision_word, printed_reason, base_reason) = match (&printed, &decision) {
         (Decision::Deny(p), Decision::Deny(b)) => ("deny", p.as_str(), b.as_str()),
@@ -749,9 +753,14 @@ fn emit_line_annotated(
         Ok(Err(e)) => eprintln!("warning: blastguard usage record failed: {e}"),
         Err(_) => eprintln!("warning: blastguard usage record panicked; this record is LOST"),
     }
+    // The unrecorded note goes before the hint, which stays last.
+    let noted = |r: String, n: &str| match r.strip_suffix(hint) {
+        Some(body) => format!("{}{n}\n{hint}", body.trim_end_matches('\n')),
+        None => format!("{r}{n}"),
+    };
     let printed = match (printed, unrecorded) {
-        (Decision::Deny(r), Some(n)) => Decision::Deny(format!("{r}{n}")),
-        (Decision::Ask(r), Some(n)) => Decision::Ask(format!("{r}{n}")),
+        (Decision::Deny(r), Some(n)) => Decision::Deny(noted(r, &n)),
+        (Decision::Ask(r), Some(n)) => Decision::Ask(noted(r, &n)),
         (p, _) => p,
     };
     let Some(line) = hookio::decision_line(&printed) else {

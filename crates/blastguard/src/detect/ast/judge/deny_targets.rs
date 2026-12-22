@@ -636,8 +636,37 @@ pub(crate) fn verdict(script: &Script, scope: &SafeRoots) -> Decision {
     let mut undetermined = Vec::new();
     for c in &script.commands {
         targets.extend(write_targets(c, &mut undetermined));
+        for view in wrapped_views(c) {
+            targets.extend(write_targets(&view, &mut undetermined));
+        }
     }
     judge_targets(&targets, undetermined, scope)
+}
+
+/// The commands an exec-wrapper in front of `c` can run, one per command-word candidate of
+/// `words::wrapped_command_heads` (driven by `words::is_exec_wrapper`, the wrapper set every other
+/// layer shares), so `timeout 5 -- rm -rf ~/.ssh` meets the same table row `rm -rf ~/.ssh` does
+/// (review ee08 Q4). Ambiguity yields more views, never fewer; a view whose head is no B.1
+/// command answers `Row::None`. The views carry no redirects (the original command's are
+/// judged once). A non-literal word is a placeholder that names no command.
+fn wrapped_views(c: &SimpleCommand) -> Vec<SimpleCommand> {
+    let tokens: Vec<&str> = c
+        .argv
+        .iter()
+        .map(|w| match &w.value {
+            Value::Literal(t) => t.as_str(),
+            _ => "\u{1}",
+        })
+        .collect();
+    crate::detect::wrapped_command_heads(&tokens)
+        .into_iter()
+        .filter(|&i| i > 0 && i < c.argv.len())
+        .map(|i| SimpleCommand {
+            argv: c.argv[i..].to_vec(),
+            redirects: Vec::new(),
+            ..c.clone()
+        })
+        .collect()
 }
 
 /// The [`verdict`] of the legacy layer's redirect onto the literal-dir glob

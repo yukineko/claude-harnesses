@@ -550,3 +550,22 @@ updated_at = 1797932447
 weight = 0.0
 rev = 0
 untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
+
+[[task]]
+id = "df09d7e3"
+title = "blastguard: find /tmp -maxdepth 1 -name ... -exec rm -rf {} + の {} を cwd(main) 基準に解釈して deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-22、cwd が main checkout のまま find /tmp -maxdepth 1 ( -name 'backlog-ce-*' ... ) -exec rm -rf {} + を実行したら: blastguard: this command deletes or moves away /home/hiroyuki_nakayama/src/harness/{}, which stands for any top-level entry of the main checkout。find の起点が /tmp で -maxdepth 1 なので main には届かない。rm -rf /tmp/backlog-ce-* では通った。"
+created_at = 1797932483
+updated_at = 1797932483
+weight = 0.0
+rev = 0
+untestable = "find の起点パスで {} の置き場を決める仕様が policy に無く、期待値（-maxdepth と起点からの到達範囲の扱い）を決める必要がある"

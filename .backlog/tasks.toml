@@ -221,3 +221,32 @@ exit 101: lastguard v0.2.1730 (/Users/yuki/src/.harness-worktrees/session-efe845
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
      Running tests/glob_and_config_write_failopen_20261120.rs (target/debug/deps/glob_and_config_write_failopen_20261120-ed2fab895c163f29)
 error: test failed, to rerun pass `-p blastguard --test glob_and_config_write_failopen_20261120`"""
+
+[[task]]
+id = "4d910fb6"
+title = "fde: stage3_p4_stop_gate::stale_registration_allows が origin/main でも失敗する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-22 push 前の独立検証（943ed3508）で見つかった。検証 agent の報告では origin/main (84ddf2e32) でも同じく失敗する（既存の失敗で、autonomy-enforce-1 が原因ではない）。原因は未調査。"
+created_at = 1797918455
+updated_at = 1797918455
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p4_stop_gate stale_registration_allows"
+rev = "716e41d9e85e5ddf519934d169ea49220b4f60e9"
+observed_at = 1797918455
+detail = """
+exit 101: 同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 24s
+     Running tests/stage3_p4_stop_gate.rs (target/debug/deps/stage3_p4_stop_gate-6fd8b8e14ed3f3f6)
+error: test failed, to rerun pass `-p fde --test stage3_p4_stop_gate`"""

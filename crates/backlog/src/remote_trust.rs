@@ -165,10 +165,8 @@ fn run_in(dir: &Path, action: &RemoteAction) -> Result<()> {
 }
 
 pub(crate) fn remote_dir() -> Result<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
-        .map(|h| PathBuf::from(h).join(".harness").join("remote"))
-        .ok_or_else(|| anyhow!("HOME is unset, so the trust store cannot be located"))
+    // The account home, never `$HOME` (review db30 G1); one resolver in core.
+    harness_core::remote_sig::remote_dir()
 }
 
 /// Run `ssh-keygen`, optionally feeding `stdin`. Returns the full output; the

@@ -189,12 +189,34 @@ pub fn question_fp(question: &str, options: &[(&str, &str)]) -> String {
         .collect()
 }
 
-/// `$HOME/.harness/remote`, the local trust store. `HOME` unset = refusal.
+/// The ACCOUNT home (passwd database), never `$HOME`, which the model
+/// controls. Under the `test-grant-dir` feature only, a non-empty
+/// `FDE_TEST_GRANT_HOME` stands for it. `None` = undeterminable = refusal.
+pub fn account_home() -> Option<PathBuf> {
+    #[cfg(feature = "test-grant-dir")]
+    if let Some(h) = std::env::var_os("FDE_TEST_GRANT_HOME").filter(|h| !h.is_empty()) {
+        return Some(h.into());
+    }
+    crate::config::account_home()
+}
+
+/// `<account home>/.harness/remote`, the local trust store.
 pub fn remote_dir() -> Result<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
-        .map(|h| PathBuf::from(h).join(".harness").join("remote"))
-        .ok_or_else(|| anyhow!("HOME is unset, so trusted-keys cannot be located"))
+    account_home()
+        .map(|h| h.join(".harness").join("remote"))
+        .ok_or_else(|| {
+            anyhow!("the account home cannot be determined, so the trust store cannot be located")
+        })
+}
+
+/// `<account home>/.backlog/asks`, the machine-wide ask store that signed
+/// answers are applied against.
+pub fn asks_dir() -> Result<PathBuf> {
+    account_home()
+        .map(|h| h.join(".backlog").join("asks"))
+        .ok_or_else(|| {
+            anyhow!("the account home cannot be determined, so the ask store cannot be located")
+        })
 }
 
 /// Seconds since the epoch; an unreadable or out-of-range clock = refusal.

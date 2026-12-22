@@ -42,7 +42,7 @@ fn invokes_trust_change(command: &str) -> bool {
         .collect();
     let Some(first) = toks
         .iter()
-        .position(|t| t.rsplit('/').next() == Some("backlog"))
+        .position(|t| t.rsplit('/').next() == Some("backlog") || t.contains('$'))
     else {
         return false;
     };
@@ -60,24 +60,50 @@ pub(crate) fn bash_verdict(command: &str) -> Option<Verdict> {
     remote_apply_verdict(command)
 }
 
-/// The human-only files of `gate::state_dir_guard`: `<fde_home>/push-human.toml`
-/// (generic state-dir verdict) and the trust-store files under both
-/// `$HOME` (where `harness_core::remote_sig` reads them) and the account home.
-/// A trust path that cannot be resolved denies.
+/// The human-only areas of `gate::state_dir_guard`: `<fde_home>/push-human.toml`
+/// (generic state-dir verdict) and the trust store `<account home>/.harness/remote`
+/// AS A WHOLE, through the same `guard_area` machinery as `~/.fde` (removal,
+/// rename, symlink replacement, cp/rsync into it, cd-relative writes, globs,
+/// the `~/.harness` ancestor, Write/Edit on anything under it). `home` is the
+/// account home the gate already resolved, so an unset `$HOME` denies nothing
+/// unrelated; the area is the same one `harness_core::remote_sig` reads.
 pub(crate) fn human_only_files(checked: &Checked, fde_home: &Path, home: &Path) -> Option<Verdict> {
     if let Some(v) = guard_area(checked, &fde_home.join("push-human.toml")) {
         return Some(v);
     }
-    let by_home = match harness_core::remote_sig::remote_dir() {
-        Ok(d) => d,
-        Err(_) => return Some(Verdict::violation(HUMAN_ONLY)),
-    };
-    for dir in [by_home, home.join(".harness").join("remote")] {
-        for f in ["trusted-keys", "revoked-keys"] {
-            if guard_area(checked, &dir.join(f)).is_some() {
-                return Some(Verdict::violation(HUMAN_ONLY));
-            }
+    let area = home.join(".harness");
+    if let Checked::Bash { command, .. } = checked {
+        if glob_reaches(command, &area, home) {
+            return Some(Verdict::violation(HUMAN_ONLY));
         }
     }
-    None
+    guard_area(checked, &area).map(|_| Verdict::violation(HUMAN_ONLY))
+}
+
+/// A glob word whose literal prefix (after `~` / `$HOME` expansion to the
+/// account home) is inside `area` or a prefix of it: it may name something in
+/// the area even when it matches nothing today, so it is denied. Relative
+/// globs are judged by the cwd / `cd` checks of `guard_area`.
+fn glob_reaches(command: &str, area: &Path, home: &Path) -> bool {
+    let Some(area) = area.to_str() else {
+        return true;
+    };
+    let Some(home) = home.to_str() else {
+        return true;
+    };
+    command
+        .split(|c: char| c.is_whitespace() || "<>|;&()'\"`=".contains(c))
+        .filter(|t| t.contains(['*', '?', '[']))
+        .any(|t| {
+            let expanded = ["${HOME}", "$HOME", "~"]
+                .iter()
+                .find_map(|p| t.strip_prefix(p).map(|r| format!("{home}{r}")))
+                .unwrap_or_else(|| t.to_string());
+            if !expanded.starts_with('/') {
+                return false;
+            }
+            let end = expanded.find(['*', '?', '[']).unwrap_or(expanded.len());
+            let prefix = &expanded[..end];
+            area.starts_with(prefix) || prefix.starts_with(area)
+        })
 }

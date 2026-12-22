@@ -255,7 +255,7 @@ fn json_files(dir: &Path) -> Result<Vec<PathBuf>> {
 type OpenAsks = (Vec<(String, serde_json::Value)>, Vec<String>);
 
 fn collect_open_asks(machine: &str) -> Result<OpenAsks> {
-    let root = ask::machine_asks_dir();
+    let root = ask::machine_asks_dir()?;
     let mut out = Vec::new();
     let mut skipped = Vec::new();
     let rd = match std::fs::read_dir(&root) {

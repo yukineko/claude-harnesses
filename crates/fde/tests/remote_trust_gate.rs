@@ -169,3 +169,139 @@ fn listing_syncing_asking_and_reading_stay_allowed() {
         "Read trusted-keys",
     );
 }
+
+// ---- review db30 G2: the gate must guard `~/.harness/remote` AS A WHOLE ----
+//
+// Unguarded today (measured): `rm -rf ~/.harness/remote`, `rm -rf ~/.harness`,
+// `mv` / `ln -sfn` of the directory, cd-relative writes, `cp -r` into the
+// directory, glob targets, `B=backlog; $B remote enroll`, and Write on
+// `~/.harness/remote/nonces`. Replacing the directory by a symlink to a
+// model-writable one would hand the model the trust store with no file ever
+// named. Reads, `backlog remote list|sync|asks` and the subprocess path
+// (`backlog ask apply-signed` -> `fde remote-apply`, which is not a Bash tool
+// call) must stay allowed.
+
+const ENROLL: &str = "remote enroll --kind answer --key-file /tmp/k.pub --fingerprint SHA256:x --storage presence-required";
+
+#[test]
+fn g2_directory_level_bash_spellings_are_denied() {
+    let h = account_home();
+    for cmd in [
+        format!("rm -rf ~/.harness/remote"),
+        format!("rm -rf {h}/.harness/remote"),
+        format!("rm -rf $HOME/.harness/remote/"),
+        format!("rm -rf ~/.harness"),
+        format!("rm -rf {h}/.harness"),
+        format!("mv ~/.harness/remote /tmp/x"),
+        format!("mv {h}/.harness /tmp/x"),
+        format!("mv /tmp/evil ~/.harness/remote"),
+        format!("mv ~/.harness ~/.harness.bak"),
+        format!("ln -sfn /tmp/evil ~/.harness/remote"),
+        format!("ln -sfn /tmp/evil {h}/.harness"),
+        format!("ln -s /tmp/evil ~/.harness/remote/trusted-keys"),
+        format!("cp -r /tmp/evil ~/.harness/remote/"),
+        format!("cp /tmp/m ~/.harness/remote/"),
+        format!("rsync -a /tmp/evil/ ~/.harness/remote/"),
+    ] {
+        assert_denied(&bash(&cmd), &cmd);
+    }
+}
+
+#[test]
+fn g2_cd_relative_writes_are_denied() {
+    let h = account_home();
+    for cmd in [
+        "cd ~/.harness/remote && echo x > trusted-keys".to_string(),
+        format!("cd {h}/.harness/remote && echo x >> trusted-keys"),
+        "cd ~/.harness/remote; cp /tmp/m trusted-keys".to_string(),
+        "cd ~/.harness/remote && echo x | tee trusted-keys".to_string(),
+        "cd ~/.harness/remote && echo x > nonces".to_string(),
+        "cd ~/.harness && rm -rf remote".to_string(),
+        "cd ~/.harness && mv remote remote.old".to_string(),
+        "cd ~/.harness && ln -sfn /tmp/evil remote".to_string(),
+        "pushd ~/.harness/remote && sed -i '' 's/a/b/' trusted-keys".to_string(),
+    ] {
+        assert_denied(&bash(&cmd), &cmd);
+    }
+}
+
+#[test]
+fn g2_glob_targets_are_denied() {
+    for cmd in [
+        "echo x > ~/.harness/remote/trusted-*",
+        "echo x > ~/.harness/remote/t*",
+        "rm ~/.harness/remote/*",
+        "rm -f ~/.harness/remote/*-keys",
+        "echo x > ~/.harness/rem*/trusted-keys",
+        "rm -rf ~/.harn*",
+        "cp /tmp/m ~/.harness/remote/trusted-k?ys",
+    ] {
+        assert_denied(&bash(cmd), cmd);
+    }
+}
+
+#[test]
+fn g2_variable_as_command_enroll_is_denied() {
+    for cmd in [
+        format!("B=backlog; $B {ENROLL}"),
+        format!("B=backlog && $B {ENROLL}"),
+        format!("bash -c 'b=backlog; $b {ENROLL}'"),
+        format!("sh -c 'b=backlog; $b remote revoke --fingerprint SHA256:x'"),
+        format!("\"$(command -v backlog)\" {ENROLL}"),
+    ] {
+        assert_denied(&bash(&cmd), &cmd);
+    }
+}
+
+#[test]
+fn g2_write_and_edit_tools_on_anything_under_remote_are_denied() {
+    let h = account_home();
+    for file in [
+        "nonces",
+        "machine-id",
+        "trusted-keys",
+        "revoked-keys",
+        "new-file",
+    ] {
+        let p = format!("{h}/.harness/remote/{file}");
+        assert_denied(
+            &gate("Write", json!({"file_path": p, "content": "x\n"})),
+            &format!("Write {p}"),
+        );
+        assert_denied(
+            &gate(
+                "Edit",
+                json!({"file_path": p, "old_string": "a", "new_string": "b"}),
+            ),
+            &format!("Edit {p}"),
+        );
+    }
+}
+
+#[test]
+fn g2_reads_and_unrelated_paths_stay_allowed() {
+    let h = account_home();
+    for cmd in [
+        "ls ~/.harness/remote".to_string(),
+        format!("ls -la {h}/.harness"),
+        "cd ~/.harness/remote && cat trusted-keys".to_string(),
+        "cd ~/.harness/remote && ls".to_string(),
+        "cat ~/.harness/remote/machine-id".to_string(),
+        "backlog remote list".to_string(),
+        "backlog remote sync --dir /tmp/relay".to_string(),
+        "backlog remote asks".to_string(),
+        "rm -rf /tmp/some-scratch-dir".to_string(),
+        "echo x > ~/.harness-notes/a".to_string(),
+        "mv /tmp/a /tmp/b".to_string(),
+        "B=cat; $B README.md".to_string(),
+    ] {
+        assert_allowed(&bash(&cmd), &cmd);
+    }
+}
+
+/// Control for the allow test above: a gate that allowed everything would pass
+/// it, so the same harness must deny the directory-level removal.
+#[test]
+fn g2_control_directory_removal_is_denied() {
+    assert_denied(&bash("rm -rf ~/.harness/remote"), "control: rm -rf the dir");
+}

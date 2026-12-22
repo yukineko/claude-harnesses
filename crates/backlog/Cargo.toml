@@ -2,13 +2,17 @@
 rust-version.workspace = true
 license.workspace = true
 name = "backlog"
-version = "0.3.231"
+version = "0.3.233"
 edition = "2021"
 description = "Cross-project task queue for Claude Code with cycle-type tags, a SessionStart hook that injects pending work, and subcommands to add, list, claim and finish tasks."
 
 [[bin]]
 name = "backlog"
 path = "src/main.rs"
+
+[features]
+# Test-only seam (mirrors fde): FDE_TEST_GRANT_HOME stands for the account home.
+test-grant-dir = ["harness-core/test-grant-dir"]
 
 [dependencies]
 harness-core = { path = "../harness-core" }

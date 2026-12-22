@@ -81,7 +81,7 @@ impl Fx {
     /// An open ask with a `[push-grant ...]` marker for the current main.
     fn plant_ask(&self) {
         let sha = self.head();
-        let dir = self.home.path.join(".backlog/asks/proj-slug");
+        let dir = self.acct.path.join(".backlog/asks/proj-slug");
         fs::create_dir_all(&dir).unwrap();
         let q = format!("[push-grant https://example.invalid/r.git refs/heads/main {sha}]");
         let rec = json!({
@@ -143,7 +143,7 @@ impl Fx {
 
     /// Enrol `key` in `$HOME/.harness/remote/trusted-keys`.
     fn enroll(&self, key: &Path) {
-        let remote = self.home.path.join(".harness/remote");
+        let remote = self.acct.path.join(".harness/remote");
         fs::create_dir_all(&remote).unwrap();
         fs::write(
             remote.join("trusted-keys"),

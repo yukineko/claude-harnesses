@@ -152,7 +152,7 @@ fn stored_open_question(ask_id: &str) -> Result<(String, String), String> {
     if ask_id.is_empty() || ask_id.contains(['/', '\\', '\0']) || ask_id == "." || ask_id == ".." {
         return Err(format!("ask-id {ask_id:?} is not a record name"));
     }
-    let asks = harness_core::config::base_dir("backlog").join("asks");
+    let asks = harness_core::remote_sig::asks_dir().map_err(|e| format!("{e:#}"))?;
     let rd = std::fs::read_dir(&asks).map_err(|e| format!("read {}: {e}", asks.display()))?;
     let mut hits: Vec<PathBuf> = Vec::new();
     for entry in rd {

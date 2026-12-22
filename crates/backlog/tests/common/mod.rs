@@ -257,8 +257,12 @@ impl Fixture {
         );
         let mut cmd = Command::new(bin);
         harness_core::git_env::scrub(&mut cmd);
+        // The remote trust store and ask store resolve from the ACCOUNT home;
+        // under feature `test-grant-dir` this env stands for it. Pointing it at
+        // the fixture's home keeps every test off the real account home.
         cmd.args(args)
             .env("HOME", &self.home)
+            .env("FDE_TEST_GRANT_HOME", &self.home)
             .env("PATH", path)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_AUTHOR_NAME", "t")

@@ -342,20 +342,21 @@ pub(crate) fn dispatch(action: AskAction, identity: Result<String>) -> Result<()
             apply_signed_file(&answer_file)
         }
         AskAction::VerifySigned { answer_file } => {
-            remote_answer::verify_signed(&machine_asks_dir(), &answer_file)
+            remote_answer::verify_signed(&machine_asks_dir()?, &answer_file)
         }
     }
 }
 
 /// The machine-wide ask store root (one subdirectory per project slug).
-pub(crate) fn machine_asks_dir() -> PathBuf {
-    base_dir("backlog").join("asks")
+/// Resolved from the account home, never `$HOME` (review db30 G1).
+pub(crate) fn machine_asks_dir() -> Result<PathBuf> {
+    harness_core::remote_sig::asks_dir()
 }
 
 /// Verify and apply one signed answer file: the same in-process path as
 /// `ask apply-signed` (also used by `remote sync`, R4).
 pub(crate) fn apply_signed_file(answer_file: &Path) -> Result<()> {
-    remote_answer::apply_signed(&machine_asks_dir(), answer_file, write_atomic)
+    remote_answer::apply_signed(&machine_asks_dir()?, answer_file, write_atomic)
 }
 
 fn park(

@@ -972,7 +972,9 @@ pub fn read_only_command(command: &str) -> bool {
     seg_first.iter().all(|(seg, w)| {
         let lit = literal(w);
         let name = lit.rsplit('/').next().unwrap_or("");
-        writes.get(seg) == Some(&false) && READERS.contains(&name)
+        // `cd` writes nothing; it only places the readers after it (the area
+        // checks resolve the words it names, so `cd <area> && cat f` is a read).
+        writes.get(seg) == Some(&false) && (READERS.contains(&name) || name == "cd")
     })
 }
 

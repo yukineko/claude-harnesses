@@ -1,3 +1,4 @@
+#![cfg(feature = "test-grant-dir")]
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, dead_code)]
 //! docs/specs/remote-coordination.md R9 (acknowledge): `backlog remote sync

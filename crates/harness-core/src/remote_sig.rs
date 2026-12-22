@@ -103,6 +103,41 @@ pub fn ssh_keygen_check(path: &Path) -> Result<()> {
             path.display()
         );
     }
+    // R9 I8 (spec §14.7): the file's own owner/mode proves nothing when a
+    // non-root user can rename or replace it through a writable ancestor.
+    // Every directory between the trust anchor (exempt) and the candidate's
+    // parent must be a real, root-owned, non-g/o-writable directory.
+    let Some(parent) = path.parent() else {
+        bail!(
+            "ssh-keygen {} has no parent directory to verify; {hint}",
+            path.display()
+        );
+    };
+    let mut problems: ChainProblems = Vec::new();
+    // A candidate outside the (seam) anchor is walked from `/`: the chain is
+    // still fully verified, never skipped. In production the anchor is `/`.
+    let anchor = trust_anchor();
+    let anchor = if parent.starts_with(&anchor) {
+        anchor
+    } else {
+        PathBuf::from("/")
+    };
+    walk_dir_chain(parent, &anchor, &keygen_owner_ok, &mut problems);
+    if !problems.is_empty() {
+        let mut fixes = String::new();
+        let mut msg = format!(
+            "ssh-keygen {}: its parent directory chain is not safely root-owned:",
+            path.display()
+        );
+        for (p, _, why) in &problems {
+            msg.push_str(&format!("\n  {} {why}", p.display()));
+            fixes.push_str(&format!(
+                "\n  sudo chown root {p} && sudo chmod go-w {p}",
+                p = p.display()
+            ));
+        }
+        bail!("{msg}\nrun:{fixes}\n(or use a root-owned ssh-keygen such as /usr/bin/ssh-keygen); {hint}");
+    }
     Ok(())
 }
 
@@ -326,6 +361,98 @@ pub fn user_remote_dir() -> Result<PathBuf> {
         })
 }
 
+/// `(path, is_dir, why)` refusals collected by the chain walkers.
+type ChainProblems = Vec<(PathBuf, bool, String)>;
+
+/// The trust anchor: `/`, or `HARNESS_TEST_TRUST_ANCHOR` under the feature.
+/// Shared by the trust store and the `ssh-keygen` parent-chain check. The
+/// anchor itself is exempt from the checks.
+fn trust_anchor() -> PathBuf {
+    seam("HARNESS_TEST_TRUST_ANCHOR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/"))
+}
+
+/// `lstat` one node: it must exist, not be a symlink, be a directory
+/// (`is_dir`) or regular file, be owned per `owner_ok` and not be
+/// group/world-writable (a sticky bit does not excuse that). Pushes every
+/// reason onto `problems`; returns whether the node is clean.
+fn check_chain_node(
+    p: &Path,
+    is_dir: bool,
+    owner_ok: &dyn Fn(u32) -> bool,
+    problems: &mut ChainProblems,
+) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let m = match std::fs::symlink_metadata(p) {
+        Ok(m) => m,
+        Err(e) => {
+            problems.push((p.to_owned(), is_dir, format!("cannot be inspected ({e})")));
+            return false;
+        }
+    };
+    let ft = m.file_type();
+    if ft.is_symlink() {
+        problems.push((p.to_owned(), is_dir, "is a symlink".into()));
+        return false;
+    }
+    if is_dir != ft.is_dir() || (!is_dir && !ft.is_file()) {
+        problems.push((p.to_owned(), is_dir, "is not the expected file type".into()));
+        return false;
+    }
+    let mut ok = true;
+    if !owner_ok(m.uid()) {
+        problems.push((p.to_owned(), is_dir, format!("is owned by uid {}", m.uid())));
+        ok = false;
+    }
+    if m.mode() & 0o022 != 0 {
+        problems.push((p.to_owned(), is_dir, "is group/world-writable".into()));
+        ok = false;
+    }
+    ok
+}
+
+/// Check every directory strictly below `anchor` down to and including `dir`
+/// with [`check_chain_node`]. A component that cannot be inspected, or a
+/// non-normal component, ends the walk (returns `false`); `dir` not under
+/// `anchor` is a refusal. Returns `true` only when every component was
+/// inspected (it may still have pushed problems).
+fn walk_dir_chain(
+    dir: &Path,
+    anchor: &Path,
+    owner_ok: &dyn Fn(u32) -> bool,
+    problems: &mut ChainProblems,
+) -> bool {
+    use std::path::Component;
+    let Ok(rel) = dir.strip_prefix(anchor) else {
+        problems.push((
+            dir.to_owned(),
+            true,
+            format!("is not under the trust anchor {}", anchor.display()),
+        ));
+        return false;
+    };
+    let mut cur = anchor.to_path_buf();
+    for c in rel.components() {
+        match c {
+            Component::Normal(n) => cur.push(n),
+            _ => {
+                problems.push((dir.to_owned(), true, "has a non-normal component".into()));
+                return false;
+            }
+        }
+        let before = problems.len();
+        check_chain_node(&cur, true, owner_ok, problems);
+        if problems[before..]
+            .iter()
+            .any(|(_, _, w)| w.starts_with("cannot"))
+        {
+            return false;
+        }
+    }
+    true
+}
+
 /// Check every component from the anchor (`/`; the seam anchor under the
 /// feature, itself exempt) down to `dir`, then each store file, and refuse
 /// with the exact `sudo` fix unless all are root-owned, not group/world
@@ -333,70 +460,18 @@ pub fn user_remote_dir() -> Result<PathBuf> {
 /// is required; `revoked-keys` and `machine-id` are checked only when present.
 /// Any stat error is a refusal.
 pub fn trust_store_check(dir: &Path) -> Result<()> {
-    use std::os::unix::fs::MetadataExt;
-    use std::path::Component;
     let root = trust_root_uid();
-    let anchor = seam("HARNESS_TEST_TRUST_ANCHOR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/"));
-    let mut problems: Vec<(PathBuf, bool, String)> = Vec::new();
-    let check = |p: &Path, is_dir: bool, problems: &mut Vec<(PathBuf, bool, String)>| -> bool {
-        let m = match std::fs::symlink_metadata(p) {
-            Ok(m) => m,
-            Err(e) => {
-                problems.push((p.to_owned(), is_dir, format!("cannot be inspected ({e})")));
-                return false;
-            }
-        };
-        let ft = m.file_type();
-        if ft.is_symlink() {
-            problems.push((p.to_owned(), is_dir, "is a symlink".into()));
-            return false;
-        }
-        if is_dir != ft.is_dir() || (!is_dir && !ft.is_file()) {
-            problems.push((p.to_owned(), is_dir, "is not the expected file type".into()));
-            return false;
-        }
-        let mut ok = true;
-        if m.uid() != root {
-            problems.push((p.to_owned(), is_dir, format!("is owned by uid {}", m.uid())));
-            ok = false;
-        }
-        if m.mode() & 0o022 != 0 {
-            problems.push((p.to_owned(), is_dir, "is group/world-writable".into()));
-            ok = false;
-        }
-        ok
-    };
+    let anchor = trust_anchor();
+    let owner_ok = |u: u32| u == root;
+    let mut problems: ChainProblems = Vec::new();
     match dir.strip_prefix(&anchor) {
         Err(_) => problems.push((
             dir.to_owned(),
             true,
             format!("is not under the trust anchor {}", anchor.display()),
         )),
-        Ok(rel) => {
-            let mut cur = anchor.clone();
-            let mut walked = true;
-            for c in rel.components() {
-                match c {
-                    Component::Normal(n) => cur.push(n),
-                    _ => {
-                        problems.push((dir.to_owned(), true, "has a non-normal component".into()));
-                        walked = false;
-                        break;
-                    }
-                }
-                // A component that cannot even be inspected ends the walk.
-                let before = problems.len();
-                check(&cur, true, &mut problems);
-                if problems[before..]
-                    .iter()
-                    .any(|(_, _, w)| w.starts_with("cannot"))
-                {
-                    walked = false;
-                    break;
-                }
-            }
+        Ok(_) => {
+            let walked = walk_dir_chain(dir, &anchor, &owner_ok, &mut problems);
             if walked {
                 for (name, required) in [
                     ("trusted-keys", true),
@@ -409,7 +484,7 @@ pub fn trust_store_check(dir: &Path) -> Result<()> {
                     {
                         continue;
                     }
-                    check(&f, false, &mut problems);
+                    check_chain_node(&f, false, &owner_ok, &mut problems);
                 }
             }
         }

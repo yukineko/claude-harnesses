@@ -30,6 +30,18 @@ store or home-level config) that cannot be restored, so blastguard refuses"
     )))
 }
 
+/// Deny for deleting `$HOME/.claude` (or all its contents), a Windows profile
+/// under `/mnt/<drive>/Users`, or a direct entry of that profile ([`crate::scope::SafeRoots::protected_top`]).
+/// Deletion verbs only: writes to these paths are not judged here.
+pub(super) fn protected_top_deny(ctx: &Ctx<'_>, action: &str, operand: &str) -> Option<Decision> {
+    let path = ctx.scope.protected_top(operand, ctx.base_for(action))?;
+    Some(Decision::deny(format!(
+        "{action} {operand} deletes `{path}`: `~/.claude` (settings, plugins, memory, session \
+records) as a whole, and Windows user profiles under /mnt/<drive>/Users with their direct \
+entries, are never deleted, so blastguard refuses"
+    )))
+}
+
 /// Deny for a single-file delete whose operand IS a `.git` entry (not a path
 /// below one): in a linked worktree that entry is the `gitdir:` file, and
 /// removing it disconnects the work tree from its repository (backlog

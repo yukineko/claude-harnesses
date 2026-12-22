@@ -2,8 +2,8 @@ use super::ast::targets::Role;
 use super::{
     confined_ask, dotgit_link_deny, exclude, glob_literal_prefix, has_glob_meta,
     has_unresolvable_expansion, home_asset_deny, is_short_flag, protected_disarm_deny,
-    protected_real_parent_undetermined, protected_tree_deny, Ctx, Decision, Determination,
-    Placement, SafeRoots,
+    protected_real_parent_undetermined, protected_top_deny, protected_tree_deny, Ctx, Decision,
+    Determination, Placement, SafeRoots,
 };
 use crate::facts::rm::{class, RmFacts};
 
@@ -545,6 +545,15 @@ fn rm_facts_literal(rest: &[&str], ctx: &Ctx<'_>) -> RmFacts {
         if let Some(deny) = quoted_glob_protected_deny(ctx, rest) {
             return mk_early(class::QUOTED_GLOB_PROTECTED, decision_reason(&deny));
         }
+    }
+
+    // `~/.claude` and Windows profiles (top level only): refused for every rm
+    // shape, ahead of every Allow below (spec blastguard-rm-claude-winhome).
+    if let Some(deny) = operands
+        .iter()
+        .find_map(|o| protected_top_deny(ctx, "rm", o))
+    {
+        return mk_early(class::HOME_ASSET, decision_reason(&deny));
     }
 
     // PROTECTED PRECEDENCE, ahead of BOTH exits below. This arm was the last

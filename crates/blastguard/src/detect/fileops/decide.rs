@@ -21,7 +21,7 @@ use super::super::{
 use super::{
     chmod_mode_and_targets, chown_owner_and_targets, copy_move_verdict, home_asset_deny,
     is_recursive_copy, legacy_copy_args, mode_removes_exec, mode_removes_read, parse_copy_args,
-    positional_operands, write_targets,
+    positional_operands, protected_top_deny, write_targets,
 };
 use crate::detect::{
     has_short, has_unresolvable_expansion, protected_disarm_deny, protected_glob_deny,
@@ -323,7 +323,8 @@ fn unlink_stage(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Stage {
         if let Some(d) = protected_glob_deny(&format!("{cmd} operand"), op) {
             return Stage::tagged(class::PROTECTED_GLOB_DENY, class::PROTECTED_GLOB_ASK, d);
         }
-        if let Some(d) = home_asset_deny(ctx, cmd, op) {
+        if let Some(d) = home_asset_deny(ctx, cmd, op).or_else(|| protected_top_deny(ctx, cmd, op))
+        {
             return Stage::tagged(class::HOME_ASSET_DENY, class::HOME_ASSET_ASK, d);
         }
     }

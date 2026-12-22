@@ -104,7 +104,14 @@ fn owned_unmerged_branch(env: &Env) -> PathBuf {
     let wt = parent.join(BRANCH);
     git(
         &f.project,
-        &["worktree", "add", "-b", BRANCH, wt.to_str().unwrap(), "HEAD"],
+        &[
+            "worktree",
+            "add",
+            "-b",
+            BRANCH,
+            wt.to_str().unwrap(),
+            "HEAD",
+        ],
     );
     fs::write(wt.join("work.txt"), "work\n").unwrap();
     git(&wt, &["add", "work.txt"]);
@@ -239,12 +246,18 @@ fn report_and_branch_both_advisory_is_one_system_message() {
     );
     let msg = v["systemMessage"].as_str().unwrap_or("");
     let root = e.root().to_str().unwrap();
-    assert!(msg.contains(root), "names the not-done target root {root}\n{msg}");
+    assert!(
+        msg.contains(root),
+        "names the not-done target root {root}\n{msg}"
+    );
     assert!(
         msg.contains("未完了") || msg.contains("not done"),
         "says the target is not done\n{msg}"
     );
-    assert!(msg.contains(BRANCH), "names the owned branch {BRANCH}\n{msg}");
+    assert!(
+        msg.contains(BRANCH),
+        "names the owned branch {BRANCH}\n{msg}"
+    );
     assert!(
         msg.contains("merge"),
         "says a merge into main is still needed\n{msg}"

@@ -250,3 +250,99 @@ ACK（push 済み）: 適用済み・既に適用済み・置き換えられた�
 後回し（p2）: relay の時計逆行で stale 判定が延びる、quarantine の上限なし、relay への PUT 200 で保存を確認しない、
 enroll/revoke の store に lock なし、`--storage presence-required` は自己申告（測れない）。
 未着手: スマホ署名器（R8 後段・U2）、他の Ask クラス（R9: 批准・push grant・forget）、VPS への実配備（U4）。
+
+## 13. R9: 他の Ask クラス
+
+状態: 設計＋最初の RED（批准・push grant）。コードなし。ユーザー裁定 §11.1「リモートで答えてよい Ask はすべて」の残りを埋める。
+事実は下の `crates/fde/src` の観測だけ。観測していない部分は末尾に「未測定」と書く。
+
+### 13.1 観測: 人間に聞いている Ask クラスと、回答を記録する現行コマンド
+
+どれも対話経路は PostToolUse hook `fde ask-record`（`crates/fde/src/ask.rs` の `record_with`）で、`AskUserQuestion` の質問文に埋めた marker と、
+回答がちょうど固定ラベルであることを読んで、ローカルのファイルを書く。回答が無い・ラベル不一致なら何も書かない（無ファイル = 未承認）。
+
+| クラス | 質問文の marker | 回答ラベル | ローカルの記録（対話経路） | 消費側 |
+|---|---|---|---|---|
+| 批准（`ratify = "human"`） | `[fde-ratify <state_key> <fp> <item>]`（`ask.rs` `markers`） | `批准する`（`APPROVE_LABEL`） | `<state_dir>/targets/<key>/ask-approval.json`（`AskApproval`、`items` に和集合で追加） | `fde ratify --by-ask`（`ratify::ratify_by_ask`） |
+| push grant（非 delegated） | `[push-grant <url> <ref> <sha>]`（`ask.rs` `push_grant_markers`。ref は `refs/heads/main` のみ） | `push を許可する`（`PUSH_GRANT_LABEL`） | `$HOME/.fde/push-grants/<sha>-<sha256(ref)>.json`（TTL 3600 秒固定 `PUSH_GRANT_TTL_SECS`） | push の gate（git の事実の再判定は push 時） |
+| forget（target の登録削除。CLAUDE.md の delete クラス） | `[fde-forget <state_key>]`（`ask.rs` `forget_markers`） | `削除する`（`FORGET_LABEL`） | `<state_dir>/targets/<key>/forget-approval.json`（`ForgetApproval`、登録の指紋つき） | `fde forget`（`ratify::forget_by_ask`） |
+| handover（owner の引き継ぎ） | `[fde-handover <state_key> <session>]`（`owner.rs`） | `引き継ぐ`（`HANDOVER_LABEL`） | `<state_dir>/targets/<key>/handover-approval.json` | `fde run handover --by-ask` |
+| mux-ask（`backlog ask park` の ask） | `[mux-ask <id> <fp>]` | 質問の選択肢ラベル | backlog の ask レコード | R1〜R8 で実装済み（本節の対象外） |
+
+§3 が「批准・push grant・forget」と書いていた集合は不完全だった: **handover も人間 Ask クラス**である（観測: `owner.rs:21-22`）。「forget」は §3 の語の意味が
+文書上は不明だったが、`fde-forget` marker のこと（= target 登録の削除承認）と読める。ただしこの読みは §3 から確定できず、`fde-forget` が spec の意図と一致するかは
+人間への質問に回す（Q-R9-1）。
+
+### 13.2 設計: 回答経路は同じ、最後の局所アクションだけがクラスごとに違う
+
+最小設計（クラスごとに新しい信頼経路を作らない）:
+
+1. **park**: マシンは対話 Ask と同じ質問文（marker 入り）と選択肢を `backlog ask park` で park する（R1 の question_fp 対象）。回答ラベルは上表の固定ラベルを選択肢に含める。
+   marker は**質問文の中**にあり、保存レコードの `question` が唯一の情報源になる（署名 payload や argv からクラスのパラメータを取らない）。
+2. **回答**: 人間は既存の `backlog remote answer`（R8）で署名する。relay・署名形式・TTL・nonce・失効は R1〜R8 のまま変更しない。
+3. **適用**: `backlog ask apply-signed` は今までの検証（§4.3 の 1〜6）を**全部**通した後、ask に**クラス marker があるときだけ**、`ask` を answered にする**前**に
+   `fde remote-apply --ask-id <ID> --answer-file <F>` を実行する。exit 0 のときだけ answered にする。非 0・`fde` が起動できない → apply-signed は非 0 で、ask は `open` のまま
+   バイト同一（人間は署名し直せる）。marker の無い ask は `fde` を呼ばない（R1 のまま）。
+4. **局所アクション**: `fde remote-apply` は
+   a. `backlog ask verify-signed --answer-file <F>`（新設・読み取り専用。apply-signed と同じ検証で何も書かない・nonce も消費しない）を実行し、**終了ステータス**で判定する。
+      `backlog` が無い・起動不能・非 0 は拒否（判定不能 = 制限側。`apply-signed` を呼んだのが誰であっても fde は呼び出し元を信用しない: model が `fde remote-apply` を
+      直接叩ける前提で、署名の再検証だけが関門になる）。
+   b. 保存済みの ask レコード（`$HOME/.backlog/asks/*/<ID>.json`）を読み、`status == open`・payload の `ask-id == --ask-id` を要求し、marker と回答ラベルを**保存側から**取る。
+   c. クラス別に、既存のローカル記録関数を**通す**（弱めない）:
+      - 批准: `[fde-ratify]` + `批准する`。state_key が登録済み、かつ marker の `fp` が登録 spec の**現在の**指紋に一致すること（古ければ拒否）。書くものは対話経路と同じ
+        `ask-approval.json`。1 回の適用 = 1 item（対話経路と同じ per-item の和集合）。
+      - push grant: `[push-grant]` + `push を許可する`。**適用時に**ローカルの git の事実を再判定する: cwd のリポジトリで `<ref>` が今も `<sha>` を指すこと
+        （指さなければ拒否。新しい sha へ黙って grant し直さない）。書くものは対話経路と同じ grant ファイル、TTL も同じ固定値（署名の期限とは無関係）。
+        delegated の grant 判定（`fde push-grant --delegated`）は変更しない。この経路は**非 delegated 経路の人間の対話承認を署名で置き換えるだけ**で、
+        `push = "human"` の target では対話承認と同格、delegated target では何も変えない（push 時の gate 判定は従来どおり）。
+      - forget: `[fde-forget]` + `削除する`。登録が今も読めて、記録時の登録指紋と一致すること。書くものは `forget-approval.json`。
+      - handover: `[fde-handover]` + `引き継ぐ`。`owner.json` の現在の owner が ask 時から変わっていないこと。書くものは `handover-approval.json`。
+   d. 回答ラベルが承認ラベルでない（`却下する` 等）→ 何も書かず非 0（apply-signed は ask を open のまま残す。「却下」を回答として記録したいなら別設計・Q-R9-2）。
+
+relay は何も変わらない。relay が批准・grant・forget を成立させることはなく（§2）、成立させるのは**ローカルで署名検証を通った回答に対し、ローカルのコマンドが
+ローカルの事実を見て**書いた記録だけ。
+
+### 13.3 ローカルに残るもの
+
+- 署名検証（apply-signed と `verify-signed` の 2 重。fde は backlog の判定を信用せず自分で再実行する）。
+- 各クラスの事実判定: 批准の指紋照合、push の git 事実（ref → sha）、forget の登録指紋、handover の owner。
+- 記録の書式と消費側（`ratify --by-ask` 等）。リモート経路は新しい書式を作らず、対話経路と同じファイルを書く。
+- relay が落ちている間・回答が無い間は、ローカルの `AskUserQuestion` / hook 経路が今までどおり使える（§1 の 3）。
+
+### 13.4 失敗モード（すべて「記録なし = 制限側」）
+
+| 状況 | 振る舞い |
+|---|---|
+| 署名の改竄・無署名・期限切れ・失効鍵 | apply-signed が拒否（`fde` は呼ばれない）。fde 直叩きでも `verify-signed` が非 0 で拒否 |
+| `backlog` / `fde` が見つからない・起動不能 | 拒否。ask は open のまま |
+| 批准: spec が ask 後に変わった（指紋不一致） | 拒否。古い承認を新しい spec に流用しない |
+| push grant: ask 後に `<ref>` が動いた（sha 不一致） | 拒否。新しい sha へ黙って grant しない。人間は新しい ask に答え直す |
+| 回答ラベルが承認ラベルでない | 何も書かない・非 0 |
+| ask が open でない・ask-id 不一致・marker 無し | 拒否 |
+| 同じ回答の再送 | R2 の nonce で no-op（apply-signed 側）。fde 側の記録は冪等（同じ item・同じ内容の上書き） |
+| `fde remote-apply` 成功後、apply-signed の answered 書き込みが失敗 | 記録は残るが ask は open。再適用は冪等。残る不整合は「記録あり・ask open」でどちらも制限側ではなく許可側の記録なので、**要確認**（Q-R9-3） |
+
+### 13.5 テスト（RED 済みの最初の薄い一片）
+
+- `crates/fde/tests/remote_r9_classes.rs`（13 件・全件 RED。理由は `unrecognized subcommand 'remote-apply'`）: 批准の承認が `ratify --by-ask` に消費できる形で書かれる／
+  検証失敗・`backlog` 不在・非承認ラベル・指紋不一致・ask-id 不一致・ask が open でない・未登録 key・marker 無しは拒否で記録なし／
+  push grant は sha 一致で grant ファイルを書き、ref が動いていれば拒否で grant なし・検証失敗で拒否・`批准する` では grant しない・main 以外の ref は拒否。
+- `crates/backlog/tests/remote_r9_classes.rs`（6 件。4 件 RED、2 件は既存挙動の回帰ガードとして最初から緑 = 改竄・期限切れ・無署名は `fde` を呼ばずに拒否／marker 無しの ask は `fde` を呼ばない）:
+  クラス ask は `fde remote-apply --ask-id <ID> --answer-file <F>` を 1 回呼んでから answered／`fde` が拒否・不在なら ask は open のままバイト同一／`verify-signed` は書かず終了ステータスが判定。
+- 今回 RED にしていない: forget・handover（同じ形で足せる。`remote-apply` の骨格が緑になってから）、スマホ署名器、実 relay を通した e2e。
+
+### 13.6 人間への質問（製品判断。作者は決めない）
+
+- **Q-R9-1**: §3 の「forget」は `fde-forget`（target 登録の削除承認 = delete クラス）で合っているか。別のものなら教えてほしい。また **handover も対象に含めてよいか**（§3 の列挙には無かった）。
+- **Q-R9-2**: リモートで「却下」を答えたとき、ask をどうするか。今の設計は「何も記録せず apply-signed を拒否、ask は open のまま」で、人間の却下が機械に届かない。
+  却下を `answered`（answer=`却下する`）として記録し、局所アクションは行わない設計にするか（対話経路では却下は記録されない）。
+- **Q-R9-3**: `fde remote-apply` が成功した後に apply-signed の answered 書き込みが失敗すると「記録あり・ask open」になる。これは許容か、それとも順序を
+  answered 先行（失敗時に open へ戻す）に変えるか。後者は answered なのに記録が無い窓ができる（こちらは制限側）。
+- **Q-R9-4**: `fde remote-apply` は model が直接叩ける（署名の再検証が関門）。fde が backlog の検証コマンドに依存するのは受け入れてよいか
+  （代案: 検証コードを `harness-core` に移して両方が同じ関数を呼ぶ。バイナリ間の依存は無くなるが harness-core が ssh-keygen 呼び出しを持つ）。
+
+### 13.7 未測定
+
+- push grant の「git の事実の再判定」を、現行の push 時 gate（`fde push-grant` / gate の sha 照合）と完全に同じ判定にできるか（今回の RED は cwd リポジトリの `<ref>` の sha 一致だけを要求する）。
+- 回答署名鍵が model から読めない保管にあるか（§4.1 の登録時確認に依存。R8 から変わらず）。
+- `forget` / `handover` の消費側が、リモート経路で書かれた記録を対話経路の記録と区別なく受け取るか（`ask-approval.json` の消費は RED で観測する。他は未観測）。

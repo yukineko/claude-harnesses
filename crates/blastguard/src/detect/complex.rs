@@ -325,20 +325,31 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
             // fixed operand (c8b4-2). A non-literal where an option is expected stops
             // option skipping, so the word there is judged as the command word (refused).
             "builtin" | "setsid" | "nohup" | "unbuffer" => {
-                i = skip_wrapper_options(argv, i, &[]);
+                let Some(at) = skip_wrapper_options(argv, i, &[]) else {
+                    return true;
+                };
+                i = at;
             }
             "timeout" => {
-                i = skip_wrapper_options(argv, i, &["-k", "-s", "--kill-after", "--signal"]) + 1;
+                let Some(at) =
+                    skip_wrapper_options(argv, i, &["-k", "-s", "--kill-after", "--signal"])
+                else {
+                    return true;
+                };
+                i = at + 1;
             }
             "stdbuf" => {
-                i = skip_wrapper_options(
+                let Some(at) = skip_wrapper_options(
                     argv,
                     i,
                     &["-i", "-o", "-e", "--input", "--output", "--error"],
-                );
+                ) else {
+                    return true;
+                };
+                i = at;
             }
             "ionice" => {
-                let at = skip_wrapper_options(
+                let Some(at) = skip_wrapper_options(
                     argv,
                     i,
                     &[
@@ -351,7 +362,9 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
                         "--classdata",
                         "--pid",
                     ],
-                );
+                ) else {
+                    return true;
+                };
                 if argv[i..at]
                     .iter()
                     .filter_map(lit)
@@ -362,7 +375,20 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
                 i = at;
             }
             "chrt" => {
-                let at = skip_wrapper_options(argv, i, &["-T", "-P", "-D"]);
+                let Some(at) = skip_wrapper_options(
+                    argv,
+                    i,
+                    &[
+                        "-T",
+                        "-P",
+                        "-D",
+                        "--sched-runtime",
+                        "--sched-deadline",
+                        "--sched-period",
+                    ],
+                ) else {
+                    return true;
+                };
                 if argv[i..at]
                     .iter()
                     .filter_map(lit)
@@ -373,7 +399,9 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
                 i = at + 1; // PRIO
             }
             "taskset" => {
-                let at = skip_wrapper_options(argv, i, &[]);
+                let Some(at) = skip_wrapper_options(argv, i, &[]) else {
+                    return true;
+                };
                 if argv[i..at]
                     .iter()
                     .filter_map(lit)
@@ -384,23 +412,35 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
                 i = at + 1; // MASK (or -c LIST)
             }
             "caffeinate" => {
-                i = skip_wrapper_options(argv, i, &["-t", "-w"]);
+                let Some(at) = skip_wrapper_options(argv, i, &["-t", "-w"]) else {
+                    return true;
+                };
+                i = at;
             }
             "watch" => {
-                i = skip_wrapper_options(argv, i, &["-n", "--interval"]);
+                let Some(at) = skip_wrapper_options(argv, i, &["-n", "--interval"]) else {
+                    return true;
+                };
+                i = at;
             }
             "flock" => {
-                let at = skip_wrapper_options(
+                let Some(at) = skip_wrapper_options(
                     argv,
                     i,
                     &["-w", "--timeout", "-E", "--conflict-exit-code"],
-                );
+                ) else {
+                    return true;
+                };
                 if argv[i..at]
                     .iter()
                     .filter_map(lit)
                     .any(|s| s.starts_with("-c") || s.starts_with("--command"))
                 {
-                    return false; // `-c STRING` payload is judged by the payload reader
+                    // `-c STRING` is handed to `sh -c`: the payload is read by
+                    // `embedded_shell::flock_dash_c_operand` and judged there like any
+                    // `sh -c` program (an undetermined one is refused by that reader,
+                    // not here), so this arm starts no command word of its own.
+                    return false;
                 }
                 i = at + 1; // FILE
             }
@@ -416,18 +456,27 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
 
 /// Index of the first word after a wrapper's own options. `with_value` lists options whose value
 /// is the NEXT word (attached forms like `-oL` / `--signal=KILL` are one word). A non-literal
-/// word ends the options (it is then judged as the command word / operand).
-fn skip_wrapper_options(argv: &[ast::Word], mut i: usize, with_value: &[&str]) -> usize {
-    while let Some(s) = argv.get(i).and_then(lit) {
+/// word that is not option-shaped ends the options (it is then judged as the command word /
+/// operand). A non-literal word that IS option-shaped (`-k"$K"`, `--signal="$S"`) cannot be
+/// classified (value-taking or not), so the operands after it cannot be aligned: `None`,
+/// which callers resolve to refusal.
+fn skip_wrapper_options(argv: &[ast::Word], mut i: usize, with_value: &[&str]) -> Option<usize> {
+    while let Some(w) = argv.get(i) {
+        let Some(s) = lit(w) else {
+            if w.raw.starts_with('-') {
+                return None;
+            }
+            break;
+        };
         if s == "--" {
-            return i + 1;
+            return Some(i + 1);
         }
         if !(s.starts_with('-') && s.len() > 1) {
             break;
         }
         i += if with_value.contains(&s) { 2 } else { 1 };
     }
-    i.min(argv.len())
+    Some(i.min(argv.len()))
 }
 
 /// The first word an `xargs` invocation starts (after its own options).

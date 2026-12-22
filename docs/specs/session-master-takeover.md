@@ -21,7 +21,7 @@ master はバックグラウンドセッション（`claude bg-pty-host ... --se
 - **R2 記録**: 成功した takeover は state の `takeovers` 配列に
   `{"from": <旧 master>, "to": <me>, "at": <now>, "reason": <TEXT>}` を追記する。
   `session-master status` の JSON は `takeovers` を含む（直近 20 件まで保持。古いものから捨てる）。
-- **R3 拒否（何も変えない・exit 1・stderr に理由）**:
+- **R3 拒否（master・`takeovers`・通知は変えない。呼び出し元の登録・heartbeat は他の全コマンドと同じく保存される〈2026-12-22 判断: 測れない害が無いので仕様を実装に合わせた〉・exit 1・stderr に理由）**:
   - (a) `--reason` が無い、または空白だけ。
   - (b) queue に `in_progress` の item がある（旧 master が実行中かもしれず、二重実行を防げない）。
     理由文に item id を含める。

@@ -149,6 +149,9 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
 - **member の drain は拒否**（exit 1。ただし選出（elect）・touch で state を更新することはある）。
   master が落ちても、選出で昇格した member が
   次の drain で旧 master の pending を処理する（failover）。
+- **lock の下で master を再確認する**（2026-12-22）: drain は `drain.lock` / `rollout.lock` を取った直後に state を読み直し、
+  もう master でなければ（冒頭の確認と lock の間に takeover された）何も実行せず `not_master` を返す。item は pending のまま残る。
+  state を読めなければ error（何も実行しない）。
 - 各依頼の結果は item の `outcome` / `result` に記録され、依頼元は `results` / 次の prompt で受け取る。
 
 ## CLI
@@ -172,7 +175,7 @@ exit: 0 = ok（role は master）、1 = 拒否（member / in_progress でない�
   （直近 20 件、`status` にも出る）に `{from, to, at, reason}` を記録し、旧 master の次の prompt に
   降格と「takeover by <me>: <reason>」を通知する。旧 master のプロセスは止めない。
 - 既に master: 何も変えず `taken_over: false`。
-- 拒否（exit 1・state を変えない）: `--reason` が空、queue に `in_progress` の item がある
+- 拒否（exit 1・master と takeovers は変えない。呼び出し元の heartbeat だけは保存される）: `--reason` が空、queue に `in_progress` の item がある
   （旧 master が実行中かもしれず二重実行を防げない）、`drain.lock` が保持されている（background push 実行中）。
 - state / lock を判定できない: exit 2。
 - gate: member が自分の session で呼ぶのは Allow、他セッションの `--session` 付きは Control として Deny。

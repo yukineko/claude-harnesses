@@ -376,6 +376,8 @@ pub(super) fn is_exec_wrapper(cmd: &str) -> bool {
             | "setsid"
             | "flock"
             | "chroot"
+            | "chrt"
+            | "taskset"
             // Multi-call binaries: `busybox sh -c …` / `busybox rm -rf …` run
             // the applet named by the next word (daf7611b).
             | "busybox"
@@ -707,8 +709,10 @@ pub(super) fn wrapped_command_heads(tokens: &[&str]) -> Vec<usize> {
         }
         // Wrappers whose syntax puts one positional operand before the
         // command: `timeout DURATION`, `chroot NEWROOT`, `flock FILE`.
-        let mut positional =
-            usize::from(matches!(wrapper.as_str(), "timeout" | "chroot" | "flock"));
+        let mut positional = usize::from(matches!(
+            wrapper.as_str(),
+            "timeout" | "chroot" | "flock" | "chrt" | "taskset"
+        ));
         let (mut value_pending, mut opts_done) = (false, false);
         let mut j = i + 1;
         let next_head = loop {
@@ -779,6 +783,27 @@ pub(super) fn wrapper_flag_is_boolean(wrapper: &str, flag: &str) -> bool {
         "timeout" => &["-v", "--verbose", "--foreground", "--preserve-status"],
         "setsid" => &["-f", "-w", "-c", "--fork", "--wait", "--ctty"],
         "time" => &["-p", "-v"],
+        // `chrt [policy] PRIO CMD`, `taskset [-c] MASK|LIST CMD`: the priority / mask is the one
+        // positional operand; the options below take no value of their own.
+        "chrt" => &[
+            "-r",
+            "-f",
+            "-o",
+            "-b",
+            "-i",
+            "-d",
+            "-R",
+            "-v",
+            "--rr",
+            "--fifo",
+            "--other",
+            "--batch",
+            "--idle",
+            "--deadline",
+            "--reset-on-fork",
+            "--verbose",
+        ],
+        "taskset" => &["-c", "--cpu-list"],
         "exec" => &["-c", "-l"],
         _ => &[],
     };
@@ -848,6 +873,14 @@ pub(super) fn unclosed_quote_char(tok: &str) -> Option<char> {
 pub(super) fn takes_shell_command_flag(cmd: &str) -> bool {
     // `su -c CMD` likewise hands CMD to the target user's shell.
     matches!(cmd, "flock" | "su")
+}
+
+/// `--command`, any getopt_long prefix of it (`--comm`, `--c`), each optionally with a glued
+/// `=VALUE`. A shorter-than-unambiguous prefix is an error in flock, but reading it as
+/// `--command` only judges one more word (over-matching is the restrictive side).
+pub(super) fn is_long_command_flag(t: &str) -> bool {
+    let name = t.split_once('=').map_or(t, |(n, _)| n);
+    name.len() >= 3 && "--command".starts_with(name)
 }
 
 pub(super) fn is_short_flag(tok: &str) -> bool {

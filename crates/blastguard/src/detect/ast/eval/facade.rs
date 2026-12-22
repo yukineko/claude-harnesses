@@ -398,10 +398,12 @@ impl Drop for LoopGuard {
 
 /// The command `c` is being emitted: remember an undetermined command word.
 pub(super) fn note_emitted(c: &SimpleCommand) {
-    if matches!(
-        c.argv.first().map(|w| &w.value),
-        Some(Value::Undetermined(_))
-    ) {
+    // The command word is the first word behind a leading `builtin` / `command` chain
+    // (`command $X`, `command -- $X`, `builtin $X`: review e311 Q1), like bare `$X`.
+    let head = c.argv.iter().find(|w| {
+        !matches!(&w.value, Value::Literal(s) if matches!(s.as_str(), "builtin" | "command" | "--" | "-p"))
+    });
+    if matches!(head.map(|w| &w.value), Some(Value::Undetermined(_))) {
         EMITTED_UNDETERMINED_WORD.with(|f| f.set(true));
     }
 }

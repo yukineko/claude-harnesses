@@ -46,6 +46,8 @@ const REQUEST_DEADLINE: Duration = Duration::from_secs(30);
 struct Config {
     data: PathBuf,
     allowed: PathBuf,
+    /// Seconds after which a status snapshot (age from relay receipt) is stale.
+    status_stale_secs: u64,
 }
 
 struct Resp {
@@ -70,13 +72,14 @@ fn main() {
         eprintln!("usage: relay serve --listen ADDR --data-dir D --allowed-signers F");
         std::process::exit(2);
     }
-    let (mut listen, mut data, mut allowed) = (None, None, None);
+    let (mut listen, mut data, mut allowed, mut stale) = (None, None, None, None);
     let mut it = args.iter().skip(1);
     while let Some(flag) = it.next() {
         let slot = match flag.as_str() {
             "--listen" => &mut listen,
             "--data-dir" => &mut data,
             "--allowed-signers" => &mut allowed,
+            "--status-stale-secs" => &mut stale,
             other => {
                 eprintln!("relay: unknown argument {other}");
                 std::process::exit(2);
@@ -94,9 +97,18 @@ fn main() {
         eprintln!("usage: relay serve --listen ADDR --data-dir D --allowed-signers F");
         std::process::exit(2);
     };
+    let status_stale_secs = match stale.as_deref().map(str::parse::<u64>) {
+        None => 900,
+        Some(Ok(n)) if n > 0 => n,
+        Some(_) => {
+            eprintln!("relay: --status-stale-secs must be a positive integer");
+            std::process::exit(2);
+        }
+    };
     let cfg = Arc::new(Config {
         data: PathBuf::from(data),
         allowed: PathBuf::from(allowed),
+        status_stale_secs,
     });
     if let Err(e) = run(&listen, cfg) {
         eprintln!("relay: {e}");
@@ -129,6 +141,11 @@ fn split_fields(line: &str) -> Vec<&str> {
 /// namespaces (no wildcard, no list, no cert-authority). A line that cannot
 /// be classified is an error: the relay refuses to start.
 fn check_allowed_line(line: &str) -> Result<(), String> {
+    parse_allowed_line(line).map(|_| ())
+}
+
+/// Validate one allowed_signers line; returns (principal, namespace).
+fn parse_allowed_line(line: &str) -> Result<(String, String), String> {
     let fields = split_fields(line);
     // The principal must be exactly one literal id (no glob, list, negation).
     let principal = fields.first().copied().unwrap_or("");
@@ -168,7 +185,9 @@ fn check_allowed_line(line: &str) -> Result<(), String> {
         }
     }
     match ns.as_slice() {
-        [v] if matches!(v.trim_matches('"'), MACHINE_NS | HUMAN_NS) => Ok(()),
+        [v] if matches!(v.trim_matches('"'), MACHINE_NS | HUMAN_NS) => {
+            Ok((principal.to_owned(), v.trim_matches('"').to_owned()))
+        }
         [] => Err("no namespaces= option".into()),
         _ => Err("namespaces= must be exactly one of the two harness namespaces".into()),
     }
@@ -188,7 +207,7 @@ fn validate_allowed(path: &Path) -> Result<(), String> {
 
 fn run(listen: &str, cfg: Arc<Config>) -> Result<(), String> {
     validate_allowed(&cfg.allowed)?;
-    for sub in ["tmp", "nonces", "outbox-published", "answers"] {
+    for sub in ["tmp", "nonces", "outbox-published", "answers", "status"] {
         fs::create_dir_all(cfg.data.join(sub)).map_err(|e| format!("create {sub}: {e}"))?;
     }
     prune_nonces(&cfg.data.join("nonces"));
@@ -220,6 +239,11 @@ fn run(listen: &str, cfg: Arc<Config>) -> Result<(), String> {
 fn now_secs() -> Option<i64> {
     let d = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
     i64::try_from(d.as_secs()).ok()
+}
+
+fn now_millis() -> Option<i64> {
+    let d = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(d.as_millis()).ok()
 }
 
 /// Nonces older than 2x the window can never be replayed (the timestamp check
@@ -653,6 +677,41 @@ fn route(cfg: &Config, req: &Request, role: Role) -> Result<Resp, Resp> {
             write_file(cfg, &dest, &req.body, true)?;
             Ok(resp(200, json!({"stored": true}).to_string()))
         }
+        ("DELETE", ["", "v1", kind @ ("outbox" | "answers"), machine, file]) => {
+            // Ack (R9): the owning machine removes an ask / its answer once
+            // applied or superseded. Runs under the global storage lock held
+            // by `handle`; ids validated as for PUT.
+            let (machine, ask) = (check_id(machine)?, check_ask_file(file)?);
+            own(&role, machine)?;
+            let dir = if *kind == "outbox" {
+                "outbox-published"
+            } else {
+                "answers"
+            };
+            let dest = cfg.data.join(dir).join(machine).join(format!("{ask}.json"));
+            match std::fs::remove_file(&dest) {
+                Ok(()) => Ok(resp(200, json!({"deleted": true}).to_string())),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(err(404, "no such file")),
+                Err(_) => Err(err(500, "storage delete failure")),
+            }
+        }
+        ("PUT", ["", "v1", "status", machine]) => {
+            let machine = check_id(machine)?;
+            own(&role, machine)?;
+            let v: Value =
+                serde_json::from_slice(&req.body).map_err(|_| err(400, "body is not JSON"))?;
+            if v.get("machine").and_then(Value::as_str) != Some(machine) {
+                return Err(err(400, "body machine must equal the path machine"));
+            }
+            let received_ms = now_millis().ok_or_else(|| err(500, "clock failure"))?;
+            // The relay stamps receipt time itself; the machine's own
+            // `synced_at` is display-only and never decides freshness.
+            let rec = json!({"received_ms": received_ms, "snapshot": v});
+            let bytes = serde_json::to_vec(&rec).map_err(|_| err(500, "storage failure"))?;
+            let dest = cfg.data.join("status").join(format!("{machine}.json"));
+            write_file(cfg, &dest, &bytes, true)?;
+            Ok(resp(200, json!({"stored": true}).to_string()))
+        }
         ("GET", ["", "v1", "answers", machine]) => {
             let machine = check_id(machine)?;
             own(&role, machine)?;
@@ -666,9 +725,13 @@ fn route(cfg: &Config, req: &Request, role: Role) -> Result<Resp, Resp> {
             }
             mcp(cfg, &req.body)
         }
-        (_, ["", "v1", "outbox", ..] | ["", "v1", "answers", ..] | ["", "mcp"]) => {
-            Err(err(405, "method not allowed"))
-        }
+        (
+            _,
+            ["", "v1", "outbox", ..]
+            | ["", "v1", "answers", ..]
+            | ["", "v1", "status", ..]
+            | ["", "mcp"],
+        ) => Err(err(405, "method not allowed")),
         _ => Err(err(404, "not found")),
     }
 }
@@ -743,6 +806,7 @@ fn mcp(cfg: &Config, body: &[u8]) -> Result<Resp, Resp> {
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             match name {
                 "list_asks" => list_asks(cfg, &id),
+                "get_status" => get_status(cfg, &id),
                 "submit_answer" => submit_answer(cfg, &id, &args),
                 _ => Err(rpc_err(400, &id, -32602, "unknown tool")),
             }
@@ -755,6 +819,9 @@ fn tool_defs() -> Value {
     json!([
         {"name":"list_asks","description":"List all asks published by machines.",
          "inputSchema":{"type":"object","properties":{}}},
+        {"name":"get_status",
+         "description":"Read-only status mirror of every enrolled machine; stale or never-synced machines are state unknown with no snapshot.",
+         "inputSchema":{"type":"object","properties":{}}},
         {"name":"submit_answer",
          "description":"Store a signed answer file for a published ask. The relay does not verify it; the machine does.",
          "inputSchema":{"type":"object",
@@ -762,6 +829,70 @@ fn tool_defs() -> Value {
                           "answer_file":{"type":"object"}},
             "required":["machine","ask_id","answer_file"]}}
     ])
+}
+
+/// Principals enrolled in the machine namespace. An unreadable or invalid
+/// allowed_signers is an error (never an empty list = "no machines").
+fn enrolled_machines(cfg: &Config) -> Result<Vec<String>, Resp> {
+    let text =
+        fs::read_to_string(&cfg.allowed).map_err(|_| err(500, "allowed-signers unreadable"))?;
+    let mut out = Vec::new();
+    for l in text.lines() {
+        let t = l.trim();
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
+        let (p, ns) = parse_allowed_line(t).map_err(|_| err(500, "allowed-signers invalid"))?;
+        if ns == MACHINE_NS && !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// One mirror entry. Anything not positively fresh is `unknown` with a null
+/// snapshot (never zeros / empty lists); an unreadable or malformed stored
+/// record is also `unknown`, with synced_at null.
+fn status_entry(cfg: &Config, machine: &str, now_ms: i64) -> Value {
+    let unknown = |synced_at: Value, age: Value| {
+        json!({"machine": machine, "state": "unknown", "synced_at": synced_at,
+               "age_secs": age, "stale": true, "snapshot": null})
+    };
+    let path = cfg.data.join("status").join(format!("{machine}.json"));
+    let rec: Value = match fs::read(&path) {
+        Ok(b) => match serde_json::from_slice(&b) {
+            Ok(v) => v,
+            Err(_) => return unknown(Value::Null, Value::Null),
+        },
+        Err(_) => return unknown(Value::Null, Value::Null),
+    };
+    let (Some(rx), Some(snap)) = (
+        rec.get("received_ms").and_then(Value::as_i64),
+        rec.get("snapshot").filter(|s| s.is_object()),
+    ) else {
+        return unknown(Value::Null, Value::Null);
+    };
+    let synced_at = snap.get("synced_at").cloned().unwrap_or(Value::Null);
+    let age_ms = now_ms.saturating_sub(rx).max(0);
+    let age = json!(age_ms / 1000);
+    let limit_ms = i64::try_from(cfg.status_stale_secs)
+        .unwrap_or(i64::MAX / 1000)
+        .saturating_mul(1000);
+    if age_ms > limit_ms {
+        return unknown(synced_at, age);
+    }
+    json!({"machine": machine, "state": "ok", "synced_at": synced_at,
+           "age_secs": age, "stale": false, "snapshot": snap})
+}
+
+fn get_status(cfg: &Config, id: &Value) -> Result<Resp, Resp> {
+    let now_ms = now_millis().ok_or_else(|| err(500, "clock failure"))?;
+    let machines: Vec<Value> = enrolled_machines(cfg)?
+        .iter()
+        .map(|m| status_entry(cfg, m, now_ms))
+        .collect();
+    Ok(tool_text(id, &json!({ "machines": machines })))
 }
 
 fn list_asks(cfg: &Config, id: &Value) -> Result<Resp, Resp> {
@@ -824,7 +955,9 @@ fn submit_answer(cfg: &Config, id: &Value, args: &Value) -> Result<Resp, Resp> {
         .join("answers")
         .join(machine)
         .join(format!("{ask}.json"));
-    write_file(cfg, &dest, &bytes, false)?;
+    // Latest signed answer wins (D8 re-signing, correcting an unapplied
+    // answer). Atomic tmp+rename; safety stays on the machine (R1-R3).
+    write_file(cfg, &dest, &bytes, true)?;
     Ok(tool_text(
         id,
         &json!({"stored": format!("{machine}/{ask}.json")}),

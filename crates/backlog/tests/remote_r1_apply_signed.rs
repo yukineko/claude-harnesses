@@ -361,12 +361,7 @@ fn future_issued_at_is_refused() {
 #[test]
 fn unknown_ask_id_is_refused() {
     let c = Case::new("r1-noask");
-    let p = c.payload(
-        "task-9999-1",
-        &fp(QUESTION, &OPTS),
-        "Postgres",
-        MACHINE,
-    );
+    let p = c.payload("task-9999-1", &fp(QUESTION, &OPTS), "Postgres", MACHINE);
     let file = c.signed_file(&p);
     c.assert_refused(&file, "ask-id does not exist");
 }

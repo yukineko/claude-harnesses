@@ -1662,7 +1662,7 @@ fn run(cli: Cli) -> Result<()> {
             mirror_close_for(&tasks_path, &id);
         }
 
-        Command::Remote(args) => remote_trust::run(&args)?,
+        Command::Remote(args) => remote_trust::run(&args, &location)?,
         Command::Defer(args) => defer::run(&args)?,
 
         Command::Recheck(args) => {

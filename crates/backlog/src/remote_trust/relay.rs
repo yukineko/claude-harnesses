@@ -53,14 +53,39 @@ pub(crate) struct Relay {
     host: String,
     port: u16,
     ca: Option<PathBuf>,
+    /// The request principal (`X-Harness-Key-Id`): a machine id, or the human
+    /// principal of `backlog remote asks|answer`.
     machine: String,
     key: PathBuf,
+    /// SSH namespace the request signature is made under.
+    ns: &'static str,
     scratch: PathBuf,
 }
 
 impl Relay {
     /// Validate the URL and the machine key BEFORE anything is sent.
     pub(crate) fn new(cfg: &RelayCfg, machine: &str, remote: &Path) -> Result<Relay> {
+        Relay::with_key(
+            cfg,
+            machine,
+            &remote.join("machine-key"),
+            MACHINE_NS,
+            "machine-key",
+            remote,
+        )
+    }
+
+    /// Same transport, signing requests as `principal` with `key` under
+    /// namespace `ns`. `key_label` names the key in the refusal message.
+    pub(crate) fn with_key(
+        cfg: &RelayCfg,
+        principal: &str,
+        key: &Path,
+        ns: &'static str,
+        key_label: &str,
+        remote: &Path,
+    ) -> Result<Relay> {
+        let machine = principal;
         let (scheme, host, port) = parse_url(&cfg.url)?;
         let mut refusal = None;
         if scheme == Scheme::Http {
@@ -83,10 +108,10 @@ impl Relay {
                 }
             }
         }
-        let key = remote.join("machine-key");
+        let key = key.to_path_buf();
         if !key.is_file() {
             bail!(
-                "machine-key {} is missing: requests to the relay cannot be signed, nothing sent",
+                "{key_label} {} is missing: requests to the relay cannot be signed, nothing sent",
                 key.display()
             );
         }
@@ -100,13 +125,60 @@ impl Relay {
             ca: cfg.ca.clone(),
             machine: machine.to_owned(),
             key,
+            ns,
             scratch,
         })
+    }
+
+    /// One MCP `tools/call` (human principals only; the relay refuses machine
+    /// keys). Returns the tool's JSON text payload; a JSON-RPC error, a
+    /// non-2xx status or a malformed reply is an Err.
+    pub(crate) fn call_tool(
+        &self,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let body = serde_json::to_vec(&serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        }))?;
+        let raw = self.request("POST", "/mcp", &body)?;
+        let v: serde_json::Value = serde_json::from_slice(&raw)
+            .map_err(|e| anyhow!("relay MCP reply is not JSON: {e}"))?;
+        if let Some(e) = v.get("error") {
+            bail!("relay MCP error: {e}");
+        }
+        if v["result"]["isError"].as_bool() == Some(true) {
+            bail!("relay MCP tool {name} failed: {}", v["result"]);
+        }
+        let text = v["result"]["content"][0]["text"]
+            .as_str()
+            .ok_or_else(|| anyhow!("relay MCP reply for {name} has no text content"))?;
+        serde_json::from_str(text).map_err(|e| anyhow!("relay {name} result is not JSON: {e}"))
     }
 
     /// PUT one outbox record. `name` is `<ask-id>.json`.
     pub(crate) fn publish(&self, name: &str, bytes: &[u8]) -> Result<()> {
         let path = format!("/v1/outbox/{}/{}", self.machine, name);
+        self.request("PUT", &path, bytes).map(|_| ())
+    }
+
+    /// DELETE one of this machine's relay files (R9 ack). `kind` is `outbox`
+    /// or `answers`; `name` is `<ask-id>.json`. A 404 means it is already
+    /// gone, which is the state we want, so it is success; every other
+    /// failure is an `Err` (the caller retries on the next sync).
+    pub(crate) fn delete(&self, kind: &str, name: &str) -> Result<()> {
+        let path = format!("/v1/{kind}/{}/{}", self.machine, name);
+        match self.request("DELETE", &path, b"") {
+            Ok(_) => Ok(()),
+            Err(e) if format!("{e:#}").contains("relay answered HTTP 404") => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// PUT this machine's status snapshot (R7, display-only mirror).
+    pub(crate) fn put_status(&self, bytes: &[u8]) -> Result<()> {
+        let path = format!("/v1/status/{}", self.machine);
         self.request("PUT", &path, bytes).map(|_| ())
     }
 
@@ -318,7 +390,7 @@ impl Relay {
         res
     }
 
-    fn sign(&self, msg: &[u8]) -> Result<String> {
+    pub(crate) fn sign(&self, msg: &[u8]) -> Result<String> {
         let file = self
             .scratch
             .join(format!("msg-{}-{}", std::process::id(), random_hex(8)?));
@@ -331,7 +403,7 @@ impl Relay {
                     "sign".as_ref(),
                     "-q".as_ref(),
                     "-n".as_ref(),
-                    MACHINE_NS.as_ref(),
+                    self.ns.as_ref(),
                     "-f".as_ref(),
                     self.key.as_os_str(),
                     file.as_os_str(),
@@ -437,7 +509,7 @@ fn make_private_dir(dir: &Path) -> Result<()> {
         .with_context(|| format!("chmod {}", dir.display()))
 }
 
-fn random_hex(n: usize) -> Result<String> {
+pub(crate) fn random_hex(n: usize) -> Result<String> {
     let mut buf = vec![0u8; n];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut buf))

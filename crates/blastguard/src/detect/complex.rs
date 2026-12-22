@@ -600,6 +600,40 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
                 }
             }
         }
+        // `env -S 'line'`: env splits the operand and runs it, so the line is judged like
+        // `sh -c 'line'`; what cannot be determined is refused the same way (item 99).
+        if depth < 3 {
+            let words: Vec<(Option<&str>, &str)> =
+                c.argv.iter().map(|w| (lit(w), w.raw.as_str())).collect();
+            // `env` may sit behind command-prefix wrappers (`command env -S ..`,
+            // `nice -n 5 env -S ..`, `env env -S ..`): try every `env` word that only
+            // wrappers, options, numbers or assignments precede.
+            for s in 0..words.len() {
+                if s > 0 {
+                    let (l, raw) = words[s - 1];
+                    let text = l.unwrap_or(raw);
+                    let prefix = wrapper_word(t, base(text))
+                        || matches!(base(text), "command" | "nice" | "exec" | "env")
+                        || text.starts_with('-')
+                        || text.starts_with(|ch: char| ch.is_ascii_digit())
+                        || text.contains('=');
+                    if !prefix {
+                        break;
+                    }
+                }
+                match super::executors::env_split_read(&words[s..]) {
+                    super::executors::EnvSplitRead::NotSplit => {}
+                    super::executors::EnvSplitRead::Undetermined => {
+                        return refuse("実行内容が決まらない");
+                    }
+                    super::executors::EnvSplitRead::Line(line) => {
+                        if let Some(r) = complex_form_at(&line, depth + 1, fns) {
+                            return Some(r);
+                        }
+                    }
+                }
+            }
+        }
         match judge_command(t, c, fns) {
             Some(true) => return refuse("実行内容が決まらない"),
             Some(false) => complex = true,

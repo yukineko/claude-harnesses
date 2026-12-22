@@ -484,3 +484,21 @@ issue_number = 2201
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
 rev = 0
 untestable = "single non-reproducing failure; no deterministic repro yet"
+
+[[task]]
+id = "0346355b"
+title = "full plugin rollout (non-canary) after blastguard W3/Q4/N1-N2/I8/silent-Ask pushes"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "rollout",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "main == origin/main at 43c6b89bc (W3, Q4 residual pushed). Run scripts/rollout-plugins.sh without --canary via master queue once silent-Ask (a5cdfa4b) is pushed. Do not run concurrently with subagents (load spike observed)."
+created_at = 1797975737
+updated_at = 1797975737
+weight = 0.0
+rev = 0
+untestable = "operational step, member session must route through master queue"

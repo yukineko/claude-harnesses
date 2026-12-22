@@ -197,6 +197,8 @@ Update 2026-12-22 (3): items 99 and 100 handled in 98f2c7b43 (blastguard 0.2.189
 102. (review 98f2 F2, medium, pre-existing) env -S forms NOT recognised as split still Allow: `env -S"$X"`, `env -S$X`, `env --split-string="$X"`, `env -vS"$X"`, `env -- -S "$X"`, `command env -S "$X"`, `nice env -S "$X"`, `exec env -S "$X"`, `env env -S "$X"`, `env $F -S "$X"`. A non-literal word before -S makes the reader return NotSplit; making it Undetermined would also deny `env FOO="$HOME" cargo test` (design choice).
 103. (review 98f2 F1, p3 over-refusal, fail-closed) `env -S 'echo $HOME'` moved allow -> deny (env -S expands ${VAR} itself); harmless content nested 5+ levels of env -S is now Deny (depth bound 3).
 104. (RED author 2b931af6f) `bash -c 'ls "unterminated'` is Allow.
+Update 2026-12-22 (4): item 102 done, pushed 2bd03d10f (blastguard 0.2.1893, review 2bd0 push, canary rollout): attached/clustered/abbreviated/wrapped env -S spellings (incl. timeout/nohup/stdbuf/nice wrappers) now deny undetermined content.
+105. (review 2bd0 F5, medium, pre-existing) a non-literal command word after env's options is Allow: `env "$X"`, `env -u A "$X"`, `env -C -S "$X"`, `env --unset -S "$X"`. Destructiveness of e.g. `env "$X" -rf p` not measured.
 Left: env_exec_vars_followup red, p3 over-refusals (36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, 96), 99, 100, 101, residues of 89.'''
 created_at = 1797676908
 updated_at = 1797885589

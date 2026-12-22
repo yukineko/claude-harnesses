@@ -360,7 +360,11 @@ fn t3_unreachable_transport_keeps_outbox_and_never_claims_success() {
         "must say unreachable / not published: {}",
         o.both()
     );
-    assert_eq!(std::fs::read(&c.record).unwrap(), before, "local ask unchanged");
+    assert_eq!(
+        std::fs::read(&c.record).unwrap(),
+        before,
+        "local ask unchanged"
+    );
 
     let mut pending = Vec::new();
     files_under(
@@ -370,7 +374,9 @@ fn t3_unreachable_transport_keeps_outbox_and_never_claims_success() {
     assert!(
         pending.iter().any(|p| {
             p.to_string_lossy().contains(ASK_ID)
-                || std::fs::read_to_string(p).unwrap_or_default().contains(ASK_ID)
+                || std::fs::read_to_string(p)
+                    .unwrap_or_default()
+                    .contains(ASK_ID)
         }),
         "the pending publish must stay in the outbox: {pending:?}"
     );
@@ -414,7 +420,11 @@ fn t4_fetch_failure_is_recorded_as_failed_not_as_no_answers() {
     not_usage_error(&o);
     assert_ne!(o.code, 0, "a failed fetch must not exit 0: {}", o.both());
     let l = lc(&o);
-    assert!(l.contains("fetch failed"), "must say fetch failed: {}", o.both());
+    assert!(
+        l.contains("fetch failed"),
+        "must say fetch failed: {}",
+        o.both()
+    );
     assert!(
         !l.contains("no answers"),
         "a failed fetch must never read as 'no answers': {}",
@@ -484,7 +494,16 @@ fn t5_local_park_and_claim_work_while_transport_is_broken() {
     let so2 = f.run_env(&["remote", "sync", "--transport-dir", &dead_s], &[]);
     assert_ne!(so2.code, 0, "{}", so2.both());
     let n = f.run_env(&["next", "--claim"], &s1);
-    assert_eq!(n.code, 0, "claim must not depend on the relay: {}", n.both());
+    assert_eq!(
+        n.code,
+        0,
+        "claim must not depend on the relay: {}",
+        n.both()
+    );
     let v: serde_json::Value = serde_json::from_str(n.stdout.trim()).unwrap();
-    assert_ne!(v["id"].as_str().unwrap(), first, "the other task is claimed");
+    assert_ne!(
+        v["id"].as_str().unwrap(),
+        first,
+        "the other task is claimed"
+    );
 }

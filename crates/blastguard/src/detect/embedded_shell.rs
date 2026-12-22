@@ -194,6 +194,49 @@ fn flock_dash_c_operand(argv: &[Word]) -> Option<&Word> {
     None
 }
 
+/// The `-c STRING` / `--command STRING` word of util-linux `script [options] [FILE]` and
+/// `runuser [options] [USER] -c STRING`, which hand STRING to the shell. Options are read until
+/// the first non-option word; like [`flock_dash_c_operand`], a bundle holding `c` (`-qc`, `-cSTR`)
+/// returns the next word, and over-matching only judges one more word as a program. BSD
+/// `script [-q] FILE CMD…` has no `-c` string, so it returns `None` and its words stay plain
+/// wrapped-command candidates.
+fn script_dash_c_operand<'a>(argv: &'a [Word], name: &str) -> Option<&'a Word> {
+    let head = argv.first()?;
+    if !matches!(&head.value, Value::Literal(s) if base(s) == name) {
+        return None;
+    }
+    let mut i = 1;
+    while let Some(w) = argv.get(i) {
+        let Value::Literal(t) = &w.value else {
+            i += 1;
+            continue;
+        };
+        if t == "--" {
+            return None;
+        }
+        if t == "-c" || (t.len() >= 3 && "--command".starts_with(t.as_str())) {
+            return argv.get(i + 1);
+        }
+        if t.starts_with('-') && t.len() > 1 && !t.starts_with("--") && t[1..].contains('c') {
+            return argv.get(i + 1);
+        }
+        if !t.starts_with('-') {
+            // First operand (FILE, USER or BSD `script`'s FILE): options are over.
+            return None;
+        }
+        // Options that take a separate value word (`-E when`, `-T FILE`, `-u USER`, `-s SHELL`).
+        i += if matches!(
+            t.as_str(),
+            "-E" | "-I" | "-O" | "-B" | "-m" | "-T" | "-u" | "-g" | "-G" | "-s" | "-w"
+        ) {
+            2
+        } else {
+            1
+        };
+    }
+    None
+}
+
 /// The shell text `watch OPERANDS` runs when it is not in `-x` / `--exec` form: the operands
 /// joined by spaces and handed to `sh -c`.
 fn watch_shell_operands(argv: &[Word]) -> Option<String> {
@@ -908,6 +951,13 @@ fn programs_of_inner(command: &str, fns: &[String]) -> Vec<String> {
         // Also behind other wrappers (`nohup flock F -c STRING`, `timeout 5 watch CMD`).
         if let Some(w) = behind_wrappers(&c.argv, "flock").and_then(flock_dash_c_operand) {
             push(word_text(w));
+        }
+        for name in ["script", "runuser"] {
+            if let Some(w) =
+                behind_wrappers(&c.argv, name).and_then(|argv| script_dash_c_operand(argv, name))
+            {
+                push(word_text(w));
+            }
         }
         if let Some(text) = behind_wrappers(&c.argv, "watch").and_then(watch_shell_operands) {
             push(text);

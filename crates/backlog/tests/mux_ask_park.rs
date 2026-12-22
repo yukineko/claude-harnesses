@@ -1,3 +1,4 @@
+#![cfg(feature = "test-grant-dir")]
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! docs/specs/fde-multiplex.md T2 (§4.1, §4.2, §7 point 3): `backlog ask park`.

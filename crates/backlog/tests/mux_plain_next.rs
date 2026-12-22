@@ -1,3 +1,4 @@
+#![cfg(feature = "test-grant-dir")]
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! docs/specs/fde-multiplex.md §4.1 / §6 (review b676 F3): plain `next` and asks.

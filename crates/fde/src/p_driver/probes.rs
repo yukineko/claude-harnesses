@@ -475,8 +475,14 @@ pub fn scan_open_asks(asks_dir: &Path) -> Obs<Vec<OpenAsk>> {
 impl Probes for Real {
     fn open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>> {
         let base = harness_core::config::base_dir("backlog");
+        // `ask park` writes under the ACCOUNT home (remote_sig::asks_dir), so
+        // that is where open asks are read; an unresolvable one is Unknown.
+        let asks = match harness_core::remote_sig::asks_dir() {
+            Ok(a) => a,
+            Err(e) => return Obs::Unknown(format!("{e:#}")),
+        };
         match driver_bucket_slug(&base.join("drivers"), &self.session, project) {
-            Obs::Known(slug) => scan_open_asks(&base.join("asks").join(slug)),
+            Obs::Known(slug) => scan_open_asks(&asks.join(slug)),
             Obs::Unknown(w) => Obs::Unknown(w),
         }
     }

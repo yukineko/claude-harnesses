@@ -33,7 +33,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Subcommand;
-use harness_core::config::base_dir;
 use serde::{Deserialize, Serialize};
 
 mod class_apply;
@@ -103,10 +102,11 @@ struct AskRecord {
     question_fp: Option<String>,
 }
 
-fn asks_dir(identity: &str) -> PathBuf {
-    base_dir("backlog")
-        .join("asks")
-        .join(project_slug(identity))
+/// The project's ask directory under the machine-wide store
+/// (`harness_core::remote_sig::asks_dir`, the ACCOUNT home, never `$HOME`):
+/// park, the queue reader, consume and the signed-answer apply all share it.
+fn asks_dir(identity: &str) -> Result<PathBuf> {
+    Ok(machine_asks_dir()?.join(project_slug(identity)))
 }
 
 /// What the ask store says about the queue.
@@ -155,7 +155,7 @@ fn load_records(dir: &Path) -> Result<Vec<(PathBuf, AskRecord)>> {
 
 fn load_plan(identity: &str) -> Result<Plan> {
     let mut plan = Plan::default();
-    let recs = load_records(&asks_dir(identity))?;
+    let recs = load_records(&asks_dir(identity)?)?;
     for (_, r) in &recs {
         if r.status == OPEN {
             plan.open.insert(r.task_id.clone());
@@ -197,7 +197,7 @@ fn write_atomic(path: &Path, value: &serde_json::Value) -> Result<()> {
 
 /// Mark every answered, unconsumed record of `task_id` consumed.
 fn mark_consumed(identity: &str, task_id: &str) -> Result<()> {
-    for (path, rec) in load_records(&asks_dir(identity))? {
+    for (path, rec) in load_records(&asks_dir(identity)?)? {
         if rec.task_id == task_id && rec.status == ANSWERED && rec.consumed_at.is_none() {
             let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&path)?)?;
             v["consumed_at"] = serde_json::json!(store::now_unix());
@@ -389,7 +389,7 @@ fn park(
     let question_fp = options
         .as_deref()
         .map(|o| remote_answer::question_fp(&question, o));
-    let dir = asks_dir(&identity);
+    let dir = asks_dir(&identity).map_err(|e| refuse(format!("{e:#}")))?;
     let existing = load_records(&dir)
         .map_err(|e| refuse(format!("the ask store could not be read: {e:#}")))?;
     if existing

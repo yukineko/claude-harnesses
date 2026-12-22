@@ -98,7 +98,7 @@ pub mod embedded_shell;
 mod executors;
 mod file_tool_call;
 pub(crate) mod fileops;
-mod find_xargs;
+pub(crate) mod find_xargs;
 mod function_calls;
 mod gh_call;
 mod git;

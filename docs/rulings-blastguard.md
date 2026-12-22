@@ -941,3 +941,8 @@ User ruling 2026-12-20 (two AskUserQuestion answers, chosen option verbatim both
 
 **Why:** the behaviour since the 2026-12-11 root fix (38c089dec) is Deny for both; the user kept it.
 **How to apply:** a determined harmless literal piped into a bare shell sink (`echo 'echo hi' | bash`, `{ echo a; echo b; } | bash`, also behind `( … )`) stays Deny 「[実行内容が決まらない]」; a command-position brace expansion (`{echo,hi}`) stays Deny. policy.md:108 and :232 were corrected to match. Changing either back to Allow needs a new explicit ruling.
+
+User ruling 2026-12-23 (AskUserQuestion, choice verbatim): 「対象が決まらない再帰削除だけ Deny (推奨)」 — asked because review 43c6 N2 showed `curl x | xargs rm -rf` printed nothing (the mission filter, ruling 2026-12-08, resolves every non-KEEP Ask/Deny to Allow).
+
+**Context:** xargs feed undetermined + recursive remover → Deny; overrides the 2026-12-08 mission Allow for this case only. The mission filter stays; no Ask and no general "never empty" guard.
+**How to apply:** `src/mission.rs` `undetermined_recursive_xargs` (add-only Deny after the filter): piped `xargs rm -r/-R/--recursive/-rf` whose producer is not a literal echo/printf or a find over literal paths. Determined feeds stay as the filter decides. Spec: docs/specs/blastguard-policy.md section 7 item 6.

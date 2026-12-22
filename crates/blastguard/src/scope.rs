@@ -313,6 +313,7 @@ mod case_fold;
 mod checkout;
 mod deletion_roots;
 pub(crate) mod managed_places;
+mod protected_tops;
 mod reading;
 mod tool_dirs;
 pub(crate) use reading::Reading;

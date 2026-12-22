@@ -16,6 +16,15 @@ use std::io::Write;
 
 use harness_core::verdict::Determination;
 
+/// `reason`, ended with the issue hint unless `decision` is `allow`
+/// (gate-block-to-issue C1).
+pub fn hinted(decision: &str, reason: String) -> String {
+    match decision {
+        "allow" => reason,
+        _ => format!("{reason}\n{}", harness_core::gate::issue_hint()),
+    }
+}
+
 /// Run `decide` on the payload read by `read`; a `Some(reason)` is printed as a
 /// PreToolUse deny. An undetermined payload is the named fail-open case of
 /// this module doc: allowed without a judgement, the cause on stderr. Always
@@ -41,7 +50,7 @@ pub fn run(
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny",
-                    "permissionDecisionReason": reason,
+                    "permissionDecisionReason": hinted("deny", reason),
                 }
             });
             let mut out = std::io::stdout();

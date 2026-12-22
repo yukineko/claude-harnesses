@@ -204,7 +204,7 @@ checksum = "b4388bee8683e3d04af747c73422af53102d2bd24d9eadb6cbc100baef4b43f8"
 
 [[package]]
 name = "blastguard"
-version = "0.2.1900"
+version = "0.2.1901"
 dependencies = [
  "brush-parser",
  "globset",
@@ -734,7 +734,7 @@ checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 
 [[package]]
 name = "fde"
-version = "0.1.344"
+version = "0.1.345"
 dependencies = [
  "clap",
  "harness-core",
@@ -898,7 +898,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.2.192"
+version = "0.2.193"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1962,7 +1962,7 @@ dependencies = [
 
 [[package]]
 name = "session-master"
-version = "0.1.51"
+version = "0.1.52"
 dependencies = [
  "brush-parser",
  "harness-core",

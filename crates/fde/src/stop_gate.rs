@@ -645,6 +645,17 @@ pub fn run() -> ! {
             },
             None => outcome,
         };
+        // gate-block-to-issue C2 / C3: the unfiled-deny predicate, folded in
+        // before the ledger so a block it raises writes no advisory row.
+        let outcome = if payload.is_none() {
+            outcome
+        } else {
+            let transcript = payload
+                .as_ref()
+                .and_then(|v| v.get("transcript_path"))
+                .and_then(Value::as_str);
+            crate::stop_deny::fold(outcome, transcript, active)
+        };
         // R4: the ledger is appended once, from the FINAL output, only when it
         // is not a block. A failed append is a failure to record: block.
         let outcome = match (&outcome, ledger_dir.as_deref(), session.as_deref()) {

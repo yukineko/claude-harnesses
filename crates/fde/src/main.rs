@@ -121,6 +121,7 @@ mod skew;
 mod smoke;
 mod stall;
 mod state;
+mod stop_deny;
 mod stop_gate;
 mod stop_intent;
 mod target;

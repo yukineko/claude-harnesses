@@ -37,6 +37,13 @@ Stop は block しない。queue が残っていれば systemMessage で件数�
 - Bash 以外の依頼（裁定・相談など）は
   `session-master request --kind relay|other --command "<内容>" [--note "<補足>"]`。
 - member 同士の SendMessage は Deny される。宛先は master のみ。
+- **master に届かない**（idle なバックグラウンドセッション等でユーザーが開けず、プロセスが生きているので
+  選出でも降格しない）とき、ユーザーが引き継ぎを指示したら
+  `session-master takeover --reason "<ユーザー指示の要約>"` で自分が master になる。
+  旧 master のプロセスは止めない（次の prompt で降格と reason が通知される）。拒否されるのは
+  `--reason` が空、queue に `in_progress` の item がある（旧 master が実行中かもしれない）、
+  `drain.lock` が保持されている（background push 実行中）のとき（exit 1・何も変えない）。
+  ユーザーの指示なしに自分の判断で takeover しない。
 
 ## 宛先名の登録
 

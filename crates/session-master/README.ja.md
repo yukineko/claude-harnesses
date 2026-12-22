@@ -161,6 +161,22 @@ member の push / rollout 依頼は queue に積まれるだけでは誰も処�
 exit: 0 = ok（role は master）、1 = 拒否（member / in_progress でない。role は member）、
 2 = 判定不能（stderr に理由）または usage error。
 
+### takeover（届かない master からの引き継ぎ、2026-12-22）
+
+`session-master takeover --reason T`: 呼び出したセッションが master になる（仕様:
+`docs/specs/session-master-takeover.md`）。選出はプロセスの生死を優先するので、idle なバックグラウンド
+セッションのように**生きているが誰も開けない master** は降格せず、以前は kill するしかなかった。
+ユーザーが引き継ぎを指示したときだけ使う（reason は self-declared で、指示の有無は CLI から観測できない）。
+
+- 成功: `{"master": <me>, "previous": <旧 master|null>, "taken_over": true}`。state の `takeovers`
+  （直近 20 件、`status` にも出る）に `{from, to, at, reason}` を記録し、旧 master の次の prompt に
+  降格と「takeover by <me>: <reason>」を通知する。旧 master のプロセスは止めない。
+- 既に master: 何も変えず `taken_over: false`。
+- 拒否（exit 1・state を変えない）: `--reason` が空、queue に `in_progress` の item がある
+  （旧 master が実行中かもしれず二重実行を防げない）、`drain.lock` が保持されている（background push 実行中）。
+- state / lock を判定できない: exit 2。
+- gate: member が自分の session で呼ぶのは Allow、他セッションの `--session` 付きは Control として Deny。
+
 ### git hook による join（2026-12-13）
 
 session-master の有効化前に起動した Claude session は plugin hook を読み込まず、register されないまま

@@ -114,6 +114,14 @@ pub fn prompt(raw: &str) -> String {
                 st.elect(ctx.now, ctx.ttl);
                 let is_master = st.is_master(&me);
                 let mut lines = Vec::new();
+                // A takeover by another session demoted us between prompts, so
+                // `was_master` is already false here: deliver its notice.
+                if let Some(why) = st.takeover_notices.remove(&me) {
+                    lines.push(format!(
+                        "役割が変わった: master → member に降格した（{why}）。master: {}。",
+                        st.master_label()
+                    ));
+                }
                 if known_before && was_master != is_master {
                     lines.push(if is_master {
                         "役割が変わった: member → master に昇格した。".to_string()

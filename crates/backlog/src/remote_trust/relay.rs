@@ -1,7 +1,9 @@
-//! HTTP transport for `backlog remote sync --relay URL` (docs/specs/
-//! remote-coordination.md §4.2, §4.5, R6). Plain `http://` only: TLS is the
-//! reverse proxy's job (D-R6-c); `https://` and every other scheme are refused
-//! rather than silently downgraded.
+//! HTTP(S) transport for `backlog remote sync --relay URL` (docs/specs/
+//! remote-coordination.md §4.2, §4.5, R6). `https://` is spoken by the system
+//! `curl` (argv vector, never a shell; `--proto =https`, no redirects, CA
+//! verification always on, `--relay-ca FILE` -> `--cacert`). Plain `http://` to
+//! a non-loopback host is refused unless `--allow-insecure-http` is given.
+//! Every other scheme is refused rather than silently downgraded.
 //!
 //! Every request is signed with the machine key
 //! (`$HOME/.harness/remote/machine-key`) over
@@ -14,7 +16,7 @@
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use sha2::{Digest, Sha256};
@@ -22,11 +24,35 @@ use sha2::{Digest, Sha256};
 use super::MACHINE_NS;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// Overall deadline for one request/response exchange (review 0078 F5): the
+/// per-read timeout alone lets a slow-drip peer hold the sync forever.
+const DEADLINE: Duration = Duration::from_secs(30);
 const MAX_RESPONSE: usize = 16 * 1024 * 1024;
+const STATUS_MARK: &str = "\n--harness-http-status:";
+
+/// How `backlog remote sync --relay` should reach the relay.
+#[derive(Clone, Debug)]
+pub(crate) struct RelayCfg {
+    pub(crate) url: String,
+    /// `--relay-ca FILE`: extra CA bundle for https (curl `--cacert`).
+    pub(crate) ca: Option<PathBuf>,
+    /// `--allow-insecure-http`: permit plain http to a non-loopback host.
+    pub(crate) allow_insecure_http: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scheme {
+    Http,
+    Https,
+}
 
 pub(crate) struct Relay {
+    scheme: Scheme,
+    /// Set when the transport is refused; every request fails with it.
+    refusal: Option<String>,
     host: String,
     port: u16,
+    ca: Option<PathBuf>,
     machine: String,
     key: PathBuf,
     scratch: PathBuf,
@@ -34,14 +60,28 @@ pub(crate) struct Relay {
 
 impl Relay {
     /// Validate the URL and the machine key BEFORE anything is sent.
-    pub(crate) fn new(url: &str, machine: &str, remote: &Path) -> Result<Relay> {
-        let (host, port) = parse_url(url)?;
-        let local = host == "localhost" || host == "127.0.0.1" || host == "[::1]";
-        if !local {
-            eprintln!(
-                "warning: relay {host} is not localhost and is reached over plain http; \
-                 only use this behind a TLS-terminating path you configured"
-            );
+    pub(crate) fn new(cfg: &RelayCfg, machine: &str, remote: &Path) -> Result<Relay> {
+        let (scheme, host, port) = parse_url(&cfg.url)?;
+        let mut refusal = None;
+        if scheme == Scheme::Http {
+            let local = host == "localhost" || host == "127.0.0.1" || host == "[::1]";
+            if !local {
+                if !cfg.allow_insecure_http {
+                    // Deferred to the first request, not raised here: the sync
+                    // stages the outbox BEFORE touching the transport, and a
+                    // refused transport must still leave the ask retained.
+                    refusal = Some(format!(
+                        "relay {host} is not loopback and plain http:// is unencrypted: refused \
+                         before connecting, nothing sent (use https://, or pass \
+                         --allow-insecure-http if a TLS-terminating path you configured \
+                         protects it)"
+                    ));
+                } else {
+                    eprintln!(
+                        "warning: relay {host} is reached over plain http (--allow-insecure-http)"
+                    );
+                }
+            }
         }
         let key = remote.join("machine-key");
         if !key.is_file() {
@@ -53,8 +93,11 @@ impl Relay {
         let scratch = remote.join("relay-tmp");
         make_private_dir(&scratch)?;
         Ok(Relay {
+            scheme,
+            refusal,
             host,
             port,
+            ca: cfg.ca.clone(),
             machine: machine.to_owned(),
             key,
             scratch,
@@ -99,6 +142,9 @@ impl Relay {
     }
 
     fn request(&self, method: &str, path: &str, body: &[u8]) -> Result<Vec<u8>> {
+        if let Some(r) = &self.refusal {
+            bail!("{r}");
+        }
         let ts = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .context("system clock is before 1970")?
@@ -106,17 +152,27 @@ impl Relay {
         let nonce = random_hex(16)?;
         let msg = format!("{method}\n{path}\n{}\n{ts}\n{nonce}\n", sha_hex(body));
         let sig = self.sign(msg.as_bytes())?;
-        let head = format!(
+        let headers = [
+            ("Content-Type", "application/json".to_owned()),
+            ("X-Harness-Key-Id", self.machine.clone()),
+            ("X-Harness-Timestamp", ts.to_string()),
+            ("X-Harness-Nonce", nonce),
+            ("X-Harness-Signature", hex(sig.as_bytes())),
+        ];
+        if self.scheme == Scheme::Https {
+            return self.request_curl(method, path, body, &headers);
+        }
+        let mut head = format!(
             "{method} {path} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\n\
-             X-Harness-Key-Id: {}\r\nX-Harness-Timestamp: {ts}\r\n\
-             X-Harness-Nonce: {nonce}\r\nX-Harness-Signature: {}\r\n\r\n",
+             Content-Length: {}\r\n",
             self.host,
             self.port,
             body.len(),
-            self.machine,
-            hex(sig.as_bytes())
         );
+        for (k, v) in &headers {
+            head.push_str(&format!("{k}: {v}\r\n"));
+        }
+        head.push_str("\r\n");
         let addr = (self.host.trim_matches(['[', ']']), self.port)
             .to_socket_addrs()
             .with_context(|| format!("unreachable: cannot resolve relay {}", self.host))?
@@ -129,14 +185,137 @@ impl Relay {
         s.write_all(head.as_bytes())
             .and_then(|()| s.write_all(body))
             .context("unreachable: write to relay failed")?;
+        let deadline = Instant::now() + DEADLINE;
         let mut raw = Vec::new();
-        s.take(MAX_RESPONSE as u64 + 1)
-            .read_to_end(&mut raw)
-            .context("unreachable: reading the relay response failed")?;
-        if raw.len() > MAX_RESPONSE {
-            bail!("relay response exceeds {MAX_RESPONSE} bytes");
+        let mut chunk = vec![0u8; 64 * 1024];
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                bail!("unreachable: relay response not complete within {DEADLINE:?}");
+            }
+            s.set_read_timeout(Some(left.min(TIMEOUT)))?;
+            let n = s
+                .read(&mut chunk)
+                .context("unreachable: reading the relay response failed")?;
+            if n == 0 {
+                break;
+            }
+            raw.extend_from_slice(&chunk[..n]);
+            if raw.len() > MAX_RESPONSE {
+                bail!("relay response exceeds {MAX_RESPONSE} bytes");
+            }
         }
         parse_response(&raw)
+    }
+
+    /// https:// via the system `curl`, argv only (no shell). Same response
+    /// rules as the http path: non-2xx, missing status or oversize is failure.
+    fn request_curl(
+        &self,
+        method: &str,
+        path: &str,
+        body: &[u8],
+        headers: &[(&str, String)],
+    ) -> Result<Vec<u8>> {
+        use std::process::{Command, Stdio};
+        let url = format!("https://{}:{}{}", self.host, self.port, path);
+        let mut args: Vec<std::ffi::OsString> = Vec::new();
+        let mut push = |a: &str| args.push(a.into());
+        // `push` borrows `args` only until the --write-out argument below.
+        push("-q");
+        push("--proto");
+        push("=https");
+        push("--silent");
+        push("--show-error");
+        push("--max-time");
+        push(&DEADLINE.as_secs().to_string());
+        push("--connect-timeout");
+        push(&TIMEOUT.as_secs().to_string());
+        push("--max-filesize");
+        push(&MAX_RESPONSE.to_string());
+        push("-X");
+        push(method);
+        for (k, v) in headers {
+            if k.contains(['\r', '\n', ':']) || v.contains(['\r', '\n']) {
+                bail!("refusing to send header {k:?}: contains a control character");
+            }
+            push("-H");
+            push(&format!("{k}: {v}"));
+        }
+        push("--write-out");
+        push(&format!("{STATUS_MARK}%{{http_code}}"));
+        if let Some(ca) = &self.ca {
+            args.push("--cacert".into());
+            args.push(ca.as_os_str().to_owned());
+        }
+        let bodyfile = if body.is_empty() {
+            None
+        } else {
+            let f = self
+                .scratch
+                .join(format!("body-{}-{}", std::process::id(), random_hex(8)?));
+            std::fs::write(&f, body).context("stage request body for curl")?;
+            args.push("--data-binary".into());
+            let mut at = std::ffi::OsString::from("@");
+            at.push(f.as_os_str());
+            args.push(at);
+            Some(f)
+        };
+        args.push("--".into());
+        args.push(url.into());
+        let res = (|| -> Result<Vec<u8>> {
+            let mut child = Command::new("curl")
+                .args(&args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| {
+                    anyhow!("cannot run curl (needed for https:// relays; is it on PATH?): {e}; nothing sent")
+                })?;
+            let mut stderr = child.stderr.take().context("curl stderr")?;
+            let errt = std::thread::spawn(move || {
+                let mut s = String::new();
+                let _ = std::io::Read::take(&mut stderr, 64 * 1024).read_to_string(&mut s);
+                s
+            });
+            let mut out = Vec::new();
+            let mut stdout = child.stdout.take().context("curl stdout")?;
+            let read =
+                std::io::Read::take(&mut stdout, MAX_RESPONSE as u64 + 256).read_to_end(&mut out);
+            if out.len() > MAX_RESPONSE {
+                let _ = child.kill();
+            }
+            let status = child.wait().context("wait for curl")?;
+            let err = errt.join().unwrap_or_default();
+            if out.len() > MAX_RESPONSE {
+                bail!("relay response exceeds {MAX_RESPONSE} bytes");
+            }
+            read.context("read curl output")?;
+            if !status.success() {
+                bail!("curl failed ({status}): {}", err.trim());
+            }
+            let text_at = out
+                .windows(STATUS_MARK.len())
+                .rposition(|w| w == STATUS_MARK.as_bytes())
+                .ok_or_else(|| anyhow!("curl gave no HTTP status; treating as failure"))?;
+            let code: u16 = std::str::from_utf8(&out[text_at + STATUS_MARK.len()..])
+                .ok()
+                .and_then(|s| s.trim().parse().ok())
+                .ok_or_else(|| anyhow!("curl HTTP status is malformed"))?;
+            out.truncate(text_at);
+            if !(200..300).contains(&code) {
+                bail!(
+                    "relay answered HTTP {code}: {}",
+                    String::from_utf8_lossy(&out[..out.len().min(300)])
+                );
+            }
+            Ok(out)
+        })();
+        if let Some(f) = bodyfile {
+            let _ = std::fs::remove_file(f);
+        }
+        res
     }
 
     fn sign(&self, msg: &[u8]) -> Result<String> {
@@ -174,15 +353,17 @@ impl Relay {
     }
 }
 
-fn parse_url(url: &str) -> Result<(String, u16)> {
-    let rest = url.strip_prefix("http://").ok_or_else(|| {
-        anyhow!(
-            "relay URL {url:?} refused: only http:// is spoken (TLS belongs to the reverse proxy)"
-        )
-    })?;
+fn parse_url(url: &str) -> Result<(Scheme, String, u16)> {
+    let (scheme, rest, default_port) = if let Some(r) = url.strip_prefix("http://") {
+        (Scheme::Http, r, 80)
+    } else if let Some(r) = url.strip_prefix("https://") {
+        (Scheme::Https, r, 443)
+    } else {
+        bail!("relay URL {url:?} refused: only http:// and https:// are spoken");
+    };
     let rest = rest.strip_suffix('/').unwrap_or(rest);
     if rest.is_empty() || rest.contains(['/', '?', '#', '@', ' ']) {
-        bail!("relay URL {url:?} must be http://host[:port] with no path, query or userinfo");
+        bail!("relay URL {url:?} must be scheme://host[:port] with no path, query or userinfo");
     }
     let (host, port) = match rest.rsplit_once(':') {
         Some((h, p)) if !p.contains(']') => (
@@ -190,12 +371,12 @@ fn parse_url(url: &str) -> Result<(String, u16)> {
             p.parse::<u16>()
                 .map_err(|_| anyhow!("relay URL {url:?} has a bad port"))?,
         ),
-        _ => (rest, 80),
+        _ => (rest, default_port),
     };
     if host.is_empty() {
         bail!("relay URL {url:?} has no host");
     }
-    Ok((host.to_owned(), port))
+    Ok((scheme, host.to_owned(), port))
 }
 
 fn parse_response(raw: &[u8]) -> Result<Vec<u8>> {

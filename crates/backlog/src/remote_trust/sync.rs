@@ -47,7 +47,7 @@ use crate::ask;
 /// application of fetched answers is shared (`fetch`), whatever the transport.
 pub(crate) enum Transport {
     Dir(PathBuf),
-    Relay(String),
+    Relay(super::relay::RelayCfg),
 }
 
 pub(crate) fn run(transport: &Transport) -> Result<()> {
@@ -55,7 +55,7 @@ pub(crate) fn run(transport: &Transport) -> Result<()> {
     let machine = machine_id(&remote)?;
     // A relay needs its machine key and a speakable URL before anything else.
     let relay = match transport {
-        Transport::Relay(url) => Some(super::relay::Relay::new(url, &machine, &remote)?),
+        Transport::Relay(cfg) => Some(super::relay::Relay::new(cfg, &machine, &remote)?),
         Transport::Dir(_) => None,
     };
     let mut problems: Vec<String> = Vec::new();

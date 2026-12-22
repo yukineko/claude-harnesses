@@ -480,5 +480,7 @@ notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusio
 created_at = 1797975724
 updated_at = 1797975724
 weight = 0.0
+issue_number = 2201
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
 rev = 0
 untestable = "single non-reproducing failure; no deterministic repro yet"

@@ -492,7 +492,11 @@ fn ssh_verify(cfg: &Config, principal: &str, ns: &str, sig: &[u8], msg: &[u8]) -
     let sigfile = cfg.data.join("tmp").join(format!("sig-{}", uniq()));
     fs::write(&sigfile, sig).map_err(|_| ())?;
     let res = (|| {
-        let mut child = Command::new("ssh-keygen")
+        // Pinned absolute path with owner/mode/symlink/parent-chain check
+        // (harness_core::remote_sig); PATH is never consulted. No trustworthy
+        // candidate: Err, i.e. not verified, nothing stored.
+        let keygen = harness_core::remote_sig::ssh_keygen_path().map_err(|_| ())?;
+        let mut child = Command::new(keygen)
             .args(["-Y", "verify", "-f"])
             .arg(&cfg.allowed)
             .args(["-I", principal, "-n", ns, "-s"])

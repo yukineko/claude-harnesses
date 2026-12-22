@@ -369,3 +369,32 @@ exit 101: pe なし）: systemd-run で scope を作れない: probe が終了�
     Finished `test` profile [unoptimized + debuginfo] target(s) in 17.14s
      Running tests/rm_followups_red_20261222.rs (target/debug/deps/rm_followups_red_20261222-033e1a73dd6b4713)
 error: test failed, to rerun pass `-p blastguard --test rm_followups_red_20261222`"""
+
+[[task]]
+id = "486c040a"
+title = "blastguard: main checkout で python3 -c の文字列リテラル内の 'rm -rf <追跡名>' を削除と誤判定して deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "実例: settings.json を読むだけの python3 -c で止められた。理由: rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)。policy は『文字列やコメントの中の呼び出しは呼び出しではない』と『interpreter だけがあるときは生の字面を見る』で記述が割れており、どちらが正か要判断。"
+created_at = 1797925160
+updated_at = 1797925160
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test rm_followups_red_20261222 python_string_literal_mentioning_rm_is_allowed_in_main_checkout -- --ignored"
+rev = "e63bc64eebb99d212546c70de63554d9714083c6"
+observed_at = 1797925160
+detail = """
+exit 101: ope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/rm_followups_red_20261222.rs (target/debug/deps/rm_followups_red_20261222-033e1a73dd6b4713)
+error: test failed, to rerun pass `-p blastguard --test rm_followups_red_20261222`"""

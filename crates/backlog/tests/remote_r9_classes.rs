@@ -210,6 +210,23 @@ fn class_ask_runs_fde_remote_apply_then_marks_answered() {
 }
 
 #[test]
+fn signed_rejection_closes_the_class_ask_as_answered() {
+    // D R9-Q2: a valid signed answer whose label is not the approve label
+    // closes the ask as answered; fde (which does the label check and writes
+    // nothing) is still consulted exactly once and exits 0.
+    let c = Case::new("r9-reject", RATIFY_Q, 0);
+    let pl = c.payload("却下する", now() + 3600);
+    let sig = sign(&c.keys, &c.key, &pl);
+    let file = c.file(&pl, &sig);
+    let o = c.apply(&file);
+    assert_eq!(o.code, 0, "{}", o.both());
+    assert_eq!(c.fde_calls().lines().count(), 1, "fde consulted once");
+    let v: serde_json::Value = serde_json::from_slice(&c.rec()).unwrap();
+    assert_eq!(v["status"], "answered");
+    assert_eq!(v["answer"], "却下する");
+}
+
+#[test]
 fn class_ask_stays_open_when_fde_refuses() {
     let c = Case::new("r9-fde-refuses", RATIFY_Q, 1);
     let file = c.good();

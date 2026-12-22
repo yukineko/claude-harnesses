@@ -297,7 +297,7 @@ enroll/revoke の store に lock なし、`--storage presence-required` は自�
         `push = "human"` の target では対話承認と同格、delegated target では何も変えない（push 時の gate 判定は従来どおり）。
       - forget: `[fde-forget]` + `削除する`。登録が今も読めて、記録時の登録指紋と一致すること。書くものは `forget-approval.json`。
       - handover: `[fde-handover]` + `引き継ぐ`。`owner.json` の現在の owner が ask 時から変わっていないこと。書くものは `handover-approval.json`。
-   d. 回答ラベルが承認ラベルでない（`却下する` 等）→ 何も書かず非 0（apply-signed は ask を open のまま残す。「却下」を回答として記録したいなら別設計・Q-R9-2）。
+   d. 回答ラベルが承認ラベルでない（`却下する` 等。D R9-Q2）→ 何も書かず exit 0。apply-signed は ask を answered（answer=そのラベル）として閉じる。
 
 relay は何も変わらない。relay が批准・grant・forget を成立させることはなく（§2）、成立させるのは**ローカルで署名検証を通った回答に対し、ローカルのコマンドが
 ローカルの事実を見て**書いた記録だけ。
@@ -317,29 +317,30 @@ relay は何も変わらない。relay が批准・grant・forget を成立さ�
 | `backlog` / `fde` が見つからない・起動不能 | 拒否。ask は open のまま |
 | 批准: spec が ask 後に変わった（指紋不一致） | 拒否。古い承認を新しい spec に流用しない |
 | push grant: ask 後に `<ref>` が動いた（sha 不一致） | 拒否。新しい sha へ黙って grant しない。人間は新しい ask に答え直す |
-| 回答ラベルが承認ラベルでない | 何も書かない・非 0 |
+| 回答ラベルが承認ラベルでない（署名つき却下） | fde は何も書かず exit 0。ask は answered で閉じる（D R9-Q2） |
 | ask が open でない・ask-id 不一致・marker 無し | 拒否 |
 | 同じ回答の再送 | R2 の nonce で no-op（apply-signed 側）。fde 側の記録は冪等（同じ item・同じ内容の上書き） |
-| `fde remote-apply` 成功後、apply-signed の answered 書き込みが失敗 | 記録は残るが ask は open。再適用は冪等。残る不整合は「記録あり・ask open」でどちらも制限側ではなく許可側の記録なので、**要確認**（Q-R9-3） |
+| `fde remote-apply` 成功後、apply-signed の answered 書き込みが失敗 | 記録は残るが ask は open。再試行は冪等な再適用で解消する（D R9-Q3: 局所アクション先、answered は成功後） |
 
 ### 13.5 テスト（RED 済みの最初の薄い一片）
 
-- `crates/fde/tests/remote_r9_classes.rs`（13 件・全件 RED。理由は `unrecognized subcommand 'remote-apply'`）: 批准の承認が `ratify --by-ask` に消費できる形で書かれる／
-  検証失敗・`backlog` 不在・非承認ラベル・指紋不一致・ask-id 不一致・ask が open でない・未登録 key・marker 無しは拒否で記録なし／
+- `crates/fde/tests/remote_r9_classes.rs`（13 件・全件 RED。理由は `unrecognized subcommand 'remote-apply'`。非承認ラベルの署名つき却下は exit 0・記録なし = D R9-Q2）: 批准の承認が `ratify --by-ask` に消費できる形で書かれる／
+  検証失敗・`backlog` 不在・指紋不一致・ask-id 不一致・ask が open でない・未登録 key・marker 無しは拒否で記録なし／
   push grant は sha 一致で grant ファイルを書き、ref が動いていれば拒否で grant なし・検証失敗で拒否・`批准する` では grant しない・main 以外の ref は拒否。
-- `crates/backlog/tests/remote_r9_classes.rs`（6 件。4 件 RED、2 件は既存挙動の回帰ガードとして最初から緑 = 改竄・期限切れ・無署名は `fde` を呼ばずに拒否／marker 無しの ask は `fde` を呼ばない）:
+- `crates/backlog/tests/remote_r9_classes.rs`（7 件。5 件 RED〈署名つき却下で answered になることを含む〉、2 件は既存挙動の回帰ガードとして最初から緑 = 改竄・期限切れ・無署名は `fde` を呼ばずに拒否／marker 無しの ask は `fde` を呼ばない）:
   クラス ask は `fde remote-apply --ask-id <ID> --answer-file <F>` を 1 回呼んでから answered／`fde` が拒否・不在なら ask は open のままバイト同一／`verify-signed` は書かず終了ステータスが判定。
 - 今回 RED にしていない: forget・handover（同じ形で足せる。`remote-apply` の骨格が緑になってから）、スマホ署名器、実 relay を通した e2e。
 
-### 13.6 人間への質問（製品判断。作者は決めない）
+### 13.6 製品判断（コーディネータが D として決定済み。D 参照 R9-Q1-Q4）
 
-- **Q-R9-1**: §3 の「forget」は `fde-forget`（target 登録の削除承認 = delete クラス）で合っているか。別のものなら教えてほしい。また **handover も対象に含めてよいか**（§3 の列挙には無かった）。
-- **Q-R9-2**: リモートで「却下」を答えたとき、ask をどうするか。今の設計は「何も記録せず apply-signed を拒否、ask は open のまま」で、人間の却下が機械に届かない。
-  却下を `answered`（answer=`却下する`）として記録し、局所アクションは行わない設計にするか（対話経路では却下は記録されない）。
-- **Q-R9-3**: `fde remote-apply` が成功した後に apply-signed の answered 書き込みが失敗すると「記録あり・ask open」になる。これは許容か、それとも順序を
-  answered 先行（失敗時に open へ戻す）に変えるか。後者は answered なのに記録が無い窓ができる（こちらは制限側）。
-- **Q-R9-4**: `fde remote-apply` は model が直接叩ける（署名の再検証が関門）。fde が backlog の検証コマンドに依存するのは受け入れてよいか
-  （代案: 検証コードを `harness-core` に移して両方が同じ関数を呼ぶ。バイナリ間の依存は無くなるが harness-core が ssh-keygen 呼び出しを持つ）。
+以下 4 件は人間への質問だったが、コーディネータが決めて D として記録した（`overwatch review-queue` / 介入台帳で事後確認の対象）。測れたことではなく判断である。
+
+- **Q-R9-1（決定）**: 「forget」は `fde-forget`（target 登録の削除承認）の意味。**handover も対象に含める**。
+- **Q-R9-2（決定）**: 署名つきのリモート「却下」（有効な回答で、ラベルが承認ラベルでないもの）は、ask を `answered`（answer=そのラベル）として閉じ、
+  クラスの局所アクションは行わない。fde は何も書かない。fde は引き続き 1 回呼ばれ、ラベルを見て記録せず exit 0 で返す。
+- **Q-R9-3（決定）**: 順序は「局所アクションを先に実行し、成功後に answered を書く」。answered の書き込みが失敗したら ask は open のまま残り、
+  再試行は冪等な再適用になる（§13.4 の「記録あり・ask open」はこの再試行で解消する）。
+- **Q-R9-4（決定）**: fde は `backlog ask verify-signed` に依存し、その終了ステータスで判定する。backlog が無ければ拒否。検証コードの harness-core への移動は延期。
 
 ### 13.7 未測定
 

@@ -280,14 +280,16 @@ fn ratify_refused_when_backlog_is_missing() {
 }
 
 #[test]
-fn ratify_refused_for_non_approve_label() {
+fn ratify_rejection_closes_ask_and_writes_nothing() {
     let fx = Fx::new();
     fx.plant_ask(&fx.ratify_q(&fx.fp(), "R1"), "open");
     let o = fx.remote_apply(ASK_ID, &fx.answer_file(ASK_ID, "却下する"));
-    // a verified "reject" is not an approval; it must not write a record
-    fx.assert_refused(
-        &o,
-        "an answer that records nothing must not exit 0 as applied",
+    // D R9-Q2: a verified rejection closes the ask (exit 0) and fde writes nothing
+    assert_eq!(
+        code(&o),
+        Some(0),
+        "a signed rejection is applied (closes the ask): {}",
+        show(&o)
     );
     assert!(!fx.approval_path().exists(), "only 批准する approves");
 }
@@ -408,13 +410,19 @@ fn push_grant_refused_when_backlog_verification_fails() {
 }
 
 #[test]
-fn push_grant_refused_for_non_grant_label_and_for_non_main_ref() {
+fn push_grant_non_grant_label_closes_and_non_main_ref_refused() {
     let fx = Fx::new();
     let sha = fx.head();
     fx.plant_ask(&grant_q(&sha), "open");
     let o = fx.remote_apply(ASK_ID, &fx.answer_file(ASK_ID, APPROVE));
-    fx.assert_refused(&o, "批准する never issues a push grant");
-    assert!(fx.grants().is_empty());
+    // D R9-Q2: a non-grant label is a rejection: exit 0, nothing written
+    assert_eq!(
+        code(&o),
+        Some(0),
+        "批准する on a push ask closes it: {}",
+        show(&o)
+    );
+    assert!(fx.grants().is_empty(), "批准する never issues a push grant");
     let q = format!("[push-grant https://example.invalid/r.git refs/heads/other {sha}]");
     fx.plant_ask(&q, "open");
     let o = fx.remote_apply(ASK_ID, &fx.answer_file(ASK_ID, GRANT));

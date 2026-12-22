@@ -70,7 +70,8 @@ pub enum AskAction {
     },
     /// The read-only half of `apply-signed` (remote-coordination R9): the same
     /// verification, no state change; the exit status (0 = verifies) is the
-    /// verdict. `fde remote-apply` re-verifies through it.
+    /// verdict. (`fde remote-apply` does not call it: fde verifies in-process
+    /// with `harness_core::remote_sig`.)
     VerifySigned {
         /// JSON `{"payload": ..., "signature": ...}`.
         #[arg(long)]

@@ -256,7 +256,7 @@ enum Cmd {
     /// PostToolUse hook entry on AskUserQuestion: records a human Ask approval of a spec
     /// (question carrying `[fde-ratify <state_key> <sha256>]`, answer exactly `批准する`). Always exit 0.
     AskRecord,
-    /// Apply a signed remote answer to a ratification / push-grant / forget / handover Ask (remote-coordination R9; run by `backlog ask apply-signed`). Re-verifies via `backlog ask verify-signed`, takes the class from the stored ask record, writes what `ask-record` writes. Exit 0 applied (or a non-approve answer: nothing written), 1 refused (nothing written).
+    /// Apply a signed remote answer to a ratification / push-grant / forget / handover Ask (remote-coordination R9; run by `backlog ask apply-signed`). Re-verifies the signature in-process (harness_core::remote_sig; it does not call backlog), takes the class from the stored ask record, writes what `ask-record` writes. Exit 0 applied (or a non-approve answer: nothing written), 1 refused (nothing written).
     RemoteApply {
         /// The stored ask's id.
         #[arg(long)]

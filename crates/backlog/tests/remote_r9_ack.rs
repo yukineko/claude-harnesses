@@ -458,12 +458,19 @@ fn a2_superseded_answer_is_reported_once_acked_and_does_not_trap_sync() {
     assert_eq!(c.sync().code, 0, "apply");
     assert_eq!(c.rec()["answer"], "Postgres");
 
-    // The human re-answers (different answer, fresh nonce) after the apply.
-    // (Today's relay answers 409 to a second submit for the same ask; the
-    // relay-side replace is pinned in crates/relay/tests/r9_ack.rs. Here the
-    // stale file is removed on disk so this test isolates the machine side.)
-    std::fs::remove_file(c.answer_file()).ok();
-    c.submit(&c.human, "SQLite", "n-r9-second");
+    // The race: a replacement answer lands at the relay between the machine's
+    // fetch/apply and its ack. The relay requires a published ask for
+    // submit_answer (404 once the outbox file is acked away), so the second,
+    // validly signed answer (different label, fresh nonce) is planted directly
+    // at the contracted path.
+    let pl = c.payload("SQLite", "n-r9-second");
+    let sg = ssh_sign(&c.keys, &c.human, ANS_NS, &pl);
+    std::fs::create_dir_all(c.answer_file().parent().unwrap()).unwrap();
+    std::fs::write(
+        c.answer_file(),
+        serde_json::to_vec(&json!({"payload": pl, "signature": sg})).unwrap(),
+    )
+    .unwrap();
     assert!(
         c.answer_file().exists(),
         "relay holds the superseding answer"

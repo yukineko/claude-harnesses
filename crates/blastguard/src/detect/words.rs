@@ -695,7 +695,7 @@ fn substitution_assignment_word_span(tokens: &[&str], i: usize) -> Option<usize>
 /// known to take no value (see [`wrapper_flag_is_boolean`]) makes the next
 /// token a candidate AND keeps scanning past it, so a value-taking option
 /// missing from any table widens the set instead of hiding the command.
-pub(super) fn wrapped_command_heads(tokens: &[&str]) -> Vec<usize> {
+pub(crate) fn wrapped_command_heads(tokens: &[&str]) -> Vec<usize> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < tokens.len() && (tokens[i].is_empty() || is_assignment(tokens[i])) {

@@ -336,11 +336,12 @@ use segment::{
     split_segments_paren_aware, split_segments_with_separators, SegmentSep, SeparatedSegment,
 };
 
+pub(crate) use words::wrapped_command_heads;
 use words::{
     basename, command_candidates, first_shell_word, foreign_shell_runs_code, has_operand,
     has_short, is_assignment, is_bare_redirect_op, is_exec_wrapper, is_foreign_shell,
     is_long_command_flag, is_redirect_token, is_shell, is_short_flag, normalized_command,
-    takes_shell_command_flag, unclosed_quote_char, wrapped_command_heads, xargs_shell,
+    takes_shell_command_flag, unclosed_quote_char, xargs_shell,
 };
 
 use vars::{

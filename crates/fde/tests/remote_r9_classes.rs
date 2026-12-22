@@ -1,3 +1,4 @@
+#![cfg(feature = "test-grant-dir")]
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! docs/specs/remote-coordination.md §13 (R9): the other human-Ask classes
@@ -14,13 +15,11 @@
 //! Contract pinned down here:
 //!
 //! - `backlog ask apply-signed` calls this AFTER its own checks; fde does not
-//!   trust that. It re-verifies the signature by running
-//!   `backlog ask verify-signed --answer-file <F>` (new read-only backlog
-//!   command; its EXIT STATUS decides, never its text). Non-zero, a missing
-//!   `backlog`, or an unspawnable one -> refuse, write nothing. In this file
-//!   `backlog` is a PATH shim whose exit code stands for the verdict; real
-//!   signature checking is backlog's own test (`remote_r9_classes.rs` there
-//!   and `remote_r1_apply_signed.rs`).
+//!   trust that. fde verifies the OpenSSH signature in-process against
+//!   `$HOME/.harness/remote/trusted-keys` (review b9a5 F1); a PATH `backlog` is
+//!   never consulted (the shim here is a decoy). Answers are signed for real.
+//! - The whole file needs feature `test-grant-dir` (the account-home seam
+//!   FDE_TEST_GRANT_HOME), so a run can never write under the real home.
 //! - The class and its parameters come from the STORED ask record
 //!   (`$HOME/.backlog/asks/<slug>/<ID>.json`, `question` marker), never from
 //!   argv or the answer payload. The record must be `open`. The payload's
@@ -180,6 +179,19 @@ impl Fx {
         p.to_str().unwrap().to_owned()
     }
 
+    /// A well-formed payload with a signature that is not one.
+    fn forged_answer_file(&self, ask_id: &str, answer: &str) -> String {
+        let payload = format!(
+            "answer-v1\nask-id: {ask_id}\nquestion-fp: {}\nanswer: {answer}\n\
+             target-machine: m\nnonce: n1\nissued_at: 1\nexpires_at: 9999999999\n",
+            "0".repeat(64)
+        );
+        let p = self.home.path.join("forged.json");
+        let v = serde_json::json!({"payload": payload, "signature": "forged"});
+        fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
+        p.to_str().unwrap().to_owned()
+    }
+
     fn remote_apply(&self, ask_id: &str, file: &str) -> Output {
         let path = format!(
             "{}:{}",
@@ -293,12 +305,13 @@ fn ratify_signed_approve_records_what_ratify_by_ask_consumes() {
 }
 
 #[test]
-fn ratify_refused_when_backlog_verification_fails() {
+fn ratify_refused_for_unsigned_answer_even_if_path_backlog_says_ok() {
+    // fde verifies the signature itself; a PATH `backlog` that exits 0 decides nothing.
     let fx = Fx::new();
     fx.plant_ask(&fx.ratify_q(&fx.fp(), "R1"), "open");
-    fx.backlog_verdict(1); // tampered / unsigned / expired: verify-signed exits 1
-    let o = fx.remote_apply(ASK_ID, &fx.answer_file(ASK_ID, APPROVE));
-    fx.assert_refused(&o, "verification failed");
+    fx.backlog_verdict(0);
+    let o = fx.remote_apply(ASK_ID, &fx.forged_answer_file(ASK_ID, APPROVE));
+    fx.assert_refused(&o, "unsigned answer");
     assert!(
         !fx.approval_path().exists(),
         "no record without a verified signature"
@@ -306,13 +319,15 @@ fn ratify_refused_when_backlog_verification_fails() {
 }
 
 #[test]
-fn ratify_refused_when_backlog_is_missing() {
+fn ratify_signed_answer_succeeds_even_if_path_backlog_fails_or_is_missing() {
+    // The PATH `backlog` (failing, or removed from the shim dir) no longer matters.
     let fx = Fx::new();
     fx.plant_ask(&fx.ratify_q(&fx.fp(), "R1"), "open");
+    fx.backlog_verdict(1);
     fs::remove_file(fx.shim.path.join("backlog")).unwrap();
     let o = fx.remote_apply(ASK_ID, &fx.answer_file(ASK_ID, APPROVE));
-    fx.assert_refused(&o, "cannot verify -> cannot determine -> restrictive");
-    assert!(!fx.approval_path().exists());
+    assert_eq!(code(&o), Some(0), "signed by an enrolled key: {}", show(&o));
+    assert!(fx.approval_path().is_file(), "the approval is recorded");
 }
 
 #[test]
@@ -433,14 +448,14 @@ fn push_grant_refused_when_local_ref_moved_since_asked() {
 }
 
 #[test]
-fn push_grant_refused_when_backlog_verification_fails() {
+fn push_grant_refused_for_unsigned_answer_even_if_path_backlog_says_ok() {
     let fx = Fx::new();
     let sha = fx.head();
     fx.plant_ask(&grant_q(&sha), "open");
-    fx.backlog_verdict(1);
+    fx.backlog_verdict(0);
     let before = dir_snapshot(&fx.grant_dir());
-    let o = fx.remote_apply(ASK_ID, &fx.answer_file(ASK_ID, GRANT));
-    fx.assert_refused(&o, "verification failed");
+    let o = fx.remote_apply(ASK_ID, &fx.forged_answer_file(ASK_ID, GRANT));
+    fx.assert_refused(&o, "unsigned answer");
     assert_eq!(before, dir_snapshot(&fx.grant_dir()));
     assert!(fx.grants().is_empty());
 }

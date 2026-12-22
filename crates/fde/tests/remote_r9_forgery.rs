@@ -1,3 +1,4 @@
+#![cfg(feature = "test-grant-dir")]
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! RED for review b9a5 F1: `fde remote-apply` must verify the OpenSSH
@@ -24,6 +25,9 @@
 //! exit 0) no longer describes a valid answer and must sign for real. That is
 //! an expected consequence of this fix, not a regression.
 //!
+//! Whole file is gated on feature `test-grant-dir` (`cargo test -p fde --features
+//! test-grant-dir`): without the seam a grant would be written under the real account
+//! home (it happened once), so without the feature no test here is compiled.
 //! Does not prove: ratify/forget/handover specifically (they share the one
 //! verification call before class dispatch; push grant is the observable
 //! record used here), the gate for verbs other than `remote-apply`.
@@ -45,6 +49,7 @@ const ASK_ID: &str = "task-0001-1700000000000000000";
 struct Fx {
     repo: TempRepo,
     home: TempPlace,
+    acct: TempPlace,
     state: TempPlace,
     shim: TempPlace,
     keys: TempPlace,
@@ -55,6 +60,7 @@ impl Fx {
         let fx = Fx {
             repo: TempRepo::new(),
             home: TempPlace::new("fde-r9f-home-"),
+            acct: TempPlace::new("fde-r9f-acct-"),
             state: TempPlace::new("fde-r9f-state-"),
             shim: TempPlace::new("fde-r9f-shim-"),
             keys: TempPlace::new("fde-r9f-keys-"),
@@ -164,6 +170,7 @@ impl Fx {
             .args(["remote-apply", "--ask-id", ASK_ID, "--answer-file", file])
             .env("FDE_STATE_DIR", &self.state.path)
             .env("HOME", &self.home.path)
+            .env("FDE_TEST_GRANT_HOME", &self.acct.path)
             .env("PATH", path);
         for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
             c.env_remove(v);
@@ -172,7 +179,7 @@ impl Fx {
     }
 
     fn grants(&self) -> Vec<PathBuf> {
-        match fs::read_dir(self.home.path.join(".fde/push-grants")) {
+        match fs::read_dir(self.acct.path.join(".fde/push-grants")) {
             Ok(rd) => rd.map(|e| e.unwrap().path()).collect(),
             Err(_) => Vec::new(),
         }
@@ -245,7 +252,15 @@ fn t0_properly_signed_answer_succeeds_without_trusting_path_backlog() {
         code(&o),
         stderr(&o)
     );
-    assert_eq!(fx.grants().len(), 1, "exactly one push grant is written");
+    assert_eq!(
+        fx.grants().len(),
+        1,
+        "exactly one push grant under the account home (the FDE_TEST_GRANT_HOME seam)"
+    );
+    assert!(
+        !fx.home.path.join(".fde/push-grants").exists(),
+        "nothing may be written under $HOME"
+    );
 }
 
 fn gate_decision(cmd: &str) -> (Option<String>, Output) {

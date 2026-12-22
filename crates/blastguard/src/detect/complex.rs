@@ -446,6 +446,12 @@ fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
             }
             _ => return false,
         }
+        // `timeout 5 -- CMD`, `taskset -c 0 -- CMD`: the wrapper's operands (DURATION, MASK,
+        // PRIO) come before the `--` that ends its options, so the option skipper stopped
+        // short of it; the next word is the command word (review a586 N2).
+        if argv.get(i).and_then(lit) == Some("--") {
+            i += 1;
+        }
         match argv.get(i) {
             None => return false,
             Some(w) if lit(w).is_none() => return true,

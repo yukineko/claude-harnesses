@@ -386,7 +386,7 @@ impl Env {
     fn int_assign_if(&self, any_integer: bool, name: &str, v: &Value) -> Result<(), Cause> {
         let base = name.split('[').next().unwrap_or(name);
         if any_integer || self.integer.contains(base) {
-            arith::check_value(v, &|n| self.lookup(n))
+            facade::defer_refusal(arith::check_value(v, &|n| self.lookup(n)))
         } else {
             Ok(())
         }
@@ -688,6 +688,7 @@ impl Ev {
             if self.out.len() >= MAX_COMMANDS {
                 return Err(Cause::Unsupported("too many commands".into()));
             }
+            facade::note_emitted(&c);
             self.out.push(c);
         }
         Ok(())
@@ -979,7 +980,7 @@ impl Ev {
                     ev.list(text, &w.1.list, c, ctx)
                 })?;
                 // The loop ends after a final evaluation of the condition.
-                let saved = self.emit;
+                let (saved, _loop) = (self.emit, facade::LoopGuard::enter());
                 self.emit = false;
                 let exit = self.list(text, &w.0, j.clone(), ctx);
                 self.emit = saved;
@@ -997,7 +998,7 @@ impl Ev {
         entry: Env,
         mut iter: impl FnMut(&mut Self, Env) -> Result<Env, Cause>,
     ) -> Result<Env, Cause> {
-        let saved = self.emit;
+        let (saved, _loop) = (self.emit, facade::LoopGuard::enter());
         self.emit = false;
         let mut j = entry;
         let mut converged = false;
@@ -1062,7 +1063,7 @@ impl Ev {
                 }
             }
         }
-        let (var, mut first_pass) = (f.variable_name.as_str(), true);
+        let (var, _loop) = (f.variable_name.as_str(), facade::LoopGuard::enter());
         match values.filter(|v| v.len() <= MAX_UNROLL) {
             Some(vs) => {
                 let mut exits: Option<Env> = None;
@@ -1087,8 +1088,7 @@ impl Ev {
             }
             None => self.fix_loop(env, |ev, mut e| {
                 let why = loop_var_why(&list_why);
-                let r = e.int_assign(var, &undet(format!("{var}: {why}")));
-                facade::loop_var_assign(r, &mut first_pass)?;
+                e.int_assign(var, &undet(format!("{var}: {why}")))?;
                 e.forget(var, &why);
                 ev.list(text, &f.body.list, e, ctx)
             }),
@@ -1315,7 +1315,7 @@ impl Ev {
             match sc.argv.last() {
                 Some(last) => {
                     if underscore_int {
-                        arith::check_value(&last.value, &|n| after.lookup(n))?;
+                        facade::check_value_deferred(&last.value, &|n| after.lookup(n))?;
                     }
                     after.bind("_", last.value.clone());
                 }

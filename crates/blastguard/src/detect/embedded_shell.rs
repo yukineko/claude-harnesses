@@ -66,6 +66,23 @@ pub(super) fn shell_index(cmd: &SimpleCommand) -> Option<usize> {
         .position(|w| matches!(&w.value, Value::Literal(s) if is_target(s)))
 }
 
+/// `argv` from the first word that names `name`, when the command is `name` itself or starts
+/// with a [`WRAPPERS`] word (`nohup`, `env`, `timeout 5`, `nice -n 3`, ...). As in
+/// [`shell_index`], the wrappers' own options are not aligned: the first literal `name` word is
+/// taken, which can only judge one more word as a program.
+fn behind_wrappers<'a>(argv: &'a [Word], name: &str) -> Option<&'a [Word]> {
+    let Value::Literal(first) = &argv.first()?.value else {
+        return None;
+    };
+    if base(first) != name && !WRAPPERS.contains(&base(first)) {
+        return None;
+    }
+    let at = argv
+        .iter()
+        .position(|w| matches!(&w.value, Value::Literal(s) if base(s) == name))?;
+    argv.get(at..)
+}
+
 /// The text a shell would read from the word `w` as written: a double-quoted or bare word keeps
 /// its expansions (`cd $DIR && make`), with the quotes taken off and `\"` `\$` `\\` `` \` ``
 /// unescaped; a single-quoted word is its value.
@@ -146,7 +163,9 @@ fn flock_dash_c_operand(argv: &[Word]) -> Option<&Word> {
             i += 1;
             continue;
         };
-        if t == "-c" || t == "--command" {
+        // getopt_long accepts any unambiguous prefix (`--comm`); a shorter one (`--co`) is an
+        // error in flock, but reading it as `--command` only judges one more word.
+        if t == "-c" || (t.len() >= 3 && "--command".starts_with(t.as_str())) {
             return argv.get(i + 1);
         }
         if t.starts_with('-') && t.len() > 1 && !t.starts_with("--") && t[1..].contains('c') {
@@ -886,10 +905,11 @@ fn programs_of_inner(command: &str, fns: &[String]) -> Vec<String> {
         }
         // `flock FILE -c STRING` / `--command STRING` hands STRING to `sh -c`; `watch OPERANDS`
         // without `-x` joins its operands and hands them to `sh -c`.
-        if let Some(w) = flock_dash_c_operand(&c.argv) {
+        // Also behind other wrappers (`nohup flock F -c STRING`, `timeout 5 watch CMD`).
+        if let Some(w) = behind_wrappers(&c.argv, "flock").and_then(flock_dash_c_operand) {
             push(word_text(w));
         }
-        if let Some(text) = watch_shell_operands(&c.argv) {
+        if let Some(text) = behind_wrappers(&c.argv, "watch").and_then(watch_shell_operands) {
             push(text);
         }
         let Some(i) = shell_index(c) else {

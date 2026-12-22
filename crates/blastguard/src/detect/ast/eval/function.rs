@@ -166,6 +166,7 @@ fn run_once(
     };
     facade::reset_saw_other_opacity();
     ev.program(&text, program, Env::initial(), &Context::TopLevel)?;
+    facade::take_refusal()?;
     let script = Script {
         commands: ev.out,
         field_words: ev.field_words,

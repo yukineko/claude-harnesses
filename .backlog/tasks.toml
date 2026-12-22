@@ -476,6 +476,8 @@ notes = "I5 (CLAUDE.md section 4 prose/behaviour mismatch): `fde remote-apply --
 created_at = 1797961552
 updated_at = 1797961552
 weight = 0.0
+issue_number = 2198
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2198"
 rev = 0
 
 [task.repro]

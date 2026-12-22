@@ -340,3 +340,32 @@ test result: FAILED. 20 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out;
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
      Running tests/rm_by_target.rs (target/debug/deps/rm_by_target-64a3dd3cfbb203ca)
 error: test failed, to rerun pass `-p blastguard --test rm_by_target`"""
+
+[[task]]
+id = "5f613825"
+title = "blastguard: find <winhome> -delete と mv ~/.claude <x> が allow（rm では deny の破壊が別動詞で通る）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "docs/specs/blastguard-rm-claude-winhome.md の限界節は対象外と明記しているので、直すなら spec 更新も要る。テスト find_delete_of_windows_profile_is_denied / mv_of_claude_dir_is_denied。"
+created_at = 1797925137
+updated_at = 1797925137
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test rm_followups_red_20261222 find_delete_of_windows_profile_is_denied -- --ignored"
+rev = "e63bc64eebb99d212546c70de63554d9714083c6"
+observed_at = 1797925137
+detail = """
+exit 101: pe なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.14s
+     Running tests/rm_followups_red_20261222.rs (target/debug/deps/rm_followups_red_20261222-033e1a73dd6b4713)
+error: test failed, to rerun pass `-p blastguard --test rm_followups_red_20261222`"""

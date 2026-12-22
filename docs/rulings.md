@@ -705,3 +705,5 @@ fde stop-gate P-driver. User ruling (verbatim): 「無限loopは論外なので�
 (5e4c12cc) — an unbounded loop the user never started. D1 is reversed: the SessionStart registration is removed; a session
 is a backlog driver only when `/fde:loop` is explicitly invoked (crates/fde/skills/loop/SKILL.md registers it). The
 P-branch block (own unmerged committed branch) is unchanged: it applies to every session and is bounded (merge clears it).
+
+Amendment 2026-12-22 (user ruling 「動いている間は通知だけ」, spec fde-stopgate-bg): while the Stop payload's `background_tasks` has >= 1 element, the P-branch (unmerged owned branch) is no longer a block but a `systemMessage` advisory (no `decision`; it names the branch and says a merge is still needed) and a row goes to `stop-advisory.jsonl` when the final output is an advisory. When the background work ends the block returns. Undeterminable ownership still blocks on the first stop; P-driver and P-condukt blocks are unchanged.

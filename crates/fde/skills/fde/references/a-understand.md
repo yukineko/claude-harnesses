@@ -73,10 +73,12 @@
    `fde wait` は未批准の target の批准を待つために使う(exit 0 になったら次へ進む。1 は timeout、2 は判定不能)。
    **stop-gate の advisory**: background 作業が走っている間(Stop payload の `background_tasks` が 1 件以上)の stop では、
    未完了 target があっても stop-gate は block せず systemMessage の通知だけを出す(`<state dir>/stop-advisory.jsonl` に記録、
-   `fde report` が件数と最終時刻を出す)。通知は完了ではない。background 作業が終わったら `fde report` が 0 になるまで続ける。
+   `fde report` が件数と最終時刻を出す)。session が所有するブランチ(P-branch)に main へ未 merge の commit がある場合も、
+   background 作業が走っている間は block せず systemMessage の通知にする(2026-12-22 裁定「動いている間は通知だけ」)。
+   通知は完了ではない。background 作業が終わったら `fde report` が 0 になるまで続け、未 merge の所有ブランチは従来どおり block に戻る。
 
    **ゴールまで止まらない仕組み**(2026-12-15、2026-12-16 改訂): backlog driver に登録されるのは `/fde:loop` を明示起動した
    session だけである(SessionStart による全 session の自動登録は「無限loopは論外」の裁定で撤去した)。driver の stop-gate は
    backlog の残作業で block する。また driver かどうかに関係なく、session が所有するブランチ(session worktree で checkout 中)に main へ
-   未 merge の commit がある間は block する(merge すれば解ける有界な条件)。session-master の queue に pending があっても stop の理由にはならない — merge を queue に積んだ後も
-   backlog の次の作業を進める。所有関係が読めないときは block せず systemMessage で名指しされる。
+   未 merge の commit がある間は block する(merge すれば解ける有界な条件。ただし 2026-12-22 改訂: Stop payload の background_tasks が 1 件以上の間は block ではなく systemMessage の通知にする。P-driver と P-condukt の block は background 中も block のまま)。session-master の queue に pending があっても stop の理由にはならない — merge を queue に積んだ後も
+   backlog の次の作業を進める。所有関係が読めない(判定不能)ときは background 中でも初回 block し、stop_hook_active の再入だけ有界に allow して systemMessage で名指しする(first stop は常に block)。

@@ -463,3 +463,22 @@ exit 101: ch)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 24.47s
      Running tests/silent_ask_xargs_feed_n2_20261223.rs (target/debug/deps/silent_ask_xargs_feed_n2_20261223-52a0da7ac778de01)
 error: test failed, to rerun pass `-p blastguard --test silent_ask_xargs_feed_n2_20261223`"""
+
+[[task]]
+id = "3dd31016"
+title = "fde: g1_ test failed once during I8 fix run, passed on all reruns"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log."
+created_at = 1797975724
+updated_at = 1797975724
+weight = 0.0
+rev = 0
+untestable = "single non-reproducing failure; no deterministic repro yet"

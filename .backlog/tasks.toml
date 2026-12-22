@@ -427,3 +427,34 @@ exit 101: scope なし）: systemd-run で scope を作れない: probe が終�
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.25s
      Running tests/gate_failopen_red_20261222.rs (target/debug/deps/gate_failopen_red_20261222-160f90076386a6ab)
 error: test failed, to rerun pass `-p fde --test gate_failopen_red_20261222`"""
+
+[[task]]
+id = "b3e2bc7e"
+title = 'backlog README の #[ignore = "RED: ..."] 手順が check-test-weakening に ignore-added で block される'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "docs",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "ゲートは reason が backlog で始まる ignore だけ、しかも base に無い新規テストファイルでだけ通す。README.ja.md 95 行の手順どおりだと commit できない（2026-12-22 に実際に block された）。README かゲートのどちらかを揃える。backlog add の id 書き戻しも RED 形式前提なので併せて直す。"
+created_at = 1797925209
+updated_at = 1797925209
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "sh crates/backlog/tests/repro_readme_ignore_form_20261222.sh"
+rev = "d635bedd9e45d6e9d0185d2d779f45196f92ec5f"
+observed_at = 1797925209
+detail = """
+exit 1: pro.rs", "kind": "ignore-added", "detail": "#[ignore] attributes 0 -> 1", "acknowledged": false}]}
+
+scripts/test_backlog_readme_ignore_form_20261222.py:92: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_readme_ignore_form_20261222.py::ReadmeIgnoreForm::test_documented_readme_form_is_not_blocked
+1 failed, 1 passed in 0.26s"""

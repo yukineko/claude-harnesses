@@ -276,6 +276,21 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
 `classify-streak.lock`(連続失敗の記録)を排他ロック(flock)で守る。ロックは CMD の実行中ではなく記録の更新だけを囲むので、CMD 自体は並行に走る。
 ロックは最大 30 秒の有界待ちで、取れなければ判定不能(exit 2)になり何も記録しない。
 
+## Ask の出し方と memory の規則(autonomy-enforce-1)
+
+| コマンド | 内容 | 終了コード |
+|---|---|---|
+| `fde ask-gate` | PreToolUse(`AskUserQuestion`)。`(Recommended)` 付きで `[close-call: 理由]` も `[irreversible: …]` も無い質問、委任経路の `[push-grant …]` 質問を deny | 常に 0 |
+| `fde memory-gate` | PreToolUse(`Write\|Edit\|MultiEdit`)。`<account home>/.claude/projects/*/memory/*.md`(MEMORY.md を除く)への `type: feedback`・`type` 無しの書き込みと、`type: feedback` ファイルの Edit を deny | 常に 0 |
+| `fde decide --question Q --chosen C --alternatives A... --why W` | 自分で選んだ推奨を interventions の D レコードに記録し、記録先と id を出す | 0 / 1 空欄 / 2 記録できない |
+| `fde pending add --question Q --need N [--options O...]` / `list` / `resolve <id> --answer A` | 保留の質問を state dir に積む(`--need` 必須)。`fde stop-gate` が、他が allow で background task が 0 件のとき、同じ一覧につき 1 回だけ block する | 0 / 1 拒否 / 2 判定不能 |
+
+- 使い分け: 推奨がはっきりしていれば聞かずに `fde decide`。僅差は `[close-call: 理由]` 付きで `fde pending` に積んでまとめて聞く。
+  不可能なら `--need` に必要なものを書いて止まる。戻せない操作は `[irreversible: …]` を付けて聞く。
+- `ask-gate` と `memory-gate` は `fde gate` と違い **fail-open**: 読めない payload・panic は allow。`[fde-ratify ` 等の人間経路の
+  質問は対象外。宣言の真偽は検査しない。
+- 既知の抜け: Bash 経由の memory への書き込みは判定しない。
+
 ## gate(PreToolUse)
 
 `hooks/hooks.json` で matcher `Bash|Edit|Write|MultiEdit|NotebookEdit` に `fde gate` を登録する。

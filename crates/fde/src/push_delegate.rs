@@ -98,7 +98,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 /// The account home grants live under (test seam identical to
 /// `git_credential::grant_home`).
 #[cfg(feature = "test-grant-dir")]
-fn grant_home() -> Option<PathBuf> {
+pub(crate) fn grant_home() -> Option<PathBuf> {
     match std::env::var_os("FDE_TEST_GRANT_HOME") {
         Some(h) if !h.is_empty() => Some(h.into()),
         _ => harness_core::config::account_home(),
@@ -106,7 +106,7 @@ fn grant_home() -> Option<PathBuf> {
 }
 
 #[cfg(not(feature = "test-grant-dir"))]
-fn grant_home() -> Option<PathBuf> {
+pub(crate) fn grant_home() -> Option<PathBuf> {
     harness_core::config::account_home()
 }
 
@@ -588,6 +588,18 @@ fn read_push_config(home: &Path) -> Result<PushConfig, Stop> {
         return no("`remotes` is empty: no delegated grant");
     }
     Ok(PushConfig { remotes })
+}
+
+/// The `remotes` a delegated grant would accept right now, for `fde ask-gate`:
+/// `None` when `<home>/.fde/push-human.toml` exists (or its absence cannot be
+/// established), or `push.toml` is one [`read_push_config`] refuses.
+pub(crate) fn delegated_remotes() -> Option<Vec<String>> {
+    let home = grant_home()?;
+    match std::fs::symlink_metadata(home.join(".fde").join("push-human.toml")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    read_push_config(&home).ok().map(|c| c.remotes)
 }
 
 fn check_ref_and_sha(rref: &str, sha: &str) -> Result<(), Stop> {

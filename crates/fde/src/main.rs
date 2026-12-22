@@ -78,12 +78,14 @@
 //! that cannot be resolved is undetermined (exit 2).
 
 mod ask;
+mod ask_gate;
 mod barrier;
 mod bashwords;
 mod change;
 mod claims;
 mod classify;
 mod datatext;
+mod decide;
 mod delegate;
 mod deliver;
 mod env_run;
@@ -97,13 +99,16 @@ mod git_credential;
 mod git_credential_tests;
 mod globexp;
 mod heredoc;
+mod hint_gate;
 mod ingest;
 mod intake;
 mod kind;
+mod memory_gate;
 mod owner;
 mod p_branch;
 mod p_condukt;
 mod p_driver;
+mod pending;
 mod platforms;
 mod postreview;
 mod push_delegate;
@@ -254,6 +259,27 @@ enum Cmd {
     PromptSubmit,
     /// PreCompact hook entry: writes a per-session resume marker when this session owns an fde target. Never blocks compaction.
     PreCompact,
+    /// PreToolUse hook entry for AskUserQuestion: denies an Ask that should be decided (`fde decide`) or a delegated push permission; everything else, including what cannot be judged, is allowed.
+    AskGate,
+    /// PreToolUse hook entry for Write/Edit/MultiEdit: denies `type: feedback` (or untyped) memory notes; what cannot be judged is allowed.
+    MemoryGate,
+    /// Record a self-chosen recommendation as one interventions D record (exit 0 recorded, 1 refused, 2 not recorded).
+    Decide {
+        #[arg(long)]
+        question: String,
+        #[arg(long)]
+        chosen: String,
+        /// The options not chosen.
+        #[arg(long, required = true, num_args = 1..)]
+        alternatives: Vec<String>,
+        #[arg(long)]
+        why: String,
+    },
+    /// Questions held for the human, asked together later (stop-gate blocks once per unresolved list).
+    Pending {
+        #[command(subcommand)]
+        op: PendingCmd,
+    },
     /// Evidence ledger operations.
     Evidence {
         #[command(subcommand)]
@@ -369,6 +395,28 @@ enum EvidenceCmd {
     },
 }
 
+#[derive(Subcommand)]
+enum PendingCmd {
+    /// Hold a question; prints its id.
+    Add {
+        #[arg(long)]
+        question: String,
+        /// What is needed from the human (required, non-empty).
+        #[arg(long)]
+        need: Option<String>,
+        #[arg(long, num_args = 1..)]
+        options: Vec<String>,
+    },
+    /// List the unresolved questions.
+    List,
+    /// Record the answer of one question.
+    Resolve {
+        id: String,
+        #[arg(long)]
+        answer: String,
+    },
+}
+
 #[derive(clap::Args)]
 struct RecordArgs {
     /// Requirement id.
@@ -408,6 +456,12 @@ fn main() {
     let cli = Cli::parse();
     if let Cmd::Gate = cli.cmd {
         harness_core::hook::run_pretooluse_guarded("fde", run_gate);
+    }
+    if let Cmd::AskGate = cli.cmd {
+        hint_gate::run("ask-gate", read_payload, ask_gate::decide);
+    }
+    if let Cmd::MemoryGate = cli.cmd {
+        hint_gate::run("memory-gate", read_payload, memory_gate::decide);
     }
     if let Cmd::StopGate = cli.cmd {
         stop_gate::run();
@@ -804,6 +858,23 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::StopGate => undetermined("stop-gate must run through the Stop guard"),
         Cmd::PromptSubmit => undetermined("prompt-submit must run through its guard"),
         Cmd::PreCompact => undetermined("pre-compact must run through its hook entry"),
+        Cmd::AskGate => undetermined("ask-gate must run through its hook entry"),
+        Cmd::MemoryGate => undetermined("memory-gate must run through its hook entry"),
+        Cmd::Decide {
+            question,
+            chosen,
+            alternatives,
+            why,
+        } => decide::run(&question, &chosen, &alternatives, &why),
+        Cmd::Pending { op } => match op {
+            PendingCmd::Add {
+                question,
+                need,
+                options,
+            } => pending::add(&question, need.as_deref(), options),
+            PendingCmd::List => pending::list(),
+            PendingCmd::Resolve { id, answer } => pending::resolve(&id, &answer),
+        },
         Cmd::Evidence { op } => match op {
             EvidenceCmd::Red(a) => record(evidence::Kind::Red, a),
             EvidenceCmd::Green(a) => record(evidence::Kind::Green, a),

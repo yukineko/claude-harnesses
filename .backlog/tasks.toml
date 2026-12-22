@@ -250,3 +250,31 @@ exit 101: 同時 rustc 数 1・scope なし）: systemd-run で scope を作れ�
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 24s
      Running tests/stage3_p4_stop_gate.rs (target/debug/deps/stage3_p4_stop_gate-6fd8b8e14ed3f3f6)
 error: test failed, to rerun pass `-p fde --test stage3_p4_stop_gate`"""
+
+[[task]]
+id = "8816fb1c"
+title = "session-master: rollout 実行中の item が pending のまま takeover 後の新 master に渡り二重実行され得る"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "session-master",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "rollout_phase は item を in_progress にしないため takeover の R3(b) を素通りし、新 master の next が同じ item を返す（B の drain は rollout.lock で止まる。開いているのは next の手動経路）。B が取った後は A の complete() が pending でない item を飛ばし結果が失われる見込み（未テスト）。直し方候補: takeover が rollout.lock 保持中を拒否する、または rollout 中の item を in_progress にする。716e41d9e の push 前検証の指摘。"
+created_at = 1797918640
+updated_at = 1797918640
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test takeover_followup_rolloutlock_20261222 -- --ignored"
+rev = "9937fd839a140d75dd486d7454b328371121a064"
+observed_at = 1797918640
+detail = """
+exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.01s
+     Running tests/takeover_followup_rolloutlock_20261222.rs (target/debug/deps/takeover_followup_rolloutlock_20261222-dbb961daaf7df820)
+error: test failed, to rerun pass `-p session-master --test takeover_followup_rolloutlock_20261222`"""

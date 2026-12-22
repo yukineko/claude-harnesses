@@ -397,6 +397,19 @@ pub(super) fn is_exec_wrapper(cmd: &str) -> bool {
             | "chronic"
             | "script"
             | "unbuffer"
+            // Launchers (review 1315 W3): each execs the words after its own
+            // options as a child command, so the wrapped `rm` must be seen by
+            // every layer that resolves heads through this table.
+            | "eatmydata"
+            | "firejail"
+            | "nsenter"
+            | "unshare"
+            | "proxychains"
+            | "proxychains4"
+            | "systemd-run"
+            | "setpriv"
+            | "runuser"
+            | "strace"
     )
 }
 
@@ -529,6 +542,34 @@ fn candidates_from(tokens: &[&str], with_bodies: bool) -> Vec<usize> {
         return vec![i];
     }
     Vec::new()
+}
+
+/// Programs that print or search their operands and never run them. When every command word a
+/// wrapper chain can reach (`wrapped_command_heads`, widened on ambiguity) is one of these, the
+/// words AFTER the last such head are its operands, data and not command words
+/// (`stdbuf -o0 echo rm -rf ~/.ssh` is the same `echo` an unwrapped one is, review 1315 W2).
+/// Any other reachable head (an option value that may be the command, `find`, `xargs`, `env`, a
+/// shell, ...) keeps every word a candidate, as before.
+const INERT_OPERAND_PROGRAMS: &[&str] = &["echo", "printf", "grep", "egrep", "fgrep", "rg"];
+
+/// [`command_candidates`] for the DESTRUCTIVE-word loop only (`analyze_segment`'s deny-if-any
+/// scan): minus the operands of an inert final command; unchanged unless every non-wrapper head
+/// is inert. Other consumers of `command_candidates` (producers feeding a shell, `xargs`, `find`)
+/// read the operand words and keep the full set.
+pub(super) fn destructive_candidates(tokens: &[&str]) -> Vec<usize> {
+    let starts = command_candidates(tokens);
+    let heads: Vec<usize> = wrapped_command_heads(tokens)
+        .into_iter()
+        .filter(|&k| !is_exec_wrapper(&normalized_command(tokens[k])))
+        .collect();
+    let all_inert = !heads.is_empty()
+        && heads
+            .iter()
+            .all(|&k| INERT_OPERAND_PROGRAMS.contains(&normalized_command(tokens[k]).as_str()));
+    match heads.iter().max() {
+        Some(&last) if all_inert => starts.into_iter().filter(|&k| k <= last).collect(),
+        _ => starts,
+    }
 }
 
 /// The D3 candidate positions behind a wrapper, from `tokens[from]` on: the
@@ -704,7 +745,10 @@ pub(crate) fn wrapped_command_heads(tokens: &[&str]) -> Vec<usize> {
     while i < tokens.len() {
         out.push(i);
         let wrapper = normalized_command(tokens[i]);
-        if !is_exec_wrapper(&wrapper) {
+        // `parallel CMD ::: ARGS` runs CMD like a launcher, but stays out of `is_exec_wrapper`:
+        // its piped/`:::` item handling (`parallel_feed_decision`, `xargs_remover`) reads its
+        // own operands as data, which every-word-a-candidate would turn into command words.
+        if !is_exec_wrapper(&wrapper) && wrapper != "parallel" {
             return out;
         }
         // Wrappers whose syntax puts one positional operand before the
@@ -729,7 +773,9 @@ pub(crate) fn wrapped_command_heads(tokens: &[&str]) -> Vec<usize> {
                 continue;
             }
             if !opts_done && t.starts_with('-') && t.len() > 1 {
-                value_pending = !t.contains('=') && !wrapper_flag_is_boolean(&wrapper, t);
+                value_pending = !t.contains('=')
+                    && !wrapper_flag_is_boolean(&wrapper, t)
+                    && !wrapper_short_inline_value(&wrapper, t);
                 continue;
             }
             if value_pending {
@@ -805,9 +851,195 @@ pub(super) fn wrapper_flag_is_boolean(wrapper: &str, flag: &str) -> bool {
         ],
         "taskset" => &["-c", "--cpu-list"],
         "exec" => &["-c", "-l"],
+        "flock" => &[
+            "-s",
+            "-x",
+            "-e",
+            "-n",
+            "-u",
+            "-o",
+            "-F",
+            "-v",
+            "--shared",
+            "--exclusive",
+            "--nonblock",
+            "--nb",
+            "--unlock",
+            "--close",
+            "--no-fork",
+            "--verbose",
+        ],
+        "nsenter" => &[
+            "-m",
+            "-u",
+            "-i",
+            "-n",
+            "-p",
+            "-C",
+            "-T",
+            "-U",
+            "-F",
+            "-Z",
+            "-r",
+            "-w",
+            "--mount",
+            "--uts",
+            "--ipc",
+            "--net",
+            "--pid",
+            "--cgroup",
+            "--time",
+            "--user",
+            "--no-fork",
+            "--preserve-credentials",
+            "--root",
+            "--wd",
+        ],
+        "unshare" => &[
+            "-m",
+            "-u",
+            "-i",
+            "-n",
+            "-p",
+            "-U",
+            "-C",
+            "-T",
+            "-f",
+            "-r",
+            "-c",
+            "--mount",
+            "--uts",
+            "--ipc",
+            "--net",
+            "--pid",
+            "--user",
+            "--cgroup",
+            "--time",
+            "--fork",
+            "--kill-child",
+            "--map-root-user",
+            "--map-current-user",
+            "--keep-caps",
+            "--mount-proc",
+        ],
+        "systemd-run" => &[
+            "-q",
+            "-t",
+            "-d",
+            "--user",
+            "--system",
+            "--scope",
+            "--pty",
+            "--pipe",
+            "--wait",
+            "--collect",
+            "--no-block",
+            "--quiet",
+            "--same-dir",
+            "--no-ask-password",
+            "--no-pager",
+        ],
+        "setpriv" => &[
+            "--init-groups",
+            "--clear-groups",
+            "--keep-groups",
+            "--no-new-privs",
+            "--reset-env",
+            "--dump",
+            "-d",
+            "--list-caps",
+        ],
+        "runuser" => &[
+            "-l",
+            "-m",
+            "-p",
+            "--login",
+            "--preserve-environment",
+            "--pty",
+        ],
+        "proxychains" | "proxychains4" => &["-q"],
+        "strace" => &[
+            "-f",
+            "-ff",
+            "-c",
+            "-C",
+            "-T",
+            "-t",
+            "-tt",
+            "-ttt",
+            "-r",
+            "-v",
+            "-x",
+            "-xx",
+            "-y",
+            "-yy",
+            "-i",
+            "-q",
+            "-qq",
+            "-w",
+            "-z",
+            "-Z",
+            "-k",
+            "-F",
+            "-d",
+            "-DD",
+            "-V",
+            "--follow-forks",
+            "--summary",
+            "--summary-only",
+            "--stack-traces",
+            "--quiet",
+        ],
+        "parallel" => &[
+            "-k",
+            "-X",
+            "-m",
+            "-v",
+            "-t",
+            "-q",
+            "-u",
+            "-0",
+            "--will-cite",
+            "--dry-run",
+            "--bar",
+            "--verbose",
+            "--keep-order",
+            "--no-notice",
+            "--ungroup",
+            "--null",
+            "--tty",
+            "--progress",
+            "--eta",
+            "--lb",
+            "--line-buffer",
+        ],
         _ => &[],
     };
     known.contains(&flag)
+}
+
+/// True when `flag` is a single-dash option of `wrapper` that takes a value AND
+/// already carries it in the same token (`stdbuf -o0`, `strace -s256`), so the
+/// NEXT token is not that option's value: it is the wrapper's command word (or
+/// its operand). Reading the next token as the value put `grep` in value
+/// position and made the following operand (`rm` in `stdbuf -o0 grep rm "$X"`)
+/// the head (review 1315 W2). Only options listed here are read this way; any
+/// other unknown single-dash option keeps the widening reading.
+fn wrapper_short_inline_value(wrapper: &str, flag: &str) -> bool {
+    let letters: &str = match wrapper {
+        "stdbuf" => "ioe",
+        "strace" => "oesupEOSabPIDX",
+        "nsenter" => "tSG",
+        "flock" => "wE",
+        "parallel" => "jnNaSL",
+        _ => "",
+    };
+    let mut cs = flag.chars();
+    cs.next();
+    match cs.next() {
+        Some(c) if !flag.starts_with("--") && letters.contains(c) => cs.next().is_some(),
+        _ => false,
+    }
 }
 
 /// The shell or code interpreter `xargs` (given its arguments `rest`) runs,
@@ -872,7 +1104,10 @@ pub(super) fn unclosed_quote_char(tok: &str) -> Option<char> {
 /// now routed into the same `dash_c_payloads` re-analysis path used for shells.
 pub(super) fn takes_shell_command_flag(cmd: &str) -> bool {
     // `su -c CMD` likewise hands CMD to the target user's shell.
-    matches!(cmd, "flock" | "su")
+    // util-linux `script -c CMD FILE` / `--command CMD` and `runuser -c CMD` likewise run CMD
+    // through the shell (review 1315 W3). BSD `script [-q] FILE CMD…` has no `-c` string; its
+    // words are plain wrapped-command candidates.
+    matches!(cmd, "flock" | "su" | "script" | "runuser")
 }
 
 /// `--command`, any getopt_long prefix of it (`--comm`, `--c`), each optionally with a glued

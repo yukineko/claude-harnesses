@@ -1854,7 +1854,7 @@ fn analyze_segment_with(
         return deny;
     }
     // D3: every candidate command word; deny if ANY is destructive (`command_candidates`).
-    for idx in command_candidates(&tokens) {
+    for idx in words::destructive_candidates(&tokens) {
         if let Some(ask) = readonly::ack_exported_ask(&tokens, idx, line, seg_idx) {
             if let Some(deny) = acc.record(ask) {
                 return deny; // a700901f: an earlier segment set ACK_PAGER

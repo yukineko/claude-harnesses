@@ -500,5 +500,7 @@ notes = "main == origin/main at 43c6b89bc (W3, Q4 residual pushed). Run scripts/
 created_at = 1797975737
 updated_at = 1797975737
 weight = 0.0
+issue_number = 2202
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2202"
 rev = 0
 untestable = "operational step, member session must route through master queue"

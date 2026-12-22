@@ -931,6 +931,13 @@ fn remover_is_recursive(tokens: &[&str]) -> bool {
     })
 }
 
+/// True when `tokens` is an `xargs` / `parallel` run of a RECURSIVE `rm` / `unlink`
+/// (the same two predicates `xargs_feed_decision` uses). For the mission filter's
+/// undetermined-feed Deny (user ruling 2026-12-23).
+pub(crate) fn is_recursive_xargs_remover(tokens: &[&str]) -> bool {
+    xargs_remover(tokens).is_some() && remover_is_recursive(tokens)
+}
+
 fn xargs_remover(tokens: &[&str]) -> Option<String> {
     for idx in command_candidates(tokens) {
         if matches!(normalized_command(tokens[idx]).as_str(), "parallel" | "sem") {

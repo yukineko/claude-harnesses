@@ -109,13 +109,21 @@ fn case05_background_tail() {
     assert_deny("c05", "git commit -F - <<'EOF' & rm -rf /etc\nmsg\nEOF");
 }
 
-/// Case 6: the heredoc body is git's stdin (the commit message), NOT xargs's: `git commit`
-/// prints nothing to feed `xargs rm`. 2026-12 policy: no 2b target is determined -> Allow.
+/// Case 6: the heredoc body is git's stdin (the commit message), NOT xargs's. But
+/// `git commit` DOES print to stdout ("[branch sha] subject", "N file changed"), so the
+/// xargs feed into `rm -rf` is undetermined. Ruling 2026-12-23 (AskUserQuestion, choice
+/// 「対象が決まらない再帰削除だけ Deny (推奨)」; interventions D ref xargs-case06): an xargs
+/// feed with undetermined targets into a recursive remover is Deny. The earlier premise
+/// "git commit prints nothing to feed xargs rm" was false. The body-is-data point is kept
+/// by the control: `/etc` in the body piped to `cat` stays Allow.
 #[test]
 fn case06_xargs_rm_body_target_is_not_xargs_input() {
     let base = fresh_dir("c06");
     let out = decision(&base, "git commit -F - <<'EOF' | xargs rm -rf\n/etc\nEOF");
-    assert_eq!(out, "allow");
+    assert_eq!(out, "deny");
+    let base = fresh_dir("c06ctl");
+    let out = decision(&base, "git commit -F - <<'EOF' | cat\n/etc\nEOF");
+    assert_eq!(out, "allow", "heredoc body text alone is data, not a target");
 }
 
 /// Case 7: tail writes /etc/passwd. Not allow.

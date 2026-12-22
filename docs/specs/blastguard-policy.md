@@ -430,6 +430,12 @@
 5. **git の向き先の差し替えは denylist（Main の判定）** — 「4は環境変数を見る、あるいはrepoの
    環境変数の変更を禁止するとかでいいのでは?」。§2 の行を参照。`git -C <dir>` は Allow のまま。
    継承環境に既にあれば git コマンドは Deny 側（`shape::GIT_REDIRECT_ENV` を流用）。
+6. **対象が決まらない xargs の再帰削除は Deny**（ユーザー裁定 2026-12-23、逐語:
+   「対象が決まらない再帰削除だけ Deny (推奨)」）。パイプで渡された一覧を `xargs` が再帰 remover
+   （`rm -r` / `-R` / `--recursive` / `-rf`）に渡し、渡す側が literal の `echo` / `printf` でも
+   literal パスの `find` でもないもの（`curl x | xargs rm -rf`、`ls | xargs rm -rf`、
+   `echo "$X" | xargs rm -rf`）は Deny。決まった一覧は mission filter の判定のまま。
+   実装は `src/mission.rs` の `undetermined_recursive_xargs`（追加専用。Ask は出さない）。
 
 ## 凍結（2026-12-12）
 

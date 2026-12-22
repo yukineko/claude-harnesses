@@ -492,3 +492,33 @@ exit 101:  failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.46s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3.95s
      Running tests/remote_apply_help_text.rs (target/debug/deps/remote_apply_help_text-7c893d82035d17ba)
 error: test failed, to rerun pass `-p fde --test remote_apply_help_text`"""
+
+[[task]]
+id = "a79299c7"
+title = "R9 I6: backlog remote sync with root-owned store missing lacks sudo setup hint"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "remote",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "I6: `backlog remote sync` with the root store missing only says machine-id cannot be read, without the sudo setup instructions that `remote list`/`verify-signed` give; the chown hint names a path that does not exist yet. RED: crates/backlog/tests/remote_sync_missing_store.rs (feature test-grant-dir)."
+created_at = 1797961570
+updated_at = 1797961570
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --features test-grant-dir --test remote_sync_missing_store"
+rev = "0bd871baa8d76dcc911907f2596e022679f4e397"
+observed_at = 1797961570
+detail = """
+exit 101:  measured; 0 filtered out; finished in 0.52s
+
+   Compiling backlog v0.3.238 (/Users/yuki/src/.harness-worktrees/red-r9fu/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.22s
+     Running tests/remote_sync_missing_store.rs (target/debug/deps/remote_sync_missing_store-692a3ecf3ea36d7d)
+error: test failed, to rerun pass `-p backlog --test remote_sync_missing_store`"""

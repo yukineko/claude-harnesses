@@ -15,6 +15,11 @@
 //! | undeterminable (enumeration / owner / registration / evidence unreadable, missing `session_id`, unparsable stdin) and `stop_hook_active` is false | `{"decision":"block","reason":...}` | 0 |
 //! | undeterminable and `stop_hook_active` is true | `{"systemMessage":reason}` (bounded allow, never silent) | 0 |
 //!
+//! P-pending ([`crate::pending::apply_to_stop`], autonomy-enforce-1 R5) runs last:
+//! an otherwise allowed stop with no background task and unresolved
+//! `fde pending` items blocks, once per session per unresolved list
+//! (`stop_hook_active` is not consulted).
+//!
 //! P-condukt repeat waiver (ruling 2026-09-18): a P-condukt block whose reason
 //! was already blocked once in this session (repeat ledger key `"autoflow"`)
 //! and which is the only blocking contributor is replaced by a
@@ -596,6 +601,7 @@ pub fn run() -> ! {
             (Condukt::Allow(m), Some(wt)) => (Some((m, wt)), Condukt::AllowSilent),
             (other, _) => (None, other),
         };
+        let branch_spoke = branch_advisory.is_some() || branch != Condukt::AllowSilent;
         let outcome = combine_condukt_with(outcome, branch, |_| false);
         // Piece 5: P-condukt (autoflow's Stop gate) is the third predicate.
         let condukt = p_condukt::evaluate(&p_condukt::Input {
@@ -660,6 +666,14 @@ pub fn run() -> ! {
                 ))
             }
             _ => outcome,
+        };
+        // P-pending (autonomy-enforce-1 R5), lowest priority: only when the
+        // other predicates allow, and none of P-driver / P-branch was left
+        // unchecked or had something to say.
+        let outcome = if driver_unchecked || branch_spoke {
+            outcome
+        } else {
+            crate::pending::apply_to_stop(outcome, session.as_deref(), background, user_stop)
         };
         let rendered = render(&outcome, active);
         let blocks = rendered
@@ -811,10 +825,11 @@ mod driver_stop_context_tests {
     #[test]
     fn user_stop_turns_block_into_allow_saying_so() {
         for bg in [0usize, 3] {
-            match driver_with_stop_context(blk(), true, bg) {
-                Driver::Allow(m) => assert!(m.contains("explicit"), "msg: {m}"),
-                other => panic!("expected Allow, got {other:?}"),
-            }
+            let out = driver_with_stop_context(blk(), true, bg);
+            assert!(
+                matches!(&out, Driver::Allow(m) if m.contains("explicit")),
+                "expected Allow, got {out:?}"
+            );
         }
     }
 

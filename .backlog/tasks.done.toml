@@ -117091,3 +117091,55 @@ error: test failed, to rerun pass `-p blastguard --test dotglob_glob_dotname_fai
 [task.closure]
 reason = "discard"
 discard_reason = "Not a fail-open: {W}/.gitconfig (work-tree file) is in no policy section 2 class; the literal Deny is the FP. Moved to 4c9b5b32 (item 6); D record filed."
+
+[[task]]
+id = "750439a8"
+title = "test_gate_bypass: non-amend reflog step test fails (reflog sha mismatch), pre-existing at d47acffb4"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "Found 2026-12-22 by the prepush-delegated-hint implementer (SuiteCounts in test_prepush_grant_support.py fails through it). Reproduced at d47acffb4 (before the pre-push change) and 914ba9822. Not investigated. Also: test_prepush_checks_test_targets_20261111.py did not finish within 100s (result unknown)."
+created_at = 1797910875
+updated_at = 1797912561
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -q scripts/test_gate_bypass.py -k test_non_amend_commit_one_reflog_step_from_the_certified_head_is_recorded"
+rev = "914ba98225457868ff088463daa8d09493331c80"
+observed_at = 1797910875
+detail = """
+exit 1: e certified commit one step back, so the HEAD@{1} test alone WOULD certify this commit
+
+scripts/test_gate_bypass.py:1341: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_gate_bypass.py::CertificateBindsTheDiffNotTheOperation::test_non_amend_commit_one_reflog_step_from_the_certified_head_is_recorded
+1 failed, 71 deselected in 1.47s"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest -q scripts/test_gate_bypass.py -k test_non_amend_commit_one_reflog_step_from_the_certified_head_is_recorded"
+exit = 0
+passed = 1
+rev = "84ddf2e329667cfbebe5c6efefa1c264b16cd5a0"
+observed_at = 1797912558
+output_digest = "sha256:e57226fddb57d63d2b435d17227e78bac4c24145453d3ba58e87a754daebe09c"
+excerpt = """
+.                                                                        [100%]
+1 passed, 71 deselected in 1.33s
+"""
+
+[task.closure.red]
+rev = "17fc82dc93e5509f64e3016f00a976d90529c1c0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

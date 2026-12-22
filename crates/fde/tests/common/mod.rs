@@ -408,3 +408,28 @@ pub fn changed_files(
         .map(|(k, _)| dir.join(k))
         .collect()
 }
+
+/// docs/specs/remote-coordination.md 14.6 root-store seam. The trust store is
+/// root-owned in production; in tests the current uid stands for root, the
+/// ACCOUNT home `acct` for `/`, and the store is `<acct>/.harness/remote`
+/// (never `$HOME`: attacker-planted stores stay outside the seam dir).
+/// Normalises modes of what the fixture planted (dirs 0755, files 0644) and
+/// sets the three env vars on `cmd`.
+pub fn root_store_seam(cmd: &mut Command, acct: &Path) {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let store = acct.join(".harness").join("remote");
+    let set = |p: &Path, m: u32| {
+        if p.exists() {
+            fs::set_permissions(p, fs::Permissions::from_mode(m)).unwrap();
+        }
+    };
+    set(&acct.join(".harness"), 0o755);
+    set(&store, 0o755);
+    for f in ["trusted-keys", "machine-id", "revoked-keys"] {
+        set(&store.join(f), 0o644);
+    }
+    let uid = fs::metadata(acct).unwrap().uid();
+    cmd.env("HARNESS_TEST_TRUST_DIR", &store)
+        .env("HARNESS_TEST_TRUST_ANCHOR", acct)
+        .env("HARNESS_TEST_TRUST_OWNER_UID", uid.to_string());
+}

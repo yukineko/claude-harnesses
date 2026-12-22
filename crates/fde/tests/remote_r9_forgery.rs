@@ -172,6 +172,7 @@ impl Fx {
             .env("HOME", &self.home.path)
             .env("FDE_TEST_GRANT_HOME", &self.acct.path)
             .env("PATH", path);
+        common::root_store_seam(&mut c, &self.acct.path);
         for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
             c.env_remove(v);
         }

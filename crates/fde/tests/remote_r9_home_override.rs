@@ -203,6 +203,7 @@ impl Fx {
             .env("FDE_TEST_GRANT_HOME", &self.acct.path)
             .env("FDE_STATE_DIR", self.scratch.path.join("fde-state"))
             .env("PATH", path);
+        common::root_store_seam(&mut c, &self.acct.path);
         for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
             c.env_remove(v);
         }

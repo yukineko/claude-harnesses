@@ -56,8 +56,10 @@ pub(crate) enum Transport {
 }
 
 pub(crate) fn run(transport: &Transport, status_source: super::StatusSource<'_>) -> Result<()> {
-    let remote = remote_dir()?;
-    let machine = machine_id(&remote)?;
+    // `machine-id` lives in the root-owned store; all other state (outbox,
+    // inbox, quarantine, machine-key, nonces) stays in the per-user dir.
+    let machine = machine_id(&remote_dir()?)?;
+    let remote = harness_core::remote_sig::user_remote_dir()?;
     // A relay needs its machine key and a speakable URL before anything else.
     let relay = match transport {
         Transport::Relay(cfg) => Some(super::relay::Relay::new(cfg, &machine, &remote)?),

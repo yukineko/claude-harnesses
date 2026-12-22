@@ -182,6 +182,12 @@ impl Drop for Lock {
 use harness_core::remote_sig::read_nonces;
 
 fn append_nonce(path: &Path, p: &Payload) -> Result<()> {
+    // The per-user dir is no longer created by `remote enroll` (the root
+    // store moved), so create it here.
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .context("the used-nonce store (nonces) cannot be written")?;
+    }
     let mut f = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
@@ -288,7 +294,8 @@ fn run(
     } else {
         Some(Lock::acquire(asks.join(".apply-signed.lock"))?)
     };
-    let nonce_path = remote.join("nonces");
+    // Nonces are per-user state (spec §14.2), not part of the root store.
+    let nonce_path = harness_core::remote_sig::user_remote_dir()?.join("nonces");
     let used = read_nonces(&nonce_path)?;
     if verify_only && used.iter().any(|(n, _, _)| *n == p.nonce) {
         bail!("the nonce was already used");

@@ -30,15 +30,16 @@ store or home-level config) that cannot be restored, so blastguard refuses"
     )))
 }
 
-/// Deny for deleting `$HOME/.claude` (or all its contents), a Windows profile
+/// Deny for deleting `$HOME/.claude` (or all its contents),
+/// `$HOME/.claude/projects` itself, a Windows profile
 /// under `/mnt/<drive>/Users`, or a direct entry of that profile ([`crate::scope::SafeRoots::protected_top`]).
 /// Deletion verbs only: writes to these paths are not judged here.
 pub(super) fn protected_top_deny(ctx: &Ctx<'_>, action: &str, operand: &str) -> Option<Decision> {
     let path = ctx.scope.protected_top(operand, ctx.base_for(action))?;
     Some(Decision::deny(format!(
         "{action} {operand} deletes `{path}`: `~/.claude` (settings, plugins, memory, session \
-records) as a whole, and Windows user profiles under /mnt/<drive>/Users with their direct \
-entries, are never deleted, so blastguard refuses"
+records) as a whole, the session transcript root `~/.claude/projects`, and Windows user \
+profiles under /mnt/<drive>/Users with their direct entries, are never deleted, so blastguard refuses"
     )))
 }
 

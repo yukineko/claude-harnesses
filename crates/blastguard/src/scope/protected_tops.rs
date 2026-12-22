@@ -1,8 +1,9 @@
 //! Trees whose TOP LEVEL must not be deleted (spec
 //! `docs/specs/blastguard-rm-claude-winhome.md`): `$HOME/.claude` itself (or a
-//! glob emptying it), and a Windows profile `/mnt/<drive>/Users/<name>` seen
-//! from WSL — itself and its direct entries. Everything else, the direct
-//! entries of `.claude` included, is left to the other rules.
+//! glob emptying it), the transcript root `$HOME/.claude/projects` itself
+//! (spec `docs/specs/gate-block-to-issue.md` section A), and a Windows profile `/mnt/<drive>/Users/<name>` seen
+//! from WSL — itself and its direct entries. Everything else, the other
+//! direct entries of `.claude` included, is left to the other rules.
 //!
 //! This answers a question about DELETION only; it is deliberately not part of
 //! [`SafeRoots::irreplaceable_home_asset`], which also judges writes.
@@ -77,14 +78,22 @@ fn takes_everything(pattern: &str) -> bool {
         || (pattern.contains('*') && pattern.chars().all(|c| "*?.{},[]!^".contains(c)))
 }
 
-/// `<home>/.claude` itself, or everything in it. With no home, ANY `.claude`
-/// may be the user's.
+/// Can `pattern`, as a child of `.claude`, take the session transcript root
+/// `projects` (the evidence tree; user ruling p-43625be7, 2026-12-22)? Folded
+/// to lower case like the transcript classifier (case-insensitive volumes).
+fn takes_transcript_root(pattern: &str) -> bool {
+    may_name(&pattern.to_ascii_lowercase(), "projects")
+}
+
+/// `<home>/.claude` itself, everything in it, or `<home>/.claude/projects`
+/// itself (entries inside `projects` are not this function's question). With
+/// no home, ANY `.claude` may be the user's.
 fn in_claude_top(comps: &[&str], home: Option<&str>) -> bool {
     let claude_at = |i: usize| {
         comps.get(i).is_some_and(|c| may_name(c, ".claude"))
             && match &comps[i + 1..] {
                 [] => true,
-                [child] => takes_everything(child),
+                [child] => takes_everything(child) || takes_transcript_root(child),
                 _ => false,
             }
     };

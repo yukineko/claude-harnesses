@@ -1486,12 +1486,19 @@ forge・condukt のスケジューラが再利用）。
   記録は判定確定後・表示前に書き、判定を変えない。書けない（panic を含む）ときは表示理由に
   `could NOT be recorded` とエラーを付け stderr にも警告する（沈黙しない）。relay（subagent の Bash Ask の
   再実行 queue）とは別物で、block log は真の `Deny` と main の `Ask` を含む全 block を記録する。
-- **`detect/ast`**（`mod.rs` / `parse.rs` / `eval.rs` / `eval/words.rs` / `eval/decl.rs` / `eval/cwd.rs` / `arith.rs` / `support.rs` / `targets.rs`）— shell parser（brush-parser `=0.4.0`）＋静的評価層
+- **`detect/ast`**（`mod.rs` / `parse.rs` / `eval.rs` / `eval/words.rs` / `eval/decl.rs` / `eval/cwd.rs` / `arith.rs` / `support.rs` / `targets.rs` / `shell_forms.rs`）— shell parser（brush-parser `=0.4.0`）＋静的評価層
   （ユーザー裁定 2026-11-15「parser ＋ 静的評価で一体にする」）。`analyze(&str) -> Analysis`
   （`Known(Script)` / `Undetermined(Cause)`、`Cause` = `NotImplemented`/`TooLong`/`TooDeep`/`Timeout`/
   `Parse`/`Panic`/`ZshOnly`/`Unsupported`）と `program_source(&SimpleCommand) -> Option<ProgramSource>`。
   quoted heredoc 本文・quoted word・comment は data、実行される command word と展開だけが code。
   parse 不能・上限超過・zsh 専用構文は `Undetermined` で、呼び出し側は Ask/Deny に倒す（fail-closed）。
+  **parse 再試行（`shell_forms.rs`、a86f F1、2026-12-23）**: brush-parser 0.4.0 は `select` を持たず、`$(..)` 内の
+  括弧なし case pattern（`a)`）の `)` で `$(` を閉じてしまう。`parse()` は brush が拒否した後に**1 回だけ**、
+  同じ長さの書き換え（command 位置の `select` → `for   `、括弧なし case pattern 直前の空白 → `(`）で再試行する
+  （span は不変）。書き換えは扱う部分集合だけを走査し、backtick・`${`・`$'`・heredoc・算術・空白なし pattern など
+  モデル外の形では `None` を返して元の `Parse` を残す（fail-closed）。本文は実際の command として解析されるので
+  既存の破壊・未決定判定がそのまま掛かる。固定テスト: `interp_nested_case_select_a86f_20261223.rs`、
+  `shell_forms_rewrite_m2_20261223.rs`、`for_cmdsubst_wordlist_m1_20261223.rs`。
   **共用展開 lib（D-0、0.2.1080）**: `detect/ast/expand.rs`（公開 facade `blastguard::detect::expand`）と
   `eval/facade.rs` が、parser → 展開 → data rule 表 の「展開」段を 1 か所に集める（ユーザー裁定 2026-11-29
   「共用」）。`expand_command(&str, &HookEnv) -> Result<Vec<SimpleCmd>, ExpandError>` は各語を

@@ -117278,3 +117278,96 @@ rev = "0bd871baa8d76dcc911907f2596e022679f4e397"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "4d910fb6"
+title = "fde: stage3_p4_stop_gate::stale_registration_allows が origin/main でも失敗する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-22 push 前の独立検証（943ed3508）で見つかった。検証 agent の報告では origin/main (84ddf2e32) でも同じく失敗する（既存の失敗で、autonomy-enforce-1 が原因ではない）。原因は未調査。"
+created_at = 1797918455
+updated_at = 1797963643
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p4_stop_gate stale_registration_allows"
+rev = "716e41d9e85e5ddf519934d169ea49220b4f60e9"
+observed_at = 1797918455
+detail = """
+exit 101: 同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 24s
+     Running tests/stage3_p4_stop_gate.rs (target/debug/deps/stage3_p4_stop_gate-6fd8b8e14ed3f3f6)
+error: test failed, to rerun pass `-p fde --test stage3_p4_stop_gate`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stage3_p4_stop_gate"
+exit = 0
+passed = 35
+rev = "3b4dddd09e0e759fd088f5a8482fc8716cdbcdfa"
+observed_at = 1797963633
+output_digest = "sha256:dfc7ae227d4523b2e918de06d1b84de6505f2ca9c9425ea9e87743cdca27ed67"
+excerpt = """
+
+running 35 tests
+test backlog_next_garbage_output_allows_unchecked ... ok
+test claims_garbage_output_allows_unchecked ... ok
+test claims_exit_nonzero_allows_unchecked ... ok
+test driver_record_is_a_directory_allows_unchecked ... ok
+test driver_record_garbage_json_allows_unchecked ... ok
+test circuit_abnormal_exit_with_pending_work_allows_unchecked ... ok
+test circuit_garbage_output_with_pending_work_allows_unchecked ... ok
+test circuit_check_is_invoked_with_flow_run_session_and_no_compaction_axis ... ok
+test backlog_next_unjudgeable_allows_unchecked_on_every_stop ... ok
+test driver_status_nonzero_exit_allows_unchecked ... ok
+test driver_status_undetermined_allows_unchecked ... ok
+test is_claimed_empty_stdout_blocks ... ok
+test is_claimed_exit0_claimed_false_blocks ... ok
+test is_claimed_exit0_holder_missing_blocks ... ok
+test is_claimed_exit0_holder_empty_blocks ... ok
+test is_claimed_exit0_holder_null_blocks ... ok
+test is_claimed_exit1_claimed_true_blocks ... ok
+test is_claimed_exit_2_blocks ... ok
+test determined_block_is_unaffected_by_earlier_undetermined_allow ... ok
+test not_a_driver_no_registry_allows_without_invoking_tools ... ok
+test only_another_sessions_registration_allows_without_invoking_tools ... ok
+test is_claimed_exit_3_blocks ... ok
+test live_driver_no_pending_and_only_other_runs_claims_allows ... ok
+test is_claimed_is_called_with_the_pending_tasks_hashkey ... ok
+test is_claimed_garbage_stdout_blocks ... ok
+test live_driver_no_pending_but_own_flow_claim_blocks ... ok
+test live_driver_with_pending_task_blocks_and_says_what_to_do ... ok
+test pending_task_claimed_by_other_run_allows ... ok
+test pending_task_claimed_by_own_flow_run_blocks ... ok
+test pending_task_without_hashkey_blocks ... ok
+test pending_task_unclaimed_blocks ... ok
+test live_driver_with_pending_task_blocks_on_reentry_too ... ok
+test pending_work_but_circuit_tripped_allows_with_system_message ... ok
+test stale_registration_without_remaining_work_allows ... ok
+test stale_registration_with_pending_task_blocks ... ok
+
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+
+    Blocking waiting for file lock on package cache
+   Compiling fde v0.1.363 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.29s
+     Running tests/stage3_p4_stop_gate.rs (target/debug/deps/stage3_p4_stop_gate-260bf57d5a16cf2c)
+"""
+
+[task.closure.red]
+rev = "8ac36882bfca1491a9bb596afb990598b21cd585"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

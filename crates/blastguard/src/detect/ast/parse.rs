@@ -117,6 +117,21 @@ pub(super) fn parse(command: &str) -> Result<brush_parser::ast::Program, Cause> 
         return Err(Cause::TooLong);
     }
     prescan(command)?;
+    match brush_program(command) {
+        // `select` and unparenthesised `case` patterns are valid shell that
+        // brush cannot read; retry once on the same-length rewrite of them
+        // (see `shell_forms`). The original error stands if that fails too.
+        Err(Cause::Parse(first)) => match super::shell_forms::rewrite(command) {
+            Some(rewritten) if prescan(&rewritten).is_ok() => {
+                brush_program(&rewritten).map_err(|_| Cause::Parse(first))
+            }
+            _ => Err(Cause::Parse(first)),
+        },
+        other => other,
+    }
+}
+
+fn brush_program(command: &str) -> Result<brush_parser::ast::Program, Cause> {
     let options = parser_options();
     let parsed = catch_unwind(AssertUnwindSafe(|| {
         brush_parser::Parser::new(command.as_bytes(), &options).parse_program()

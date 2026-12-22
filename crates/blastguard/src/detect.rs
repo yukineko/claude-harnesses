@@ -339,8 +339,8 @@ use segment::{
 use words::{
     basename, command_candidates, first_shell_word, foreign_shell_runs_code, has_operand,
     has_short, is_assignment, is_bare_redirect_op, is_exec_wrapper, is_foreign_shell,
-    is_redirect_token, is_shell, is_short_flag, normalized_command, takes_shell_command_flag,
-    unclosed_quote_char, wrapped_command_heads, xargs_shell,
+    is_long_command_flag, is_redirect_token, is_shell, is_short_flag, normalized_command,
+    takes_shell_command_flag, unclosed_quote_char, wrapped_command_heads, xargs_shell,
 };
 
 use vars::{
@@ -1758,10 +1758,7 @@ fn analyze_segment_with(
                 // Both spellings of flock's command flag: the short `-c` (via
                 // `dash_c_payloads`) and the long `--command`/`--command=…`.
                 let mut payloads = dash_c_payloads(rest, Some(seg));
-                if let Some(pos) = rest
-                    .iter()
-                    .position(|t| *t == "--command" || t.starts_with("--command="))
-                {
+                if let Some(pos) = rest.iter().position(|t| is_long_command_flag(t)) {
                     // Detached long form `--command <payload>`: payload is the
                     // token(s) AFTER the flag.
                     payloads.extend(payloads_after(rest, pos, Some(seg)));

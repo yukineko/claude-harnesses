@@ -1,4 +1,5 @@
-//! 負荷に基づく全ツール呼び出しの deny。
+//! 負荷に基づくツール呼び出しの deny（どのツールに適用するかは呼び出し側 `main.rs` の decide が振り分ける。
+//! main の Agent / Task 以外のツールは負荷で止めない）。
 
 use crate::load::LoadSample;
 use std::time::{Duration, Instant};
@@ -48,7 +49,7 @@ fn overload_reason(sample: &LoadSample, o: &Overload) -> Option<String> {
     }
 }
 
-/// PreToolUse 1 件の判定。**対象は全ツール**（Bash / Task / Agent / Read ... 区別しない）。
+/// PreToolUse 1 件の判定。この関数自体はツール名を区別しない。どの呼び出しに適用するか（main の Agent / Task と subagent 内のツール）は `main.rs` の decide が決める。
 /// 過負荷・測れない（sample に `None` / NaN がある）は Deny。reason に「再試行」を含める。
 /// `tool_name` は reason の表示にだけ使い、判定には使わない（除外リストを持たない）。
 #[must_use]

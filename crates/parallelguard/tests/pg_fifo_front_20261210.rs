@@ -203,8 +203,10 @@ fn head_denied_by_full_ledger_keeps_its_turn_and_is_not_overtaken() {
     assert!(is_allow(&o), "s0 allow: {o:?}");
 
     // s1 は過負荷で列に並ぶ。
+    // 裁定 2026-12-22 R1「過負荷で止めるのは Agent / Task の起動と subagent 内のツールだけ」:
+    // main の Bash は列に並ばなくなったので、列に並ぶ操作は Agent に改めた（旧: "Bash"）。
     overloaded(p.path());
-    let o = gate(p.path(), s.path(), "s1", "Bash", "b1");
+    let o = gate(p.path(), s.path(), "s1", "Agent", "b1");
     assert!(
         deny_reason(&o).is_some_and(|r| r.contains("順番待ち")),
         "{o:?}"
@@ -223,12 +225,17 @@ fn head_denied_by_full_ledger_keeps_its_turn_and_is_not_overtaken() {
         "順番保持の旨: {r}"
     );
 
-    // 負荷 OK なので s2 の Read は通る。Agent は台帳満杯で deny（列の順番待ちではない）。
+    // 負荷 OK なので s2 の Read は通る。Agent は s1 が先頭の列があるので末尾に並んで deny（R2）。
     let o = gate(p.path(), s.path(), "s2", "Read", "r2b");
     assert!(is_allow(&o), "s2/Read: {o:?}");
     let o = gate(p.path(), s.path(), "s2", "Agent", "t2");
-    let r = deny_reason(&o).unwrap_or_else(|| panic!("s2/Agent は台帳満杯で deny のはず: {o:?}"));
-    assert!(!r.contains("順番待ち"), "s2/Agent: {r}");
+    let r = deny_reason(&o).unwrap_or_else(|| panic!("s2/Agent は deny のはず: {o:?}"));
+    // 裁定 2026-12-22 R2「平常負荷でも列が空でなければ、列にいない session の Agent / Task は末尾に
+    // 並べて「前に N 人」で deny する（追い越さない）」: 旧期待値は「順番待ちではない」（台帳満杯の deny）。
+    assert!(
+        r.contains("順番待ち") && r.contains("前に 1 人"),
+        "s2/Agent は s1 の後ろに並んで deny: {r}"
+    );
 
     // s0 の slot を post で解放 → s1 が通り、続いて s2 も通る。
     let o = post_sync(p.path(), s.path(), "s0", "Agent", "t0");

@@ -17,13 +17,23 @@ Bash 3 本 / subagent 3 本」の in-flight 数プールは**廃止**した（`a
 ## hook 配線
 
 ```
-PreToolUse(全ツール)                  -> parallelguard gate            負荷を待って deny / Task・Agent は台帳の slot も取る
+PreToolUse                          -> parallelguard gate            main の Task・Agent と subagent 内のツールだけ負荷を待って deny / Task・Agent は台帳の slot も取る
 PostToolUse(Agent|Task)              -> parallelguard post            slot を結びつけ（background）/ 返す（foreground）
 SubagentStop                         -> parallelguard subagent-stop   その agent の slot を返す
 SessionStart|UserPromptSubmit|Stop   -> parallelguard boundary        死んだ持ち主・期限切れ slot の回収だけ
 ```
 
-### `gate`（PreToolUse・全ツール）
+### `gate`（PreToolUse）
+
+負荷（過負荷・測定不能）で止めるのは次の 2 つだけ（ユーザー裁定 2026-12-22）。
+
+- main セッションの `Task` / `Agent`（新規 subagent の起動）。下の FIFO 待ち行列と台帳 slot に従う。
+- subagent 内の全ツール呼び出し（subagent 内のツールは Bash / Read / Edit / TaskStop なども、過負荷の間は一時停止して deny する。
+  理由にはタスクを放棄せず同じ操作をそのまま再試行する旨を入れる。Agent / Task 以外は列にも台帳にも触れない）。
+
+main セッションの `Task` / `Agent` 以外のツール（Bash・Read・TaskStop など）は負荷で止めない。待たず、deny せず、
+列にも台帳にも触れず素通しする（負荷軽減の prompt・操作が必ず通るための必須条件）。boundary フック
+（UserPromptSubmit / Stop / SessionStart）は台帳ロックを 1 回だけ試し、取れなければ回収を見送って exit 0 で返す。
 
 1. stdin の payload を解釈する（壊れている・`tool_name` が無い → deny）。
 2. 負荷を測り、過負荷なら最大 `PARALLELGUARD_WAIT_BUDGET_MS`（既定 5000 ms、250 ms 刻みで再測定。
@@ -43,8 +53,9 @@ SessionStart|UserPromptSubmit|Stop   -> parallelguard boundary        死んだ�
 4. **セッション横断 FIFO 待ち行列**（`src/queue.rs`、状態は `$STATE_DIR/queue/queue.json`、key は `session_id`）。
    過負荷で deny するときは、そのセッションを列の末尾に並べてから deny する（理由に「順番待ち」「再試行」、
    前に並ぶ人数つき）。負荷が戻ったあとは、列が空なら従来どおり、先頭なら ticket を外して従来どおり通し、
-   それ以外は並び直して「順番待ち」で deny する。ticket は `last_seen` から 90 秒（再試行のたびに更新）か、
-   持ち主プロセスの死亡で回収する。先頭で ticket を外したあとに台帳が満杯などで deny になった場合は、
+   それ以外（列にいない session も末尾に並べて）は平常負荷でも「前に N 人」「順番待ち」で deny する（追い越さない）。
+   ticket は `last_seen` から 90 秒（再試行のたびに更新）か、
+   持ち主プロセスの死亡で回収する。放置された ticket が列を止めるのは 1 件あたり最大 90 秒（k 件なら k×90 秒）。先頭で ticket を外したあとに台帳が満杯などで deny になった場合は、
    順番を失わないよう**先頭へ**戻す（`Queue::enqueue_front`）。`session_id` が無い・列の IO/破損/lock 失敗は
    deny（空列＝通過とは読まない。破損は自動で捨てず `queue.json` の手動削除で復旧）。
 5. 台帳の IO・lock 失敗、gate 自体の panic、stdout へ deny を書けない場合（exit 2 + stderr）、

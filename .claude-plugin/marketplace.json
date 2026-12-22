@@ -8,8 +8,8 @@
   "plugins": [
     {
       "name": "parallelguard",
-      "description": "Machine-load gate for Claude Code: a PreToolUse hook that holds every tool call while PSI/MemAvailable show overload, plus a global subagent ledger sized from the measured load.",
-      "version": "0.1.62",
+      "description": "Machine-load gate for Claude Code: a PreToolUse hook that, while PSI/MemAvailable show overload, holds new subagent launches (Agent/Task, in a FIFO queue) and tool calls made inside subagents; the main session's other tools are never blocked by load. Plus a global subagent ledger sized from the measured load.",
+      "version": "0.1.63",
       "category": "quality",
       "keywords": [
         "hooks",

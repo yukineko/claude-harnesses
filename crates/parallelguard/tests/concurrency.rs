@@ -54,9 +54,12 @@ fn a_broken_stdout_pipe_on_deny_still_blocks_via_exit_2() {
         .unwrap();
     drop(child.stdout.take().expect("stdout was piped"));
     let mut stdin = child.stdin.take().expect("stdin was piped");
+    // 裁定 2026-12-22（pg-subagent-only R1/R4）: 過負荷で deny されるのは main の Agent / Task と subagent
+    // 内のツールだけ。deny を観測するため payload を subagent 内の Bash（agent_id あり）に改めた。
     let body = serde_json::json!({
         "session_id": "s", "hook_event_name": "PreToolUse",
         "tool_name": "Bash", "tool_use_id": "t", "tool_input": {"command": "true"},
+        "agent_id": "agent-c", "agent_type": "general-purpose",
     })
     .to_string();
     stdin.write_all(body.as_bytes()).unwrap();

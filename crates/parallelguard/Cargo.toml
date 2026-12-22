@@ -3,9 +3,9 @@
 # since 1.89), so this crate's true MSRV is above the workspace's 1.85.
 rust-version = "1.89"
 name = "parallelguard"
-version = "0.1.62"
+version = "0.1.63"
 edition = "2021"
-description = "Per-session concurrency cap for Claude Code: a PreToolUse hook that counts in-flight Bash calls and subagents and denies the one that would exceed the cap."
+description = "Machine-load gate for Claude Code: a PreToolUse hook that, while PSI/MemAvailable show overload, holds new subagent launches (Agent/Task, in a FIFO queue) and tool calls made inside subagents; the main session's other tools are never blocked by load. Plus a global subagent ledger sized from the measured load."
 license = "MIT"
 
 [lib]

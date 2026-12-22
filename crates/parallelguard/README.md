@@ -7,7 +7,14 @@ are not counted. See `README.ja.md` for the full description.
 
 * Overload = any PSI `some avg10` >= 60.0, or `MemAvailable` < 1048576 KiB. A load
   that cannot be measured is overload (fail closed).
-* `parallelguard gate` (PreToolUse, every tool): waits up to
+* `parallelguard gate` (PreToolUse): load stops only two kinds of call (user ruling
+  2026-12-22): the main session's `Task`/`Agent` (a new subagent launch) and every tool
+  inside a subagent (paused while overloaded; the deny says to retry the same
+  operation, not to abandon the task). The main session's other tools (Bash, Read,
+  TaskStop ...) are not blocked by load: they pass at once, wait nothing and touch
+  neither the queue nor the ledger, so a prompt or an operation that relieves the load
+  always goes through (the boundary hooks try the ledger lock once and skip the reclaim
+  if it is held). The gate waits up to
   `PARALLELGUARD_WAIT_BUDGET_MS` (default 5000) for headroom, else denies with a
   "retry" (`再試行`) message. `Task`/`Agent` also take a slot in a machine-wide
   ledger whose size is computed from the measured load.
@@ -23,9 +30,11 @@ are not counted. See `README.ja.md` for the full description.
 * Cross-session FIFO queue (`src/queue.rs`, `$STATE_DIR/queue/queue.json`, keyed by
   `session_id`): a session denied for overload is enqueued first (the deny says
   `順番待ち` and `再試行`, with how many are ahead). Once load is fine, an empty queue
-  behaves as before, the head is removed and proceeds, and anyone else is
-  re-enqueued and denied. Tickets expire 90 s after `last_seen` or when the owner
-  process dies. A head whose ledger acquire is then denied is put back at the
+  behaves as before, the head is removed and proceeds, and anyone else (including a
+  session not yet in the queue, which is appended at the tail) is enqueued and denied
+  even at normal load, so nobody overtakes. Tickets expire 90 s after `last_seen` or when the owner
+  process dies, so one abandoned ticket can hold the line up for at most 90 s per ticket
+  (k stale tickets: at most k x 90 s). A head whose ledger acquire is then denied is put back at the
   FRONT (`Queue::enqueue_front`), not the tail. A missing `session_id` or an
   unreadable/corrupt/unlockable queue denies (never read as an empty queue).
 * `post` (PostToolUse `Agent|Task`): binds the slot to the agent id for an async

@@ -245,6 +245,92 @@ fn lit(w: &ast::Word) -> Option<&str> {
     }
 }
 
+/// Is `w` an `NAME=value` assignment (the value may be any expansion)?
+fn is_assignment_word(w: &ast::Word) -> bool {
+    w.raw.split_once('=').is_some_and(|(n, _)| {
+        !n.is_empty()
+            && !n.starts_with(|c: char| c.is_ascii_digit())
+            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// The command word reached through `env` / `command` / `nice` / `exec` (after their options,
+/// option values and assignments) is not a literal: what runs is not determined, so it is
+/// refused like the bare `"$X"` (item 105). `command -v` / `-V` only look a name up, so they
+/// are not looked through; `env -S` is judged by its own reader.
+fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
+    let mut i = 0;
+    loop {
+        let Some(name) = argv.get(i).and_then(lit).map(base) else {
+            return false; // a non-literal head is judged by judge_command
+        };
+        i += 1;
+        match name {
+            "env" => {
+                while let Some(w) = argv.get(i) {
+                    let Some(s) = lit(w) else {
+                        if is_assignment_word(w) {
+                            i += 1;
+                            continue;
+                        }
+                        return true;
+                    };
+                    if s == "--" || is_assignment_word(w) {
+                        i += 1;
+                    } else if s == "-S" || s.starts_with("--split-string") {
+                        return false;
+                    } else if matches!(s, "-u" | "-C" | "--unset" | "--chdir") {
+                        i += 2;
+                    } else if s.starts_with('-') && s.len() > 1 {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "command" => {
+                while let Some(s) = argv.get(i).and_then(lit) {
+                    if s == "--" || s == "-p" {
+                        i += 1;
+                    } else if s.starts_with('-') && s.len() > 1 {
+                        return false; // -v / -V (or an unknown option): lookup, not run
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "nice" => {
+                while let Some(s) = argv.get(i).and_then(lit) {
+                    if s == "-n" || s == "--adjustment" {
+                        i += 2;
+                    } else if s == "--" || (s.starts_with('-') && s.len() > 1) {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "exec" => {
+                while let Some(s) = argv.get(i).and_then(lit) {
+                    if s == "-a" {
+                        i += 2;
+                    } else if s == "--" || (s.starts_with('-') && s.len() > 1) {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            _ => return false,
+        }
+        match argv.get(i) {
+            None => return false,
+            Some(w) if lit(w).is_none() => return true,
+            Some(_) => {}
+        }
+    }
+}
+
 /// The first word an `xargs` invocation starts (after its own options).
 fn xargs_start(argv: &[ast::Word]) -> Option<&ast::Word> {
     let mut i = 1;
@@ -595,6 +681,15 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         // `sh -c 'literal'`: the script is a line of its own
         if depth < 3 {
             if let Some(inner) = shell_c_literal(c) {
+                // A program the parser cannot even read (unterminated quote, backtick or
+                // `$(`) is content blastguard cannot determine: refused like `env -S`
+                // with an open quote (item 104).
+                if matches!(
+                    ast::analyze_with_function_definitions(inner),
+                    Analysis::Undetermined(ast::Cause::Parse(_))
+                ) {
+                    return refuse("実行内容が決まらない");
+                }
                 if let Some(r) = complex_form_at(inner, depth + 1, fns) {
                     return Some(r);
                 }
@@ -633,6 +728,9 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
                     }
                 }
             }
+        }
+        if wrapped_command_word_undetermined(&c.argv) {
+            return refuse("実行内容が決まらない");
         }
         match judge_command(t, c, fns) {
             Some(true) => return refuse("実行内容が決まらない"),

@@ -1265,8 +1265,27 @@ fn env_split_string_operand<'a>(rest: &[&'a str]) -> Option<Vec<&'a str>> {
             "--" => return None,
             _ => {}
         }
-        if let Some(v) = t.strip_prefix("--split-string=") {
-            return glued(i, v);
+        // GNU getopt takes any unambiguous prefix of a long option; `--s` / `--sp` /
+        // `--split-str` are all `--split-string` (no other `env` long option starts
+        // with `s`). `--u` / `--c` likewise abbreviate `--unset` / `--chdir`.
+        if let Some(long) = t.strip_prefix("--") {
+            let (name, value) = match long.split_once('=') {
+                Some((n, v)) => (n, Some(v)),
+                None => (long, None),
+            };
+            if !name.is_empty() && "split-string".starts_with(name) {
+                return match value {
+                    Some(v) => glued(i, v),
+                    None => Some(rest[i + 1..].to_vec()),
+                };
+            }
+            if value.is_none()
+                && !name.is_empty()
+                && ("unset".starts_with(name) || "chdir".starts_with(name))
+            {
+                i += 2;
+                continue;
+            }
         }
         if t.starts_with("--") {
             i += 1;
@@ -1475,26 +1494,32 @@ pub(super) enum EnvSplitRead {
 }
 
 /// `words` is the command's argv with `None` for a word whose text is not
-/// statically known and `Some(text)` (quotes already removed) otherwise.
-pub(super) fn env_split_read(words: &[Option<&str>]) -> EnvSplitRead {
-    let Some(first) = words.first().copied().flatten() else {
+/// statically known and `Some(text)` (quotes already removed) otherwise; the
+/// second field is the word's raw source text, which stands in for the shape
+/// test when the word is not a literal (`-S"$X"`, `-vS$X`).
+pub(super) fn env_split_read(words: &[(Option<&str>, &str)]) -> EnvSplitRead {
+    let Some(first) = words.first().and_then(|w| w.0) else {
         return EnvSplitRead::NotSplit;
     };
     if first.rsplit('/').next() != Some("env") {
         return EnvSplitRead::NotSplit;
     }
-    // A word the text does not determine may be the `-S` flag itself; the shape
-    // test below needs text, so it stands in as a lone unprintable word.
-    let texts: Vec<&str> = words[1..].iter().map(|w| w.unwrap_or("\u{1}")).collect();
+    // A word the text does not determine may be the `-S` flag itself (attached
+    // to its operand, or clustered); the shape test reads its raw text.
+    let texts: Vec<&str> = words[1..].iter().map(|w| w.0.unwrap_or(w.1)).collect();
     let Some(operand_words) = env_split_string_operand(&texts) else {
         return EnvSplitRead::NotSplit;
     };
     if operand_words.is_empty() {
         return EnvSplitRead::NotSplit;
     }
-    let Some(all) = words[1..].iter().copied().collect::<Option<Vec<&str>>>() else {
+    // Only the words from `-S` on are what env runs; a non-literal word before
+    // it (`env FOO="$HOME" -S ls`) does not change that.
+    let from = texts.len() - operand_words.len();
+    if words[1 + from..].iter().any(|w| w.0.is_none()) {
         return EnvSplitRead::Undetermined;
-    };
+    }
+    let all = texts;
     let Some(operand_words) = env_split_string_operand(&all) else {
         return EnvSplitRead::Undetermined;
     };

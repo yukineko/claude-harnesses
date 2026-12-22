@@ -398,3 +398,32 @@ exit 101: ope なし）: systemd-run で scope を作れない: probe が終了�
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
      Running tests/rm_followups_red_20261222.rs (target/debug/deps/rm_followups_red_20261222-033e1a73dd6b4713)
 error: test failed, to rerun pass `-p blastguard --test rm_followups_red_20261222`"""
+
+[[task]]
+id = "bb0d60de"
+title = "fde: ask-gate / memory-gate が壊れた JSON payload を無出力で allow（CLAUDE.md §3 と食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "crates/fde/README.ja.md 290 行と hint_gate.rs は意図的な fail-open と記述（ask は人間への経路、memory-gate は他判定に使われない）。ただし hint_gate.rs が言う『判定不能の原因を stderr に出す』も壊れた JSON では出ない（ask_gate.rs の .ok()? が握りつぶす）。設計を維持するなら少なくとも stderr 出力の欠落は直す。"
+created_at = 1797925170
+updated_at = 1797925170
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_failopen_red_20261222 -- --ignored"
+rev = "e63bc64eebb99d212546c70de63554d9714083c6"
+observed_at = 1797925170
+detail = """
+exit 101: scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.25s
+     Running tests/gate_failopen_red_20261222.rs (target/debug/deps/gate_failopen_red_20261222-160f90076386a6ab)
+error: test failed, to rerun pass `-p fde --test gate_failopen_red_20261222`"""

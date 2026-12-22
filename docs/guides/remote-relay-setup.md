@@ -332,7 +332,7 @@ relay は `POST /mcp` で MCP のツール `list_asks` / `get_status` / `submit_
 | relay が起動しない | allowed_signers の行が不正（namespaces が 0 個・2 個以上・未知、principal が単一 id でない） | 起動時の標準エラーに `allowed-signers: line N: ...` が出る。書式は 3.3 |
 | `backlog remote asks` が `FP MISMATCH` | relay が返した question_fp と、手元で再計算した値が違う（改竄か保存不整合） | **答えない**。マシン側の `~/.backlog/asks/` の記録と relay の `outbox-published/<machine>/<ask-id>.json` を突き合わせる |
 | sync が `rejected <name>` / `quarantine/` にファイルが出る | trusted-keys に無い鍵・期限切れ・fp 不一致・ラベル不一致・nonce 使用済み・target-machine 違い・既に answered | `quarantine/` のファイルと stderr の理由（逐語）を確認。鍵なら `backlog remote enroll`。期限切れなら人間が再回答（再署名）。拒否は毎回再試行される |
-| 同じ ask に再回答したのに前の回答のまま | 置き換えられた古い回答がマシン側で先に適用済み / または古い回答が残って sync が非 0 のまま | 進行中の課題（spec §12「適用済み・置き換えられた回答を relay から削除する ACK」）。最新の挙動は spec §12 を確認。この症状の詳細な再現は未確認 |
+| 同じ ask に再回答したのに前の回答のまま | 置き換えられた古い回答がマシン側で先に適用済み / または古い回答が残って sync が非 0 のまま | マシンが先に古い回答を適用していれば、新しい回答は「superseded」と 1 回報告されて relay から削除され、適用済みの回答が残る（spec §12 ACK）。変えたい場合は手元で別途対応する |
 | `get_status` が `unknown` | そのマシンの sync が止まっている・一度も走っていない・stale 閾値超過 | そのマシンの cron / launchd と sync のログを確認。relay の時計が逆行すると stale 判定が延びる既知の穴がある（下記） |
 | `asks` に ask が出ない | options 無しで park した / ask が open でない / sync が未実行 | `backlog ask park --options-file` で選択肢を付ける。open な ask だけ publish される |
 
@@ -342,7 +342,7 @@ relay は `POST /mcp` で MCP のツール `list_asks` / `get_status` / `submit_
 
 spec §12（2026-12-22 時点）から転記:
 
-- 進行中: 適用済み・置き換えられた回答を relay から削除する ACK（置き換え後に sync が非 0 のまま残る liveness 問題）。
+- 実装済み: 適用済み・置き換えられた回答を relay から削除する ACK（spec §12）。
 - 後回し（p2）:
   - relay の時計が逆行すると stale 判定が延びる。
   - quarantine に上限が無い（容量が増え続けうる）。

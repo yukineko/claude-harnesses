@@ -25,6 +25,7 @@ use std::process::{Command, Stdio};
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Subcommand};
 
+mod human;
 mod relay;
 mod sync;
 
@@ -90,6 +91,10 @@ enum RemoteAction {
         #[arg(long, requires = "relay")]
         allow_insecure_http: bool,
     },
+    /// Human side (R8): list the asks machines published to the relay
+    Asks(human::Conn),
+    /// Human side (R8): sign an answer to one ask and submit it to the relay
+    Answer(human::AnswerArgs),
 }
 
 /// The queue the R7 snapshot describes, read exactly as `backlog list` reads
@@ -107,6 +112,15 @@ fn status_inputs(
 }
 
 pub(crate) fn run(args: &RemoteArgs, location: &crate::config::StoreLocation) -> Result<()> {
+    match &args.action {
+        RemoteAction::Asks(c) => {
+            return human::asks(c).map_err(|e| anyhow!("backlog remote asks FAILED: {e:#}"))
+        }
+        RemoteAction::Answer(a) => {
+            return human::answer(a).map_err(|e| anyhow!("backlog remote answer FAILED: {e:#}"))
+        }
+        _ => {}
+    }
     let status_source = || status_inputs(location);
     let status_source: StatusSource<'_> = &status_source;
     if let RemoteAction::Sync {
@@ -145,7 +159,9 @@ fn run_in(dir: &Path, action: &RemoteAction) -> Result<()> {
         } => enroll(dir, kind, key_file, fingerprint, storage.as_deref()),
         RemoteAction::Revoke { fingerprint } => revoke(dir, fingerprint),
         RemoteAction::List => list(dir),
-        RemoteAction::Sync { .. } => bail!("sync is dispatched before the trust store is opened"),
+        RemoteAction::Sync { .. } | RemoteAction::Asks(_) | RemoteAction::Answer(_) => {
+            bail!("sync/asks/answer are dispatched before the trust store is opened")
+        }
     }
 }
 

@@ -110,6 +110,46 @@ const KEYS: [&str; 7] = [
     "expires_at",
 ];
 
+/// The canonical answer-v1 text, the inverse of [`parse_payload`] (same
+/// [`KEYS`] order; the human-side `remote answer` signs exactly this). The
+/// result is re-parsed before it is returned, so a value the verifier would
+/// reject (empty field, newline in the label, ...) is refused here.
+pub(crate) fn build_payload(
+    ask_id: &str,
+    question_fp: &str,
+    answer: &str,
+    target_machine: &str,
+    nonce: &str,
+    issued_at: i64,
+    expires_at: i64,
+) -> Result<String> {
+    let vals = [
+        ask_id.to_owned(),
+        question_fp.to_owned(),
+        answer.to_owned(),
+        target_machine.to_owned(),
+        nonce.to_owned(),
+        issued_at.to_string(),
+        expires_at.to_string(),
+    ];
+    let mut text = String::from("answer-v1\n");
+    for (k, v) in KEYS.iter().zip(&vals) {
+        text.push_str(&format!("{k}: {v}\n"));
+    }
+    let p = parse_payload(&text).context("refusing to build an unparseable answer-v1 payload")?;
+    if p.ask_id != ask_id
+        || p.question_fp != question_fp
+        || p.answer != answer
+        || p.target_machine != target_machine
+        || p.nonce != nonce
+        || p.issued_at != issued_at
+        || p.expires_at != expires_at
+    {
+        bail!("answer-v1 payload does not round-trip (a field contains a newline?)");
+    }
+    Ok(text)
+}
+
 fn parse_payload(text: &str) -> Result<Payload> {
     let mut lines = text.split('\n');
     if lines.next() != Some("answer-v1") {

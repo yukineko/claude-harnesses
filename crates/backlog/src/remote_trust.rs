@@ -29,6 +29,12 @@ mod human;
 mod relay;
 mod sync;
 
+/// Supplies, lazily and fallibly, what the R7 status snapshot is built from:
+/// this project's queue with the ledger-derived claim view applied, and the
+/// resolved `tasks.toml` path (wants.toml sits next to it). Lazy so the other
+/// `remote` actions never need a resolvable store.
+pub(crate) type StatusSource<'a> = &'a dyn Fn() -> Result<(Vec<crate::task::Task>, PathBuf)>;
+
 /// Namespace an answer must be signed under (see `ask::remote_answer`).
 pub(crate) const ANSWER_NS: &str = "harness-answer-v1@yukineko";
 /// Namespace of machine keys: deliberately different from [`ANSWER_NS`].
@@ -91,7 +97,21 @@ enum RemoteAction {
     Answer(human::AnswerArgs),
 }
 
-pub fn run(args: &RemoteArgs) -> Result<()> {
+/// The queue the R7 snapshot describes, read exactly as `backlog list` reads
+/// it: this project's rows plus the live-lease claim view. Any failure is an
+/// `Err` (no snapshot), never an empty queue.
+fn status_inputs(
+    location: &crate::config::StoreLocation,
+) -> Result<(Vec<crate::task::Task>, PathBuf)> {
+    let path = location.tasks_path().map_err(|why| anyhow!(why))?;
+    let project = crate::read_project_scope(location, None, false, "remote sync")?;
+    let leases = crate::live_lease_view(project.as_deref(), "remote sync")?;
+    let mut tasks = crate::store::list(&path, None, project.as_deref(), None)?;
+    crate::store::derive_claimed(&mut tasks, &leases);
+    Ok((tasks, path))
+}
+
+pub(crate) fn run(args: &RemoteArgs, location: &crate::config::StoreLocation) -> Result<()> {
     match &args.action {
         RemoteAction::Asks(c) => {
             return human::asks(c).map_err(|e| anyhow!("backlog remote asks FAILED: {e:#}"))
@@ -101,6 +121,8 @@ pub fn run(args: &RemoteArgs) -> Result<()> {
         }
         _ => {}
     }
+    let status_source = || status_inputs(location);
+    let status_source: StatusSource<'_> = &status_source;
     if let RemoteAction::Sync {
         transport_dir,
         relay,
@@ -121,7 +143,8 @@ pub fn run(args: &RemoteArgs) -> Result<()> {
                 ))
             }
         };
-        return sync::run(&transport).map_err(|e| anyhow!("backlog remote sync FAILED: {e:#}"));
+        return sync::run(&transport, status_source)
+            .map_err(|e| anyhow!("backlog remote sync FAILED: {e:#}"));
     }
     run_in(&remote_dir()?, &args.action).map_err(|e| anyhow!("backlog remote REFUSED: {e:#}"))
 }

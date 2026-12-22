@@ -50,7 +50,7 @@ pub(crate) enum Transport {
     Relay(super::relay::RelayCfg),
 }
 
-pub(crate) fn run(transport: &Transport) -> Result<()> {
+pub(crate) fn run(transport: &Transport, status_source: super::StatusSource<'_>) -> Result<()> {
     let remote = remote_dir()?;
     let machine = machine_id(&remote)?;
     // A relay needs its machine key and a speakable URL before anything else.
@@ -145,11 +145,62 @@ pub(crate) fn run(transport: &Transport) -> Result<()> {
         }
     }
 
+    // 4. Status snapshot (R7, relay only; the dir transport has no status
+    //    channel and publishes none). After answers were applied, so it shows
+    //    the post-apply state. Display-only (D9): a failure is reported and
+    //    makes the sync exit nonzero, but never undoes or blocks step 3.
+    if let Some(r) = &relay {
+        let sent = build_snapshot(&machine, status_source)
+            .and_then(|s| r.put_status(&serde_json::to_vec(&s)?));
+        if let Err(e) = sent {
+            eprintln!("status snapshot not published: {e:#}");
+            problems.push("status snapshot not published".to_owned());
+        }
+    }
+
     if problems.is_empty() {
         Ok(())
     } else {
         bail!("sync incomplete: {}", problems.join("; "))
     }
+}
+
+/// The R7 snapshot. Anything that cannot be read is an `Err` (no snapshot is
+/// sent) or an explicit `unknown`, never a zero/empty count.
+fn build_snapshot(
+    machine: &str,
+    status_source: super::StatusSource<'_>,
+) -> Result<serde_json::Value> {
+    let (tasks, tasks_path) = status_source().context("queue cannot be read")?;
+    let titles = |status: &str| -> Vec<&str> {
+        tasks
+            .iter()
+            .filter(|t| t.status == status)
+            .map(|t| t.title.as_str())
+            .collect()
+    };
+    let (pending, claimed) = (titles("pending"), titles("claimed"));
+    let (open, _skipped) = collect_open_asks(machine).context("ask store cannot be read")?;
+    let wants = match crate::wants::status_counts(&tasks_path) {
+        Some(c) => serde_json::json!({"state": "known", "counts": c}),
+        None => serde_json::json!({"state": "unknown"}),
+    };
+    let synced_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .context("clock is before the epoch")?
+        .as_secs();
+    Ok(serde_json::json!({
+        "machine": machine,
+        "synced_at": synced_at,
+        "tasks": {
+            "pending_count": pending.len(),
+            "pending_titles": pending,
+            "in_progress_count": claimed.len(),
+            "in_progress_titles": claimed,
+        },
+        "asks": {"open": open.len()},
+        "wants": wants,
+    }))
 }
 
 fn machine_id(remote: &Path) -> Result<String> {

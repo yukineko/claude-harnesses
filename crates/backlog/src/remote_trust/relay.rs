@@ -163,6 +163,12 @@ impl Relay {
         self.request("PUT", &path, bytes).map(|_| ())
     }
 
+    /// PUT this machine's status snapshot (R7, display-only mirror).
+    pub(crate) fn put_status(&self, bytes: &[u8]) -> Result<()> {
+        let path = format!("/v1/status/{}", self.machine);
+        self.request("PUT", &path, bytes).map(|_| ())
+    }
+
     /// GET this machine's answers into a fresh private staging dir under
     /// `remote` and return it, so the R4 verify/apply loop runs on real files.
     pub(crate) fn fetch_to_dir(&self, remote: &Path) -> Result<PathBuf> {

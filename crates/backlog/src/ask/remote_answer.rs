@@ -28,9 +28,6 @@ use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-
-use crate::remote_trust::{fingerprint_in, load_revoked, run_ssh_keygen};
 
 /// A validly signed answer was refused because the ask is no longer open.
 /// Typed so `remote sync` can tell "superseded" (R9) from other refusals
@@ -52,9 +49,6 @@ impl std::fmt::Display for AskNotOpen {
 
 impl std::error::Error for AskNotOpen {}
 
-/// The OpenSSH signature namespace an answer must be signed under.
-pub(crate) const NAMESPACE: &str = "harness-answer-v1@yukineko";
-
 /// One selectable answer of an ask (`ask park --options-file`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct AskOption {
@@ -65,17 +59,11 @@ pub(crate) struct AskOption {
 /// Lowercase hex SHA-256 of the question followed by, per option in order,
 /// `"\n" + label + "\x1f" + description` (spec §4.4: what the human saw).
 pub(crate) fn question_fp(question: &str, options: &[AskOption]) -> String {
-    let mut pre = question.to_owned();
-    for o in options {
-        pre.push('\n');
-        pre.push_str(&o.label);
-        pre.push('\x1f');
-        pre.push_str(&o.description);
-    }
-    Sha256::digest(pre.as_bytes())
+    let opts: Vec<(&str, &str)> = options
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .map(|o| (o.label.as_str(), o.description.as_str()))
+        .collect();
+    harness_core::remote_sig::question_fp(question, &opts)
 }
 
 /// Parse and validate an `--options-file` (JSON `[{label, description}]`).
@@ -104,31 +92,7 @@ pub(crate) fn read_options(path: &Path) -> Result<Vec<AskOption>> {
     Ok(opts)
 }
 
-#[derive(Deserialize)]
-struct AnswerFile {
-    payload: String,
-    signature: String,
-}
-
-struct Payload {
-    ask_id: String,
-    question_fp: String,
-    answer: String,
-    target_machine: String,
-    nonce: String,
-    issued_at: i64,
-    expires_at: i64,
-}
-
-const KEYS: [&str; 7] = [
-    "ask-id",
-    "question-fp",
-    "answer",
-    "target-machine",
-    "nonce",
-    "issued_at",
-    "expires_at",
-];
+use harness_core::remote_sig::{parse_payload, Payload, KEYS};
 
 /// The canonical answer-v1 text, the inverse of [`parse_payload`] (same
 /// [`KEYS`] order; the human-side `remote answer` signs exactly this). The
@@ -168,162 +132,6 @@ pub(crate) fn build_payload(
         bail!("answer-v1 payload does not round-trip (a field contains a newline?)");
     }
     Ok(text)
-}
-
-fn parse_payload(text: &str) -> Result<Payload> {
-    let mut lines = text.split('\n');
-    if lines.next() != Some("answer-v1") {
-        bail!("payload is not an answer-v1 message");
-    }
-    let mut vals: Vec<&str> = Vec::new();
-    for key in &KEYS {
-        let line = lines
-            .next()
-            .ok_or_else(|| anyhow!("payload is missing the {key} line"))?;
-        let rest = line
-            .strip_prefix(key)
-            .and_then(|r| r.strip_prefix(": "))
-            .ok_or_else(|| anyhow!("payload line for {key} is malformed"))?;
-        vals.push(rest);
-    }
-    // Exactly one trailing newline, nothing after it.
-    if lines.next() != Some("") || lines.next().is_some() {
-        bail!("payload has trailing content");
-    }
-    if vals.iter().any(|v| v.is_empty()) {
-        bail!("payload has an empty field");
-    }
-    if vals[4].chars().any(|c| c.is_whitespace() || c.is_control()) {
-        bail!("payload nonce contains whitespace or control characters");
-    }
-    let int = |s: &str, what: &str| -> Result<i64> {
-        s.parse::<i64>()
-            .map_err(|e| anyhow!("payload {what} is not an integer: {e}"))
-    };
-    Ok(Payload {
-        ask_id: vals[0].to_owned(),
-        question_fp: vals[1].to_owned(),
-        answer: vals[2].to_owned(),
-        target_machine: vals[3].to_owned(),
-        nonce: vals[4].to_owned(),
-        issued_at: int(vals[5], "issued_at")?,
-        expires_at: int(vals[6], "expires_at")?,
-    })
-}
-
-fn home() -> Result<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| anyhow!("HOME is unset, so trusted-keys cannot be located"))
-}
-
-/// Refuse a signature made by a revoked key (R3). The revocation list is read
-/// first (present but unreadable = refuse; absent = none revoked). The signer's
-/// fingerprint comes from `ssh-keygen -Y check-novalidate` (exit status
-/// checked, no trust decision); a fingerprint that cannot be read is a refusal.
-fn reject_revoked(remote: &Path, payload: &str, signature: &str) -> Result<()> {
-    let revoked = load_revoked(remote)?;
-    if revoked.is_empty() {
-        return Ok(());
-    }
-    let dir = std::env::temp_dir().join(format!(
-        "backlog-apply-signed-rev-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| anyhow!("clock: {e}"))?
-            .as_nanos()
-    ));
-    std::fs::create_dir(&dir).with_context(|| format!("create {}", dir.display()))?;
-    let result = (|| -> Result<()> {
-        let sig = dir.join("answer.sig");
-        std::fs::write(&sig, signature).context("write signature file")?;
-        let out = run_ssh_keygen(
-            &[
-                "-Y".as_ref(),
-                "check-novalidate".as_ref(),
-                "-n".as_ref(),
-                NAMESPACE.as_ref(),
-                "-s".as_ref(),
-                sig.as_os_str(),
-            ],
-            Some(payload.as_bytes()),
-        )?;
-        if !out.status.success() {
-            bail!(
-                "the signature is unreadable, so the signer cannot be checked against revoked-keys"
-            );
-        }
-        let fp = fingerprint_in(&String::from_utf8_lossy(&out.stdout))
-            .ok_or_else(|| anyhow!("the signer's fingerprint cannot be determined"))?;
-        if revoked.contains(&fp) {
-            bail!("the signing key {fp} is revoked");
-        }
-        Ok(())
-    })();
-    let _ = std::fs::remove_dir_all(&dir);
-    result
-}
-
-/// Verify `signature` over `payload` against `trusted` (allowed_signers).
-/// Only a zero exit status of both `find-principals` and `verify` is a pass.
-fn verify_signature(trusted: &Path, payload: &str, signature: &str) -> Result<()> {
-    let dir = std::env::temp_dir().join(format!(
-        "backlog-apply-signed-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| anyhow!("clock: {e}"))?
-            .as_nanos()
-    ));
-    std::fs::create_dir(&dir).with_context(|| format!("create {}", dir.display()))?;
-    let result = (|| -> Result<()> {
-        let sig = dir.join("answer.sig");
-        std::fs::write(&sig, signature).context("write signature file")?;
-        let found = run_ssh_keygen(
-            &[
-                "-Y".as_ref(),
-                "find-principals".as_ref(),
-                "-f".as_ref(),
-                trusted.as_os_str(),
-                "-s".as_ref(),
-                sig.as_os_str(),
-            ],
-            None,
-        )?;
-        if !found.status.success() {
-            bail!("the signing key is not in trusted-keys (or the signature is unreadable)");
-        }
-        let principals = String::from_utf8_lossy(&found.stdout).into_owned();
-        let principal = principals
-            .lines()
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .ok_or_else(|| anyhow!("no trusted principal matches the signature"))?
-            .to_owned();
-        let verified = run_ssh_keygen(
-            &[
-                "-Y".as_ref(),
-                "verify".as_ref(),
-                "-f".as_ref(),
-                trusted.as_os_str(),
-                "-I".as_ref(),
-                principal.as_ref(),
-                "-n".as_ref(),
-                NAMESPACE.as_ref(),
-                "-s".as_ref(),
-                sig.as_os_str(),
-            ],
-            Some(payload.as_bytes()),
-        )?;
-        if !verified.status.success() {
-            bail!("the signature does not verify against trusted-keys");
-        }
-        Ok(())
-    })();
-    let _ = std::fs::remove_dir_all(&dir);
-    result
 }
 
 /// Exclusive `flock(2)` on the lock file. The kernel drops the lock when the
@@ -371,22 +179,7 @@ impl Drop for Lock {
 /// Used-nonce store `$HOME/.harness/remote/nonces`: append-only, one
 /// `nonce<TAB>ask-id<TAB>answer` line per applied answer. Missing file = no
 /// nonce used yet; anything unreadable or malformed is a refusal.
-fn read_nonces(path: &Path) -> Result<Vec<(String, String, String)>> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e).context("the used-nonce store (nonces) cannot be read"),
-    };
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let f: Vec<&str> = line.split('\t').collect();
-        if f.len() != 3 || f.iter().any(|x| x.is_empty()) {
-            bail!("the used-nonce store (nonces) is malformed");
-        }
-        out.push((f[0].to_owned(), f[1].to_owned(), f[2].to_owned()));
-    }
-    Ok(out)
-}
+use harness_core::remote_sig::read_nonces;
 
 fn append_nonce(path: &Path, p: &Payload) -> Result<()> {
     let mut f = std::fs::OpenOptions::new()
@@ -397,13 +190,6 @@ fn append_nonce(path: &Path, p: &Payload) -> Result<()> {
     f.write_all(format!("{}\t{}\t{}\n", p.nonce, p.ask_id, p.answer).as_bytes())
         .and_then(|()| f.sync_all())
         .context("the used-nonce store (nonces) cannot be written")
-}
-
-fn now_unix() -> Result<i64> {
-    let d = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| anyhow!("the clock cannot be read: {e}"))?;
-    i64::try_from(d.as_secs()).map_err(|_| anyhow!("the clock is out of range"))
 }
 
 /// The single ask record named `<ask_id>.json` under any slug of `asks`.
@@ -487,50 +273,15 @@ fn run(
     write: impl Fn(&Path, &serde_json::Value) -> Result<()>,
     verify_only: bool,
 ) -> Result<()> {
-    let raw = std::fs::read(answer_file)
-        .with_context(|| format!("answer file {}", answer_file.display()))?;
-    let af: AnswerFile = serde_json::from_slice(&raw).context("answer file is not valid")?;
-    if af.signature.trim().is_empty() {
-        bail!("the answer is unsigned");
-    }
-    let p = parse_payload(&af.payload)?;
-    // The nonce store is TSV: a tab or control char in a stored field would
-    // poison it for every later apply (review 7122 F10), so refuse before any
-    // write.
-    for v in [&p.ask_id, &p.answer, &p.nonce] {
-        if v.chars().any(char::is_control) {
-            bail!("the payload has a tab or control character in ask-id, answer or nonce");
-        }
-    }
-
-    let remote = home()?.join(".harness").join("remote");
-    reject_revoked(&remote, &af.payload, &af.signature)?;
-    let trusted = remote.join("trusted-keys");
-    let meta = std::fs::metadata(&trusted).context("trusted-keys cannot be read")?;
-    if !meta.is_file() || meta.len() == 0 {
-        bail!("trusted-keys is not a non-empty file");
-    }
-    verify_signature(&trusted, &af.payload, &af.signature)?;
-
-    let machine = std::fs::read_to_string(remote.join("machine-id"))
-        .context("this machine's id (machine-id) cannot be read")?;
-    let machine = machine
-        .lines()
-        .next()
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-        .ok_or_else(|| anyhow!("this machine's id is empty"))?;
-    if p.target_machine != machine {
-        bail!("the answer targets another machine");
-    }
-
-    let now = now_unix()?;
-    if p.issued_at > now {
-        bail!("issued_at is in the future");
-    }
-    if p.expires_at <= now || p.expires_at <= p.issued_at {
-        bail!("the answer has expired");
-    }
+    // One verifier (harness_core::remote_sig, also used by `fde remote-apply`):
+    // signature, revocation, trust, machine, time.
+    let remote = harness_core::remote_sig::remote_dir()?;
+    let p = harness_core::remote_sig::verify_answer(
+        answer_file,
+        &remote,
+        harness_core::remote_sig::MachineCheck::Required,
+    )?
+    .payload;
 
     let _lock = if verify_only {
         None

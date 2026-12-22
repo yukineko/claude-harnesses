@@ -140,7 +140,42 @@ impl Fx {
             "0".repeat(64)
         );
         let p = self.home.path.join("answer.json");
-        let v = serde_json::json!({"payload": payload, "signature": "unused-by-shim"});
+        // fde verifies the signature itself now: sign for real with a key
+        // enrolled in the trust store under this fixture's HOME.
+        let kd = self.home.path.join("sign-keys");
+        fs::create_dir_all(&kd).unwrap();
+        let key = kd.join("human");
+        if !key.exists() {
+            let st = Command::new("ssh-keygen")
+                .args(["-q", "-t", "ed25519", "-N", "", "-C", "human", "-f"])
+                .arg(&key)
+                .status()
+                .unwrap();
+            assert!(st.success(), "premise: ssh-keygen generates a key");
+            let remote = self.home.path.join(".harness/remote");
+            fs::create_dir_all(&remote).unwrap();
+            let pubkey = fs::read_to_string(kd.join("human.pub")).unwrap();
+            fs::write(
+                remote.join("trusted-keys"),
+                format!(
+                    "human namespaces=\"harness-answer-v1@yukineko\" {}\n",
+                    pubkey.trim()
+                ),
+            )
+            .unwrap();
+        }
+        let pf = kd.join("payload.txt");
+        fs::write(&pf, &payload).unwrap();
+        let _ = fs::remove_file(kd.join("payload.txt.sig"));
+        let st = Command::new("ssh-keygen")
+            .args(["-Y", "sign", "-q", "-n", "harness-answer-v1@yukineko", "-f"])
+            .arg(&key)
+            .arg(&pf)
+            .status()
+            .unwrap();
+        assert!(st.success(), "premise: ssh-keygen -Y sign succeeds");
+        let signature = fs::read_to_string(kd.join("payload.txt.sig")).unwrap();
+        let v = serde_json::json!({"payload": payload, "signature": signature});
         fs::write(&p, serde_json::to_vec(&v).unwrap()).unwrap();
         p.to_str().unwrap().to_owned()
     }
@@ -156,6 +191,7 @@ impl Fx {
             .args(["remote-apply", "--ask-id", ask_id, "--answer-file", file])
             .env("FDE_STATE_DIR", &self.state.path)
             .env("HOME", &self.home.path)
+            .env("FDE_TEST_GRANT_HOME", &self.home.path)
             .env("PATH", path);
         for v in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
             c.env_remove(v);

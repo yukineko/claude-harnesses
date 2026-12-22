@@ -595,6 +595,15 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         // `sh -c 'literal'`: the script is a line of its own
         if depth < 3 {
             if let Some(inner) = shell_c_literal(c) {
+                // A program the parser cannot even read (unterminated quote, backtick or
+                // `$(`) is content blastguard cannot determine: refused like `env -S`
+                // with an open quote (item 104).
+                if matches!(
+                    ast::analyze_with_function_definitions(inner),
+                    Analysis::Undetermined(ast::Cause::Parse(_))
+                ) {
+                    return refuse("実行内容が決まらない");
+                }
                 if let Some(r) = complex_form_at(inner, depth + 1, fns) {
                     return Some(r);
                 }

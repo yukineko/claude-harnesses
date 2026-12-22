@@ -73,9 +73,16 @@ enum RemoteAction {
         /// Directory standing in for the relay
         #[arg(long, conflicts_with = "relay", required_unless_present = "relay")]
         transport_dir: Option<PathBuf>,
-        /// Relay URL (plain http://host[:port]; TLS is the reverse proxy's job)
+        /// Relay URL: https://host[:port] (via system curl) or http://host[:port]
+        /// (loopback only unless --allow-insecure-http)
         #[arg(long)]
         relay: Option<String>,
+        /// CA bundle to trust for an https relay (curl --cacert)
+        #[arg(long, requires = "relay")]
+        relay_ca: Option<PathBuf>,
+        /// Permit plain http:// to a non-loopback relay
+        #[arg(long, requires = "relay")]
+        allow_insecure_http: bool,
     },
 }
 
@@ -83,11 +90,17 @@ pub fn run(args: &RemoteArgs) -> Result<()> {
     if let RemoteAction::Sync {
         transport_dir,
         relay,
+        relay_ca,
+        allow_insecure_http,
     } = &args.action
     {
         let transport = match (transport_dir, relay) {
             (Some(d), None) => sync::Transport::Dir(d.clone()),
-            (None, Some(u)) => sync::Transport::Relay(u.clone()),
+            (None, Some(u)) => sync::Transport::Relay(relay::RelayCfg {
+                url: u.clone(),
+                ca: relay_ca.clone(),
+                allow_insecure_http: *allow_insecure_http,
+            }),
             _ => {
                 return Err(anyhow!(
                     "backlog remote sync needs exactly one of --transport-dir or --relay"

@@ -508,6 +508,8 @@ notes = "I6: `backlog remote sync` with the root store missing only says machine
 created_at = 1797961570
 updated_at = 1797961570
 weight = 0.0
+issue_number = 2199
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2199"
 rev = 0
 
 [task.repro]

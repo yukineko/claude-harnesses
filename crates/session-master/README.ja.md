@@ -172,7 +172,7 @@ exit: 0 = ok（role は master）、1 = 拒否（member / in_progress でない�
   （直近 20 件、`status` にも出る）に `{from, to, at, reason}` を記録し、旧 master の次の prompt に
   降格と「takeover by <me>: <reason>」を通知する。旧 master のプロセスは止めない。
 - 既に master: 何も変えず `taken_over: false`。
-- 拒否（exit 1・state を変えない）: `--reason` が空、queue に `in_progress` の item がある
+- 拒否（exit 1・master と takeovers は変えない。呼び出し元の heartbeat だけは保存される）: `--reason` が空、queue に `in_progress` の item がある
   （旧 master が実行中かもしれず二重実行を防げない）、`drain.lock` が保持されている（background push 実行中）。
 - state / lock を判定できない: exit 2。
 - gate: member が自分の session で呼ぶのは Allow、他セッションの `--session` 付きは Control として Deny。

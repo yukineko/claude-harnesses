@@ -326,7 +326,7 @@ relay は何も変わらない。relay が批准・grant・forget を成立さ�
 ### 13.5 テスト（RED 済みの最初の薄い一片）
 
 - `crates/fde/tests/remote_r9_classes.rs`（13 件・全件 RED。理由は `unrecognized subcommand 'remote-apply'`。非承認ラベルの署名つき却下は exit 0・記録なし = D R9-Q2）: 批准の承認が `ratify --by-ask` に消費できる形で書かれる／
-  検証失敗・`backlog` 不在・指紋不一致・ask-id 不一致・ask が open でない・未登録 key・marker 無しは拒否で記録なし／
+  検証失敗・指紋不一致・ask-id 不一致・ask が open でない・未登録 key・marker 無しは拒否で記録なし（当初の RED は `backlog` 不在も拒否としていたが、検証をプロセス内へ移した ae8db5ca4 以後は PATH 上の `backlog` の有無・成否は判定に影響しないことを `crates/fde/tests/remote_r9_classes.rs` が固定している）／
   push grant は sha 一致で grant ファイルを書き、ref が動いていれば拒否で grant なし・検証失敗で拒否・`批准する` では grant しない・main 以外の ref は拒否。
 - `crates/backlog/tests/remote_r9_classes.rs`（7 件。5 件 RED〈署名つき却下で answered になることを含む〉、2 件は既存挙動の回帰ガードとして最初から緑 = 改竄・期限切れ・無署名は `fde` を呼ばずに拒否／marker 無しの ask は `fde` を呼ばない）:
   クラス ask は `fde remote-apply --ask-id <ID> --answer-file <F>` を 1 回呼んでから answered／`fde` が拒否・不在なら ask は open のままバイト同一／`verify-signed` は書かず終了ステータスが判定。

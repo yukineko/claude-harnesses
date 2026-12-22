@@ -139,7 +139,8 @@ fn verify_in_process(file: &Path) -> Result<harness_core::remote_sig::Payload, S
     let remote = sig::remote_dir().map_err(|e| format!("{e:#}"))?;
     let v = sig::verify_answer(file, &remote, sig::MachineCheck::IfEnrolled)
         .map_err(|e| format!("signature refused: {e:#}"))?;
-    let used = sig::read_nonces(&remote.join("nonces")).map_err(|e| format!("{e:#}"))?;
+    let user = sig::user_remote_dir().map_err(|e| format!("{e:#}"))?;
+    let used = sig::read_nonces(&user.join("nonces")).map_err(|e| format!("{e:#}"))?;
     if used.iter().any(|(n, _, _)| *n == v.payload.nonce) {
         return Err("the signed answer's nonce was already used".to_string());
     }

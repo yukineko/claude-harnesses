@@ -362,7 +362,9 @@ model は引用符（`en''roll`）、親ディレクトリ相対パス、イン�
 
 ### 14.2 置き場所
 
-macOS・Linux とも `/etc/harness/remote/` とする（判断。Linux の慣習に合わせ、macOS でも `/etc` は root 所有で存在する）。
+置き場所は **OS ごとの定数**とする（決定 D、ref `rootstore-path`、2026-12-23）: macOS は `/private/etc/harness/remote/`、Linux は `/etc/harness/remote/`。
+macOS の `/etc` は `/private/etc` への symlink なので、14.3 の「symlink でない」を保ったまま辿れるよう実パスを定数にした（symlink の許可リストは持たない）。
+以下の表の `/etc/harness/remote/` はこの定数を指す。
 
 | ファイル | 置き場 | 理由 |
 |---|---|---|
@@ -426,8 +428,11 @@ gate をすり抜ける書き込みがあっても、OS 権限がそれを実際
 
 ### 14.7 未測定
 
-- 任意の macOS で `/etc` → `/private/etc` が symlink であること: 14.3 は「全ディレクトリが symlink でない」ので、`/etc` 自体が symlink の macOS では
-  `/etc/harness/remote` を**そのまま辿ると拒否される**。実装は正規化済みの実パス（`/private/etc/harness/remote`）を使うか、`/etc` を明示的な既知 symlink として許す必要がある。
-  この選択は判断であり未測定（RED テストは seam 下でアンカー配下の symlink 拒否だけを固定し、`/etc` の扱いは固定しない）。
+- `/etc` → `/private/etc` の symlink: **解決済み（決定 D）**。置き場所を macOS では実パス `/private/etc/harness/remote` の定数にしたので、
+  symlink の許可は不要。残る未測定: 実機の macOS で `/private`・`/private/etc` が root 所有・非 group/world 書き込み・非 symlink であること
+  （標準ではそうなる見込みだが、実装者は実機で root 書き込みの通し検証をしていない。テストは seam 下の一時ディレクトリのみ）。
+- `ssh-keygen` の所有者 seam: テストが `HARNESS_TEST_SSH_KEYGEN` を設定せずに `ssh_keygen_check` を呼ぶため、実装は
+  `HARNESS_TEST_TRUST_OWNER_UID` が設定されているとき `ssh-keygen` の所有者として uid 0 と seam uid の両方を許す
+  （seam なしの本番は uid 0 のみ）。14.6 の「`HARNESS_TEST_SSH_KEYGEN` を使うときだけ」より広い。
 - 候補ディレクトリまでの `ssh-keygen` の親の検査。
 - 期限内 replay が実害になる Ask クラス。

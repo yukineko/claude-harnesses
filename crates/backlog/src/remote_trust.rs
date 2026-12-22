@@ -19,6 +19,7 @@
 //! (temp file + rename in the same directory).
 
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -149,6 +150,24 @@ pub(crate) fn run(args: &RemoteArgs, location: &crate::config::StoreLocation) ->
 }
 
 fn run_in(dir: &Path, action: &RemoteAction) -> Result<()> {
+    // Spec §14.4: the store is root-owned, so enroll/revoke need root. Refuse
+    // before touching anything; `list` only reads.
+    if matches!(
+        action,
+        RemoteAction::Enroll { .. } | RemoteAction::Revoke { .. }
+    ) && !harness_core::remote_sig::running_as_trust_root()
+    {
+        let sub = if matches!(action, RemoteAction::Enroll { .. }) {
+            "enroll"
+        } else {
+            "revoke"
+        };
+        bail!(
+            "the trust store {} is root-owned; run this as root: `sudo backlog remote {sub} ...` \
+             (nothing was written)",
+            dir.display()
+        );
+    }
     match action {
         RemoteAction::Enroll {
             kind,
@@ -214,7 +233,11 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| anyhow!("{} has no parent directory", path.display()))?;
-    std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+    if !parent.exists() {
+        std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o755))
+            .with_context(|| format!("chmod 0755 {}", parent.display()))?;
+    }
     let tmp = parent.join(format!(
         ".{}.tmp-{}",
         path.file_name().and_then(|n| n.to_str()).unwrap_or("store"),
@@ -225,6 +248,8 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
             std::fs::File::create(&tmp).with_context(|| format!("create {}", tmp.display()))?;
         f.write_all(content.as_bytes())?;
         f.sync_all()?;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))
+            .with_context(|| format!("chmod 0644 {}", tmp.display()))?;
         std::fs::rename(&tmp, path).with_context(|| format!("replace {}", path.display()))
     })();
     if res.is_err() {
@@ -334,6 +359,8 @@ fn revoke(dir: &Path, fingerprint: &str) -> Result<()> {
 }
 
 fn list(dir: &Path) -> Result<()> {
+    // Read-only, but what it prints is the trust set: refuse an unsafe store.
+    harness_core::remote_sig::trust_store_check(dir)?;
     let revoked = load_revoked(dir)?;
     let Some(content) = read_store(&dir.join("trusted-keys"))? else {
         return Ok(());

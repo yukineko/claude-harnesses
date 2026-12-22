@@ -33,15 +33,109 @@ const SSH_KEYGEN_CANDIDATES: [&str; 3] = [
     "/opt/homebrew/bin/ssh-keygen",
 ];
 
+/// The env value of a test seam. Present only under feature `test-grant-dir`
+/// (spec §14.6); a production build never reads the environment here.
+#[cfg(feature = "test-grant-dir")]
+fn seam(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name).filter(|v| !v.is_empty())
+}
+#[cfg(not(feature = "test-grant-dir"))]
+fn seam(_name: &str) -> Option<std::ffi::OsString> {
+    None
+}
+
+/// The uid that counts as "root" for the store's owner checks and for the
+/// "is this an enroll run by root" test: 0, or the seam uid under the feature.
+/// A seam value that does not parse is NOT silently 0 (that would be a
+/// permissive reading): it maps to `u32::MAX`, which no file satisfies.
+pub fn trust_root_uid() -> u32 {
+    match seam("HARNESS_TEST_TRUST_OWNER_UID") {
+        None => 0,
+        Some(v) => v.to_str().and_then(|s| s.parse().ok()).unwrap_or(u32::MAX),
+    }
+}
+
+/// Whether this process runs as the trust root (effective uid equals
+/// [`trust_root_uid`]). `backlog remote enroll|revoke` refuse unless true.
+pub fn running_as_trust_root() -> bool {
+    // SAFETY: geteuid(2) takes no arguments, cannot fail and touches no memory.
+    let euid = unsafe { libc::geteuid() };
+    euid == trust_root_uid()
+}
+
+/// Owners accepted for `ssh-keygen`: always uid 0; under the seam also the
+/// seam uid (test files are owned by the test user).
+fn keygen_owner_ok(uid: u32) -> bool {
+    uid == 0 || (seam("HARNESS_TEST_TRUST_OWNER_UID").is_some() && uid == trust_root_uid())
+}
+
+/// Refuse unless `path` (checked with `lstat`, so a symlink is refused) is a
+/// regular file owned by root and not group/world writable. Spec §14.3.
+pub fn ssh_keygen_check(path: &Path) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let hint = format!(
+        "ssh-keygen at {p} must be root-owned, not group/world-writable and not a symlink; \
+         run: sudo chown root {p} && sudo chmod 0755 {p}",
+        p = path.display()
+    );
+    let m = std::fs::symlink_metadata(path).map_err(|e| {
+        anyhow!(
+            "ssh-keygen {} cannot be inspected ({e}); {hint}",
+            path.display()
+        )
+    })?;
+    if m.file_type().is_symlink() || !m.file_type().is_file() {
+        bail!(
+            "ssh-keygen {} is a symlink or not a regular file; {hint}",
+            path.display()
+        );
+    }
+    if !keygen_owner_ok(m.uid()) {
+        bail!(
+            "ssh-keygen {} is owned by uid {}; {hint}",
+            path.display(),
+            m.uid()
+        );
+    }
+    if m.mode() & 0o022 != 0 {
+        bail!(
+            "ssh-keygen {} is group/world-writable; {hint}",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
 /// The absolute path of `ssh-keygen`: the first fixed candidate that is a
-/// regular file. Absent = refusal.
+/// regular file AND passes [`ssh_keygen_check`]. None passing = refusal.
 pub fn ssh_keygen_path() -> Result<PathBuf> {
-    for c in SSH_KEYGEN_CANDIDATES {
-        if matches!(std::fs::metadata(c), Ok(m) if m.is_file()) {
-            return Ok(PathBuf::from(c));
+    let single;
+    let candidates: Vec<&str> = match seam("HARNESS_TEST_SSH_KEYGEN") {
+        Some(p) => {
+            single = p.to_string_lossy().into_owned();
+            vec![single.as_str()]
+        }
+        None => SSH_KEYGEN_CANDIDATES.to_vec(),
+    };
+    let mut refusals = Vec::new();
+    for c in candidates {
+        if !matches!(std::fs::metadata(c), Ok(m) if m.is_file()) {
+            continue;
+        }
+        match ssh_keygen_check(Path::new(c)) {
+            Ok(()) => return Ok(PathBuf::from(c)),
+            Err(e) => refusals.push(format!("{e:#}")),
         }
     }
-    bail!("ssh-keygen was not found at any of {SSH_KEYGEN_CANDIDATES:?} (PATH is not consulted)")
+    if refusals.is_empty() {
+        bail!(
+            "ssh-keygen was not found at any of {SSH_KEYGEN_CANDIDATES:?} (PATH is not consulted)"
+        )
+    }
+    bail!(
+        "no ssh-keygen candidate is trustworthy: {}",
+        refusals.join(" | ")
+    )
 }
 
 /// Run `ssh-keygen` (absolute path), optionally feeding `stdin`. Returns the
@@ -200,13 +294,146 @@ pub fn account_home() -> Option<PathBuf> {
     crate::config::account_home()
 }
 
-/// `<account home>/.harness/remote`, the local trust store.
+/// The system trust-store location, a per-OS CONSTANT (spec §14.2, §14.7):
+/// macOS `/private/etc/harness/remote` (the real path behind the `/etc`
+/// symlink, so the chain check needs no symlink allowance), elsewhere
+/// `/etc/harness/remote`. Root-owned; the user cannot write it.
+#[cfg(target_os = "macos")]
+const SYSTEM_REMOTE_DIR: &str = "/private/etc/harness/remote";
+#[cfg(not(target_os = "macos"))]
+const SYSTEM_REMOTE_DIR: &str = "/etc/harness/remote";
+
+/// The root-owned trust store (`trusted-keys`, `revoked-keys`, `machine-id`).
+/// Under feature `test-grant-dir` a non-empty `HARNESS_TEST_TRUST_DIR` stands
+/// for it.
 pub fn remote_dir() -> Result<PathBuf> {
+    if let Some(d) = seam("HARNESS_TEST_TRUST_DIR") {
+        return Ok(d.into());
+    }
+    Ok(PathBuf::from(SYSTEM_REMOTE_DIR))
+}
+
+/// `<account home>/.harness/remote`: per-user state that must stay writable
+/// by the user (`nonces`, `machine-key`, relay scratch, inbox/outbox). NOT a
+/// trust root.
+pub fn user_remote_dir() -> Result<PathBuf> {
     account_home()
         .map(|h| h.join(".harness").join("remote"))
         .ok_or_else(|| {
-            anyhow!("the account home cannot be determined, so the trust store cannot be located")
+            anyhow!(
+                "the account home cannot be determined, so the user remote state cannot be located"
+            )
         })
+}
+
+/// Check every component from the anchor (`/`; the seam anchor under the
+/// feature, itself exempt) down to `dir`, then each store file, and refuse
+/// with the exact `sudo` fix unless all are root-owned, not group/world
+/// writable, not symlinks, and of the right type (spec §14.3). `trusted-keys`
+/// is required; `revoked-keys` and `machine-id` are checked only when present.
+/// Any stat error is a refusal.
+pub fn trust_store_check(dir: &Path) -> Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    use std::path::Component;
+    let root = trust_root_uid();
+    let anchor = seam("HARNESS_TEST_TRUST_ANCHOR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/"));
+    let mut problems: Vec<(PathBuf, bool, String)> = Vec::new();
+    let check = |p: &Path, is_dir: bool, problems: &mut Vec<(PathBuf, bool, String)>| -> bool {
+        let m = match std::fs::symlink_metadata(p) {
+            Ok(m) => m,
+            Err(e) => {
+                problems.push((p.to_owned(), is_dir, format!("cannot be inspected ({e})")));
+                return false;
+            }
+        };
+        let ft = m.file_type();
+        if ft.is_symlink() {
+            problems.push((p.to_owned(), is_dir, "is a symlink".into()));
+            return false;
+        }
+        if is_dir != ft.is_dir() || (!is_dir && !ft.is_file()) {
+            problems.push((p.to_owned(), is_dir, "is not the expected file type".into()));
+            return false;
+        }
+        let mut ok = true;
+        if m.uid() != root {
+            problems.push((p.to_owned(), is_dir, format!("is owned by uid {}", m.uid())));
+            ok = false;
+        }
+        if m.mode() & 0o022 != 0 {
+            problems.push((p.to_owned(), is_dir, "is group/world-writable".into()));
+            ok = false;
+        }
+        ok
+    };
+    match dir.strip_prefix(&anchor) {
+        Err(_) => problems.push((
+            dir.to_owned(),
+            true,
+            format!("is not under the trust anchor {}", anchor.display()),
+        )),
+        Ok(rel) => {
+            let mut cur = anchor.clone();
+            let mut walked = true;
+            for c in rel.components() {
+                match c {
+                    Component::Normal(n) => cur.push(n),
+                    _ => {
+                        problems.push((dir.to_owned(), true, "has a non-normal component".into()));
+                        walked = false;
+                        break;
+                    }
+                }
+                // A component that cannot even be inspected ends the walk.
+                let before = problems.len();
+                check(&cur, true, &mut problems);
+                if problems[before..]
+                    .iter()
+                    .any(|(_, _, w)| w.starts_with("cannot"))
+                {
+                    walked = false;
+                    break;
+                }
+            }
+            if walked {
+                for (name, required) in [
+                    ("trusted-keys", true),
+                    ("revoked-keys", false),
+                    ("machine-id", false),
+                ] {
+                    let f = dir.join(name);
+                    if !required
+                        && matches!(std::fs::symlink_metadata(&f), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+                    {
+                        continue;
+                    }
+                    check(&f, false, &mut problems);
+                }
+            }
+        }
+    }
+    if problems.is_empty() {
+        return Ok(());
+    }
+    let d = dir.display();
+    let mut msg =
+        String::from("the trust store is not safely root-owned, so no signature is trusted:");
+    let mut fixes = String::new();
+    for (p, is_dir, why) in &problems {
+        msg.push_str(&format!("\n  {} {why}", p.display()));
+        let mode = if *is_dir { "0755" } else { "0644" };
+        fixes.push_str(&format!(
+            "\n  sudo chown root {p}\n  sudo chmod {mode} {p}",
+            p = p.display()
+        ));
+    }
+    bail!(
+        "{msg}\nfix it as a human with sudo (a symlink or wrong type must be removed first with sudo rm):{fixes}\n  \
+         sudo mkdir -p {d} && sudo chown root {d} && sudo chmod 0755 {d}\n  \
+         sudo backlog remote enroll --kind answer --key-file <key.pub> --fingerprint <SHA256:...>"
+    )
 }
 
 /// `<account home>/.backlog/asks`, the machine-wide ask store that signed
@@ -361,6 +588,8 @@ pub enum MachineCheck {
 /// (normally [`remote_dir`]): unsigned, revoked signer, signature outside
 /// trusted-keys, wrong machine, issued in the future or expired are all `Err`.
 pub fn verify_answer(answer_file: &Path, remote: &Path, machine: MachineCheck) -> Result<Verified> {
+    // Spec §14.3: the store is inspected BEFORE any answer byte is read.
+    trust_store_check(remote)?;
     let raw = std::fs::read(answer_file)
         .with_context(|| format!("answer file {}", answer_file.display()))?;
     let af: AnswerFile = serde_json::from_slice(&raw).context("answer file is not valid")?;

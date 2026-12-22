@@ -438,8 +438,10 @@ fn fetch(answers: &Path, remote: &Path) -> Result<Fetched> {
                 ack.push(name);
             }
             Err(e)
-                if e.chain()
-                    .any(|c| c.downcast_ref::<ask::remote_answer::AskNotOpen>().is_some()) =>
+                if e.chain().any(|c| {
+                    c.downcast_ref::<ask::remote_answer::Refused>()
+                        .is_some_and(|r| r.not_open)
+                }) =>
             {
                 // R9: validly signed, but the ask can take no answer any more
                 // (an earlier one stands). Reported once, acked, not a failure.

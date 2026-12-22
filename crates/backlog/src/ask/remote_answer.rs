@@ -442,9 +442,32 @@ pub(crate) fn apply_signed(
     answer_file: &Path,
     write: impl Fn(&Path, &serde_json::Value) -> Result<()>,
 ) -> Result<()> {
-    let refuse = |why: String| anyhow!("backlog ask apply-signed REFUSED: {why}");
-    run(asks, answer_file, write).map_err(|e| refuse(format!("{e:#}")))
+    run(asks, answer_file, write).map_err(|e| {
+        // Same message as before; the typed cause is kept as a flag so
+        // `remote sync` can still tell "ask not open" (R9 superseded).
+        let not_open = e.chain().any(|c| c.downcast_ref::<AskNotOpen>().is_some());
+        anyhow::Error::new(Refused {
+            text: format!("backlog ask apply-signed REFUSED: {e:#}"),
+            not_open,
+        })
+    })
 }
+
+/// The refusal `apply_signed` returns. Displays exactly the CLI message.
+#[derive(Debug)]
+pub(crate) struct Refused {
+    text: String,
+    /// The cause was [`AskNotOpen`].
+    pub(crate) not_open: bool,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for Refused {}
 
 fn run(
     asks: &Path,

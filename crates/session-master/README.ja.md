@@ -60,6 +60,12 @@
   宛先が登録済みセッションの name / id（8 文字以上の prefix 可）なら、それが master のときだけ allow、
   member なら Deny。自 session の transcript に現れる subagent（agentId / Agent・Task tool_use の name）
   なら allow。それ以外は Deny。
+  **repo の外**（cwd のどの祖先にも `.git` が無い）から送るときは、自セッションの subagent と確かめられないときは Deny、
+  確かめられたときだけ Allow（`main` 宛て、または宛先が自セッションの transcript〈ファイル名が `<session_id>.jsonl`〉の
+  `type=user` 行のトップレベル `toolUseResult.agentId` と完全一致し、その tool_result が Agent / Task の tool_use を指すとき）。
+  input.name・tool_use の input 内の agentId・本文・別セッションの transcript は根拠にならない。
+  `.git` が読めない・gitfile 破損・state / lock 失敗は repo の外ではなく判定不能で、従来どおり Deny
+  （reason に「判定不能」と原因を書く）。
 - **受信側**（`session-master hook prompt`、UserPromptSubmit。裁定 2026-12-13「session 間メッセージは
   master とだけ」）: member の prompt に `<cross-session-message from="X">` があるとき、X が登録名 /
   id / 8 文字以上の id prefix で現 master に解決できなければ `{"decision":"block","reason":...}`。
@@ -76,14 +82,14 @@
 | 判定不能の原因 | 結果 |
 |---|---|
 | payload を読めない・parse できない | Deny |
-| repo が見つからない・`.git` が読めない・canonicalize 失敗 | master 専用操作なら Deny（「判定不能」と原因を reason に書く） |
+| repo が見つからない・`.git` が読めない・canonicalize 失敗 | master 専用操作なら Deny（「判定不能」と原因を reason に書く）。SendMessage は、cwd の祖先に `.git` が無い（repo の外）ときだけ `main` 宛てと自セッションの subagent 宛てなら Allow、それ以外と `.git` が読めない・gitfile 破損は Deny |
 | state.json の読み書き失敗・lock 取得失敗 | 同上 |
 | `SESSION_MASTER_NOW` が不正 | 同上（CLI は exit 2） |
 | 構文解析に失敗・command 名や `-c`/`eval` 引数が非 literal・深さ上限超過・git の未知 subcommand・未知プログラムの引数に git 等 | 本文の文字列に関係なく master 専用扱い（kind `other` で queue へ） |
 | merge 対象の HEAD が読めない・同じ program に cd/pushd/popd/checkout/switch | master 専用扱い |
 | 分類器の panic | 判定不能 → master 専用扱い |
 | gate 本体の panic | `run_pretooluse_guarded` が exit 2（block） |
-| SendMessage の宛先が確かめられない | Deny |
+| SendMessage の宛先が確かめられない（repo の外では `main` と自セッションの subagent 以外） | Deny |
 | launcher が binary を見つけられない | `gate` は deny JSON、`hook *` は stderr + exit 1 |
 
 master 専用でない Bash は、heartbeat に失敗しても allow のまま（判定がそこに依存しないため。

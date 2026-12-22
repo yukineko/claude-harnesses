@@ -6,8 +6,16 @@
 //! group, state IO / lock failure, invalid clock, classifier failure — is a
 //! Deny when the call could be master-only. The caller wraps this in
 //! `harness_core::hook::run_pretooluse_guarded`, so a panic exits 2 (block).
+//!
+//! SendMessage from outside a git repo (no `.git` in any ancestor of cwd; told
+//! apart from other resolve failures by type, `group::LocateError::NotFound`)
+//! is no longer an unconditional Deny: `main`, and a subagent of this session
+//! (an `agentId` Claude Code recorded in `<session_id>.jsonl`), are allowed
+//! (`relay::decide_outside_repo`). Everything else, and every other resolve
+//! failure (unreadable `.git`, broken gitfile, state / lock failure), stays Deny.
 
 use crate::detect::{self, Op};
+use crate::group;
 use crate::relay::{self, RelayDecision};
 use crate::state::{self, State};
 use harness_core::verdict::Required;
@@ -228,6 +236,16 @@ fn send(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
         );
     };
     let transcript = str_field(payload, "transcript_path").map(PathBuf::from);
+    // Outside every git repo (no ancestor has any `.git` entry: the typed
+    // `LocateError::NotFound`, never a message match) there is no group / state
+    // to consult. Only `main` and a transcript-recorded own subagent pass.
+    // Every other resolve failure falls through to `with_state`, which Denies.
+    if let Err(group::LocateError::NotFound(_)) = group::locate_typed(c) {
+        return match relay::decide_outside_repo(me, to, transcript.as_deref()) {
+            RelayDecision::Allow => GateOut::Allow,
+            RelayDecision::Deny(r) => GateOut::Deny(r),
+        };
+    }
     let cwd_s = c.display().to_string();
     let tx = state::with_state(c, |st, ctx| {
         st.touch(me, &cwd_s, ctx.now);

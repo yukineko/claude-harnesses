@@ -49,6 +49,10 @@ session-master name <NAME>
 
 登録されていない名前・確かめられない宛先への SendMessage は Deny（判定不能は制限側）。
 
+repo の外（cwd のどの祖先にも `.git` が無い。例: `cd /tmp` した後）から送る SendMessage は、
+宛先が `main` のとき、または自セッションの subagent の agentId（transcript に Claude Code が記録したもの）
+のときだけ Allow。それ以外は Deny で、reason に「判定不能」と原因が出る。`.git` が読めない場合も Deny。
+
 ## status の読み方
 
 `session-master status` は JSON を返す。

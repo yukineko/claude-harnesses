@@ -44,9 +44,33 @@ fn absolutize(p: &Path) -> Result<PathBuf, String> {
     }
 }
 
+/// Why [`locate_typed`] failed. `NotFound` is the ONLY "this directory is
+/// outside every git repo" answer (no ancestor has a `.git` entry at all);
+/// every other failure (unreadable `.git`, broken gitfile, dangling symlink)
+/// is `Other` = cannot-determine. The two are told apart by type, never by
+/// matching message text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LocateError {
+    NotFound(String),
+    Other(String),
+}
+
+impl std::fmt::Display for LocateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            LocateError::NotFound(m) | LocateError::Other(m) => f.write_str(m),
+        }
+    }
+}
+
 /// Walk up from `start` to the first `.git` and resolve git dir / common dir.
 pub fn locate(start: &Path) -> Result<GitLoc, String> {
-    let start = absolutize(start)?;
+    locate_typed(start).map_err(|e| e.to_string())
+}
+
+/// [`locate`] with the failure kind kept as a type.
+pub fn locate_typed(start: &Path) -> Result<GitLoc, LocateError> {
+    let start = absolutize(start).map_err(LocateError::Other)?;
     let mut dir: Option<&Path> = Some(start.as_path());
     while let Some(d) = dir {
         let dotgit = d.join(".git");
@@ -57,18 +81,39 @@ pub fn locate(start: &Path) -> Result<GitLoc, String> {
                     common_dir: dotgit,
                 });
             }
-            Ok(_) => return from_gitfile(&dotgit, d),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Ok(_) => return from_gitfile(&dotgit, d).map_err(LocateError::Other),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // `metadata` follows symlinks: a dangling `.git` symlink also
+                // reads as NotFound. That entry EXISTS, so it is not "no repo".
+                match std::fs::symlink_metadata(&dotgit) {
+                    Ok(_) => {
+                        return Err(LocateError::Other(format!(
+                            "{} は存在するがリンク先を読めない",
+                            dotgit.display()
+                        )));
+                    }
+                    Err(e2) if e2.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e2) => {
+                        return Err(LocateError::Other(format!(
+                            "{} を読めない ({e2})",
+                            dotgit.display()
+                        )));
+                    }
+                }
+            }
             Err(e) => {
-                return Err(format!("{} を読めない ({e})", dotgit.display()));
+                return Err(LocateError::Other(format!(
+                    "{} を読めない ({e})",
+                    dotgit.display()
+                )));
             }
         }
         dir = d.parent();
     }
-    Err(format!(
+    Err(LocateError::NotFound(format!(
         "{} から上に git repo が見つからない",
         start.display()
-    ))
+    )))
 }
 
 fn from_gitfile(dotgit: &Path, parent: &Path) -> Result<GitLoc, String> {

@@ -430,7 +430,7 @@ main への push の判断も AI に委任される。ただし push は元に�
 
 gate(PreToolUse)の通す範囲が 2 つ増えた。1 つめは、版や使い方を見るだけの `fde --version` / `-V` / `--help` / `-h` / `help` である。引数がその 1 語だけで、呼び出し名が PATH の `fde` か plugin bin の絶対パスのときに限り、未批准 target が登録されていても通る。`fde help ratify` のような追加の語、`;` での連結、リダイレクト、置換、`FOO=1` の前置は、これまでどおり拒否のまま。
 
-2 つめは、未批准 target の中にいる cwd から外へ出る `cd` である。`cd /tmp` のように絶対パス 1 つだけを渡し、オプション・引用符・`.` / `..` の要素を含まず、パスが実在するディレクトリで、実体(symlink を解決した後)が登録済みのどの target・state dir・push-grants の下でもないときに通る。target を 2 つ登録していれば、片方の中から他方の中への `cd` は拒否される。Claude Code の EnterWorktree はセッション全体を別 worktree に隔離する操作であり、未批准 target から抜ける手段としては使えない。抜けるときは `cd` を使う。
+2 つめは、未批准 target の中にいる cwd から外へ出る `cd` である。`cd /tmp` のように絶対パス 1 つだけを渡し、オプション・引用符・`.` / `..` の要素を含まず、パスが実在するディレクトリで、実体(symlink を解決した後)が登録済みのどの target・state dir・push-grants の下でもないときに通る。target を 2 つ登録していれば、片方の中から他方の中への `cd` は拒否される。Claude Code の EnterWorktree はセッション全体を別 worktree に隔離する操作であり、未批准 target から抜ける手段としては使えない。抜けるときは `cd` を使う。`cd /tmp` で repo の外に出ても、SendMessage は session-master の gate が判定し、`main` 宛てと自セッションの subagent(agentId)宛てなら通り(Allow)、それ以外は Deny される。
 
 `fde deliver --out DIR` は、DIR が存在せず親だけがあるとき、DIR を 1 階層作る。作るのは「場所の検査(target と state dir の外か)」と文書の生成が済んだ後で、書き込みの直前。親も無い場合は何も作らず exit 1 を返し、stderr に `mkdir -p <DIR>` の形で作り方を出す。DIR を作った後に書き込みが失敗した場合と衝突した場合は、書いたファイルと自分が作った空の DIR を消す。作ろうとした瞬間に DIR が現れていた(競合・dangling symlink)場合は exit 1 で、その DIR は消さない。
 

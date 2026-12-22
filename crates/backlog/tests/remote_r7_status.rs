@@ -479,10 +479,13 @@ fn machine_status(c: &Case) -> Value {
 #[test]
 fn p1_sync_publishes_a_snapshot_whose_counts_match_the_local_queue() {
     let c = Case::new("r7-p1", true);
-    let proj = c.f.project();
-    c.f.plant_open("task-p1a", "pending alpha", "pending", &proj);
-    c.f.plant_open("task-p1b", "pending beta", "pending", &proj);
-    c.f.plant_open("task-p1c", "running gamma", "claimed", &proj);
+    // Claim through the real path so the row holds a live lease (backlog never
+    // stores `claimed`; it is derived from the claim ledger).
+    c.f.add("running gamma");
+    let cl = c.f.run(&["next", "--claim"]);
+    assert_eq!(cl.code, 0, "claim: {}", cl.both());
+    c.f.add("pending alpha");
+    c.f.add("pending beta");
     plant_wants(
         &c,
         "[[want]]\nid = \"w1\"\ntitle = \"a\"\nstatus = \"captured\"\ncaptured_at = 1\n\n\

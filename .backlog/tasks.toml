@@ -448,6 +448,8 @@ notes = "RED fd607b0d4 (branch red-silentask). Fix not committed yet; implemente
 created_at = 1797975674
 updated_at = 1797975674
 weight = 0.0
+issue_number = 2200
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2200"
 rev = 0
 
 [task.repro]

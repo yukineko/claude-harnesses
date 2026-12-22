@@ -73,6 +73,7 @@
 
 - 全リクエストは TLS（relay は公開 IP 上で TLS 必須。平文は受け付けない）＋マシン鍵による**リクエスト署名**（メソッド・パス・本文ハッシュ・時刻・nonce を署名対象）。
   relay は署名・時刻窓・nonce の重複を検査し、満たさなければ拒否する。URL 秘匿や IP 制限に頼らない（public IP 越しが要件なので、「到達できる」ことは防御にならない）。
+- relay の署名検証は `ssh-keygen -Y verify` を **PATH ではなく固定の絶対パス候補**から解決して実行する（`harness_core::remote_sig::ssh_keygen_path` と同じ方針: root 所有・group/world 書込不可・非 symlink・親ディレクトリ連鎖も検査）。通る候補が無ければ検証不能として拒否し（制限側）、PATH へ fallback しない（review 110b K2）。
 - マシン側は relay の公開鍵（または証明書）を**ピン留め**する。ピンに合わない relay には何も送らない。
 - relay は「受け付けるマシン鍵」の一覧を持つ。ただしこれは §4.1 のとおり正本ではない。
 

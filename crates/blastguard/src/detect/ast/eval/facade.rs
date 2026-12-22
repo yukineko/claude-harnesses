@@ -339,6 +339,27 @@ pub(super) fn cdpath_set() -> bool {
     }
 }
 
+/// The arithmetic check of assigning an undetermined value to a loop variable
+/// (`declare -i` / opaque state). The loop variable being undetermined must
+/// never cost the body its judgement (review b2be M1): the check stays an
+/// error on the FIRST pass, whose state is the loop's entry state. On a later
+/// fixpoint pass the state is the join with the body's own end state: an
+/// undetermined command word in the body made it opaque, and bailing out
+/// there threw the emitted body away (`for v in $(echo a); do $UNSET; done`
+/// read as no opinion while `for v in a; ...` was refused). That opacity
+/// havocs every variable already, and the command that caused it is itself
+/// emitted and judged.
+pub(super) fn loop_var_assign(
+    checked: Result<(), Cause>,
+    first_pass: &mut bool,
+) -> Result<(), Cause> {
+    let first = std::mem::replace(first_pass, false);
+    match checked {
+        Err(c) if first => Err(c),
+        _ => Ok(()),
+    }
+}
+
 /// The reason of a `for` variable whose list has no value: it keeps the cause
 /// of the first list word that has none (the facade reads it).
 pub(super) fn loop_var_why(list_why: &Option<String>) -> String {

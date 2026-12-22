@@ -1062,7 +1062,7 @@ impl Ev {
                 }
             }
         }
-        let var = f.variable_name.as_str();
+        let (var, mut first_pass) = (f.variable_name.as_str(), true);
         match values.filter(|v| v.len() <= MAX_UNROLL) {
             Some(vs) => {
                 let mut exits: Option<Env> = None;
@@ -1087,7 +1087,8 @@ impl Ev {
             }
             None => self.fix_loop(env, |ev, mut e| {
                 let why = loop_var_why(&list_why);
-                e.int_assign(var, &undet(format!("{var}: {why}")))?;
+                let r = e.int_assign(var, &undet(format!("{var}: {why}")));
+                facade::loop_var_assign(r, &mut first_pass)?;
                 e.forget(var, &why);
                 ev.list(text, &f.body.list, e, ctx)
             }),

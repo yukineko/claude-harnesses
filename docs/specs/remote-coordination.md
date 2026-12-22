@@ -396,7 +396,11 @@ macOS の `/etc` は `/private/etc` への symlink なので、14.3 の「symlin
 
 **`ssh-keygen`（H8）**: 検証が起動する `ssh-keygen`（`SSH_KEYGEN_CANDIDATES` の最初の通常ファイル）自身も、uid 0 所有・group/world 書き込み不可・symlink でない
 ことを `lstat` で確認し、満たさなければ起動せず拒否する。署名検証の判定が「model が差し替えられるバイナリの終了ステータス」に依存してはならないため。
-（候補ディレクトリまでの親の検査は今回やらない。Homebrew の `/opt/homebrew` はユーザー所有で、最初の候補 `/usr/bin` が通る環境では到達しない。未測定として §14.7。）
+**候補の親ディレクトリ鎖（R9 I8）**: 候補ファイル自身に加え、アンカー（`trust_store_check` と同じ。本番は `/`、feature 下は `HARNESS_TEST_TRUST_ANCHOR`。アンカー自身は検査対象外）
+から候補の親までの全ディレクトリを、信頼ストアと同じ共有ヘルパ（`walk_dir_chain`）で検査する: `lstat` で symlink でない実ディレクトリ・uid 0（seam 下は seam uid も）所有・
+group/world 書き込み不可。sticky bit は免責にならない（`/tmp` 型の 1777 も拒否）。違反は `sudo chown root <dir> && sudo chmod go-w <dir>` を名指しして拒否し、
+`ssh_keygen_path` はその候補を飛ばして次へ進み、全候補が落ちれば拒否する。候補がアンカーの外にあるときは `/` から鎖を検査する（検査を省かない）。
+macOS では Homebrew の `/opt/homebrew/bin`（ユーザー所有）は拒否され、`/usr/bin/ssh-keygen` が使われる。
 
 ### 14.4 enroll / revoke
 
@@ -435,5 +439,5 @@ gate をすり抜ける書き込みがあっても、OS 権限がそれを実際
 - `ssh-keygen` の所有者 seam: テストが `HARNESS_TEST_SSH_KEYGEN` を設定せずに `ssh_keygen_check` を呼ぶため、実装は
   `HARNESS_TEST_TRUST_OWNER_UID` が設定されているとき `ssh-keygen` の所有者として uid 0 と seam uid の両方を許す
   （seam なしの本番は uid 0 のみ）。14.6 の「`HARNESS_TEST_SSH_KEYGEN` を使うときだけ」より広い。
-- 候補ディレクトリまでの `ssh-keygen` の親の検査。
+- （解決済み）`ssh-keygen` の親ディレクトリ鎖の検査は §14.3 の通り実装済み。残る未測定: 実機の `/usr`・`/usr/bin` 以外の候補（`/usr/local/bin` 等）の実所有者。
 - 期限内 replay が実害になる Ask クラス。

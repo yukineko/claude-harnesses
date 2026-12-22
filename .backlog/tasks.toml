@@ -512,3 +512,22 @@ updated_at = 1797932438
 weight = 0.0
 rev = 0
 untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
+
+[[task]]
+id = "83cd0f9a"
+title = "blastguard: 隔離 HOME で gh workflow run ci.yml が allow（CLAUDE.md §7 は Ask）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "orchestrator の C1 作業中に観測。原因未調査。実 HOME の配布版で再現するかも未確認。"
+created_at = 1797932443
+updated_at = 1797932443
+weight = 0.0
+rev = 0
+untestable = "観測は隔離 HOME の一回だけで、再現条件（HOME・cwd・gh 設定）が特定できていない"

@@ -40,6 +40,10 @@
 #
 # The push-grant step (check-push-grant.py, run right after the ref lines are
 # captured) is the very first blocking step and comes before everything below.
+# When it blocks, the stderr guidance is chosen per main ref line: if the account
+# home's .fde/push.toml lists this remote and no push-human.toml exists, it points
+# at `fde push-grant --delegated`; otherwise the AskUserQuestion text. That choice
+# does not change the verdict (the hook still blocks, exit 1); it is guidance only.
 # The next one, the first of the six checks that follow the grant step: the hook
 # then looks
 # for an ungated commit outstanding in the bypass ledger (`scripts/gate-bypass.py`). That is the
@@ -263,18 +267,75 @@ fi
 # the ref lines as an argument so the stdin is not consumed. Its exit status is
 # the verdict: anything but 0 (including a missing or crashing checker) blocks.
 if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 "$(dirname "$0")/check-push-grant.py" "$1" "$2" "$PUSH_INPUT"; then
-    echo "pre-push: BLOCKED: pushing refs/heads/main needs a human push grant." >&2
-    echo "pre-push: ask the human with AskUserQuestion; the question text must contain, for each ref:" >&2
+    # Guidance only: which text to print per main ref line. The block (exit 1
+    # below) was decided by the checker above and is not touched here. The probe
+    # prints exactly DELEGATE only when the account home's .fde/push.toml is a
+    # plain file of at most 64 KiB listing this remote URL (second argument) in
+    # `remotes` and .fde/push-human.toml does not exist; anything else, including
+    # a probe that fails, prints nothing usable and the line gets the Ask text.
+    # PREPUSH_HINT_HOME (tests) moves only this probe's home; the checker never
+    # sees it (it runs under env -i).
+    _pg_probe='
+import os, pwd, stat, sys, tomllib
+def delegated(url):
+    home = os.environ.get("PREPUSH_HINT_HOME") or pwd.getpwuid(os.getuid()).pw_dir
+    d = os.path.join(home, ".fde")
+    p = os.path.join(d, "push.toml")
+    st = os.lstat(p)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+        return False
+    try:
+        os.lstat(os.path.join(d, "push-human.toml"))
+        return False
+    except FileNotFoundError:
+        pass
+    fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        raw = f.read(65537)
+    if len(raw) > 65536:
+        return False
+    remotes = tomllib.loads(raw.decode("utf-8")).get("remotes")
+    return isinstance(remotes, list) and all(isinstance(x, str) for x in remotes) and url in remotes
+try:
+    ok = delegated(sys.argv[1])
+except Exception:
+    ok = False
+print("DELEGATE" if ok else "ASK")
+'
+    _pg_mode="$(/usr/bin/python3 -I -c "$_pg_probe" "$2" 2>/dev/null)" || _pg_mode=""
+    _pg_deleg=""
+    _pg_ask=""
     while read -r _glr _gls _grr _grs; do
         case "${_grr:-}" in
             refs/heads/main)
-                echo "pre-push:   [push-grant $2 $_grr $_gls]" >&2 ;;
+                if [ "$_pg_mode" = "DELEGATE" ] && [ "${_gls:-}" != "0000000000000000000000000000000000000000" ]; then
+                    _pg_deleg="$_pg_deleg $_gls"
+                else
+                    _pg_ask="$_pg_ask $_gls"
+                fi ;;
         esac
     done <<EOF
 $PUSH_INPUT
 EOF
-    echo "pre-push: the AskUserQuestion must carry that marker, and the approve option label must be exactly push を許可する (any other label, including 批准する, records no grant)." >&2
-    echo "pre-push: (see scripts/push-grant-question.py for the question text; approve within 60 minutes, then push again)" >&2
+    echo "pre-push: BLOCKED: pushing refs/heads/main needs a push grant." >&2
+    if [ -n "$_pg_deleg" ]; then
+        echo "pre-push: ~/.fde/push.toml lists this remote, so the delegated route applies: do not ask a human through AskUserQuestion; an independent agent verifies and you run, for each sha:" >&2
+        for _pg_s in $_pg_deleg; do
+            echo "pre-push:   fde push-grant --delegated --verdict <FILE> $2 refs/heads/main $_pg_s" >&2
+        done
+        echo "pre-push: premises: <FILE> is a verdict from a verifier agent other than the author (author and verifier differ), findings non-empty and all resolved, stored outside the target; record the review entry first (overwatch record-finding); the sha must equal refs/heads/main. Then push again." >&2
+    fi
+    if [ -n "$_pg_ask" ]; then
+        echo "pre-push: ask the human with AskUserQuestion; the question text must contain, for each ref:" >&2
+        for _pg_s in $_pg_ask; do
+            echo "pre-push:   [push-grant $2 refs/heads/main $_pg_s]" >&2
+        done
+        echo "pre-push: the AskUserQuestion must carry that marker, and the approve option label must be exactly push を許可する (any other label, including 批准する, records no grant)." >&2
+        echo "pre-push: (see scripts/push-grant-question.py for the question text; approve within 60 minutes, then push again)" >&2
+    fi
+    if [ -z "$_pg_deleg" ] && [ -z "$_pg_ask" ]; then
+        echo "pre-push: no refs/heads/main line was readable from stdin; nothing to guide." >&2
+    fi
     exit 1
 fi
 set --

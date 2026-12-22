@@ -16,8 +16,11 @@ blastguard に PreToolUse payload を渡して実測したところ（blastguard
 
 ## 要件
 
-- **R1 `~/.claude`**: `$HOME/.claude` そのもの、およびその**直下のエントリ**（例 `~/.claude/settings.json`、
-  `~/.claude/projects`、`~/.claude/plugins`）を再帰削除・削除するコマンドは deny。
+- **R1 `~/.claude`**: `$HOME/.claude` **そのもの**と、その中身を丸ごと消す `~/.claude/*` を再帰削除・削除するコマンドは deny。
+  **直下のエントリ（`~/.claude/settings.json`、`~/.claude/projects`、`~/.claude/plugins` 等）とそれより深い場所は allow のまま**。
+  2026-12-10 のユーザー裁定「.claude以下の処理はallowでいい」（`$HOME/.claude/**` の書き込み・`rm -rf` を含む削除は Allow、
+  `tests/claude_dir_allow_red_20261210.rs`）に従う。同裁定は `~/.claude` 本体を「not pinned either way」としていたので、
+  本体だけをここで deny に決める（当初案の「直下も deny」は裁定と衝突したため撤回、2026-12-22）。
   表記は `~/.claude`、`$HOME/.claude`、`${HOME}/.claude`、絶対パス、cwd 相対（cwd が `$HOME` のとき `.claude`）、
   末尾スラッシュ付き、`rm -fr`・`rm -r -f`・`rm --recursive --force` のいずれでも同じ判定。
 - **R2 Windows ホーム**: `/mnt/<drive>/Users/<name>` そのもの、およびその**直下のエントリ**の削除は deny。
@@ -32,4 +35,5 @@ blastguard に PreToolUse payload を渡して実測したところ（blastguard
 
 ## 限界
 
-直下より深い場所（memory を含む `~/.claude/projects/<proj>/memory` など）は守らない。必要になったら要件を足す。
+`~/.claude` の直下以下（settings・memory を含む `~/.claude/projects/<proj>/memory` など）は 2026-12-10 裁定により守らない。
+Windows ホームは直下より深い場所を守らない。`find <winhome> -delete` と `mv ~/.claude <x>` は対象外（実装 agent の実測で allow）。

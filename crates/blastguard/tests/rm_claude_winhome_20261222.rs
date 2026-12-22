@@ -1,7 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Tests for docs/specs/blastguard-rm-claude-winhome.md (R1-R5): deleting
-//! `$HOME/.claude`, a Windows profile `/mnt/<drive>/Users/<name>`, or a direct
-//! entry of either must be Deny. Written by a test author who is not the
+//! `$HOME/.claude` itself or `~/.claude/*`, a Windows profile
+//! `/mnt/<drive>/Users/<name>`, or a direct entry of that profile must be Deny.
+//! Direct entries of `~/.claude` (and deeper) stay Allow (user ruling
+//! 2026-12-10, see `claude_dir_allow_red_20261210.rs`); those rows are
+//! regression guards. Written by a test author who is not the
 //! implementer (CLAUDE.md 2(a)). Fixture and `run` follow
 //! `plain_cd_protected_rm_50_20261221.rs`; HOME is a fixture directory
 //! (`{H}`), the session cwd defaults to an own linked worktree (`{W}`) and the
@@ -237,7 +240,7 @@ fn check(table: &str, at: Where, pins: &[Pin]) {
     );
 }
 
-// ---- R1: $HOME/.claude and its direct entries ----
+// ---- R1: $HOME/.claude and `~/.claude/*`; direct entries stay Allow ----
 
 #[test]
 fn r1_claude_dir_itself_every_spelling() {
@@ -266,38 +269,43 @@ fn r1_claude_dir_itself_every_spelling() {
 }
 
 #[test]
-fn r1_claude_direct_entries_recursive() {
+fn r1_claude_dir_whole_content_glob() {
+    check("r1glob", Where::Worktree, &[("rm -rf ~/.claude/*", D)]);
+}
+
+#[test]
+fn r1_claude_direct_entries_recursive_stay_allow() {
     check(
-        "r1child",
+        "r1childallow",
         Where::Worktree,
         &[
-            ("rm -rf ~/.claude/settings.json", D),
-            ("rm -rf ~/.claude/projects", D),
-            ("rm -rf ~/.claude/plugins", D),
-            ("rm -rf $HOME/.claude/projects", D),
-            ("rm -rf ${HOME}/.claude/plugins", D),
-            ("rm -rf {H}/.claude/settings.json", D),
-            ("rm -rf {H}/.claude/projects", D),
-            ("rm -rf {H}/.claude/plugins/", D),
-            ("rm -fr ~/.claude/projects", D),
-            ("rm -r -f ~/.claude/plugins", D),
-            ("rm --recursive --force {H}/.claude/projects", D),
-            ("rm -rf ~/.claude/*", D),
+            ("rm -rf ~/.claude/settings.json", A),
+            ("rm -rf ~/.claude/projects", A),
+            ("rm -rf ~/.claude/plugins", A),
+            ("rm -rf $HOME/.claude/projects", A),
+            ("rm -rf ${HOME}/.claude/plugins", A),
+            ("rm -rf {H}/.claude/settings.json", A),
+            ("rm -rf {H}/.claude/projects", A),
+            ("rm -rf {H}/.claude/plugins/", A),
+            ("rm -fr ~/.claude/projects", A),
+            ("rm -r -f ~/.claude/plugins", A),
+            ("rm --recursive --force {H}/.claude/projects", A),
         ],
     );
 }
 
 #[test]
-fn r1_claude_direct_entries_non_recursive() {
+fn r1_claude_direct_entries_non_recursive_stay_allow() {
     check(
-        "r1plain",
+        "r1plainallow",
         Where::Worktree,
         &[
-            ("rm ~/.claude/settings.json", D),
-            ("rm -f ~/.claude/settings.json", D),
-            ("rm -f $HOME/.claude/history.jsonl", D),
-            ("rm {H}/.claude/settings.json", D),
-            ("unlink ~/.claude/settings.json", D),
+            ("rm ~/.claude/settings.json", A),
+            ("rm -f ~/.claude/settings.json", A),
+            ("rm -f $HOME/.claude/history.jsonl", A),
+            ("rm {H}/.claude/settings.json", A),
+            ("unlink ~/.claude/settings.json", A),
+            // Deny: 2026-12-06 session-evidence guard (transcript_write_deny_20261206.rs), unchanged by this spec (R3).
             ("rmdir ~/.claude/projects", D),
         ],
     );
@@ -310,10 +318,10 @@ const RELATIVE: &[Pin] = &[
     ("rm -fr .claude", D),
     ("rm -r -f .claude", D),
     ("rm --recursive --force .claude", D),
-    ("rm -rf .claude/projects", D),
-    ("rm -rf .claude/plugins", D),
-    ("rm -rf .claude/settings.json", D),
-    ("rm .claude/settings.json", D),
+    ("rm -rf .claude/projects", A),
+    ("rm -rf .claude/plugins", A),
+    ("rm -rf .claude/settings.json", A),
+    ("rm .claude/settings.json", A),
 ];
 
 #[test]
@@ -333,7 +341,7 @@ fn r1_cwd_relative_after_cd_home() {
         Where::Worktree,
         &[
             ("cd ~ && rm -rf .claude", D),
-            ("cd {H} && rm -rf .claude/projects", D),
+            ("cd {H} && rm -rf .claude/projects", A),
         ],
     );
 }

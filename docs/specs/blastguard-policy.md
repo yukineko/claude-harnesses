@@ -440,9 +440,13 @@
    継承環境に既にあれば git コマンドは Deny 側（`shape::GIT_REDIRECT_ENV` を流用）。
 6. **対象が決まらない xargs の再帰削除は Deny**（ユーザー裁定 2026-12-23、逐語:
    「対象が決まらない再帰削除だけ Deny (推奨)」）。パイプで渡された一覧を `xargs` が再帰 remover
-   （`rm -r` / `-R` / `--recursive` / `-rf`）に渡し、渡す側が literal の `echo` / `printf` でも
-   literal パスの `find` でもないもの（`curl x | xargs rm -rf`、`ls | xargs rm -rf`、
-   `echo "$X" | xargs rm -rf`）は Deny。決まった一覧は mission filter の判定のまま。
+   （`rm -r` / `-R` / `--recursive` / `-rf`）に渡し、渡す側が literal の `echo` / `printf`
+   でないもの（`curl x | xargs rm -rf`、`ls | xargs rm -rf`、`echo "$X" | xargs rm -rf`、
+   `find . | xargs rm -rf`）は Deny。決まった一覧（literal echo/printf）は mission filter の
+   判定のまま。`find` は literal パスでも出力をファイルシステムが決めるので、再帰 remover に
+   対しては決まった一覧ではない（ユーザー裁定 2026-12-23 追補、逐語:「Deny にする (推奨)」、
+   backlog 74af2ff8。従来の「literal パスの `find` は決まった一覧」は superseded。非再帰の
+   `find … | xargs rm -f` は不変）。
    消費側は正規化したコマンド先頭語で認識する: `xargs` に加え、`parallel` / `sem`、パス付き
    (`/usr/bin/xargs`)、`g` 接頭辞 (`gxargs`)、`|&` のパイプ、サブシェル `( ... )`・
    ブレースグループ `{ ...; }` の中の消費者（`ls | parallel rm -rf`、`ls |& xargs rm -rf`、

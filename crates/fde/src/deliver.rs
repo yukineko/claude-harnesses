@@ -1,5 +1,6 @@
 //! `fde deliver [TARGET] --out DIR` (spec fde-deliver, A4): the three client
-//! documents `test-spec.md`, `test-report.md` and `traceability.csv`.
+//! documents `test-spec.md`, `test-report.md` and `traceability.csv`, plus the
+//! record left in the target under `docs/specs/fde/<spec-id>/` (`record.rs`).
 //!
 //! "Finished" is not decided here. The gate asks `evidence::report` (the same
 //! judgement `fde report` prints, so the two cannot disagree; there is no final
@@ -12,6 +13,7 @@
 //! The documents are built by pure functions from one [`Facts`] value, then
 //! written by [`write_all`]. Untrusted text goes through `text.rs` (R5).
 
+mod record;
 mod text;
 
 use std::collections::BTreeMap;
@@ -119,7 +121,7 @@ fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<(Vec<PathBuf>, Vec<P
     } else {
         None
     };
-    let mut written = match write_all(out, &docs) {
+    let mut written = match write_all(out, &t.root, &facts.record, &docs) {
         Ok(w) => w,
         Err(stop) => return Err(drop_made_dir(made.as_deref(), stop)),
     };
@@ -145,8 +147,8 @@ fn go(target_arg: Option<&Path>, out: Option<&Path>) -> Res<(Vec<PathBuf>, Vec<P
         };
         return Err(drop_made_dir(made.as_deref(), stop));
     }
-    // The made directory goes last: `run` removes files first, then it.
-    written.1.extend(made);
+    // Creation order (rollback walks it backwards): the --out directory first.
+    written.1.splice(0..0, made);
     Ok(written)
 }
 
@@ -206,15 +208,26 @@ fn gate(t: &target::ResolvedTarget, state: &Path) -> Res<Facts> {
             dirty_greens.join(", ")
         ));
     }
+    // want 216df6c4: an earlier delivery leaves its record untracked. Only that
+    // is tolerated, and only when it is byte for byte what this one writes
+    // (checked below, once those bytes exist).
+    let dirty = || {
+        refuse(format!(
+            "the target work tree {} is dirty (untracked files count); commit or remove \
+             the changes first",
+            t.root.display()
+        ))
+    };
+    let mut leftover = Vec::new();
     match git::is_dirty(&t.root) {
         Determination::Known(false) => {}
-        Determination::Known(true) => {
-            return refuse(format!(
-                "the target work tree {} is dirty (untracked files count); commit or remove \
-                 the changes first",
-                t.root.display()
-            ))
-        }
+        Determination::Known(true) => match git::untracked_only(&t.root) {
+            Determination::Known(Some(u)) if u.iter().all(|p| p.starts_with("docs/specs/fde/")) => {
+                leftover = u;
+            }
+            Determination::Known(_) => return dirty(),
+            Determination::Undetermined(why) => return undet(why.to_string()),
+        },
         Determination::Undetermined(why) => return undet(why.to_string()),
     }
     let head = match git::head(&t.root) {
@@ -228,7 +241,14 @@ fn gate(t: &target::ResolvedTarget, state: &Path) -> Res<Facts> {
             "the completion review entry could not be recorded ({why}); nothing was written"
         ));
     }
-    facts(t, state, view, head)
+    let facts = facts(t, state, view, head)?;
+    if !leftover.is_empty() {
+        let docs = documents(&facts)?;
+        if !facts.record.covers(&t.root, &docs[2].1, &leftover)? {
+            return dirty();
+        }
+    }
+    Ok(facts)
 }
 
 /// One RED command of a requirement with its last GREEN.
@@ -301,6 +321,8 @@ struct Facts {
     stale: usize,
     reqs: Vec<ReqFacts>,
     red: Redactor,
+    /// What goes into the target (raw bytes, not redacted).
+    record: record::Record,
 }
 
 fn id_ok(id: &str) -> bool {
@@ -374,6 +396,13 @@ fn facts(
         Determination::Known(k) => (k.guards, k.overrides),
         Determination::Undetermined(why) => return undet(why.to_string()),
     };
+    let record = record::Record::new(
+        &spec_id,
+        &view.spec.bytes,
+        view.spec.delegated.as_deref(),
+        state,
+        &t.state_key,
+    )?;
     let red = Redactor::new(&t.root, state);
     let mut reqs = Vec::new();
     for (id, recs) in &view.reqs {
@@ -417,6 +446,7 @@ fn facts(
         stale: view.stale,
         reqs,
         red,
+        record,
     })
 }
 
@@ -832,18 +862,31 @@ enum Slot {
     Same,
 }
 
-/// Look at all three destinations first; write only when none collides, and
-/// remove what this run created if a write fails.
-fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<(Vec<PathBuf>, Vec<PathBuf>)> {
+/// Look at every destination first (the target record, then `--out`); write
+/// only when none collides, and remove what this run created if a write fails.
+/// Returns the `--out` paths and everything this run created.
+fn write_all(
+    out: &Path,
+    root: &Path,
+    record: &record::Record,
+    docs: &[(&'static str, Vec<u8>); 3],
+) -> Res<(Vec<PathBuf>, Vec<PathBuf>)> {
+    let (dir, missing) = record.place(root)?;
+    let mut dest: Vec<(PathBuf, &[u8])> = record
+        .files(&docs[2].1)
+        .into_iter()
+        .map(|(n, b)| (dir.join(n), b))
+        .collect();
+    let in_target = dest.len();
+    dest.extend(docs.iter().map(|(n, b)| (out.join(n), b.as_slice())));
     let mut plan = Vec::new();
     let mut collisions = Vec::new();
-    for (name, bytes) in docs {
-        let path = out.join(name);
+    for (path, bytes) in dest {
         let slot = match std::fs::symlink_metadata(&path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Slot::New),
             Err(e) => return undet(format!("cannot inspect {}: {e}", path.display())),
             Ok(m) if m.file_type().is_file() => match std::fs::read(&path) {
-                Ok(b) if b == *bytes => Some(Slot::Same),
+                Ok(b) if b == bytes => Some(Slot::Same),
                 Ok(_) => None,
                 Err(e) => return undet(format!("cannot read {}: {e}", path.display())),
             },
@@ -867,6 +910,12 @@ fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<(Vec<PathBu
         return refuse("injected write failure (FDE_TEST_FAIL_DELIVER_WRITE=1, test-fault build)");
     }
     let mut created: Vec<&PathBuf> = Vec::new();
+    for d in &missing {
+        if let Err(e) = std::fs::create_dir(d) {
+            return rollback(&created, format!("cannot create {}: {e}", d.display()));
+        }
+        created.push(d);
+    }
     for (path, bytes, slot) in &plan {
         if matches!(slot, Slot::Same) {
             continue;
@@ -885,15 +934,17 @@ fn write_all(out: &Path, docs: &[(&'static str, Vec<u8>); 3]) -> Res<(Vec<PathBu
         }
     }
     let created: Vec<PathBuf> = created.into_iter().cloned().collect();
-    Ok((plan.into_iter().map(|(p, _, _)| p).collect(), created))
+    let outputs = plan.into_iter().skip(in_target).map(|(p, _, _)| p);
+    Ok((outputs.collect(), created))
 }
 
 fn rollback<T>(created: &[&PathBuf], why: String) -> Res<T> {
     let failed: Vec<String> = created
         .iter()
+        .rev()
         .filter_map(|p| {
-            // A directory this run created (listed after its files) goes with
-            // `remove_dir`, which refuses a non-empty one.
+            // A directory this run created (listed before its files, so met
+            // after them) goes with `remove_dir`, which refuses a non-empty one.
             let is_dir = std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_dir());
             let r = if is_dir {
                 std::fs::remove_dir(p)

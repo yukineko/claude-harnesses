@@ -154,11 +154,41 @@ fn re_ratification_with_a_changed_spec_still_refuses_deliver_via_the_evidence_ep
     change_then_deliver("re-ratification", 1, &|fx| fx.reratify_with_change());
 }
 
+/// The new records do not void the delivery. want 216df6c4: they do change the
+/// trace, and `deliver` never overwrites a target record that differs, so the
+/// user commits the earlier record, removes the stale `traceability.csv` (and
+/// commits that), then delivers again. spec.toml and verdict.json stay as they
+/// are because their bytes did not change.
 #[test]
 fn a_new_ledger_record_no_longer_voids_anything_deliver_still_succeeds() {
-    change_then_deliver("new ledger record", 0, &|fx| {
-        fx.append(&[red("R1", "extra check"), green("R1", "extra check")])
-    });
+    let fx = delegated_accepted();
+    assert_delivers(&fx, "positive twin before the change");
+    let dir = "docs/specs/fde/deliver-fixture";
+    let read = |n: &str| fs::read(fx.root.join(dir).join(n)).unwrap();
+    let (spec, verdict, old) = (
+        read("spec.toml"),
+        read("verdict.json"),
+        read("traceability.csv"),
+    );
+    common::git(&fx.root, &["add", dir]);
+    common::git(&fx.root, &["commit", "-q", "-m", "delivery record"]);
+
+    fx.append(&[red("R1", "extra check"), green("R1", "extra check")]);
+    fx.assert_report(0, "new ledger record");
+    // While the stale trace is still there, nothing is overwritten.
+    assert_refused_into_empty(&fx, 1, "stale trace in the target");
+    assert_eq!(read("traceability.csv"), old, "stale trace untouched");
+
+    let stale = format!("{dir}/traceability.csv");
+    common::git(&fx.root, &["rm", "-q", &stale]);
+    common::git(&fx.root, &["commit", "-q", "-m", "drop the stale trace"]);
+    let od = out_dir();
+    assert_ok_three(&fx.deliver(&od.path), &od.path);
+    let new = read("traceability.csv");
+    assert_ne!(new, old, "the new records are in the trace");
+    assert_eq!(new, fs::read(od.path.join("traceability.csv")).unwrap());
+    assert_eq!(read("spec.toml"), spec);
+    assert_eq!(read("verdict.json"), verdict);
 }
 
 #[test]

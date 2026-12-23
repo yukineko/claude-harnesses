@@ -190,8 +190,9 @@ title = "fde deliver が批准 spec・verdict・trace をその run の target r
 notes = "2026-12-23 ユーザー指示「これらはすべてgitで追跡させてほしい」「repoごとにwantもspecも記録」「repoを横断しない」。fde begin は spec が target 内だと exit 1 なので repo へ入れるのは deliver 時"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797996616
+drop_reason = "完了: b8d883535 (deliver が target の docs/specs/fde/SPECID に spec・trace・verdict を書く) と 60778cd59 (テスト)。状態遷移を通さず直接実施したため drop で閉じる"
 
 [[want]]
 id = "9f977646"

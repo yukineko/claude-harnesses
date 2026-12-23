@@ -4,6 +4,11 @@
 //!
 //! `=cd` / `=pushd` / `=popd` stay as written: an external program does not move the shell's
 //! directory. A quoted or escaped `=` is not expanded by zsh and stays too.
+//!
+//! The same reading is applied to each program a line hands to a shell (`sh -c '=git push -f'`,
+//! `eval`, heredoc bodies; backlog 968734ed): `embedded_overlay` runs the overlay on every
+//! payload, bounded by its `EMBEDDED_DEPTH`, so a payload is judged at least as strictly as the
+//! same text typed at top level.
 
 /// The line as zsh runs it, or `None` when it holds no `=word` to expand.
 pub(super) fn expand(line: &str) -> Option<String> {

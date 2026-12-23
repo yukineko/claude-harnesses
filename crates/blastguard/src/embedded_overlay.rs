@@ -4,7 +4,8 @@
 //! `main.rs`.
 
 use super::{
-    analyse_with_diff, bash_command, expand_command_braces, rejudge_commands, Decision, HookInput,
+    analyse_with_diff, bash_command, equals_expanded_overlay, expand_command_braces,
+    rejudge_commands, Decision, HookInput,
 };
 
 /// How deep a shell program inside a shell program is followed (`bash <<EOF` holding `sh <<IN`).
@@ -55,6 +56,8 @@ pub(super) fn embedded_programs_overlay(
         let (d, _) = analyse_with_diff(&judged, driver);
         let d = blastguard::mission::apply(d, jc.as_deref(), &judged.cwd);
         let d = rejudge_commands(&judged, driver, d, jc.as_deref());
+        // A zsh `=word` in the payload is judged like the top-level line (backlog 968734ed).
+        let d = equals_expanded_overlay(&payload, &judged, driver, d, jc.as_deref());
         let d = match (&d, jc.as_deref()) {
             (Decision::Deny(_), _) => d,
             (_, Some(c)) => match blastguard::detect::complex_form(c) {

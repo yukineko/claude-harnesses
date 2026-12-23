@@ -119959,3 +119959,53 @@ rev = "02d8e0d3794099747cf913dea50b95526b0cf976"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "b940b593"
+title = "blastguard: 使命フィルタで Allow になった Ask が PostToolUse の record-approval で approved に昇格し、人間の yes なしに承認が記録される疑い"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "security",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-23 C5 調査で発見（コード読解による推測・未再現）。main.rs:329 consult_memory が :333 mission::apply より前に動き、Ask→Allow で実行されたコマンドを PostToolUse record-approval が approved/ に書く経路があるように見える。approved/ の最新は 2026-12-23 17:28。再現テストで確かめる。"
+created_at = 1798014592
+updated_at = 1798028078
+weight = 0.0
+rev = 1
+untestable = "まだ再現テストを書いていない推測の段階。最初の作業は再現テストを書くこと"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test mission_allow_not_recorded_as_approval_b940b593_20261223"
+exit = 0
+passed = 2
+rev = "9a29c4d4de9d73bf3584581d67a0bcff5155e56f"
+observed_at = 1798028062
+output_digest = "sha256:3aed7d5138c31da023dc66b06e93e03f16123fad19703c99f2b4f95531c6b64c"
+excerpt = """
+
+running 2 tests
+test mission_allow_is_not_recorded_as_human_approval ... ok
+test recorded_mission_allow_does_not_allow_later_in_another_context ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+
+   Compiling blastguard v0.2.1965 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.64s
+     Running tests/mission_allow_not_recorded_as_approval_b940b593_20261223.rs (target/debug/deps/mission_allow_not_recorded_as_approval_b940b593_20261223-0d699384e1aaef7f)
+"""
+
+[task.closure.red]
+rev = "a427f4eee8aa3052860f4ee1524f52f7cce7db70"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

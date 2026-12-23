@@ -638,22 +638,31 @@ fn simple_reads_stdin_shell(parts: &[Option<String>]) -> bool {
 /// A `-c` payload (a command list) that holds any simple command which is a
 /// stdin-reading shell. A payload with no command word at all is not
 /// determinable and counts as one (restrictive side).
+///
+/// The payload is read by the same shell parser an `sh -c` payload goes through
+/// (`policy_commands`), so quote removal (`"sh"`, `s""h`) and compound bodies
+/// (`if true; then sh; fi`) are seen: every simple command found anywhere in the
+/// payload is judged. A payload the parser cannot read is treated as a shell
+/// (restrictive; backlog ab099bd0).
 fn payload_reads_stdin_shell(c: &str) -> bool {
-    let mut any = false;
-    for piece in c.split([';', '&', '|', '\n', '(', ')', '{', '}', '`']) {
-        let parts: Words = piece
-            .split_whitespace()
-            .map(|p| Some(p.to_string()))
-            .collect();
-        if parts.is_empty() {
-            continue;
-        }
-        any = true;
-        if simple_reads_stdin_shell(&parts) {
-            return true;
-        }
+    let env = crate::project_policy::hook_env("");
+    let Ok(cmds) = crate::detect::expand::policy_commands(c, &env) else {
+        return true;
+    };
+    if cmds.is_empty() {
+        return true;
     }
-    !any
+    cmds.iter().any(|cmd| {
+        let parts: Words = cmd
+            .argv
+            .iter()
+            .map(|w| match w {
+                crate::detect::expand::WordVal::Known(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect();
+        parts.is_empty() || simple_reads_stdin_shell(&parts)
+    })
 }
 
 /// The `-c` command string of a launcher option list: `Some(Some(s))` literal,

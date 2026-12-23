@@ -165,7 +165,7 @@ fn existing_fde_gate_entry_is_unchanged() {
 }
 
 #[test]
-fn ask_gate_allows_broken_json_and_missing_questions() {
+fn ask_gate_denies_broken_json_and_missing_questions() {
     let cwd = TempPlace::new("fde-askgate-cwd-");
     let state = TempPlace::new("fde-askgate-state-");
     let cases: [(&str, String); 5] = [
@@ -183,7 +183,13 @@ fn ask_gate_allows_broken_json_and_missing_questions() {
     ];
     for (name, body) in cases {
         let out = ask_gate(&cwd.path, &state.path, body.as_bytes());
-        assert_allow(&out, name);
+        assert_eq!(code(&out), Some(0), "{name}: exit 0: {}", show(&out));
+        assert_eq!(
+            decision(&out).as_deref(),
+            Some("deny"),
+            "{name}: cannot-determine must deny (CLAUDE.md 3, bb0d60de): {}",
+            show(&out)
+        );
     }
 }
 

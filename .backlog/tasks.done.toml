@@ -118643,47 +118643,28 @@ outcome = "reproduced"
 rev = "d009fbe9b27522a7a8e48a4c52436d88a0c9a815"
 
 [[task]]
+created_at = 1797925137
 id = "5f613825"
-title = "blastguard: find <winhome> -delete と mv ~/.claude <x> が allow（rm では deny の破壊が別動詞で通る）"
+notes = "docs/specs/blastguard-rm-claude-winhome.md の限界節は対象外と明記しているので、直すなら spec 更新も要る。テスト find_delete_of_windows_profile_is_denied / mv_of_claude_dir_is_denied。"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
+rev = 2
+status = "done"
 tags = [
     "blastguard",
     "fail-open",
     "p2",
 ]
+title = "blastguard: find <winhome> -delete と mv ~/.claude <x> が allow（rm では deny の破壊が別動詞で通る）"
 touched_files = []
-status = "done"
-notes = "docs/specs/blastguard-rm-claude-winhome.md の限界節は対象外と明記しているので、直すなら spec 更新も要る。テスト find_delete_of_windows_profile_is_denied / mv_of_claude_dir_is_denied。"
-created_at = 1797925137
 updated_at = 1798005719
 weight = 0.0
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test protected_tops_other_verbs_20261223"
-rev = "956c1ff9a40a5b6bd1b4f75734f5988e1da4fc91"
-observed_at = 1798003510
-detail = """
-exit 101: 
-
-   Compiling blastguard v0.2.1945 (/Users/yuki/src/.harness-worktrees/red-5f613825/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
-     Running tests/protected_tops_other_verbs_20261223.rs (target/debug/deps/protected_tops_other_verbs_20261223-96bc41623fbe1f14)
-error: test failed, to rerun pass `-p blastguard --test protected_tops_other_verbs_20261223`"""
 
 [task.closure]
 reason = "fixed"
 
 [task.closure.green]
-runner = "cargo-test"
 cmd = "cargo test -p blastguard --test protected_tops_other_verbs_20261223"
-exit = 0
-passed = 10
-rev = "702cae42a44d4d9b2210362f544ff5a9dc8f36a9"
-observed_at = 1798005701
-output_digest = "sha256:e0a4b4ae4a514f48cffce7cec403bec930cb99ce29908c6ffb14afcb6a9ce6af"
 excerpt = """
 
 running 10 tests
@@ -118704,52 +118685,54 @@ test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.73s
      Running tests/protected_tops_other_verbs_20261223.rs (target/debug/deps/protected_tops_other_verbs_20261223-bf4a6760de8eb896)
 """
+exit = 0
+observed_at = 1798005701
+output_digest = "sha256:e0a4b4ae4a514f48cffce7cec403bec930cb99ce29908c6ffb14afcb6a9ce6af"
+passed = 10
+rev = "702cae42a44d4d9b2210362f544ff5a9dc8f36a9"
+runner = "cargo-test"
 
 [task.closure.red]
-rev = "956c1ff9a40a5b6bd1b4f75734f5988e1da4fc91"
-kind = "not-executed"
 executed = false
+kind = "not-executed"
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+rev = "956c1ff9a40a5b6bd1b4f75734f5988e1da4fc91"
+
+[task.repro]
+cmd = "cargo test -p blastguard --test protected_tops_other_verbs_20261223"
+detail = """
+exit 101: 
+
+   Compiling blastguard v0.2.1945 (/Users/yuki/src/.harness-worktrees/red-5f613825/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
+     Running tests/protected_tops_other_verbs_20261223.rs (target/debug/deps/protected_tops_other_verbs_20261223-96bc41623fbe1f14)
+error: test failed, to rerun pass `-p blastguard --test protected_tops_other_verbs_20261223`"""
+observed_at = 1798003510
+outcome = "reproduced"
+rev = "956c1ff9a40a5b6bd1b4f75734f5988e1da4fc91"
 
 [[task]]
+created_at = 1797918640
 id = "8816fb1c"
-title = "session-master: rollout 実行中の item が pending のまま takeover 後の新 master に渡り二重実行され得る"
+notes = "rollout_phase は item を in_progress にしないため takeover の R3(b) を素通りし、新 master の next が同じ item を返す（B の drain は rollout.lock で止まる。開いているのは next の手動経路）。B が取った後は A の complete() が pending でない item を飛ばし結果が失われる見込み（未テスト）。直し方候補: takeover が rollout.lock 保持中を拒否する、または rollout 中の item を in_progress にする。716e41d9e の push 前検証の指摘。"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
+rev = 2
+status = "done"
 tags = [
     "session-master",
     "p2",
 ]
+title = "session-master: rollout 実行中の item が pending のまま takeover 後の新 master に渡り二重実行され得る"
 touched_files = []
-status = "done"
-notes = "rollout_phase は item を in_progress にしないため takeover の R3(b) を素通りし、新 master の next が同じ item を返す（B の drain は rollout.lock で止まる。開いているのは next の手動経路）。B が取った後は A の complete() が pending でない item を飛ばし結果が失われる見込み（未テスト）。直し方候補: takeover が rollout.lock 保持中を拒否する、または rollout 中の item を in_progress にする。716e41d9e の push 前検証の指摘。"
-created_at = 1797918640
 updated_at = 1798005734
 weight = 0.0
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p session-master --test takeover_inflight_item_8816fb1c_20261223"
-rev = "69e92eb5ff1dc9f8c64d8e4fa65ac7bb46a98ce0"
-observed_at = 1798003617
-detail = """
-exit 101: ster v0.1.53 (/Users/yuki/src/.harness-worktrees/red-8816fb1c/crates/session-master)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
-     Running tests/takeover_inflight_item_8816fb1c_20261223.rs (target/debug/deps/takeover_inflight_item_8816fb1c_20261223-15e6ba520ce7a765)
-error: test failed, to rerun pass `-p session-master --test takeover_inflight_item_8816fb1c_20261223`"""
 
 [task.closure]
 reason = "fixed"
 
 [task.closure.green]
-runner = "cargo-test"
 cmd = "cargo test -p session-master --test takeover_inflight_item_8816fb1c_20261223"
-exit = 0
-passed = 3
-rev = "702cae42a44d4d9b2210362f544ff5a9dc8f36a9"
-observed_at = 1798005720
-output_digest = "sha256:cc1299aac4743b098bb3735aad925c6854d84e041fcb1a021313ca40315188fd"
 excerpt = """
 
 running 3 tests
@@ -118789,42 +118772,53 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.50s
      Running tests/takeover_inflight_item_8816fb1c_20261223.rs (target/debug/deps/takeover_inflight_item_8816fb1c_20261223-aa941d18e1d0af48)
 """
+exit = 0
+observed_at = 1798005720
+output_digest = "sha256:cc1299aac4743b098bb3735aad925c6854d84e041fcb1a021313ca40315188fd"
+passed = 3
+rev = "702cae42a44d4d9b2210362f544ff5a9dc8f36a9"
+runner = "cargo-test"
 
 [task.closure.red]
-rev = "69e92eb5ff1dc9f8c64d8e4fa65ac7bb46a98ce0"
-kind = "not-executed"
 executed = false
+kind = "not-executed"
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+rev = "69e92eb5ff1dc9f8c64d8e4fa65ac7bb46a98ce0"
+
+[task.repro]
+cmd = "cargo test -p session-master --test takeover_inflight_item_8816fb1c_20261223"
+detail = """
+exit 101: ster v0.1.53 (/Users/yuki/src/.harness-worktrees/red-8816fb1c/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
+     Running tests/takeover_inflight_item_8816fb1c_20261223.rs (target/debug/deps/takeover_inflight_item_8816fb1c_20261223-15e6ba520ce7a765)
+error: test failed, to rerun pass `-p session-master --test takeover_inflight_item_8816fb1c_20261223`"""
+observed_at = 1798003617
+outcome = "reproduced"
+rev = "69e92eb5ff1dc9f8c64d8e4fa65ac7bb46a98ce0"
 
 [[task]]
+created_at = 1798006388
 id = "5cbe5a79"
-title = "fde stop-gate P-wants: ユーザーの停止指示『今の作業をやってmerge,pushしたら止めて』を user_stop と認識せず block する"
+notes = "2026-12-23 観測: 指示どおり merge・push 完了後も P-wants が block。裁定(2026-12-23 AskUserQuestion)はユーザーの明示的な停止指示で止めさせる。条件付きの『〜したら止めて』と、指示がターン途中に届いた場合の扱いが未対応の可能性"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
+rev = 1
+status = "done"
 tags = [
     "fde",
     "p1",
 ]
+title = "fde stop-gate P-wants: ユーザーの停止指示『今の作業をやってmerge,pushしたら止めて』を user_stop と認識せず block する"
 touched_files = []
-status = "done"
-notes = "2026-12-23 観測: 指示どおり merge・push 完了後も P-wants が block。裁定(2026-12-23 AskUserQuestion)はユーザーの明示的な停止指示で止めさせる。条件付きの『〜したら止めて』と、指示がターン途中に届いた場合の扱いが未対応の可能性"
-created_at = 1798006388
+untestable = "user_stop 判定が transcript のどのメッセージをどう読むかは実セッションの transcript 形状に依存し、ターン途中に届くメッセージの payload 形状をテストで再現できるか未確認"
 updated_at = 1798008383
 weight = 0.0
-rev = 1
-untestable = "user_stop 判定が transcript のどのメッセージをどう読むかは実セッションの transcript 形状に依存し、ターン途中に届くメッセージの payload 形状をテストで再現できるか未確認"
 
 [task.closure]
 reason = "fixed"
 
 [task.closure.green]
-runner = "cargo-test"
 cmd = "cargo test -p fde --test backlog_5cbe5a79_stop_intent_midturn"
-exit = 0
-passed = 7
-rev = "68da8fe6558102e885f7ce22067240a03c0720ad"
-observed_at = 1798008351
-output_digest = "sha256:390aa7e41f6058c76573299402513aac849150b22581a029f27557389c7acce9"
 excerpt = """
 
 running 7 tests
@@ -118844,9 +118838,74 @@ parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 22.29s
      Running tests/backlog_5cbe5a79_stop_intent_midturn.rs (target/debug/deps/backlog_5cbe5a79_stop_intent_midturn-5ddbebaf9302b625)
 """
+exit = 0
+observed_at = 1798008351
+output_digest = "sha256:390aa7e41f6058c76573299402513aac849150b22581a029f27557389c7acce9"
+passed = 7
+rev = "68da8fe6558102e885f7ce22067240a03c0720ad"
+runner = "cargo-test"
 
 [task.closure.red]
-rev = "2498aedcba4212a5b13cf92b54dfea859f98a9af"
-kind = "not-executed"
 executed = false
+kind = "not-executed"
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+rev = "2498aedcba4212a5b13cf92b54dfea859f98a9af"
+
+[[task]]
+created_at = 1797918659
+id = "561d569f"
+notes = "takeover で残った takeover_notices[A] は、B が leave して A が選出で master に戻った後でも A の次の prompt で「master → member に降格した」と出る（同時に「このセッションは master」も出る）。takeover し返す経路は session.rs で消しているので問題ない。直し方: hook prompt で is_master なら通知を出さずに捨てる、または elect で昇格した時に消す。表示のみ。716e41d9e の push 前検証の指摘。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 2
+status = "done"
+tags = [
+    "session-master",
+    "p2",
+]
+title = "session-master: master に戻った旧 master の prompt に古い takeover 降格通知が出る"
+touched_files = []
+updated_at = 1798005933
+weight = 0.0
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+cmd = "cargo test -p session-master --test stale_demotion_notice_561d569f_20261223"
+excerpt = """
+
+running 3 tests
+test control_demoted_session_sees_notice_exactly_once ... ok
+test re_elected_via_role_then_prompt_has_no_stale_demotion_notice ... ok
+test re_elected_master_prompt_has_no_stale_demotion_notice ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+   Compiling session-master v0.1.56 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.78s
+     Running tests/stale_demotion_notice_561d569f_20261223.rs (target/debug/deps/stale_demotion_notice_561d569f_20261223-95114fa1e45bd7d4)
+"""
+exit = 0
+observed_at = 1798005929
+output_digest = "sha256:4706af60651e0f19f9d09d420dca75bdfba18815c3b0338471827e14936b08fe"
+passed = 3
+rev = "c8a8946f2fee0298c36cb81ceceddd817e982b95"
+runner = "cargo-test"
+
+[task.closure.red]
+executed = false
+kind = "not-executed"
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+rev = "3c487d75580998fca64037db1fed73d4fb30ca15"
+
+[task.repro]
+cmd = "cargo test -p session-master --test stale_demotion_notice_561d569f_20261223"
+detail = """
+exit 101: -master v0.1.55 (/Users/yuki/src/.harness-worktrees/red-561d569f/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.36s
+     Running tests/stale_demotion_notice_561d569f_20261223.rs (target/debug/deps/stale_demotion_notice_561d569f_20261223-2d141acf59c24ee8)
+error: test failed, to rerun pass `-p session-master --test stale_demotion_notice_561d569f_20261223`"""
+observed_at = 1798005352
+outcome = "reproduced"
+rev = "3c487d75580998fca64037db1fed73d4fb30ca15"

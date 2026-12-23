@@ -11,8 +11,8 @@
 //! * an Edit / MultiEdit of a file that is already `type: feedback`.
 //!
 //! An Edit whose result cannot be determined (`old_string` absent or ambiguous,
-//! file unreadable) is an allow, as is everything unreadable or a panic: see
-//! [`crate::hint_gate`] for why this entry fails open.
+//! file unreadable) is an allow. A payload that is not JSON or has no string
+//! `tool_name`, and a panic, are denied: see [`crate::hint_gate`].
 //!
 //! Known gap: writes to memory through Bash are not judged.
 
@@ -23,10 +23,19 @@ use serde_json::Value;
 
 use crate::push_delegate;
 
-/// The deny reason for the payload, or `None` (allow).
-pub fn decide(payload: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(payload).ok()?;
-    let tool = v.get("tool_name")?.as_str()?;
+/// The deny reason for the payload (`Ok(Some)`), allow (`Ok(None)`), or `Err`
+/// when the payload cannot be judged (not JSON / no string `tool_name`): the
+/// caller denies that (CLAUDE.md 3).
+pub fn decide(payload: &str) -> Result<Option<String>, String> {
+    let v: Value = serde_json::from_str(payload).map_err(|e| format!("not valid JSON: {e}"))?;
+    let tool = v
+        .get("tool_name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "no string tool_name in the payload".to_string())?;
+    Ok(judge_call(&v, tool))
+}
+
+fn judge_call(v: &Value, tool: &str) -> Option<String> {
     let input = v.get("tool_input")?;
     let raw = Path::new(input.get("file_path")?.as_str()?);
     let path = if raw.is_absolute() {

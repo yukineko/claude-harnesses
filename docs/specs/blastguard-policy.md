@@ -473,6 +473,6 @@
 - **Deny（rule id `egress`）**: `curl` / `wget` / `http` / `https`（httpie）/ `nc` / `ncat` / `netcat` / `ssh` / `scp` / `rsync`、URL 付きの `git clone|fetch|pull|push|ls-remote`、`git remote add|set-url` の宛先ホストが、合成した allow list の外にあるとき。宛先が決まらない（`$VAR`・`$(..)`・バッククォート・宛先なし・IPv6 literal・`curl -K`・`wget -i`・`git -c url.*`・ssh の proxy 系 option）ときも Deny。複合コマンドは宛先が 1 つでも外なら Deny。
 - **合成**: 層をまたいで積集合（締める方向のみ）。repo 層は baseline を広げられない。`allow = []` は全ホストを拒否する。`deny = ["egress"]` はすべてのネットワークコマンド（名前付き remote を含む）を拒否し、どの層の `allow` よりも優先する。
 - **ホストの照合**: 大文字小文字を無視し、末尾のドット・port・userinfo を落とす（`https://github.com@evil.test/` のホストは `evil.test`）。`*.example.com` はサブドメインだけに一致する（apex と `evilexample.com` には一致しない）。それ以外の pattern は完全一致。
-- **判定不能**: 層が合成できない（壊れた TOML・型違い・未知キー・HOME や scope を解決できない）ときは、上のネットワークコマンドだけを Deny する（B4 と同じ。§3）。
+- **判定不能**: 層が合成できない（壊れた TOML・型違い・未知キー・HOME を解決できない・git work tree の中で scope を解決できない）ときは、上のネットワークコマンドだけを Deny する（B4 と同じ。§3）。git work tree の外（cwd のどの祖先にも `.git` が無い）では repo 層が当てはまらないので、scope を解決できなくても repo 層は `Absent` として扱い、baseline と user の層だけで判定する（`detect/profile_layer.rs`）。
 - **名前付き remote**: `git push origin` は URL を持たないので allow list の下では通す（remote の URL は git config から読まない）。これは判断であり、`tests/egress_allowlist_bca3a464_20261223.rs` が固定している。
 - **対象外（主張しない）**: 列挙外の CLI（python/node の通信、`ftp`・`telnet`・`socat`・`aria2c`、pip/npm/cargo の registry 指定）、`xargs`、`git submodule`・`git lfs`、`git remote update`・`git archive --remote`・`git config remote.*.url`、名前付き remote が指す URL、curl のリダイレクト先。module 冒頭の "Not covered" と review R44-5 を参照。

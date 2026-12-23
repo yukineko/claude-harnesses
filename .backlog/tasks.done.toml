@@ -118854,3 +118854,136 @@ rev = "3c487d75580998fca64037db1fed73d4fb30ca15"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "486c040a"
+title = "blastguard: main checkout で python3 -c の文字列リテラル内の 'rm -rf <追跡名>' を削除と誤判定して deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "実例: settings.json を読むだけの python3 -c で止められた。理由: rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)。policy は『文字列やコメントの中の呼び出しは呼び出しではない』と『interpreter だけがあるときは生の字面を見る』で記述が割れており、どちらが正か要判断。"
+created_at = 1797925160
+updated_at = 1798008874
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test python_c_literal_fp_486c040a_20261223"
+rev = "69cb32d3411668a5ec4a84d6a3de75d5a661fea9"
+observed_at = 1798005921
+detail = """
+exit 101: mpiling blastguard v0.2.1948 (/Users/yuki/src/.harness-worktrees/red-486c040a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.17s
+     Running tests/python_c_literal_fp_486c040a_20261223.rs (target/debug/deps/python_c_literal_fp_486c040a_20261223-34aa86c2168d9175)
+error: test failed, to rerun pass `-p blastguard --test python_c_literal_fp_486c040a_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test python_c_literal_fp_486c040a_20261223"
+exit = 0
+passed = 2
+rev = "887a8c57c123532c6b9554e59c9c717285088646"
+observed_at = 1798008860
+output_digest = "sha256:c5dca3a83bb3b8bc525eab1f723b98b923a08b61d033d6b25a2875ee52451f6a"
+excerpt = """
+
+running 2 tests
+test python_c_string_never_executed_is_allowed_in_main_checkout ... ok
+test python_c_real_delete_calls_stay_denied_in_main_checkout ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.46s
+
+   Compiling blastguard v0.2.1949 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.70s
+     Running tests/python_c_literal_fp_486c040a_20261223.rs (target/debug/deps/python_c_literal_fp_486c040a_20261223-8cfd4f151554131d)
+"""
+
+[task.closure.red]
+rev = "69cb32d3411668a5ec4a84d6a3de75d5a661fea9"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "bb0d60de"
+title = "fde: ask-gate / memory-gate が壊れた JSON payload を無出力で allow（CLAUDE.md §3 と食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "crates/fde/README.ja.md 290 行と hint_gate.rs は意図的な fail-open と記述（ask は人間への経路、memory-gate は他判定に使われない）。ただし hint_gate.rs が言う『判定不能の原因を stderr に出す』も壊れた JSON では出ない（ask_gate.rs の .ok()? が握りつぶす）。設計を維持するなら少なくとも stderr 出力の欠落は直す。"
+created_at = 1797925170
+updated_at = 1798008881
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gates_broken_payload_bb0d60de_20261223"
+rev = "a0ae9e98c4af361ae6f93007ceebf966075d32ef"
+observed_at = 1798006089
+detail = """
+exit 101: shed in 0.52s
+
+   Compiling fde v0.1.368 (/Users/yuki/src/.harness-worktrees/red-bb0d60de/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.16s
+     Running tests/gates_broken_payload_bb0d60de_20261223.rs (target/debug/deps/gates_broken_payload_bb0d60de_20261223-d86e28ff980bd44d)
+error: test failed, to rerun pass `-p fde --test gates_broken_payload_bb0d60de_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gates_broken_payload_bb0d60de_20261223"
+exit = 0
+passed = 15
+rev = "887a8c57c123532c6b9554e59c9c717285088646"
+observed_at = 1798008875
+output_digest = "sha256:c8e8bd5c9ff86befae8929b8a3203e5e9305e678a79bb7b60a4bbc956e0b2894"
+excerpt = """
+
+running 15 tests
+test ask_gate_null ... ok
+test ask_gate_empty_stdin ... ok
+test ask_gate_truncated_valid_payload ... ok
+test ask_gate_array ... ok
+test ask_gate_wrong_type ... ok
+test controls_stay_allow ... ok
+test ask_gate_broken_json ... ok
+test memory_gate_broken_json ... ok
+test memory_gate_array ... ok
+test memory_gate_truncated_valid_payload ... ok
+test memory_gate_empty_stdin ... ok
+test memory_gate_wrong_type ... ok
+test memory_gate_null ... ok
+test ask_gate_resolves_every_malformed_payload_restrictively ... ok
+test memory_gate_resolves_every_malformed_payload_restrictively ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+   Compiling fde v0.1.377 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.49s
+     Running tests/gates_broken_payload_bb0d60de_20261223.rs (target/debug/deps/gates_broken_payload_bb0d60de_20261223-10cab33df4d80861)
+"""
+
+[task.closure.red]
+rev = "a0ae9e98c4af361ae6f93007ceebf966075d32ef"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

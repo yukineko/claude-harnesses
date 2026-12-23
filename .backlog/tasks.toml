@@ -637,3 +637,31 @@ exit 101: finished in 0.54s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 4.42s
      Running tests/gate_ifs_split_state_dir_r30_20261223.rs (target/debug/deps/gate_ifs_split_state_dir_r30_20261223-e0c91cf3a6e42caf)
 error: test failed, to rerun pass `-p fde --test gate_ifs_split_state_dir_r30_20261223`"""
+
+[[task]]
+id = "5c79a03a"
+title = "blastguard: python3 -c shutil.rmtree('src') / subprocess list delete of a tracked main-checkout entry is Allow (review R28-3; policy says Deny)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "pending"
+notes = "Policy docs/specs/blastguard-policy.md:104 says os.system/subprocess/shutil.rmtree/exec real calls remain Deny. Observed (main+subagent identical, main-checkout cwd, tracked src/lib.rs): rmtree('src') deny; subprocess.run(['rm','-rf','src']) deny; os.system(' '.join([...])) deny; os.remove('src/lib.rs') ALLOW (only failing form; the other 3 forms in the review did not reproduce); controls rmtree('/tmp/zz') allow, rmtree('target') allow, print(1) allow. Fix: treat os.remove/unlink/rmdir/removedirs (and pathlib unlink) of a tracked main-checkout path as delete. Test crates/blastguard/tests/python_c_main_checkout_delete_r28_3_20261223.rs (RED on os.remove only)."
+created_at = 1798012420
+updated_at = 1798012420
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test python_c_main_checkout_delete_r28_3_20261223"
+rev = "7735e46a3b4deff2bb0596b112b934f7b4d34e91"
+observed_at = 1798012420
+detail = """
+exit 101: d v0.2.1952 (/Users/yuki/src/.harness-worktrees/red-r28-3/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.57s
+     Running tests/python_c_main_checkout_delete_r28_3_20261223.rs (target/debug/deps/python_c_main_checkout_delete_r28_3_20261223-329810ba31b22c8d)
+error: test failed, to rerun pass `-p blastguard --test python_c_main_checkout_delete_r28_3_20261223`"""

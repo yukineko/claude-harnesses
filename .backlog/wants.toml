@@ -4,8 +4,9 @@ title = "loop の順序を p0/p1 → wants-list → p2 → charter 実施(作業
 notes = "2026-12-23 ユーザー裁定「wants-listにないときはp2にすすみ、それもないならcharterを実施し、wants-listに作業リストを定め、loopはwants-listからタスクを実行する」。ずれ1: captured/specified want の消化(loop SKILL 3-1a, SKILL.md:189)が p2 の後。ずれ2: 3-1b の補充が compass enqueue --repro-test で backlog 行(SKILL.md:231)、wants に積まない"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992672
+drop_reason = "完了: fde target wants-order (R1-R5 RED→GREEN, fde report exit 0, HEAD f07bf9308) で実装。want は昇格経路を通らず fde で直接実施したため done ではなく drop で閉じる"
 
 [[want]]
 id = "8ba0768d"

@@ -269,7 +269,7 @@ fn edit_keeping_project_type_is_allowed() {
 }
 
 #[test]
-fn unreadable_payload_is_allowed() {
+fn unreadable_payload_is_denied() {
     let h = Home::new();
     let mut child = Command::new(env!("CARGO_BIN_EXE_fde"))
         .arg("memory-gate")
@@ -282,8 +282,8 @@ fn unreadable_payload_is_allowed() {
     child.stdin.take().unwrap().write_all(b"not json").unwrap();
     let out = child.wait_with_output().unwrap();
     assert!(
-        allowed(&out),
-        "unreadable payload must be allowed: {}",
+        denied(&out),
+        "unreadable payload must be denied (cannot-determine, CLAUDE.md 3): {}",
         show(&out)
     );
 }

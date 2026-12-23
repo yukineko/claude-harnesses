@@ -316,7 +316,7 @@ target が顧客の repo(自分の repo の main に merge して終わりでは
   CMD の実行中に HEAD が変わったときも 2)。
 - `evidence verify` / `report` は、批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD(祖先または同一)が成り立たない・比較できないとき 2。
 - `report`: 0 完了(批准済みかつ全要件 RED→GREEN(回帰ガードは PASS でも可))/ 1 未完了(未批准、または unresolved・unmeasured・PASS のみの要件あり)/ 2 判定不能。
-- `deliver`: 0 納品文書 3 点を書いた(`report` が 0、完了レビュー entry を記録できた、最後の GREEN と作業ツリーが clean。最終確認は無い)/ 1 拒否(上のどれかが不成立・DIR が不適切・既存ファイルと衝突)/ 2 判定不能(記録が読めない・git が答えられない・`--out` 無し)。1 と 2 では何も書かない。
+- `deliver`: 0 納品文書 4 点(test-spec.md・test-report.md・traceability.csv・questions.md)を書いた(`report` が 0、完了レビュー entry を記録できた、最後の GREEN と作業ツリーが clean。最終確認は無い)/ 1 拒否(上のどれかが不成立・DIR が不適切・既存ファイルと衝突)/ 2 判定不能(記録が読めない・git が答えられない・`--out` 無し)。1 と 2 では何も書かない。
 - `status`: 0 批准済み / 1 未批准(target が消えた〈gone〉場合も 1)/ 2 判定不能。`evidence verify`: 0 完了(全要件 RED→GREEN(回帰ガードは PASS でも可))/ 1 欠け(PASS のみを含む)/ 2 判定不能。
 - `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。削除は `target.toml` 以外の状態ファイルを先に消し `registration.json` を最後に消すので、途中で失敗すると exit 2 で登録は残る〈状態ファイルの一部だけが消えていることはある。もう一度 `forget` する〉。同一プロジェクトで証跡ゼロ、または `fde deliver` の後で完了レビュー entry が記録済みのときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。

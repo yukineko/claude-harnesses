@@ -43,7 +43,15 @@ fn line(cells: &[&str]) -> String {
 fn green_trace(ids: &[&str]) -> String {
     let mut s = format!(
         "\u{feff}{}",
-        line(&["要件ID", "試験コマンド", "結果", "終了コード", "コミット", "証跡ID", "kind"])
+        line(&[
+            "要件ID",
+            "試験コマンド",
+            "結果",
+            "終了コード",
+            "コミット",
+            "証跡ID",
+            "kind"
+        ])
     );
     for id in ids {
         s.push_str(&line(&[id, "cargo test", "合格", "0", COMMIT, "EV", ""]));
@@ -125,7 +133,13 @@ fn empty_wants_and_unmet_requirements_yield_one_want_each() {
     let t = TempDir::new().unwrap();
     put_wants(t.path(), &["done", "dropped"]);
     put_goal(t.path(), &["DoD-A", "DoD-B"]);
-    put_spec(t.path(), "sp-a", Some("DoD-A"), &["R1", "R2", "R3"], &["R1"]);
+    put_spec(
+        t.path(),
+        "sp-a",
+        Some("DoD-A"),
+        &["R1", "R2", "R3"],
+        &["R1"],
+    );
     let v = out(&refill(t.path()));
     assert_eq!(v.len(), 2, "{v:?}");
     for (item, req) in v.iter().zip(["R2", "R3"]) {
@@ -237,7 +251,11 @@ fn a_malformed_wants_toml_is_undetermined() {
     assert_eq!(o.status.code(), Some(2));
     // clap also exits 2 for an unknown subcommand; that is not "undetermined".
     assert!(!String::from_utf8_lossy(&o.stderr).contains("unrecognized"));
-    assert!(o.stdout.is_empty(), "{:?}", String::from_utf8_lossy(&o.stdout));
+    assert!(
+        o.stdout.is_empty(),
+        "{:?}",
+        String::from_utf8_lossy(&o.stdout)
+    );
 }
 
 #[test]
@@ -250,7 +268,11 @@ fn a_malformed_goal_toml_is_undetermined_when_a_gap_must_be_read() {
     let o = refill(t.path());
     assert_eq!(o.status.code(), Some(2));
     assert!(!String::from_utf8_lossy(&o.stderr).contains("unrecognized"));
-    assert!(o.stdout.is_empty(), "{:?}", String::from_utf8_lossy(&o.stdout));
+    assert!(
+        o.stdout.is_empty(),
+        "{:?}",
+        String::from_utf8_lossy(&o.stdout)
+    );
 }
 
 // The loop prose must call the new command at 3-1b, before the compass gap.
@@ -262,7 +284,11 @@ fn loop_skill_3_1b_calls_spec_refill_before_compass_gap() {
     it.next().expect("no `### 3-1b.` section");
     let sec: Vec<&str> = it.take_while(|l| !l.starts_with("### ")).collect();
     let sec = sec.join("\n");
-    let r = sec.find("fde spec refill").expect("3-1b must call `fde spec refill`");
-    let g = sec.find("compass gap").expect("3-1b still reads `compass gap`");
+    let r = sec
+        .find("fde spec refill")
+        .expect("3-1b must call `fde spec refill`");
+    let g = sec
+        .find("compass gap")
+        .expect("3-1b still reads `compass gap`");
     assert!(r < g, "`fde spec refill` must come before `compass gap`");
 }

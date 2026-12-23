@@ -46,7 +46,15 @@ fn line(cells: &[&str]) -> String {
 fn green_trace(ids: &[&str]) -> String {
     let mut s = format!(
         "\u{feff}{}",
-        line(&["要件ID", "試験コマンド", "結果", "終了コード", "コミット", "証跡ID", "kind"])
+        line(&[
+            "要件ID",
+            "試験コマンド",
+            "結果",
+            "終了コード",
+            "コミット",
+            "証跡ID",
+            "kind"
+        ])
     );
     for id in ids {
         s.push_str(&line(&[id, "cargo test", "合格", "0", COMMIT, "EV", ""]));
@@ -178,7 +186,11 @@ fn refill_proposes_the_unmet_requirement_of_a_layout_b_spec() {
 fn malformed_layout_a_spec_toml_still_exits_2() {
     let t = TempDir::new().unwrap();
     put_layout_a(t.path(), "sp-a", &["R1"], &[]);
-    fs::write(t.path().join("docs/specs/fde/sp-a/spec.toml"), "[[requirement\n").unwrap();
+    fs::write(
+        t.path().join("docs/specs/fde/sp-a/spec.toml"),
+        "[[requirement\n",
+    )
+    .unwrap();
     assert_eq!(pending(t.path()).status.code(), Some(2));
     assert_eq!(refill(t.path()).status.code(), Some(2));
 }

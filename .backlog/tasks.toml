@@ -723,3 +723,22 @@ exit 101: run で scope を作れない: probe が終了コード 1 で失敗: F
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
      Running tests/refill_spec_first_3b75c67d_20261223.rs (target/debug/deps/refill_spec_first_3b75c67d_20261223-ccada9f6f8d1cfca)
 error: test failed, to rerun pass `-p fde --test refill_spec_first_3b75c67d_20261223`"""
+
+[[task]]
+id = "9f9e3551"
+title = "backlog want promote: RED テストに #[ignore = backlog RED] が無いと課題を登録した後で id 書き戻しに失敗し、want が ready のまま next --claim を塞ぐ"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 want 3b75c67d で観測（課題 e2b034b4 は登録済み）。loop SKILL 3-1a は ignore を付ける指示を持たない。ignore を付けると repro_test（--ignored なし）が空で通るので、付ける場合は repro_test に -- --ignored が要る。promote は登録と書き戻しを不可分にするか、書き戻し不要の形を受け付けるべき。"
+created_at = 1798014888
+updated_at = 1798014888
+weight = 0.0
+rev = 0
+untestable = "実ストアでの promote 失敗の再現は既存の backlog テストの fixture で書ける見込みだが未作成。最初の作業は RED を書くこと"

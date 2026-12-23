@@ -127,7 +127,8 @@ pub fn status_json(st: &State, group: &str, common_dir: &str, now: i64, ttl: i64
 ///
 /// Refused (exit 1, nothing changed beyond the caller's own heartbeat) when
 /// the reason is blank, an item is `in_progress` (the old master may be
-/// running it), or `drain.lock` is held (a background push is running).
+/// running it), `drain.lock` is held (a background push is running), or
+/// `rollout.lock` is held (a rollout drain is running its queued items).
 /// Undeterminable state/lock is an error (exit 2) via `with_state`.
 pub fn takeover(session: &str, cwd: &Path, reason: Option<&str>) -> Result<Reply, String> {
     let reason = reason.map(str::trim).unwrap_or("");
@@ -162,6 +163,19 @@ pub fn takeover(session: &str, cwd: &Path, reason: Option<&str>) -> Result<Reply
             return Ok(Reply::refuse(
                 1,
                 "session-master takeover: drain.lock が保持されている（background push 実行中）ので拒否。終わってから再実行する。"
+                    .into(),
+            ));
+        };
+        // A rollout drain executes its queued items while they are still
+        // `pending` (rollout_phase completes them afterwards), so the
+        // in_progress check above cannot see them. Its `rollout.lock` is the
+        // observable "an item is in flight" fact; held (or undeterminable,
+        // which `?` turns into an error) refuses the takeover (backlog 8816fb1c).
+        let rollout_file = state::lock_path(&ctx.group.key, "rollout.lock")?;
+        let Some(_rollout) = state::try_lock(&rollout_file)? else {
+            return Ok(Reply::refuse(
+                1,
+                "session-master takeover: rollout.lock が保持されている（rollout drain が queue の item を実行中）ので拒否。終わってから再実行する。"
                     .into(),
             ));
         };

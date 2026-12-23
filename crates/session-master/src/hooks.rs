@@ -116,7 +116,9 @@ pub fn prompt(raw: &str) -> String {
                 let mut lines = Vec::new();
                 // A takeover by another session demoted us between prompts, so
                 // `was_master` is already false here: deliver its notice.
-                if let Some(why) = st.takeover_notices.remove(&me) {
+                // Always popped so it never resurfaces; shown only while we are
+                // not master (a re-promoted master's demotion notice is stale).
+                if let Some(why) = st.takeover_notices.remove(&me).filter(|_| !is_master) {
                     lines.push(format!(
                         "役割が変わった: master → member に降格した（{why}）。master: {}。",
                         st.master_label()

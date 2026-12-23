@@ -612,10 +612,7 @@ fn wrapper_words_interpreter(base: &str, words: &[Option<String>]) -> Option<(Fa
     }
     (0..words.len()).find_map(|j| {
         let t = words[j].as_deref()?;
-        let after_opt = j > 0
-            && words[j - 1]
-                .as_deref()
-                .is_some_and(opt_may_take_next_word);
+        let after_opt = j > 0 && words[j - 1].as_deref().is_some_and(opt_may_take_next_word);
         if is_opt(t) || after_opt {
             return None;
         }

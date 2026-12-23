@@ -57,7 +57,7 @@
     {
       "name": "blastguard",
       "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
-      "version": "0.2.1945",
+      "version": "0.2.1947",
       "category": "security",
       "keywords": [
         "hooks",
@@ -577,7 +577,7 @@
     {
       "name": "session-master",
       "description": "Session group orchestration for Claude Code: one master per git common dir, a master-only serial queue, and a fail-closed PreToolUse gate that keeps push / rollout / main merge and cross-session relays on the master.",
-      "version": "0.1.52",
+      "version": "0.1.56",
       "category": "orchestration",
       "keywords": [
         "hooks",

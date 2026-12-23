@@ -119194,3 +119194,247 @@ rev = "d635bedd9e45d6e9d0185d2d779f45196f92ec5f"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "fbb24df9"
+title = "fde gate: コマンド置換の代入 t=$(echo x); echo $t が登録 target 無しでも state dir 保護で deny される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-23 観測。書き込みもリダイレクトも無い読み取りループが deny。代入は書き込み位置ではない。追記(同日): for t in A B; do cargo test --test DOLLAR_t; done も deny。cargo test を write-capable と見て、ループ変数を判定不能にしている"
+created_at = 1797993310
+updated_at = 1798014791
+weight = 0.0
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_cmd_subst_fp_fbb24df9_20261223"
+rev = "57bfb8108e9559b8aaadfac36be04e8071648ed6"
+observed_at = 1798009833
+detail = """
+exit 101: out; finished in 0.52s
+
+   Compiling fde v0.1.378 (/Users/yuki/src/.harness-worktrees/red-fbb24df9/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.35s
+     Running tests/gate_cmd_subst_fp_fbb24df9_20261223.rs (target/debug/deps/gate_cmd_subst_fp_fbb24df9_20261223-e4e96f9288197220)
+error: test failed, to rerun pass `-p fde --test gate_cmd_subst_fp_fbb24df9_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_cmd_subst_fp_fbb24df9_20261223"
+exit = 0
+passed = 9
+rev = "69e3a4d74fe1bdf485765306782106145fadf36c"
+observed_at = 1798014784
+output_digest = "sha256:f7881d5e01075f652431e003f08a0aa5cd56c55c0ab44c52c6cec8bde6ff0bfe"
+excerpt = """
+
+running 9 tests
+test for_loop_var_cargo_test_is_allowed ... ok
+test assign_state_dir_then_rm_is_denied ... ok
+test for_loop_var_echo_is_allowed ... ok
+test date_subst_assignment_then_use_is_allowed ... ok
+test echo_subst_assignment_then_use_is_allowed ... ok
+test redirect_into_state_dir_is_denied ... ok
+test subst_echo_state_dir_then_cat_is_denied ... ok
+test git_rev_parse_subst_assignment_then_use_is_allowed ... ok
+test subst_reading_state_dir_is_denied ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+   Compiling fde v0.1.387 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.47s
+     Running tests/gate_cmd_subst_fp_fbb24df9_20261223.rs (target/debug/deps/gate_cmd_subst_fp_fbb24df9_20261223-377501e1584325ba)
+"""
+
+[task.closure.red]
+rev = "57bfb8108e9559b8aaadfac36be04e8071648ed6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ab677a70"
+title = "fde gate: an IFS assignment splits a harmless-looking word into the state dir (t=x:.fde; IFS=:; recursive delete of $t is allowed) (review R30-1/R30-2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p0",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "R30-1 (high, from 947f66f42) + R30-2 (medium, pre-existing). State dir P/.fde, cwd P. Observed on main: ALLOW (fail-open) for t=$(echo x:.fde) + IFS=: + delete/touch/redirect of $t; for-loop forms with IFS=: and IFS=x; comma subst form; literal t=x:.fde; IFS=:; delete $t; export IFS=: form. Already DENY: IFS=: t=x:.fde; delete $t (prefix assignment). Controls ALLOW (must stay): t=$(echo x); echo $t, for t in A B; do cargo test --test $t; done, echo $IFS. Tests: 8 RED, 4 pass. RED commit c63198d83 on branch red-fde-ifs."
+created_at = 1798012231
+updated_at = 1798014793
+weight = 0.0
+issue_number = 2220
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2220"
+issue_closed_at = 1798014797
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_ifs_split_state_dir_r30_20261223"
+rev = "c63198d835115c8a7a21351f5f194a5d15794e5f"
+observed_at = 1798012231
+detail = """
+exit 101: finished in 0.54s
+
+   Compiling fde v0.1.382 (/Users/yuki/src/.harness-worktrees/red-fde-ifs/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.42s
+     Running tests/gate_ifs_split_state_dir_r30_20261223.rs (target/debug/deps/gate_ifs_split_state_dir_r30_20261223-e0c91cf3a6e42caf)
+error: test failed, to rerun pass `-p fde --test gate_ifs_split_state_dir_r30_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_ifs_split_state_dir_r30_20261223"
+exit = 0
+passed = 12
+rev = "69e3a4d74fe1bdf485765306782106145fadf36c"
+observed_at = 1798014791
+output_digest = "sha256:afba05379f3666c8ec294092cdae45ed62c567ed08d6da1811babdd2236eede2"
+excerpt = """
+
+running 12 tests
+test control_echo_ifs_allowed ... ok
+test prefix_ifs_assignment_rm_denied ... ok
+test control_subst_echo_allowed ... ok
+test for_loop_colon_ifs_rm_denied ... ok
+test for_loop_letter_ifs_rm_denied ... ok
+test control_for_cargo_test_allowed ... ok
+test export_ifs_rm_denied ... ok
+test literal_assign_then_ifs_rm_denied ... ok
+test subst_colon_ifs_redirect_denied ... ok
+test subst_comma_ifs_rm_denied ... ok
+test subst_colon_ifs_rm_denied ... ok
+test subst_colon_ifs_touch_denied ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+
+   Compiling fde v0.1.387 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.34s
+     Running tests/gate_ifs_split_state_dir_r30_20261223.rs (target/debug/deps/gate_ifs_split_state_dir_r30_20261223-9869af3ea21f94d1)
+"""
+
+[task.closure.red]
+rev = "c63198d835115c8a7a21351f5f194a5d15794e5f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "5c79a03a"
+title = "blastguard: python3 -c shutil.rmtree('src') / subprocess list delete of a tracked main-checkout entry is Allow (review R28-3; policy says Deny)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Policy docs/specs/blastguard-policy.md:104 says os.system/subprocess/shutil.rmtree/exec real calls remain Deny. Observed (main+subagent identical, main-checkout cwd, tracked src/lib.rs): rmtree('src') deny; subprocess.run(['rm','-rf','src']) deny; os.system(' '.join([...])) deny; os.remove('src/lib.rs') ALLOW (only failing form; the other 3 forms in the review did not reproduce); controls rmtree('/tmp/zz') allow, rmtree('target') allow, print(1) allow. Fix: treat os.remove/unlink/rmdir/removedirs (and pathlib unlink) of a tracked main-checkout path as delete. Test crates/blastguard/tests/python_c_main_checkout_delete_r28_3_20261223.rs (RED on os.remove only).
+R28-3 only partly reproduced: shutil.rmtree/subprocess list/os.system join of a tracked top-level main-checkout entry were already Deny (pinned in python_c_main_checkout_delete_r28_3_20261223, 03c914967); os.remove of a nested tracked file stays Allow with rm parity per policy section 0 (D python-os-remove-5c79a03a, awaiting human review)"""
+created_at = 1798012420
+updated_at = 1798014798
+weight = 0.0
+issue_number = 2221
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2221"
+issue_closed_at = 1798014800
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test python_c_main_checkout_delete_r28_3_20261223"
+rev = "7735e46a3b4deff2bb0596b112b934f7b4d34e91"
+observed_at = 1798012420
+detail = """
+exit 101: d v0.2.1952 (/Users/yuki/src/.harness-worktrees/red-r28-3/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.57s
+     Running tests/python_c_main_checkout_delete_r28_3_20261223.rs (target/debug/deps/python_c_main_checkout_delete_r28_3_20261223-329810ba31b22c8d)
+error: test failed, to rerun pass `-p blastguard --test python_c_main_checkout_delete_r28_3_20261223`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "R28-3 only partly reproduced: shutil.rmtree/subprocess list/os.system join of a tracked top-level main-checkout entry were already Deny (pinned in python_c_main_checkout_delete_r28_3_20261223, 03c914967); os.remove of a nested tracked file stays Allow with rm parity per policy section 0 (D python-os-remove-5c79a03a, awaiting human review)"
+
+[[task]]
+id = "dd91a73e"
+title = "fde test stage3_p14_loop_meanings::stop_exits_are_a_closed_list_of_four が base から赤い(停止出口の箇条が 4 件でない)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-23 wants-order の作業中に観測。base 42f329c7c で FAILED(0 passed; 1 failed)。loop SKILL の停止出口は 5 件以上"
+created_at = 1797997688
+updated_at = 1798014811
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p14_loop_meanings stop_exits_are_a_closed_list_of_four"
+rev = "f07bf9308131fc8137eb2ddeab8b1bb52667f70b"
+observed_at = 1797997688
+detail = """
+exit 101: 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests/stage3_p14_loop_meanings.rs (target/debug/deps/stage3_p14_loop_meanings-5dee19caeafde5a3)
+error: test failed, to rerun pass `-p fde --test stage3_p14_loop_meanings`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stage3_p14_loop_meanings"
+exit = 0
+passed = 10
+rev = "69e3a4d74fe1bdf485765306782106145fadf36c"
+observed_at = 1798014809
+output_digest = "sha256:53f66333a5d85017105b3c2b490cf3b82c57f237872550dc16faba08fa03929c"
+excerpt = """
+
+running 10 tests
+test argument_task_is_pursued_until_solved_and_verified ... ok
+test blocked_pivot_divert_conflict_unmeasurable_do_not_stop_the_loop ... ok
+test budget_compaction_blocked_are_explicitly_not_exits ... ok
+test budget_is_information_that_only_narrows_batch_width ... ok
+test every_fenced_policy_answer_example_carries_resolve ... ok
+test every_circuit_check_invocation_carries_run_session_and_no_compaction_axis ... ok
+test sync_apply_runs_in_the_pick_step_before_next_claim ... ok
+test stop_exits_are_a_closed_list_of_five ... ok
+test drain_the_queue_argument_loops_until_the_backlog_is_empty ... ok
+test budget_is_never_tied_to_an_exit ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.387 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.38s
+     Running tests/stage3_p14_loop_meanings.rs (target/debug/deps/stage3_p14_loop_meanings-82e3b5cbe1789f0a)
+"""
+
+[task.closure.red]
+rev = "6d6f38c667508bbb10cac7001b9b42a089be80cb"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

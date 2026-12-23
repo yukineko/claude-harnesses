@@ -742,3 +742,40 @@ updated_at = 1798014888
 weight = 0.0
 rev = 0
 untestable = "実ストアでの promote 失敗の再現は既存の backlog テストの fixture で書ける見込みだが未作成。最初の作業は RED を書くこと"
+
+[[task]]
+id = "44d9f11e"
+title = "fde spec pending が docs/specs/fde/wants-order/ に spec.toml が無いため exit 2 になり、loop 3-1b の補充が毎回止まる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 refill-spec-first の検証 F3（静的観測・未実行）。wants-order dir には specs/ と verdict.json 等があるが spec.toml が直下に無い。spec_pending.rs:53 が dir/spec.toml を読む。deliver の出力形と spec pending の期待形が食い違っている可能性。"
+created_at = 1798015283
+updated_at = 1798015283
+weight = 0.0
+rev = 0
+untestable = "実 repo の配置の問題。fde spec pending --root を実行して exit 2 を観測するのが最初の作業"
+
+[[task]]
+id = "a354b514"
+title = "fde gate: 未批准 target 内の cwd で、target を名指さない読み取りのみの sleep N; ls <target 外のファイル> が deny される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 観測。sleep と ls は書き込みをしない。cd /tmp で抜ければ通る。待機のたびに deny が出て stop-gate の未起票 deny になる。"
+created_at = 1798015297
+updated_at = 1798015297
+weight = 0.0
+rev = 0
+untestable = "gate テストの fixture で再現できる見込みだが未作成"

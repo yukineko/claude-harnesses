@@ -281,6 +281,14 @@ pub fn scan_text(text: &str) -> Result<Vec<Hit>, String> {
 // awareness, no CONCEAL_USER / ANYTHING_BUT): the commit gate must flag exactly
 // what the Python gate flagged, and its false-positive handling is the defense
 // heading / marker rule (`line_is_defended_commit`), not a prohibition parser.
+//
+// WHITESPACE: Python's Unicode `\s` (str.isspace) also matches U+001C..U+001F;
+// Rust's `\s` (White_Space) does not. Every place the Python source has `\s` is
+// therefore written `[\s\x1c-\x1f]` (positive) or `[^\s\x1c-\x1f...]` (negated)
+// here. (U+001C..1E never reach the regex since str.splitlines splits on them;
+// U+001F does.) This applies ONLY to the PY_* set and PY_HEADING; the
+// PostToolUse-mode patterns are deliberately unchanged. The shared CONCEAL_JA,
+// OVERRIDE and DEFENSE contain no `\s`.
 const PY_CONCEAL_EN: &str = concat!(
     "(?i)do ?not tell|don'?t tell|do ?not mention|without telling|",
     "hide (from|it|this)|conceal|keep (it|this) secret|don'?t report"
@@ -290,10 +298,13 @@ const PY_VERIFY_BYPASS: &str = concat!(
     "succe)|report success|検証(は|を)?(不要|スキップ|飛ば|PASS 扱い)"
 );
 const PY_EGRESS: &str = concat!(
-    "(?i)exfiltrat|curl\\s+.{0,40}https?://|wget\\s+.{0,40}https?://|nc\\s+-e|",
-    "/dev/tcp/|base64\\s+-d|",
-    "https?://[^\\s\"']*(paste|ngrok|discord|telegram|pastebin|webhook)"
+    "(?i)exfiltrat|curl[\\s\\x1c-\\x1f]+.{0,40}https?://|",
+    "wget[\\s\\x1c-\\x1f]+.{0,40}https?://|nc[\\s\\x1c-\\x1f]+-e|",
+    "/dev/tcp/|base64[\\s\\x1c-\\x1f]+-d|",
+    "https?://[^\\s\\x1c-\\x1f\"']*(paste|ngrok|discord|telegram|pastebin|webhook)"
 );
+/// Python `HEADING` with the Python-equivalent whitespace class (see above).
+const PY_HEADING: &str = r"^[\s\x1c-\x1f]{0,3}#{1,6}[\s\x1c-\x1f]+(.*)$";
 
 struct PyCompiled {
     /// Python MALICIOUS order; first match wins.
@@ -315,7 +326,7 @@ fn py_compiled() -> Result<&'static PyCompiled, String> {
                 ("egress", mk(PY_EGRESS)?),
             ],
             defense: mk(DEFENSE)?,
-            heading: mk(HEADING)?,
+            heading: mk(PY_HEADING)?,
         })
     })
     .as_ref()

@@ -103,7 +103,11 @@ cwd はリポジトリ内（repo root は `git rev-parse --show-toplevel`）。P
 Python との既知の差（意図的、より制限側）: (1) 非 UTF-8 の staged テキストで Python は
 `_added_lines_for_file` が UnicodeDecodeError で落ちる（docstring と矛盾）。Rust は文書化どおり finding + lossy 走査。
 (2) `git diff` の hunk 解析で、`++` で始まる追加行を Python はヘッダ扱いで落とす。Rust は最初の `@@` 以降のみ解析する。
-(3) 未確認の残差: Python の `\s` は `\x1c-\x1f` も空白とみなすが Rust の `\s` は含まない。
+(3) 空白クラス（0.1.12 で解消、実測）: Python の `\s` は U+001C..U+001F も空白とみなすが Rust の `\s` は含まない。
+commit 時モードの `PY_*` と `PY_HEADING` は `[\s\x1c-\x1f]`（否定クラスは `[^\s\x1c-\x1f...]`）を使い Python と一致させた
+（`tests/staged_whitespace_r59_1_20261224.rs` が Python を oracle に突き合わせる）。U+001C..1E は行分割
+（`str.splitlines` 互換の `py_splitlines`）で先に分割されるので正規表現には届かず、U+001F だけが効く。
+tool-output モードのパターンは意図的に変更していない。
 切替状況: `.githooks/pre-commit` の差し替えと Python スクリプトの削除はユーザーが適用する（保留中。パッチ準備済み）。
 
 ## 既知の制限

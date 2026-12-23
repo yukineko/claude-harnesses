@@ -14,8 +14,8 @@
     に隠蔽・検証バイパス・egress 文言が植わっていないか staged 分のみ走査（防御 framing は除外）。
     **切替は保留中**: `.githooks/pre-commit` の差し替えはユーザーが適用するパッチ
     （`injectguard-switch.patch`）で行い、適用までは従来どおり Python ゲートが走る。適用後は pre-commit が
-    インストール済みプラグインの `bin/injectguard` を呼ぶため、`scripts/rollout-plugins.sh` で 0.1.9 以降を
-    稼働させておくこと（古いバイナリは `staged` を知らず空 stdout で終わるので hook が block する）。
+    インストール済みプラグインの `bin/injectguard` を呼ぶため、`scripts/rollout-plugins.sh` で 0.1.12 以降（`staged` は 0.1.10 で初出だが、
+    Python と空白クラスが一致するのは 0.1.12 から）を稼働させておくこと（古いバイナリは `staged` を知らず空 stdout で終わるので hook が block する）。
     同バイナリは PostToolUse の advisory 走査（`post-tool-use`）も担う（2 モード・正規表現定数は共有。
     違いは `crates/injectguard/README.ja.md`「commit 時の走査（staged）」）。ローカルは
     `git config core.hooksPath .githooks` で pre-commit を有効化（速い advisory 層。CI の `injectguard` job が

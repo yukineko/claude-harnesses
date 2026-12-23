@@ -94,7 +94,22 @@ impl Charter {
     /// Save a charter to an explicit `charter.md` path, creating parent dirs.
     // Used by tests and the not-yet-wired breadcrumb/route commands (scaffold).
     #[allow(dead_code)]
+    ///
+    /// Refused when a `goal.toml` sits next to `path`: charter.md is then
+    /// generated from it, and a direct write (`charter --write`, `gap --write`,
+    /// breadcrumb) would diverge from the canonical file. An undeterminable
+    /// goal.toml is refused too.
     pub fn save(&self, path: &Path) -> Result<()> {
+        let goal = path.with_file_name("goal.toml");
+        match std::fs::symlink_metadata(&goal) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e).with_context(|| format!("cannot inspect {}", goal.display())),
+            Ok(_) => anyhow::bail!(
+                "{} is generated from {}; edit goal.toml and run `compass goal render --write`",
+                path.display(),
+                goal.display()
+            ),
+        }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("creating {}", parent.display()))?;

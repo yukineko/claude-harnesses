@@ -154,8 +154,9 @@ title = "目的の正本を TOML にする: north_star と [[dod]] id を持つ 
 notes = "2026-12-23 ユーザー裁定「TOMLを正本とする」。charter は north_star と DoD だけに縮める(current_gap・measuring_stick は spec の trace から計算、next_action・parked は wants-list)。compass は TOML を読み、gap・next_action・parked を書く機能を外す。spec は効く DoD id を 1 行で持ち、参照の実在を機械検査"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797995122
+drop_reason = "完了: d774fb94b (goal.toml 正本、compass goal render/check、pre-commit 検査、charter.md 移行) と ce391235f (テスト)。状態遷移を通さず直接実施したため drop で閉じる"
 
 [[want]]
 id = "c80b0d79"

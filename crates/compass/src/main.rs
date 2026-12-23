@@ -5,7 +5,8 @@
 //! subcommands are all implemented — `charter` (show/parse), config loading,
 //! plus `nudge` / `breadcrumb` / `gap` / `route` and the carve floor
 //! (`evaluate` / `apply`) are each wired into the dispatch with real behavior
-//! (DESIGN §15-B implementation order, now complete).
+//! (DESIGN §15-B implementation order, now complete). `goal` renders and checks
+//! charter.md against `.compass/goal.toml`, its canonical source.
 
 mod breadcrumb;
 mod c3screen;
@@ -18,6 +19,7 @@ mod freshness;
 mod gap;
 mod gates;
 mod gather;
+mod goal;
 mod opportunity;
 mod outcome;
 mod route;
@@ -72,6 +74,10 @@ enum Command {
     /// Show the parsed charter (+ resolved config), or (--write JSON) persist a
     /// skill-composed charter.
     Charter(CharterArgs),
+    /// Render / check charter.md, which is generated from the canonical
+    /// `.compass/goal.toml`.
+    #[command(subcommand)]
+    Goal(GoalCmd),
     /// Record a completed move's judged outcome vs the charter `measuring_stick`
     /// (§7). Requires measured evidence (build is not validation). Surfaced as
     /// `last_outcome` in `compass gap`.
@@ -133,6 +139,26 @@ struct ApplyArgs {
     /// read the JSON from stdin.
     #[arg(long, value_name = "JSON")]
     answer: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum GoalCmd {
+    /// Print the charter.md rendered from goal.toml, or (--write) save it.
+    Render {
+        /// Project root (default: the current directory).
+        #[arg(long, value_name = "DIR")]
+        root: Option<PathBuf>,
+        /// Write `.compass/charter.md` instead of printing.
+        #[arg(long)]
+        write: bool,
+    },
+    /// Exit 0 when charter.md is exactly the render of goal.toml (or there is
+    /// no goal.toml), 1 when it differs, 2 when that cannot be determined.
+    Check {
+        /// Project root (default: the current directory).
+        #[arg(long, value_name = "DIR")]
+        root: Option<PathBuf>,
+    },
 }
 
 #[derive(Args)]
@@ -303,6 +329,7 @@ fn main() {
         Command::Gap(args) => gap_command(args),
         Command::Route(args) => route_command(args),
         Command::Charter(args) => charter_command(args),
+        Command::Goal(cmd) => std::process::exit(goal_command(cmd)),
         Command::Outcome(args) => outcome_command(args),
         Command::Opportunity(args) => opportunity_command(args),
         Command::Discovery(args) => discovery_command(args),
@@ -318,6 +345,14 @@ fn main() {
     if let Err(e) = r {
         eprintln!("compass: {e}");
         std::process::exit(1);
+    }
+}
+
+fn goal_command(cmd: GoalCmd) -> i32 {
+    let here = || PathBuf::from(".");
+    match cmd {
+        GoalCmd::Render { root, write } => goal::render(&root.unwrap_or_else(here), write),
+        GoalCmd::Check { root } => goal::check(&root.unwrap_or_else(here)),
     }
 }
 
@@ -491,8 +526,10 @@ fn breadcrumb_command() -> Result<()> {
         eprintln!("compass breadcrumb: next_action NOT recorded: {why}");
         return Ok(());
     }
-    // Best-effort write; swallow errors so the hook never breaks a turn.
-    let _ = breadcrumb::write_next_action(&path, &next_action);
+    // Best-effort write: a failure never breaks the turn, but it is said.
+    if let Err(e) = breadcrumb::write_next_action(&path, &next_action) {
+        eprintln!("compass breadcrumb: next_action was not written: {e:#}");
+    }
     Ok(())
 }
 

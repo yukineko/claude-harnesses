@@ -92,11 +92,18 @@ backlog uninstall                                            # 再び除去す�
 
 規則と根拠テストは [backlog スキルの「起票の基準」](skills/backlog/SKILL.md) を参照すること。
 
-- 意図的な RED repro は `#[ignore = "RED: ..."]` を付けてコミットし、
-  `--repro-test "cargo test -p <crate> --test <file> -- --ignored"` で起票する。
-  起票に成功すると `add` は採番した id を、repro が `--test <file>` で名指したテストファイル
+- **コミットできる RED の出し方（backlog b3e2bc7e）**: RED テストには
+  `#[ignore = "backlog RED: ..."]` を付ける。`scripts/check-test-weakening.py` が新規テストファイルで
+  新規 `#[ignore]` を免除するのは reason が `backlog` で始まる場合だけで、この形は下の id 書き戻しも
+  認識する。`--repro-test "cargo test -p <crate> --test <file> -- --ignored"` で起票する。
+  接頭辞 `backlog ` の無い旧来の RED reason も書き戻しは認識するが、gate が `ignore-added` で
+  block するので新規テストには使わない。該当する `#[ignore]` が全く無ければ id 書き戻しは
+  `error: ... no id-less #[ignore = "backlog RED..."] (or legacy "RED...") attribute in the file`
+  で exit 1 になるが、**行は起票済みで取り消されない**（再 `add` しない）。
+  書き戻しが「skipped」と静かに飛ばされるのは `pytest` / script の repro だけ（下記）。
+- 起票に成功すると `add` は採番した id を、repro が `--test <file>` で名指したテストファイル
   （git 管理下の `tests/<file>.rs` か `tests/<file>/main.rs`。複数あれば `-p` の `Cargo.toml` の
-  `name` で絞る）の `#[ignore = "RED..."]` に書き戻し、`#[ignore = "RED(<id>): ..."]` にする
+  `name` で絞る）の `#[ignore = "backlog RED: ..."]` に書き戻し、`#[ignore = "backlog RED(<id>): ..."]` にする
   （backlog 3d5285d5、ユーザー裁定 2026-11-16）。書き換えるのは**作業ツリーのファイルだけ**で、
   stage も commit もしない（呼び出し側の index を巻き込まないため。コミットは呼び出し側が行う。
   コミットするまでは tree が dirty なので、clean tree を要求する `edit --repro-test` 等は拒否する）。
@@ -111,7 +118,7 @@ backlog uninstall                                            # 再び除去す�
   `RED(<id>)`（同じ id）なら変更しない。`pytest` / script の repro は `#[ignore]`
   の慣例が無いので書き戻さず、その旨を stderr に出す（exit は変わらない）。それ以外で書き戻せない
   場合 — `cargo test` の repro が `--test` を名指さない・複数名指す、該当ファイルが無い/複数で
-  決められない、読めない/書けない、id の無い `#[ignore = "RED` が無い、上の選択が成立しない —
+  決められない、読めない/書けない、id の無い `#[ignore = "backlog RED`（旧来の `"RED`）が無い、上の選択が成立しない —
   は成功扱いにせず、`error:` を stderr に出して exit 1 で終わる。行は既に起票済みで取り消さない
   （再 `add` せず、手で `RED(<id>)` を書く）。他のファイルを推測で書き換えることはしない。
 - 起票済みタスクの RED テストを `#[ignore]` へ移したら、保存済み repro を

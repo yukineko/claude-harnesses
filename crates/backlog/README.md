@@ -93,11 +93,21 @@ writing.
   `pending` with the reproduced repro recorded.
 - Any other outcome is refused with a non-zero exit and nothing written to the store: no `--repro-test`,
   not reproduced, undetermined.
-- Intentional RED repros are committed with `#[ignore = "RED: ..."]` and filed with
-  `--repro-test "cargo test -p <crate> --test <file> -- --ignored"`. Once filed, `add` writes the
+- **A RED procedure that can be committed (backlog b3e2bc7e)**: write the RED test with
+  `#[ignore = "backlog RED: ..."]`. `scripts/check-test-weakening.py` exempts a newly added
+  `#[ignore]` in a new test file only when its reason starts with `backlog`, and that is
+  also a form the id write-back below recognises. File it with
+  `--repro-test "cargo test -p <crate> --test <file> -- --ignored"`. The legacy plain-`RED`
+  reason (without the `backlog ` prefix) is still recognised by the write-back, but the gate
+  blocks it as `ignore-added`, so do not use it for new tests. If the test carries no such
+  `#[ignore]` at all, the write-back fails with `error: ... no id-less
+  #[ignore = "backlog RED..."] (or legacy "RED...") attribute in the file` and exit 1, but **the row
+  is already filed and is not rolled back** (do not re-`add`). The write-back is only silently
+  "skipped" for `pytest` / script repros (below).
+- Once filed, `add` writes the
   minted id back into the file the repro names with `--test <file>` (git-tracked
   `tests/<file>.rs` or `tests/<file>/main.rs`; several are narrowed by the `-p` package's
-  `Cargo.toml` `name`), turning `#[ignore = "RED..."]` into `#[ignore = "RED(<id>): ..."]`
+  `Cargo.toml` `name`), turning `#[ignore = "backlog RED: ..."]` into `#[ignore = "backlog RED(<id>): ..."]`
   (backlog 3d5285d5, user ruling 2026-11-16). Only the **working-tree file** is rewritten — it is
   not staged or committed (so the caller's index is not swept in; the caller commits it, and until
   then commands needing a clean tree such as `edit --repro-test` refuse). Only `#[ignore` attributes in
@@ -113,7 +123,7 @@ writing.
   `RED(<id>)` (same id) is left unchanged. `pytest` / script repros have no
   `#[ignore]` convention: skipped with a stderr note (exit unchanged). Every other failure — a
   `cargo test` repro naming no or several `--test`, no or several matching files, unreadable or
-  unwritable file, no id-less `#[ignore = "RED`, a selection above that fails — is not
+  unwritable file, no id-less `#[ignore = "backlog RED` (or legacy `"RED`), a selection above that fails — is not
   success: an `error:` line on stderr and exit 1. The row stays filed (do not re-add; write
   `RED(<id>)` by hand). No other file is guessed at.
 - An already-filed task whose RED test is moved under `#[ignore]` gets its stored repro updated

@@ -769,13 +769,30 @@ enum RmText {
     Line,
 }
 
+/// Is the word the command `rm`? In a whole line read as words (`RmText::Line`, script text) the
+/// `rm` of a string literal may be glued to what precedes it: `x='rm -rf src'` splits into
+/// `x='rm`, `-rf`, `src'`, and `x=("rm`, `x=f'rm`, `x='rm'+'` likewise. There a piece between quotes
+/// that is exactly `rm` counts (backlog 3d70b52b; review R26-2). This only widens what is judged
+/// (fail closed).
+fn is_rm_word(w: &str, text: RmText) -> bool {
+    if w == "rm" {
+        return true;
+    }
+    if text != RmText::Line {
+        return false;
+    }
+    // The text between quotes: `x='rm`, `x=f'rm`, `x=("rm`, `x='rm'+'` all hold a piece `rm`
+    // after the first quote.
+    w.split(['\'', '"']).skip(1).any(|p| p == "rm")
+}
+
 fn rm_in_main_checkout(cmd: &str, cwd: Option<&str>, text: RmText) -> bool {
     let Some(cwd) = cwd else { return false };
     let w = words(cmd);
     let ends = |x: &str| matches!(x, ";" | "&&" | "||" | "|") || x.ends_with(';');
     let mut i = 0;
     while i < w.len() {
-        if w[i] != "rm" {
+        if !is_rm_word(&w[i], text) {
             i += 1;
             continue;
         }
@@ -817,6 +834,12 @@ fn rm_in_main_checkout(cmd: &str, cwd: Option<&str>, text: RmText) -> bool {
         }
         for o in operands {
             let o = ungap(o).replace(['\'', '"'], "");
+            // A string literal's closing text (`src')`, `'+'src'`) is not part of the operand.
+            let o = if text == RmText::Line {
+                o.trim_matches(['+', ')', ']', '}', ',']).to_string()
+            } else {
+                o
+            };
             // `rm -rf d*;ls`: the operand ends where the next command starts
             let o = o.split([';', '&', '|']).next().unwrap_or("");
             if o.is_empty() {

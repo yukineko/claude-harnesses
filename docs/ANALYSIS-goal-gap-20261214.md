@@ -153,13 +153,13 @@ harness を向上させ続け、ほぼ完全に自律して動く coding engine 
   4. **spec に `type:` の仮定が無いと intake が拒否するのに、specforge はそれを出さない**（T7・T14 とも手で追記した）。
   5. **委任批准の verifier（subagent）は、未批准 target の中で Bash を使えない**。そのため Read だけで検証することになり、読めない部分が残った（T1 でも同じ）。
   6. **stop-gate が、subagent の target を理由に親の stop を block し続けた**（T14 の R1。R1 の RED は未確認）。
-  - 確かめられた事実: T14 の RED は R2（引用符付き heredoc）が 12 件中 8 件失敗、R3（`fde wait`）が 12 件中 9 件失敗。worktree `fde-t14` に未 commit のまま残っている。T7 は spec に A9〜A13 を追加済み（`/home/hiroyuki_nakayama/.local/share/fde-specs/fde-a3/`）。RED は c8487033f（worktree `fde-a3`）。
+  - 確かめられた事実: T14 の RED は R2（引用符付き heredoc）が 12 件中 8 件失敗、R3（`fde wait`）が 12 件中 9 件失敗。worktree `fde-t14` に未 commit のまま残っている。T7 は spec に A9〜A13 を追加済み（`docs/specs/fde/fde-a3/`）。RED は c8487033f（worktree `fde-a3`）。
   - **順序の判断**: T17〜T19 と T14 は、fde で fde を進めるための前提である（これが無いと dogfood が毎回止まる）。そのため T7（A3）より先に行う。
 - **T17〜T19・T20・T21 の結果（2026-12-14、fde で dogfood）**:
   - T17〜T19 は 1 つの target（fde-t17）で完了し、main に取り込んだ（bff802ffe）。T17 は分析の「target 引数の省略を許さない」を採らず、linked worktree を持つ primary 作業ツリーの登録拒否に絞った（可逆な判断。介入台帳 D レコード `fde-t17-A5`）。
   - **T20（新規）**: fde evidence の Linux 閉じ込めに新しい procfs（`--proc /proc`）を入れた。無いと、テスト内で `fde evidence` を実行する fde 自身のテストが `bwrap: setting up uid map: Read-only file system` で落ち、fde を fde で開発できなかった。
   - **T21（新規、ユーザー指示「環境依存は切り分けしてほしい」「fdeの中でもアプリをつくるルールにはいれてほしい」）**: 要件に `platforms` を宣言でき、宣言外 OS では `fde: env-mismatch:` で記録せず、report に `not runnable here (environment)` 節を出す（完了に数えない）。SKILL に環境依存の規則（理由つきスキップ、早期 return で pass にしない、classify の `run-elsewhere`）を入れた。harness の環境依存テスト（chflags 4 本、`test-grant-dir` 27 本ほか）を理由つき ignore で切り分けた。
-  - **T22（次）**: ユーザー回答「別マシンの記録を合算」の実装（evidence export / import）。検証で、取り込みがモデルの書いた記録を観測済みとして数えうる（偽造）、批准 epoch がマシンごとに違う、author 分離と終了コードの再検証、重複キーと schema 版、cmd の秘匿、の穴が出たので分けた。原文と指摘は `/home/hiroyuki_nakayama/.local/share/fde-specs/fde-t21/r4-moved-to-t22.toml`。evidence 記録への実行 OS の保存（schema 版上げ）も T22。
+  - **T22（次）**: ユーザー回答「別マシンの記録を合算」の実装（evidence export / import）。検証で、取り込みがモデルの書いた記録を観測済みとして数えうる（偽造）、批准 epoch がマシンごとに違う、author 分離と終了コードの再検証、重複キーと schema 版、cmd の秘匿、の穴が出たので分けた。原文と指摘は `docs/specs/fde/fde-t21/r4-moved-to-t22.toml`。evidence 記録への実行 OS の保存（schema 版上げ）も T22。
   - **後回し（p2、backlog 起票には再現テストが要るためここに記録）**: (1) `scripts/check-test-weakening.py:164` は `#[cfg_attr(..., ignore)]` を数えない。(2) 「実行できない環境で早期 return して pass にする」テストの機械検出が無い。(3) Mac で、T21 で ignored にした macOS 専用テスト（cli_contract 2 本と分割後半、multisession_final 1 本、fix1_forget_order）を実行して確認する。
   - **観測した摩擦**: (a) fde gate が `fde --version` と、`fde` を含む heredoc のコミットメッセージを拒否した（T14 R2 と同根の過剰拒否）。(b) セッションの PATH はセッション開始時の plugin 版（0.1.208）を指したままで、ロールアウト後も Bash の `fde` は古い版だった。修正の入った版を使うには絶対パスが要った。(c) 批准前の「既存テストへの影響なし」という作成者の判断（fde-t17 F4）は誤りで、実装後に関連テストを流して 2 件見つかった。判断ではなく実測で決める（CLAUDE.md §2）ことの実例。
 - **T14 の結果（2026-12-14、fde で dogfood、main 8b70f9eb0、fde 0.1.221）**:

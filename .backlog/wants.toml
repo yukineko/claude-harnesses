@@ -199,8 +199,9 @@ title = "harness 向けの既存 fde spec だけを ~/.local/share/fde-specs か
 notes = "2026-12-23 ユーザー指示「repoを横断しない」。aegis・agud・tactio 向けは各 repo の作業で扱う"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797996618
+drop_reason = "完了: 0cbd3c1a7 で harness 向け 33 dir を docs/specs/fde/ へ移し(他 repo 向け 11 と gate-needs は残置)、参照パスも更新。状態遷移を通さず直接実施したため drop で閉じる"
 
 [[want]]
 id = "8b66c65c"

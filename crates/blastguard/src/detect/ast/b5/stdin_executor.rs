@@ -599,9 +599,61 @@ fn unknown_wrapper_interpreter(base: &str, args: &[Word]) -> Option<(Family, Str
             return None;
         }
         let b = basename(t);
+        // A launcher behind another wrapper (`setsid script`, `unshare su`,
+        // `runuser -u U -- script`) starts the shell it implies.
+        if implicit_shell_launcher(b, &words[j + 1..]) {
+            return Some((Family::Shell, "sh".to_string()));
+        }
         let fam = family(b)?;
         reads_stdin(fam, &words[j + 1..]).then(|| (fam, b.to_string()))
     })
+}
+
+/// Words that only prefix the command they run (skipped when reading a
+/// `-c` payload's simple command).
+const PAYLOAD_PREFIXES: &[&str] = &[
+    "env", "nohup", "exec", "setsid", "command", "builtin", "time", "nice", "unshare",
+];
+
+/// True when one simple command (`parts`) is a shell reading stdin as its
+/// program, or a launcher that implies one.
+fn simple_reads_stdin_shell(parts: &[Option<String>]) -> bool {
+    let mut i = 0;
+    while let Some(w) = parts.get(i) {
+        let Some(t) = w.as_deref() else { return true };
+        let b = basename(t);
+        if PAYLOAD_PREFIXES.contains(&b) || is_opt(t) || t.contains('=') {
+            i += 1;
+            continue;
+        }
+        let rest = parts.get(i + 1..).unwrap_or(&[]);
+        if implicit_shell_launcher(b, rest) {
+            return true;
+        }
+        return family(b).is_some_and(|f| matches!(f, Family::Shell) && reads_stdin(f, rest));
+    }
+    false
+}
+
+/// A `-c` payload (a command list) that holds any simple command which is a
+/// stdin-reading shell. A payload with no command word at all is not
+/// determinable and counts as one (restrictive side).
+fn payload_reads_stdin_shell(c: &str) -> bool {
+    let mut any = false;
+    for piece in c.split([';', '&', '|', '\n', '(', ')', '{', '}', '`']) {
+        let parts: Words = piece
+            .split_whitespace()
+            .map(|p| Some(p.to_string()))
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        any = true;
+        if simple_reads_stdin_shell(&parts) {
+            return true;
+        }
+    }
+    !any
 }
 
 /// The `-c` command string of a launcher option list: `Some(Some(s))` literal,
@@ -648,12 +700,7 @@ fn implicit_shell_launcher(base: &str, words: &[Option<String>]) -> bool {
         // A command string that is a stdin-reading shell; a non-literal one
         // is undetermined, so the restrictive side.
         let Some(c) = cmd else { return true };
-        let parts: Words = c.split_whitespace().map(|p| Some(p.to_string())).collect();
-        let Some(Some(first)) = parts.first() else {
-            return true;
-        };
-        return family(basename(first))
-            .is_some_and(|f| matches!(f, Family::Shell) && reads_stdin(f, &parts[1..]));
+        return payload_reads_stdin_shell(&c);
     }
     // No command string: count positional operands (value options skipped).
     let val: &str = match base {

@@ -719,10 +719,10 @@ weight = 0.0
 [[task]]
 created_at = 1797993310
 id = "fbb24df9"
-notes = "2026-12-23 観測。書き込みもリダイレクトも無い読み取りループが deny。代入は書き込み位置ではない"
+notes = "2026-12-23 観測。書き込みもリダイレクトも無い読み取りループが deny。代入は書き込み位置ではない。追記(同日): for t in A B; do cargo test --test DOLLAR_t; done も deny。cargo test を write-capable と見て、ループ変数を判定不能にしている"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
+rev = 1
 status = "pending"
 tags = [
     "fde",
@@ -731,7 +731,7 @@ tags = [
 ]
 title = "fde gate: コマンド置換の代入 t=$(echo x); echo $t が登録 target 無しでも state dir 保護で deny される"
 touched_files = []
-updated_at = 1797993310
+updated_at = 1798004424
 weight = 0.0
 
 [task.repro]
@@ -939,3 +939,22 @@ error: test failed, to rerun pass `-p blastguard --test round4_bypass_closure`""
 observed_at = 1798001438
 outcome = "reproduced"
 rev = "02d8e0d3794099747cf913dea50b95526b0cf976"
+
+[[task]]
+created_at = 1798004424
+id = "5dbba811"
+notes = "2026-12-23 観測: ls ~/.fde/push-grants の後ろに grep -c を繋いだ読み取りが deny。理由は the fde state directory is not writable by the model。読み取りは書き込みではない。push grant が作られたかを確かめる手段が無い"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+title = "fde gate: state dir を ls で読むだけのコマンドを『書き込めない』理由で deny する"
+touched_files = []
+untestable = "観測は 1 件の実セッション deny のみ。gate テストの fixture で state dir を名指す読み取りの形を網羅できるかは未確認"
+updated_at = 1798004424
+weight = 0.0

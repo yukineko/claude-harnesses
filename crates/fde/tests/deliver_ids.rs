@@ -119,6 +119,15 @@ fn identical_records_get_distinct_ids_and_appending_keeps_existing_ids() {
     assert_ne!(dup[0], dup[1], "identical records, distinct IDs");
     fx.append(&[red("R2", "extra"), green("R2", "extra")]); // EV-7, EV-8
     fx.assert_report(0, "premise: still complete");
+    // want 216df6c4: the first delivery left its record in the target and
+    // `deliver` never overwrites a differing one. The user's steps: commit the
+    // record, remove the stale trace, commit, deliver again.
+    let dir = "docs/specs/fde/deliver-fixture";
+    let stale = format!("{dir}/traceability.csv");
+    common::git(&fx.root, &["add", dir]);
+    common::git(&fx.root, &["commit", "-q", "-m", "delivery record"]);
+    common::git(&fx.root, &["rm", "-q", &stale]);
+    common::git(&fx.root, &["commit", "-q", "-m", "drop the stale trace"]);
     let second = fx.deliver_docs().rows();
     let k2 = ids_by_key(&second);
     for (key, ids) in &k {

@@ -532,3 +532,35 @@ exit 101: 37s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
      Running tests/launcher_payload_shapes_r6_20261223.rs (target/debug/deps/launcher_payload_shapes_r6_20261223-5edaa431d47fcdb2)
 error: test failed, to rerun pass `-p blastguard --test launcher_payload_shapes_r6_20261223`"""
+
+[[task]]
+id = "f13ac170"
+title = "check-backlog-store.py --staged is schema-blind: unknown task key passes the gate"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'review 2b40/1859. Staged row with untestable = "x" exits 0 ("2 indexed file(s) clean") while backlog list fails unknown field. Control schema-valid store passes.'
+created_at = 1797987015
+updated_at = 1797987015
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_store_schema_20261223.py -k unknown_task_key"
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+observed_at = 1797987015
+detail = """
+exit 1: indexed .backlog/*.toml file(s) clean.
+E           
+E           stderr=
+
+scripts/test_backlog_store_schema_20261223.py:79: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_store_schema_20261223.py::StoreSchema::test_unknown_task_key_is_rejected
+======================= 1 failed, 1 deselected in 0.24s ========================"""

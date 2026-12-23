@@ -116,6 +116,7 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     let stripped = crate::heredoc::strip_quoted_bodies(command);
     // R6 of the gate false-positive fixes: a same-command `NAME=/literal;` statement lets
     // later `$NAME` uses resolve; see [`substitute_literal_assignments`].
+    let stripped = neutralize_safe_expansions(&stripped);
     let stripped = substitute_literal_assignments(&stripped);
     let words = match lex(&stripped) {
         Ok(w) => w,
@@ -515,6 +516,178 @@ const COMPOUND_KEYWORDS: &[&str] = &[
     "if", "then", "else", "elif", "fi", "while", "until", "for", "do", "done", "case", "esac",
     "select", "function",
 ];
+
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Backlog fbb24df9: rewrite the two shapes whose `$NAME` uses the gate used to deny only
+/// because the value was unknown, into text [`substitute_literal_assignments`] and the word
+/// check can judge. Anything not matching exactly is returned unchanged (the `$` word then
+/// stays unresolvable, i.e. denied): see [`expand_literal_for_loop`] and
+/// [`neutralize_subst_assignments`].
+fn neutralize_safe_expansions(command: &str) -> String {
+    let expanded = expand_literal_for_loop(command);
+    neutralize_subst_assignments(&expanded)
+}
+
+/// `for NAME in W1 W2..; do BODY; done` as the whole command, every `Wi` a plain literal
+/// word ([`is_plain_value_char`]), BODY free of compound keywords and of any `NAME=`:
+/// rewritten to `BODY[NAME=W1]; BODY[NAME=W2]; ...` so each iteration's words are judged
+/// with the real value. Otherwise unchanged.
+fn expand_literal_for_loop(command: &str) -> String {
+    let unchanged = || command.to_string();
+    let t = command.trim();
+    let Some(rest) = t.strip_prefix("for ") else {
+        return unchanged();
+    };
+    let Some(rest) = rest.strip_suffix("done") else {
+        return unchanged();
+    };
+    let Some(split) = rest.find([';', '\n']) else {
+        return unchanged();
+    };
+    let (head, tail) = rest.split_at(split);
+    let mut hw = head.split_whitespace();
+    let name = hw.next().unwrap_or("");
+    let mut nc = name.chars();
+    if !nc
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        || !nc.all(is_word_char)
+        || hw.next() != Some("in")
+    {
+        return unchanged();
+    }
+    let words: Vec<&str> = hw.collect();
+    if words.is_empty()
+        || words.len() > 32
+        || !words
+            .iter()
+            .all(|w| !w.is_empty() && w.chars().all(is_plain_value_char))
+    {
+        return unchanged();
+    }
+    let tail = tail.trim_start_matches([';', '\n', ' ', '\t']);
+    let Some(body) = tail.strip_prefix("do") else {
+        return unchanged();
+    };
+    if !body.starts_with([' ', '\t', '\n']) {
+        return unchanged();
+    }
+    let body = body.trim().trim_end_matches([';', ' ', '\t', '\n']);
+    if body.is_empty() || body.contains(['`', '\'', '"', '\\', '#']) {
+        return unchanged();
+    }
+    let kw_hit = body
+        .split(|c: char| c.is_whitespace() || ";&|()<>".contains(c))
+        .any(|tok| COMPOUND_KEYWORDS.contains(&tok));
+    let assigns_name = body.contains(&format!("{name}="));
+    if kw_hit || assigns_name {
+        return unchanged();
+    }
+    let mut out: Vec<String> = Vec::new();
+    for w in words {
+        out.push(replace_var_uses(body, name, w));
+    }
+    out.join("; ")
+}
+
+/// `body` with `$NAME` / `${NAME}` (identifier boundary respected) replaced by `value`.
+fn replace_var_uses(body: &str, name: &str, value: &str) -> String {
+    let chars: Vec<char> = body.chars().collect();
+    let n: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        if chars[i] == '$' {
+            if chars.get(i + 1) == Some(&'{')
+                && chars[i + 2..].starts_with(&n)
+                && chars.get(i + 2 + n.len()) == Some(&'}')
+            {
+                out.push_str(value);
+                i += 3 + n.len();
+                continue;
+            }
+            if chars[i + 1..].starts_with(&n)
+                && chars.get(i + 1 + n.len()).is_none_or(|&c| !is_word_char(c))
+            {
+                out.push_str(value);
+                i += 1 + n.len();
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The value a command-substitution assignment `NAME=$(INNER)` is rewritten to, when INNER
+/// is one of the few commands whose output cannot name a path in the state dir: `echo ARG`
+/// (one [`is_plain_value_char`] ARG: the value is exactly ARG), bare `date`, and
+/// `git rev-parse [--short|--abbrev-ref] HEAD` (a hash / branch name: an opaque plain
+/// token). `None` for everything else (`pwd`, `cat f`, `echo ~`, `echo $X`, pipelines...).
+fn safe_subst_value(inner: &str) -> Option<String> {
+    let toks: Vec<&str> = inner.split_whitespace().collect();
+    match toks.as_slice() {
+        ["echo", arg]
+            if !arg.is_empty() && !arg.starts_with('-') && arg.chars().all(is_plain_value_char) =>
+        {
+            Some((*arg).to_string())
+        }
+        ["date"] => Some("datevalue".to_string()),
+        ["git", "rev-parse", "HEAD"]
+        | ["git", "rev-parse", "--short", "HEAD"]
+        | ["git", "rev-parse", "--abbrev-ref", "HEAD"] => Some("gitvalue".to_string()),
+        _ => None,
+    }
+}
+
+/// Rewrite each `NAME=$(INNER)` whose INNER passes [`safe_subst_value`] (and holds no
+/// `(`, `)`, `$`, backtick, quote, backslash, operator or glob character) to `NAME=VALUE`,
+/// where the NAME starts the command or follows `;`, newline, `&&`, `||` or whitespace.
+fn neutralize_subst_assignments(command: &str) -> String {
+    let chars: Vec<char> = command.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let at_word_start = i == 0 || chars[i - 1].is_whitespace() || ";&|".contains(chars[i - 1]);
+        let len = chars[i..]
+            .iter()
+            .position(|&c| !is_word_char(c))
+            .unwrap_or(0);
+        if at_word_start
+            && (chars[i].is_ascii_alphabetic() || chars[i] == '_')
+            && len > 0
+            && chars.get(i + len) == Some(&'=')
+            && chars.get(i + len + 1) == Some(&'$')
+            && chars.get(i + len + 2) == Some(&'(')
+        {
+            let inner_start = i + len + 3;
+            if let Some(close) = chars[inner_start..].iter().position(|&c| c == ')') {
+                let inner: String = chars[inner_start..inner_start + close].iter().collect();
+                let clean = !inner.contains(|c: char| "($`'\"\\;&|<>*?[]{}~#".contains(c));
+                let value = if clean {
+                    safe_subst_value(&inner)
+                } else {
+                    None
+                };
+                if let Some(v) = value {
+                    let name: String = chars[i..i + len].iter().collect();
+                    out.push_str(&name);
+                    out.push('=');
+                    out.push_str(&v);
+                    i = inner_start + close + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
 
 /// Characters a substitutable assignment value may consist of. No whitespace,
 /// glob character, quote, backslash, `$`, backtick, `~`, `{` or operator, so

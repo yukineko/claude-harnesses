@@ -678,6 +678,8 @@ notes = "review e183. mission.rs feed_is_determined() treats producer as determi
 created_at = 1797990048
 updated_at = 1797990048
 weight = 0.0
+issue_number = 2208
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2208"
 rev = 0
 
 [task.repro]

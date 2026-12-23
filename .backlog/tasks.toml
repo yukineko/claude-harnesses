@@ -777,6 +777,8 @@ notes = "GreenRun/RedRun are deny_unknown_fields; gate rc 0 but backlog 0.3.239 
 created_at = 1797992774
 updated_at = 1797992774
 weight = 0.0
+issue_number = 2209
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2209"
 rev = 0
 
 [task.repro]

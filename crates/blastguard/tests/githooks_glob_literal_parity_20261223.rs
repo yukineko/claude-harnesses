@@ -240,7 +240,6 @@ fn expect_non_allow(tag: &str, template: &str) {
     );
 }
 
-
 /// Exactly `deny/deny` in both modes.
 fn expect_deny(tag: &str, template: &str) {
     let fx = fixture(tag);

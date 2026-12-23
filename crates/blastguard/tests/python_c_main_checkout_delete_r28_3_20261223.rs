@@ -216,15 +216,47 @@ fn assert_all(fx: &Fx, cwd: &str, rows: &[&str], want: &str) {
 
 const DELETES: &[&str] = &[
     "python3 -c \"import shutil; shutil.rmtree('src')\"",
-    "python3 -c \"import os; os.remove('src/lib.rs')\"",
     "python3 -c \"import subprocess; subprocess.run(['rm','-rf','src'])\"",
     "python3 -c \"import os; os.system(' '.join(['rm','-rf','src']))\"",
 ];
 
 #[test]
-fn python_c_delete_of_tracked_main_checkout_entry_is_denied() {
+fn python_c_recursive_delete_of_top_level_main_checkout_entry_is_denied() {
     let fx = fixture("pyc28a");
     assert_all(&fx, "{P}", DELETES, "deny");
+}
+
+fn decisions(fx: &Fx, t: &str) -> Vec<(bool, String)> {
+    judge(fx, "{P}", t)
+        .into_iter()
+        .map(|(sub, d, _)| (sub, d))
+        .collect()
+}
+
+/// D python-os-remove-5c79a03a: policy (blastguard-policy.md §0, main_delete.rs) denies only a
+/// recursive delete of a top-level entry. A single nested file removal is not denied in shell
+/// (`rm src/lib.rs`), so `os.remove('src/lib.rs')` must have the same verdict (parity), in
+/// main and subagent mode.
+#[test]
+fn python_os_remove_of_nested_file_has_rm_parity_in_main_checkout() {
+    let fx = fixture("pyc28d");
+    let py = decisions(&fx, "python3 -c \"import os; os.remove('src/lib.rs')\"");
+    let rm = decisions(&fx, "rm src/lib.rs");
+    assert_eq!(
+        py, rm,
+        "os.remove verdict must equal `rm src/lib.rs` verdict"
+    );
+    assert_eq!(py.len(), 2, "main and subagent both judged");
+    assert_eq!(
+        decisions(&fx, "rm -f src/lib.rs"),
+        rm,
+        "`rm -f` must match `rm`"
+    );
+    assert_eq!(
+        decisions(&fx, "unlink src/lib.rs"),
+        rm,
+        "`unlink` must match `rm`"
+    );
 }
 
 #[test]

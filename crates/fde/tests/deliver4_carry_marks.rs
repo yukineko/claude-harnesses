@@ -305,7 +305,7 @@ fn the_documents_without_the_markers_are_the_documents_of_the_base_commit() {
         let s = scenario(mode);
         let paths = paths_of(&s.ch);
         let ps: Vec<&str> = paths.iter().map(String::as_str).collect();
-        let report = strip_markers(&s.docs.report_md);
+        let report = without_baseline(&strip_markers(&s.docs.report_md));
         let report = report
             .lines()
             .filter(|l| !l.contains("`/Volumes/<ボリューム名>`"))
@@ -344,8 +344,8 @@ fn old_shape_a_target_that_never_re_ratified_gets_documents_without_any_marker()
     paths.push(fx.root.file_name().unwrap().to_string_lossy().into_owned());
     paths.sort_by_key(|s| std::cmp::Reverse(s.len()));
     let ps: Vec<&str> = paths.iter().map(String::as_str).collect();
-    let report = d
-        .report_md
+    let report = without_baseline(&d.report_md);
+    let report = report
         .lines()
         .filter(|l| !l.contains("`/Volumes/<ボリューム名>`"))
         .collect::<Vec<_>>()
@@ -360,4 +360,16 @@ fn old_shape_a_target_that_never_re_ratified_gets_documents_without_any_marker()
         OLD_SHAPE_REPORT_SHA,
         "test-report.md is byte-equal to the base commit's (section-4 volume line excepted)"
     );
+}
+
+/// The pinned shas are of the shape before the regression-baseline section
+/// (want fdb505bf) existed; cut that section (it carries the per-run HEAD).
+fn without_baseline(t: &str) -> String {
+    let (Some(a), Some(b)) = (
+        t.find("\n## 回帰ベースライン\n"),
+        t.find("\n## 4. 記録されていないこと"),
+    ) else {
+        return t.to_owned();
+    };
+    format!("{}{}", &t[..a], &t[b..])
 }

@@ -1584,6 +1584,7 @@ use ledger_read::{read_ledger, read_ledger_judging};
 pub use witness::{green_summary, red_witness};
 mod baseline;
 pub use baseline::record_baseline;
+pub(crate) use baseline::{delivery_baseline, DeliveryBaseline};
 mod progress;
 pub(crate) use progress::last_record_at;
 mod report;

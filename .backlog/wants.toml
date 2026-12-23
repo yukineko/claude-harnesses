@@ -32,8 +32,9 @@ title = "A6 残り: 未批准 target 内の読み取り専用コマンドを止�
 notes = "charter goal: DESIGN-client-delivery A6。backlog 4e1e0dec と同じ事象"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992672
+drop_reason = "完了: 3f61dd031 (未批准 target 内の読み取り許可リスト。git はセキュリティ理由で除外) と 71762935b/4b9841772 (テスト)。状態遷移を通さず直接実施したため drop で閉じる"
 
 [[want]]
 id = "bca3a464"

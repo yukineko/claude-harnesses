@@ -568,3 +568,132 @@ FAILED scripts/test_backlog_store_schema_20261223.py::StoreSchema::test_unknown_
 observed_at = 1797987015
 outcome = "reproduced"
 rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+
+[[task]]
+created_at = 1797932429
+id = "4659370e"
+notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "p2",
+]
+title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
+touched_files = []
+untestable = "Stop hook が transcript 上の複合コマンドの中の add の成否を区別できるかは、transcript fixture を組む設計を決めてからでないと観測を固定できない"
+updated_at = 1797932429
+weight = 0.0
+
+[[task]]
+created_at = 1797932434
+id = "e43b2721"
+notes = "C2 は main の transcript と案内文付き deny だけを追う。subagent の transcript は別ファイル。reviewgate など harness_core::gate::issue_hint を使わない gate の deny も対象外。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "p2",
+]
+title = "fde stop-gate(C2): subagent の deny と、起票手順文の付かない deny（reviewgate 等・panic 経路）を検出しない"
+touched_files = []
+untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"
+updated_at = 1797932434
+weight = 0.0
+
+[[task]]
+created_at = 1797932438
+id = "edf0a0ee"
+notes = "gate-block-to-issue B の実装判断。起票した課題を自動で次の処理に回すなら例外の裁定が要る。あわせて未検証の判断2点: recheck は untestable 行を cancel しない / edit --repro-test 受理で untestable 理由を消す。merge_driver と GitHub mirror が untestable を保持するかも未確認。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "backlog",
+    "p2",
+]
+title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
+touched_files = []
+untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
+updated_at = 1797932438
+weight = 0.0
+
+[[task]]
+created_at = 1797932443
+id = "83cd0f9a"
+notes = "orchestrator の C1 作業中に観測。原因未調査。実 HOME の配布版で再現するかも未確認。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+title = "blastguard: 隔離 HOME で gh workflow run ci.yml が allow（CLAUDE.md §7 は Ask）"
+touched_files = []
+untestable = "観測は隔離 HOME の一回だけで、再現条件（HOME・cwd・gh 設定）が特定できていない"
+updated_at = 1797932443
+weight = 0.0
+
+[[task]]
+created_at = 1797932447
+id = "5a7a24c9"
+notes = "2026-12-22、孤立 worktree（gitdir 消失）を cwd にしたまま ~/src/.harness-worktrees/<orphan> を rm -rf したら: rm: cannot determine the main checkout, so <path> cannot be placed — refusing。cwd を自 worktree に移すと通った。判定不能→deny は §3 どおりだが、対象が明らかに repo 外のときまで止めるのは誤検知候補。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
+touched_files = []
+untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
+updated_at = 1797932447
+weight = 0.0
+
+[[task]]
+created_at = 1797932483
+id = "df09d7e3"
+notes = "2026-12-22、cwd が main checkout のまま find /tmp -maxdepth 1 ( -name 'backlog-ce-*' ... ) -exec rm -rf {} + を実行したら: blastguard: this command deletes or moves away /home/hiroyuki_nakayama/src/harness/{}, which stands for any top-level entry of the main checkout。find の起点が /tmp で -maxdepth 1 なので main には届かない。rm -rf /tmp/backlog-ce-* では通った。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+title = "blastguard: find /tmp -maxdepth 1 -name ... -exec rm -rf {} + の {} を cwd(main) 基準に解釈して deny"
+touched_files = []
+untestable = "find の起点パスで {} の置き場を決める仕様が policy に無く、期待値（-maxdepth と起点からの到達範囲の扱い）を決める必要がある"
+updated_at = 1797932483
+weight = 0.0
+
+[[task]]
+created_at = 1797933310
+id = "f2ab5cfa"
+notes = "2026-12-22、ループ変数 $t の deny は変数なしで書き直し解消、fde --version の deny は別コマンドで目的を達成したが、Stop hook が両方を未起票として block。C2 は deny 後の成功した再試行を『対処済み』と数えない。さらに 'fde --version' は全語リテラルなのに『subcommand word cannot be statically resolved to a literal』で deny され、gate の誤検知候補。"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "p2",
+]
+title = "fde stop-gate(C2): 書き方を変えて解消済みの deny も未起票として Stop を block する／fde --version を非リテラルとして deny"
+touched_files = []
+untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
+updated_at = 1797933310
+weight = 0.0

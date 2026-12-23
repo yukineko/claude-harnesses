@@ -29,6 +29,7 @@
 //! |---|---|---|
 //! | `fde resolve [TARGET]` | JSON `{"root": "<abs path>", "state_key": "<key>"}` | 0 resolved / 2 undetermined |
 //! | `fde begin [TARGET] --spec FILE` | — | 0 registered / 1 refused (spec missing, not a file, or inside the target) / 2 undetermined (incl. a spec the later stages would refuse: not UTF-8 / not Spec IR TOML, bad or duplicate ids, a malformed assumption; nothing is registered and an existing registration is untouched) |
+//! | `fde spec pending [--root DIR]` | one JSON `{"spec","req","reason"}` line per unmet requirement of `DIR/docs/specs/fde/*/` (`no_green` / `no_trace`) | 0 listed (also when nothing is unmet) / 2 undetermined (nothing on stdout) |
 //! | `fde ratify [TARGET] [--spec FILE]` | — | 0 recorded (with the target HEAD commit and dirty flag) / 1 refused (not registered, or FILE is not the registered spec) / 2 undetermined (incl. a target HEAD or dirty flag that cannot be determined, e.g. a repository without commits; nothing is recorded) |
 //! | `fde ratify --delegated --verdict FILE [TARGET]` | — | delegated ratification (`delegate.rs`, `ratify::ratify_delegated`): 0 recorded (delegation record in `ratification.json`, verdict copy `ratify-verdict.json`) / 1 refused, nothing written (config not `delegated-reversible`, not a linked worktree, blocking assumption, bad or unresolved verdict, verdict inside the target, not registered; `--spec` / a missing `--verdict` / `--verdict` without `--delegated` too) / 2 undetermined |
 //! | `fde status [TARGET]` | — | **0 ratified / 1 unratified (incl. not registered, spec changed since ratification, and a TARGET that no longer exists but is — after canonicalizing its nearest existing ancestor, or spelled exactly — the root of a registered target: stderr says `gone` and names `fde forget`) / 2 undetermined (state unreadable or corrupt; a nonexistent TARGET that is not a registered root; or, once a ratification is recorded, the spec unreadable or missing)** |
@@ -122,6 +123,7 @@ mod sandbox_profiles;
 mod schema_hint;
 mod skew;
 mod smoke;
+mod spec_pending;
 mod stall;
 mod state;
 mod stop_deny;
@@ -169,6 +171,11 @@ enum Cmd {
         /// The draft spec file; must exist and live outside the target.
         #[arg(long)]
         spec: PathBuf,
+    },
+    /// The specs tracked in the repository (`docs/specs/fde/*/`).
+    Spec {
+        #[command(subcommand)]
+        sub: SpecSub,
     },
     /// Check that every quote in req.md / questions.md exists verbatim at the cited lines of the customer source documents (exit 0 consistent and prints `ok`, 1 inconsistent, 2 undetermined; reads no target or state).
     Ingest {
@@ -318,6 +325,16 @@ enum Cmd {
         /// Existing directory outside the target and the fde state directory. Required; `fde deliver` checks it itself so that its absence is exit 2 with the `fde deliver:` prefix.
         #[arg(long)]
         out: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum SpecSub {
+    /// Print one JSON line per requirement that traceability.csv does not show as met (exit 2 when undetermined).
+    Pending {
+        /// Repository directory (default: the git top-level of the cwd).
+        #[arg(long)]
+        root: Option<PathBuf>,
     },
 }
 
@@ -642,6 +659,36 @@ where
     f(&resolved, &state)
 }
 
+fn run_spec_pending(root: Option<PathBuf>) -> i32 {
+    let root = match root {
+        Some(r) => r,
+        None => {
+            let cwd = match std::env::current_dir() {
+                Ok(c) => c,
+                Err(e) => return undetermined(format!("cannot read the current directory: {e}")),
+            };
+            match target::resolve(None, &cwd) {
+                Determination::Known(r) => r.root,
+                Determination::Undetermined(why) => return undetermined(why),
+            }
+        }
+    };
+    let items = match spec_pending::pending(&root) {
+        Ok(items) => items,
+        Err(why) => return undetermined(why),
+    };
+    for item in items {
+        let code = match serde_json::to_string(&item) {
+            Ok(json) => emit(&json),
+            Err(e) => undetermined(format!("cannot serialize a pending requirement: {e}")),
+        };
+        if code != 0 {
+            return code;
+        }
+    }
+    0
+}
+
 fn run(cmd: Cmd) -> i32 {
     match cmd {
         Cmd::Resolve { target } => {
@@ -657,6 +704,9 @@ fn run(cmd: Cmd) -> i32 {
                 Determination::Undetermined(why) => undetermined(why),
             }
         }
+        Cmd::Spec {
+            sub: SpecSub::Pending { root },
+        } => run_spec_pending(root),
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
             // fde-t17 R1: a primary work tree shared with linked worktrees is

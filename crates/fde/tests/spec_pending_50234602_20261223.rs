@@ -121,7 +121,6 @@ fn assert_undetermined(o: &Output, spec: &str) {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn only_the_requirement_without_a_green_row_is_listed() {
     let t = TempDir::new().unwrap();
     put_spec(
@@ -141,7 +140,6 @@ fn only_the_requirement_without_a_green_row_is_listed() {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn every_requirement_green_lists_nothing() {
     let t = TempDir::new().unwrap();
     put_spec(
@@ -161,7 +159,6 @@ fn every_requirement_green_lists_nothing() {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn a_repo_without_docs_specs_fde_lists_nothing() {
     let t = TempDir::new().unwrap();
     fs::create_dir_all(t.path().join("docs/specs")).unwrap();
@@ -171,7 +168,6 @@ fn a_repo_without_docs_specs_fde_lists_nothing() {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn a_spec_without_traceability_lists_every_requirement_as_no_trace() {
     let t = TempDir::new().unwrap();
     put_spec(t.path(), "sp-new", &spec_toml(&["R1", "R2"]), None);
@@ -192,7 +188,6 @@ fn a_spec_without_traceability_lists_every_requirement_as_no_trace() {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn without_root_the_git_top_level_of_the_cwd_is_read() {
     let t = TempDir::new().unwrap();
     let home = TempDir::new().unwrap();
@@ -210,7 +205,6 @@ fn without_root_the_git_top_level_of_the_cwd_is_read() {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn an_unparsable_spec_toml_is_undetermined() {
     let t = TempDir::new().unwrap();
     put_spec(t.path(), "sp-broken", "[[requirement]\nid = ", None);
@@ -218,7 +212,6 @@ fn an_unparsable_spec_toml_is_undetermined() {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn an_unreadable_spec_toml_is_undetermined() {
     let t = TempDir::new().unwrap();
     // A directory where the file is expected: reading it fails for any user.
@@ -227,7 +220,6 @@ fn an_unreadable_spec_toml_is_undetermined() {
 }
 
 #[test]
-#[ignore = "RED(50234602): `fde spec pending` does not exist yet"]
 fn a_broken_traceability_csv_is_undetermined() {
     let broken = [
         // empty file: not even a header

@@ -455,6 +455,10 @@ gate(PreToolUse)の通す範囲が 2 つ増えた。1 つめは、版や使い�
 
 後始末の順序は、まず deliver で納品文書を出し、次に forget で登録を消し、最後に worktree を削除する。worktree を先に消すと登録 root が gone 扱いになり、forget に人間への Ask が要る。
 
+## 未消化の要件の一覧(`fde spec pending`)
+
+`fde spec pending [--root DIR]`(DIR を省くと cwd の git top-level)は、`DIR/docs/specs/fde/*/` の `spec.toml` の要件のうち、同じディレクトリの `traceability.csv` に「結果」が `合格` の行が無いものを、1 行 1 JSON `{"spec","req","reason":"no_green"}` で出す。回帰ガード(`kind` 列が `guard`)は `合格(失敗確認なし)` の行でも消化済み。`traceability.csv` が無い spec は全要件が `no_trace`。`docs/specs/fde` が無ければ何も出さず exit 0。`spec.toml` が読めない・parse できない・要件が 1 つも無い・id が無いか重複する場合と、csv が壊れている場合は、何も出さず exit 2 で、stderr に spec ディレクトリ名を含む理由を出す。記録された試験の再実行はしない。
+
 ## 版ずれの検出(`fde skew`、N11)
 
 実行中のセッションの gate は起動時の版のままなので、途中で rollout しても新機能は効かない。`fde gate` は評価のたびに自分の版を `<state_dir>/gate-seen.json`(`{"version","seen_at"}`)へ書く(書けなくても判定は変えない。stderr に出すだけ)。

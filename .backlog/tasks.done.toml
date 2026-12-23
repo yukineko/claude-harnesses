@@ -119079,3 +119079,63 @@ executed = false
 kind = "not-executed"
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
 rev = "2498aedcba4212a5b13cf92b54dfea859f98a9af"
+
+[[task]]
+id = "3d70b52b"
+title = "blastguard: python3 -c with a no-space assignment (x='rm -rf src'; os.system(x)) is Allow in the main checkout (review R26-2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "Observed on 0.2.1949 (2026-12-23), main-checkout cwd with tracked src: Allow for getattr(os,'system')(x) and 'from os import system as f; f(x)' when assigned no-space (x='rm -rf src'); spaced forms Deny. os.popen/subprocess.run/os.system no-space and the ANSI-C form are already Deny. Mission filter reads raw words so no-space assignment hides rm. Spec docs/specs/blastguard-policy.md:84-87. Test nospace_assign_then_run_is_denied_in_main_checkout RED; two controls pass."
+created_at = 1798009050
+updated_at = 1798014404
+weight = 0.0
+issue_number = 2219
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2219"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test python_c_nospace_assign_r26_2_20261223"
+rev = "2af3cff91cabdd9d3ceaf0fb8557007d36944a16"
+observed_at = 1798009050
+detail = """
+exit 101: ompiling blastguard v0.2.1950 (/Users/yuki/src/.harness-worktrees/red-r26-2/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running tests/python_c_nospace_assign_r26_2_20261223.rs (target/debug/deps/python_c_nospace_assign_r26_2_20261223-b6433163c5f63b1d)
+error: test failed, to rerun pass `-p blastguard --test python_c_nospace_assign_r26_2_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test python_c_nospace_assign_r26_2_20261223"
+exit = 0
+passed = 3
+rev = "1084b872c51c1041152b8bffa05b7e40b348036e"
+observed_at = 1798014400
+output_digest = "sha256:df96007770941baac09c5b54c86a1a36a7931385008bb61caf75c4efd3a4d719"
+excerpt = """
+
+running 3 tests
+test harmless_nospace_assign_stays_allowed_in_main_checkout ... ok
+test spaced_assign_then_run_stays_denied_in_main_checkout ... ok
+test nospace_assign_then_run_is_denied_in_main_checkout ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.16s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/python_c_nospace_assign_r26_2_20261223.rs (target/debug/deps/python_c_nospace_assign_r26_2_20261223-6e70376e4d49b382)
+"""
+
+[task.closure.red]
+rev = "2af3cff91cabdd9d3ceaf0fb8557007d36944a16"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

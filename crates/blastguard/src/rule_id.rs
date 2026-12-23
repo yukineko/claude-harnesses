@@ -24,6 +24,10 @@ pub const PROD_DESTRUCTIVE_REASON: &str = "production-destructive command denied
 /// `rule_id` keys on it.
 pub const EGRESS_ALLOWLIST_REASON: &str = "egress allowlist denied";
 
+/// Fixed prefix of every B5 deps-lockfile deny reason (`detect::deps_lockfile`);
+/// `rule_id` keys on it.
+pub const DEPS_LOCKFILE_REASON: &str = "dependency install denied";
+
 /// Fixed prefixes of the B2 secrets deny reasons (`detect::secrets`); `rule_id` keys on them.
 pub const SECRETS_READ_REASON: &str = "secret path access denied";
 pub const SECRETS_EXFIL_REASON: &str = "secret exfiltration denied";
@@ -59,6 +63,10 @@ pub fn rule_id(reason: &str) -> &'static str {
     // Wave 2 B3: an egress allowlist / `deny = ["egress"]` refused a network command.
     if reason.starts_with(EGRESS_ALLOWLIST_REASON) {
         return "egress";
+    }
+    // Wave 2 B5: `[deps] lockfile_only` refused an install outside the lockfile.
+    if reason.starts_with(DEPS_LOCKFILE_REASON) {
+        return "deps";
     }
     // Wave 2 B2: a profile layer enabled `secrets` (or the layers could not be composed).
     if reason.starts_with(SECRETS_READ_REASON) {

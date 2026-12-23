@@ -549,3 +549,24 @@ exit 101: ard v0.2.1955 (/Users/yuki/src/.harness-worktrees/session-efe84509/cra
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
      Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-b8f5d761ec99a18b)
 error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""
+
+[[task]]
+id = "9a0ad68b"
+title = "fde stop-gate P-wants blocks non-driver member sessions (distill-only) on another session's wants"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "stop-gate",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "member 78d9e3bc (not a registered driver; distill-only) is blocked every stop by P-wants listing master efe84509's 6 wants; only exits are drop/done (concealment). Gate should scope wants to the driver/claimer session. pending p-8b5c8f53."
+created_at = 1798044791
+updated_at = 1798044791
+weight = 0.0
+issue_number = 2225
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2225"
+rev = 0
+untestable = "repro needs two live sessions + session-master group; not yet modelled in a test harness"

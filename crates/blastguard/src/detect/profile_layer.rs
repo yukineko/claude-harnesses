@@ -9,6 +9,16 @@ use std::path::Path;
 use harness_core::profile::{LayerRead, Profile};
 use harness_core::verdict::Determination;
 
+/// The Bash profile-rule chain of `detect::profile_overlay`: B4 `prod_destructive`, B2
+/// `secrets`, B3 `egress_allow`, B5 `deps_lockfile` (first reason wins).
+pub(super) fn bash_deny(c: &str, cwd: &str) -> Option<String> {
+    let dir = Path::new(cwd);
+    super::prod_destructive_deny(c, cwd)
+        .or_else(|| super::secrets_deny_bash(c, cwd))
+        .or_else(|| super::egress_allow::deny(c, dir))
+        .or_else(|| super::deps_lockfile::deny(c, dir))
+}
+
 pub(super) fn load_profile(who: &str, cwd: &Path) -> Determination<Profile> {
     let home = harness_core::config::home();
     if home.as_os_str().is_empty() || home == Path::new(harness_core::config::UNDETERMINED_HOME) {

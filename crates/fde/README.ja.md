@@ -630,7 +630,10 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   `$e"al"`・`$(...)`)のときは何が走るか分からないので、そのコマンドを deny する。子シェル(`bash|sh|zsh|dash|ksh|ash|mksh|fish ... -c PAYLOAD`、
   `env`/`command`/`nice`/`exec`/`time`/`xargs`/`sudo` 越しを含む)と `eval ARGS` は payload を同じ gate 論理で再帰判定する
   (深さ 3 まで。超過・payload が単一リテラル語でない・子シェルを走らせるコマンドに `BASH_ENV`/`ENV` がある場合は deny)。
-  **検出しない(未対応)**: `-c` を伴わない子シェル(`bash script.sh`、stdin からの `bash`)が読むスクリプトの中身。
+  stdin から読む子シェル(R34-1: `-c` も script 引数も無い `bash`/`sh`/…。`env`/`sudo` 等の後ろも含む)は、上流が `echo`/`printf` のリテラル語(パイプ)または here-string のリテラルならその文字列を `-c` payload と同じ規則で判定し(`\n` を解釈した版も)、それ以外(`cat f | sh`、`< file`、非リテラルの here-string、クォート付き here-document、`\x` 等のバイト escape)は deny。引用なし here-document の本文は通常の語として判定される。`-n`(構文検査のみ)は対象外。
+  **検出しない(未対応)**: `-c` を伴わない子シェルが読む **ファイル引数のスクリプト**(`bash script.sh`)の中身。
+- **書き込み・削除オペランドのグロブ**(R35-3): 引用なしの `*` `?` `[` を含む語が state dir・その祖先・配下のどれかに一致しうるなら(cwd の取りうる各ディレクトリ〈`cd` 追跡〉で、state dir の絶対パスに対して成分ごとにパターン照合)deny する(`.fd?` `.fde*` `.*` `?fde` `../.fde/targets/k/*`)。cwd 不明の `cd` 後は state dir 末尾成分との一致で判定。先頭 `.` の規則: bash の `*` は `dotglob` 無しでは先頭の `.` に一致しないので `rm -rf *`・`rm *.o`・`rm -rf target/*` は許可のまま。先頭が `.`・`?`・`[` の成分は一致しうるとして保守的に扱い(実 bash の `?` は先頭 `.` に一致しないが `shopt` 一つで変わるため)、コマンドに `dotglob` があれば先頭 `*` も一致しうる。読み取り(`ls .fde*`)は従来どおり許可。`nocaseglob`・シンボリックリンク経由は対象外。
+- **`unknown cd` 後の値語の緩和**(R37-1): `git add`/`git commit` の引数と `cargo -p/--package` の値で緩和されるのは単独の `$NAME`/`${NAME}` と二重引用符内の展開だけ。引用なしの `$(...)`・バッククォート・`$A$B` は word splitting で語が増えるため緩和しない(パス語として判定=deny)。
 - **登録済み target を削除すると**、その target は「消えた(gone)」扱いになり、無関係な作業は止めなくなるが、
   (ただし per-repo: gone target は登録時に記録した repo〈git common dir〉と呼び出し側の repo〈Bash は cwd、Edit 系は
   パスの最寄りの既存祖先〉が**両方わかっていて異なる**場合に限り、判定対象から完全に外れる。別 repo から元のパスを

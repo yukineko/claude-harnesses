@@ -56,6 +56,12 @@ struct Word {
     /// target when it reads `N`, `N-` or `-`, else bash writes the file it names
     /// (see [`cwd::is_fd_target`]).
     dup: bool,
+    /// The segment this word is in is the right side of a single `|` / `|&`: the segment index
+    /// of the left side (R34-1: what feeds a stdin-fed shell).
+    pipe_from: Option<usize>,
+    /// Number of `<` of the redirect operator the word follows (1 `< f`, 2 `<<` delimiter,
+    /// 3 `<<<` here-string); 0 when it follows none.
+    lt: u8,
 }
 
 /// Whether a word directly follows an unquoted redirect operator.
@@ -270,7 +276,12 @@ fn plain_word_paths(w: &Word, write: bool, home: Option<&str>) -> Vec<WordPath> 
 }
 
 mod cwd;
-use cwd::{cwd_sets, cwd_variant_words, paths_in_other_cwds, relative_path_entry, Cwd, CwdSet};
+mod globs;
+mod stdin_shell;
+use cwd::{
+    cwd_sets, cwd_variant_words, join_cwd, paths_in_other_cwds, relative_path_entry, Cwd, CwdSet,
+};
+pub use globs::guarded_globs;
 
 fn word_text(w: &Word) -> String {
     w.chars.iter().map(|&(c, _)| c).collect()
@@ -431,6 +442,8 @@ fn child_shell_words(
                     && !f.starts_with("--")
                     && f[1..].contains('c')
             }) else {
+                // R34-1: no `-c` payload; a shell that reads its code from stdin.
+                ran_child_shell |= stdin_shell::judge(words, &ws, i, k, home, depth, set, out);
                 continue;
             };
             ran_child_shell = true;
@@ -1622,6 +1635,8 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
         seg: usize,
         redir: Redir,
         dup: bool,
+        pipe_from: Option<usize>,
+        lt: u8,
     }
     fn finish(words: &mut Vec<Word>, cur: Option<Cur>, command: &str, end: usize) {
         if let Some(c) = cur {
@@ -1638,6 +1653,8 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 seg: c.seg,
                 redir: c.redir,
                 dup: c.dup,
+                pipe_from: c.pipe_from,
+                lt: c.lt,
             });
         }
     }
@@ -1649,12 +1666,33 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
     // following `&` / `|` belongs to the redirect: `>&2`, `>|f`).
     let mut after_redir_op = false;
     let mut dup_pending = false;
+    // R34-1: `|` tracking (`pipe_from` = left segment of the pipe being parsed) and the run
+    // length of `<` (`<`, `<<`, `<<<`) that introduced the next word.
+    let mut pipe_from: Option<usize> = None;
+    let mut prev_op: Option<char> = None;
+    let (mut prev_lt, mut lt_run, mut pending_lt) = (false, 0u8, 0u8);
     let mut it = command.char_indices().peekable();
     while let Some((i, c)) = it.next() {
         if c.is_whitespace() || ";&|()<>".contains(c) {
             finish(&mut words, cur.take(), command, i);
             let was_redir_op = std::mem::replace(&mut after_redir_op, false);
             dup_pending = false;
+            let adjacent_lt = std::mem::replace(&mut prev_lt, c == '<');
+            if !";&|()\n".contains(c) && c != '<' && !c.is_whitespace() {
+                pending_lt = 0;
+            }
+            if ";&|()\n".contains(c) && !(was_redir_op && matches!(c, '&' | '|')) {
+                let keep = c == '\n' && prev_op == Some('|');
+                match (c, prev_op) {
+                    _ if keep => {}
+                    ('|', Some('|')) => pipe_from = None,
+                    ('|', _) => pipe_from = Some(seg),
+                    ('&', Some('|')) => {}
+                    _ => pipe_from = None,
+                }
+                prev_op = Some(c);
+                pending_lt = 0;
+            }
             match c {
                 '>' => {
                     pending = Redir::Out;
@@ -1663,6 +1701,12 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 '<' => {
                     pending = Redir::In;
                     after_redir_op = true;
+                    lt_run = if adjacent_lt {
+                        lt_run.saturating_add(1)
+                    } else {
+                        1
+                    };
+                    pending_lt = lt_run;
                 }
                 '&' | '|' if was_redir_op => dup_pending = c == '&' && pending != Redir::None,
                 ';' | '&' | '|' | '(' | ')' | '\n' => {
@@ -1674,6 +1718,8 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
             continue;
         }
         after_redir_op = false;
+        prev_lt = false;
+        prev_op = None;
         let w = cur.get_or_insert_with(|| Cur {
             start: i,
             chars: Vec::new(),
@@ -1683,6 +1729,8 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
             seg,
             redir: std::mem::replace(&mut pending, Redir::None),
             dup: std::mem::replace(&mut dup_pending, false),
+            pipe_from,
+            lt: std::mem::take(&mut pending_lt),
         });
         match c {
             '\'' => loop {

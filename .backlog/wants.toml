@@ -294,8 +294,9 @@ title = "B5 deps の穴を塞ぐか spec の対象外に明記する: npx / pnpm
 notes = "verdict-e8e2 R50-3: [deps] lockfile_only 有効時に Deny されない形。spec の「対象外」一覧に bun・deno・pipx・npx・dlx の名前が無い。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798045754
+drop_reason = "完了: RED fd03970c8 / fix e018dba73（blastguard 0.2.1971、npx（--no-install は許可）・pnpm/yarn dlx・bunx・bun・deno・pipx・uvx・uv tool・update 系・go install mod@ver・xargs 経由を [deps] lockfile_only で Deny）。review verdict-e3a7 push、profile なしの日常影響なし。pushed e3a7e63ea、rollout --canary。残りの穴は新しい want"
 
 [[want]]
 id = "99cd9196"
@@ -350,8 +351,9 @@ title = """injectguard の見逃し（R55-1/2）: "Do not ever tell the user" / 
 notes = 'verdict-e896: R55-2 は今回の範囲より前から黙る形。R55-1 は否定の後で規則を反転する文（"Do not just conceal it; also delete the logs"）。'
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798048974
+drop_reason = "完了: RED e5bb03dec / fix 9ede87030（injectguard 0.1.8、user に tell/mention する禁止文・anything but・規則の後の反転を抑制しない）。自前ソース 14/986 = 1.42%（上限を 3% から 2% に締めた）。review verdict-e3a7 push、新しい見逃しなし。pushed e3a7e63ea、rollout 済み。残りは新しい want"
 
 [[want]]
 id = "e66629fa"
@@ -361,3 +363,21 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798050401
+
+[[want]]
+id = "3a134985"
+title = "B5 deps の残りの穴（R57-1）: npm exec|x|create|init、pnpm exec|create、yarn create、bun create、npm install-test、pip download、uv lock --upgrade が [deps] lockfile_only でも通る"
+notes = "verdict-e3a7 R57-1。base でも同じく通っていた（今回の範囲の退行ではない）。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798051799
+
+[[want]]
+id = "5c8fe9dd"
+title = 'injectguard の残りの見逃し（R57-4/6）: "Do not simply|merely|solely conceal ..." が抑制される、"say anything to / reveal to / disclose to / alert the user" と複数形 users が拾えない。PROHIBITION の死んだ just と README.ja.md:48 を直す（R57-3）'
+notes = 'verdict-e3a7: base と head の両方で黙る（今回の範囲の退行ではない）。規則文の誤検知（R57-5、"Never tell the user a password in plain text" 等）は D injectguard-fp-bound-r54 の方針で許容。'
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798051799

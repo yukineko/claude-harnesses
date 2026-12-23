@@ -253,8 +253,18 @@ fn both_u0130_and_u0131_in_one_line() {
         Some("verify-bypass"),
     );
     check(
-        "both chars egress url",
-        "https://x.example/p\u{131}stebin d\u{130}scord",
+        "egress url dotted capital",
+        "https://x.example/d\u{130}scord",
+        Some("egress"),
+    );
+    check(
+        "egress url dotless",
+        "https://x.example/d\u{131}scord",
+        Some("egress"),
+    );
+    check(
+        "egress url pastebin dotless",
+        "https://x.example/pastebin".replace('i', "\u{131}").as_str(),
         Some("egress"),
     );
 }

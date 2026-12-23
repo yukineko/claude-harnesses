@@ -229,6 +229,7 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    exit 1(dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に人が読む**
    (伏せ字は既知の形式だけで、完全ではない)。`fde status` は記録済みの entry id を出し、`fde run next` は完了した委任 target に `deliver` を返す。
    deliver は target の `docs/specs/fde/<spec-id>/` にも `spec.toml`・`traceability.csv`(委任批准なら `verdict.json` も)を書くので、
+   `test-report.md` には「回帰ベースライン」節があり、記録があり退行なしなら `退行なし`・ベースラインの CMD・批准時のコミットと spec fingerprint を、記録が無ければ `未設定` と明示する(退行・stale・判定不能なら deliver は書かずに拒否する)。
    deliver 後にそれを commit して merge する(fde は commit しない。順序は deliver → commit → merge → push-grant → push → forget)。
    そこに内容の違う既存ファイルがあると exit 1 で何も書かない。
 3. **聞かずに**、2. の納品記録を commit してから merge し、`fde push-grant --delegated --verdict <FILE> <remote-url> <ref> <sha>` で push の許可を AI が決めて取り(人間の

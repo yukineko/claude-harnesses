@@ -723,7 +723,7 @@
     {
       "name": "overwatch",
       "description": "Lease and event store for condukt task orchestration that manages the claim registry, heartbeat lifecycle and runtime state so parallel sessions do not duplicate work.",
-      "version": "0.2.149",
+      "version": "0.2.151",
       "category": "observability",
       "keywords": [
         "pdo",
@@ -905,7 +905,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.405",
+      "version": "0.1.407",
       "category": "quality",
       "keywords": [
         "hooks",

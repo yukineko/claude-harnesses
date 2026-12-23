@@ -112,6 +112,8 @@ impl HookInput {
         // verdict-bearing hook (no-op elsewhere). No payload cwd -> "" -> the
         // process cwd.
         crate::usage_log::note_payload_cwd(parsed.as_ref().map_or("", |p| p.cwd.as_str()));
+        // B6: the tool name stamped on the audit-log line of this verdict.
+        crate::usage_log::note_payload_tool(parsed.as_ref().map_or("", |p| p.tool_name.as_str()));
         parsed
     }
 

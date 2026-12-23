@@ -829,5 +829,7 @@ notes = ""
 created_at = 1797996035
 updated_at = 1797996035
 weight = 0.0
+issue_number = 2211
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2211"
 rev = 0
 untestable = "spec decision for the user: whether a literal . target should be undetermined, and whether user-writable /opt/homebrew/bin may count as a system dir"

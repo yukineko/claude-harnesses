@@ -114,8 +114,9 @@ title = "fde deliver が批准 spec・verdict・trace(要件↔テスト↔RED/G
 notes = "2026-12-23 ユーザー指示「これらはすべてgitで追跡させてほしいspecもwants-listも」。現状: spec は ~/.local/share/fde-specs(未追跡)、evidence は ~/.fde で fde forget が消す、traceability.csv は --out の任意 dir。fde begin は spec が target 内だと exit 1 なので、repo へ入れるのは deliver 時。"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797993221
+drop_reason = "2026-12-23 ユーザー指示「repoごとにwantもspecも記録」「repoを横断しない」で書き直して積み直す"
 
 [[want]]
 id = "a8b24fea"
@@ -123,8 +124,9 @@ title = "既存の fde spec 44 件(~/.local/share/fde-specs)を所属 repo の g
 notes = "同上の指示。所属は specforge.toml の target_root か req.md の内容で判定。判定できないものは移さず一覧で報告"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797993221
+drop_reason = "2026-12-23 ユーザー指示「repoを横断しない」で範囲を変えて積み直す"
 
 [[want]]
 id = "50234602"
@@ -180,3 +182,30 @@ priority = "p1"
 project = ""
 status = "captured"
 captured_at = 1797995965
+
+[[want]]
+id = "216df6c4"
+title = "fde deliver が批准 spec・verdict・trace をその run の target repo の docs/specs/fde/<spec-id>/ に書く(他 repo へは書かない)"
+notes = "2026-12-23 ユーザー指示「これらはすべてgitで追跡させてほしい」「repoごとにwantもspecも記録」「repoを横断しない」。fde begin は spec が target 内だと exit 1 なので repo へ入れるのは deliver 時"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797996616
+
+[[want]]
+id = "9f977646"
+title = "harness 向けの既存 fde spec だけを ~/.local/share/fde-specs から harness の docs/specs/fde/ へ移す(他 repo 向けには触れない)"
+notes = "2026-12-23 ユーザー指示「repoを横断しない」。aegis・agud・tactio 向けは各 repo の作業で扱う"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797996618
+
+[[want]]
+id = "8b66c65c"
+title = "merge したら worktree を削除する(remove-merged-worktree が session worktree を対象外にしている)"
+notes = "2026-12-23 ユーザー指示「不要なworktreeがあれば削除、mergeしたら削除」。現状出力逐語「kept session-6cb31756: session worktrees are merged repeatedly」"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797996618

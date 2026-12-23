@@ -4,7 +4,9 @@
 //! The RED test is committed BEFORE `add` mints the id (the repro must fail at
 //! a clean HEAD), so without this nothing ever puts the id into the test. After
 //! the row is filed, the test file the repro names has its
-//! `#[ignore = "RED..."]` rewritten to `#[ignore = "RED(<id>): ..."]`.
+//! `#[ignore = "backlog RED..."]` (the gate-exempt form; legacy `"RED..."` is
+//! also accepted) rewritten to `#[ignore = "backlog RED(<id>): ..."]` (resp.
+//! `"RED(<id>): ..."`).
 //!
 //! What this does and does not do:
 //! - It edits the WORKING-TREE file only. It does not stage or commit: `add`
@@ -23,9 +25,10 @@
 //!   [`code_mask`]). If the repro carries libtest name filters, ONLY the
 //!   `#[ignore]` of the test they select (fn name contains a filter) is a
 //!   target: exactly one must be selected and it must be an id-less
-//!   `"RED...`; another id, a non-RED reason, none selected or several
-//!   selected is refused. Without filters, the file must hold exactly one
-//!   id-less `#[ignore = "RED...`.
+//!   `"backlog RED...` (or legacy `"RED...`); another id (`backlog RED(<other>)`
+//!   included), a non-RED reason, none selected or several selected is
+//!   refused. Without filters, the file must hold exactly one id-less
+//!   `#[ignore = "backlog RED...` (or legacy `"RED...`).
 //! - Every other failure to write back — a `cargo test` repro with no
 //!   `--test`, several `--test`s, no/several matching files, an unreadable or
 //!   unwritable file, no id-less `#[ignore = "RED` attribute, a refused
@@ -82,8 +85,8 @@ pub fn after_add(repro: Option<&str>, id: &str) {
         Err(e) => {
             eprintln!(
                 "error: backlog add: {id} IS filed, but the id was NOT written back into the RED \
-                 test: {e}. Do not re-add; change the test's #[ignore = \"RED...\"] to \
-                 #[ignore = \"RED({id}): ...\"] by hand."
+                 test: {e}. Do not re-add; change the test's #[ignore = \"backlog RED...\"] to \
+                 #[ignore = \"backlog RED({id}): ...\"] by hand."
             );
             std::process::exit(1);
         }
@@ -94,7 +97,7 @@ fn write_back(repro: &str, id: &str) -> Result<Done, String> {
     let cmd = evidence::parse_test_cmd(repro)?;
     if !matches!(cmd.runner, evidence::Runner::CargoTest) {
         return Ok(Done::NotApplicable(format!(
-            "the {} repro has no #[ignore = \"RED...\"] convention",
+            "the {} repro has no #[ignore = \"backlog RED...\"] convention",
             cmd.runner.label()
         )));
     }
@@ -613,7 +616,10 @@ fn ignore_attrs(body: &str) -> Vec<IgnoreAttr> {
             continue; // `#[ignore_something]`, a different attribute
         }
         let reason = match rest.trim_start().strip_prefix('=').map(str::trim_start) {
-            Some(v) => match v.strip_prefix("\"RED") {
+            Some(v) => match v
+                .strip_prefix("\"backlog RED")
+                .or_else(|| v.strip_prefix("\"RED"))
+            {
                 Some(after) => match after.chars().next() {
                     Some('(') => match after[1..].find(')') {
                         Some(e) => Reason::Tagged(after[1..1 + e].to_string()),
@@ -715,7 +721,7 @@ fn choose(body: &str, filters: &[String], id: &str) -> Result<Pick, String> {
                 )),
                 Reason::NotRed => Err(format!(
                     "the #[ignore] of the test the repro's filters {filters:?} select is not a \
-                     #[ignore = \"RED...\"]"
+                     #[ignore = \"backlog RED...\"] (or legacy \"RED...\")"
                 )),
             },
             [] => Err(format!(
@@ -741,9 +747,26 @@ fn choose(body: &str, filters: &[String], id: &str) -> Result<Pick, String> {
     match untagged.as_slice() {
         [one] => Ok(Pick::Insert(*one)),
         [] if already => Ok(Pick::AlreadyTagged),
-        [] => Err("no id-less #[ignore = \"RED...\"] attribute in the file".to_string()),
+        [] if attrs.iter().any(|a| matches!(a.reason, Reason::Tagged(_))) => {
+            let others: Vec<&str> = attrs
+                .iter()
+                .filter_map(|a| match &a.reason {
+                    Reason::Tagged(t) => Some(t.as_str()),
+                    _ => None,
+                })
+                .collect();
+            Err(format!(
+                "no id-less #[ignore = \"backlog RED...\"] (or legacy \"RED...\") attribute in the \
+                 file; it already carries another id RED({})",
+                others.join("), RED(")
+            ))
+        }
+        [] => Err(
+            "no id-less #[ignore = \"backlog RED...\"] (or legacy \"RED...\") attribute in the file"
+                .to_string(),
+        ),
         many => Err(format!(
-            "{} id-less #[ignore = \"RED...\"] attributes and the repro names no test filter to \
+            "{} id-less #[ignore = \"backlog RED...\"] (or legacy \"RED...\") attributes and the repro names no test filter to \
              select one",
             many.len()
         )),

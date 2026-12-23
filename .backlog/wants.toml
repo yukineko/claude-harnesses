@@ -428,3 +428,21 @@ project = "/Users/yuki/src/harness"
 status = "dropped"
 captured_at = 1798060498
 drop_reason = "完了: RED b7778046d / fix 8c6f14795（blastguard 0.2.1977、pip() で動詞の前の未知フラグは次の 1 語を飛ばす、ただし install/download は動詞として読む。uv pip -p 3.12 install 等を Deny。policy 文書の版を 0.2.1975 に訂正）。profile なし 88 コマンドで差 0（verdict-6148）。pushed 6148396df、rollout --canary。R64-1（pip -q 3 4 install x）は pip として無効な呼び出しなので want にしない"
+
+[[want]]
+id = "e9754ca8"
+title = "fde stop-gate P-wants の帰属: master の wants で member セッション（蒸留専用など）の Stop を止めない"
+notes = "ユーザー裁定 2026-12-24「帰属バグとして起票 (推奨)」。pending p-f47d0c01 / p-0c2aa218 / p-4c665d15 / p-8b5c8f53（member f85b1831・harness-3b・af609ad5・78d9e3bc が master efe84509 の wants で block され続けた）。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798067575
+
+[[want]]
+id = "4078f893"
+title = "askroute: 残作業の参照として want id も受け付ける（いまは pending の backlog task id だけ）"
+notes = "ユーザー裁定 2026-12-24「起票する (推奨)」。pending p-9c58a904。最終回答で want id を挙げると askroute に止められ、want を task に移し替える手間が出ていた。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798067575

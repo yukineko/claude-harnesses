@@ -155,7 +155,12 @@ macro_rules! per_case {
     };
 }
 
-per_case!(ask_gate_broken_json, "ask-gate", "broken-json", b"{not json");
+per_case!(
+    ask_gate_broken_json,
+    "ask-gate",
+    "broken-json",
+    b"{not json"
+);
 per_case!(ask_gate_empty_stdin, "ask-gate", "empty-stdin", b"");
 per_case!(ask_gate_null, "ask-gate", "null", b"null");
 per_case!(ask_gate_array, "ask-gate", "array", b"[]");
@@ -165,7 +170,12 @@ per_case!(
     "wrong-type",
     br#"{"tool_name": 5}"#
 );
-per_case!(memory_gate_broken_json, "memory-gate", "broken-json", b"{not json");
+per_case!(
+    memory_gate_broken_json,
+    "memory-gate",
+    "broken-json",
+    b"{not json"
+);
 per_case!(memory_gate_empty_stdin, "memory-gate", "empty-stdin", b"");
 per_case!(memory_gate_null, "memory-gate", "null", b"null");
 per_case!(memory_gate_array, "memory-gate", "array", b"[]");

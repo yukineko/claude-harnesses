@@ -3,9 +3,10 @@
 //! `transcript_path`) — the same "trust only real transcript structure, not
 //! prose" discipline as `delegation_audit` (see that module's doc comment):
 //! it never scans raw transcript text for a substring, only real `text`
-//! content blocks on `role: "user"` turns and the `tool_result` that
-//! answered a genuine `AskUserQuestion` `tool_use` (matched by
-//! `tool_use_id`, not by position).
+//! content blocks on `role: "user"` turns, the `prompt` of a human-origin
+//! `queued_command` attachment (a message sent mid-turn), and the answer to
+//! a genuine `AskUserQuestion` `tool_use` (matched by `tool_use_id`, not by
+//! position).
 //!
 //! Free user text is an ALLOWLIST: a line contributes only if ALL hold:
 //! top-level `type` is `"user"`; `isMeta` and `isCompactSummary` are not
@@ -35,8 +36,10 @@
 //!    labeled "終了する"/"Stop").
 //!    The answer is read from the line's structured `toolUseResult.answers`
 //!    (what the user chose), not from the `tool_result` body, which wraps it
-//!    in the question text; the body is the fallback only when that field
-//!    is absent.
+//!    in the question text. The body is the fallback when that field is
+//!    absent, not an object, or holds no string value; on that fallback the
+//!    assistant-written question text is matched too (the pre-5cbe5a79
+//!    behaviour, a known fail-open, kept until a fix lands).
 //! 2. The user's most recent freely-typed chat message (a `text` content
 //!    block on a `role: "user"` turn — never a `tool_result` block — or the
 //!    `prompt` of a `type: "attachment"` line with `attachment.type ==
@@ -186,7 +189,8 @@ fn queued_human_prompt(obj: &Value) -> Option<String> {
 /// `"<question>"="<answer>". You can now …`: that hides a chosen 「止めて」
 /// from the request-ending test and lets the question's own words (written
 /// by the assistant) read as the user's stop. `None` when the structured
-/// field is absent; the caller then falls back to the body text.
+/// field is absent, is not an object, or has no string value; the caller
+/// then falls back to the body text.
 fn ask_answers(obj: &Value) -> Option<String> {
     let answers = obj.pointer("/toolUseResult/answers")?.as_object()?;
     let chosen: Vec<&str> = answers.values().filter_map(Value::as_str).collect();
@@ -235,8 +239,11 @@ fn is_typed_line(obj: &Value) -> bool {
         }
 }
 
-/// Whether this transcript line is a human prompt: the same allowlist
-/// [`user_requested_stop`] reads user text through.
+/// Whether this transcript line is a human prompt: the allowlist
+/// [`user_requested_stop`] reads `type: "user"` text through. It does NOT
+/// accept a mid-turn `queued_command` attachment, which
+/// [`user_requested_stop`] does read: a caller that splits turns on this
+/// predicate does not start a new turn at a mid-turn message.
 pub(crate) fn is_human_prompt(obj: &Value) -> bool {
     let flag = |k: &str| obj.get(k).and_then(Value::as_bool) == Some(true);
     if flag("isMeta") || flag("isCompactSummary") || !is_typed_line(obj) {

@@ -1,8 +1,15 @@
 [[task]]
-created_at = 1797676908
 id = "4c9b5b32"
-issue_number = 2197
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
+title = "blastguard: a7920556 follow-up - glob_and_config pins blocked by test-weakening (macro), .githooks glob FP, pipe-to-compound FP, host-dependent fixtures"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
 notes = '''
 Follow-up of a7920556 triage (2026-12-19, session efe84509). Done in a7920556: 257cb3b0c re-anchored =$x foo (Deny) and git add -A | tee log (Allow), D record filed.
 Left:
@@ -199,108 +206,104 @@ Update 2026-12-22 (4): user ruling on the 99 conflict, verbatim 「じゃあな�
 Update 2026-12-22 (5, session efe84509): items 102 (2bd03d10f: attached/clustered/abbreviated/wrapped env -S spellings), 104 (a86f35931: interpreter -c program that cannot be parsed -> Deny 「実行内容が決まらない」) and 107 (c8b4159c7: undetermined command word behind env/command/nice/exec refused like bare "$X"; command -v/-V stay Allow) are implemented. A second AskUserQuestion in this session first answered 「104だけ残し他は戻す (推奨)」; on being shown the conflict with the ruling above it was re-answered 「全部残す」, which is final: nothing is reverted (the prepared revert stays only on local branch revert-envs-discarded, unpushed).
 Open, deferred: review a86f F1 (p2, fail-closed) `select` and `case` nested in `$(..)` inside `bash -c` are Deny although bash accepts them (parser gap); review c8b4-1 (p3 over-refusal) glued option values `env --unset=$V ls`, `nice -n$N ls`, `env $VAR=1 ls` are Deny; review c8b4-2 (p2, pre-existing) `builtin/setsid/nohup/timeout/stdbuf/ionice/chrt/taskset/caffeinate/watch/unbuffer/flock "$X"` stay Allow while bare "$X" is Deny; item 103 (p3) `env -S 'echo $HOME'` and 5+ nested env -S are Deny.
 Left: env_exec_vars_followup red, p3 over-refusals (36, 45, 52, 63, 64, 65, 81, 83, 86, 88, 91, 92, 94, 96), 101, 102, 103, 104, 105, 106, residues of 89.'''
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-rev = 67
-status = "pending"
-tags = [
-    "blastguard",
-    "false-positive",
-    "p2",
-]
-title = "blastguard: a7920556 follow-up - glob_and_config pins blocked by test-weakening (macro), .githooks glob FP, pipe-to-compound FP, host-dependent fixtures"
-touched_files = []
+created_at = 1797676908
 updated_at = 1797900908
 weight = 0.0
+issue_number = 2197
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2197"
+rev = 67
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p blastguard --test glob_and_config_write_failopen_20261120"
+rev = "257cb3b0c81259a84886fc116e1d94f8a7834e54"
+observed_at = 1797676908
 detail = """
 exit 101: lastguard v0.2.1730 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
      Running tests/glob_and_config_write_failopen_20261120.rs (target/debug/deps/glob_and_config_write_failopen_20261120-ed2fab895c163f29)
 error: test failed, to rerun pass `-p blastguard --test glob_and_config_write_failopen_20261120`"""
-observed_at = 1797676908
-outcome = "reproduced"
-rev = "257cb3b0c81259a84886fc116e1d94f8a7834e54"
 
 [[task]]
-created_at = 1797918640
 id = "8816fb1c"
-notes = "rollout_phase は item を in_progress にしないため takeover の R3(b) を素通りし、新 master の next が同じ item を返す（B の drain は rollout.lock で止まる。開いているのは next の手動経路）。B が取った後は A の complete() が pending でない item を飛ばし結果が失われる見込み（未テスト）。直し方候補: takeover が rollout.lock 保持中を拒否する、または rollout 中の item を in_progress にする。716e41d9e の push 前検証の指摘。"
+title = "session-master: rollout 実行中の item が pending のまま takeover 後の新 master に渡り二重実行され得る"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "session-master",
     "p2",
 ]
-title = "session-master: rollout 実行中の item が pending のまま takeover 後の新 master に渡り二重実行され得る"
 touched_files = []
+status = "pending"
+notes = "rollout_phase は item を in_progress にしないため takeover の R3(b) を素通りし、新 master の next が同じ item を返す（B の drain は rollout.lock で止まる。開いているのは next の手動経路）。B が取った後は A の complete() が pending でない item を飛ばし結果が失われる見込み（未テスト）。直し方候補: takeover が rollout.lock 保持中を拒否する、または rollout 中の item を in_progress にする。716e41d9e の push 前検証の指摘。"
+created_at = 1797918640
 updated_at = 1797918640
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p session-master --test takeover_followup_rolloutlock_20261222 -- --ignored"
+rev = "9937fd839a140d75dd486d7454b328371121a064"
+observed_at = 1797918640
 detail = """
 exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.01s
      Running tests/takeover_followup_rolloutlock_20261222.rs (target/debug/deps/takeover_followup_rolloutlock_20261222-dbb961daaf7df820)
 error: test failed, to rerun pass `-p session-master --test takeover_followup_rolloutlock_20261222`"""
-observed_at = 1797918640
-outcome = "reproduced"
-rev = "9937fd839a140d75dd486d7454b328371121a064"
 
 [[task]]
-created_at = 1797918659
 id = "561d569f"
-notes = "takeover で残った takeover_notices[A] は、B が leave して A が選出で master に戻った後でも A の次の prompt で「master → member に降格した」と出る（同時に「このセッションは master」も出る）。takeover し返す経路は session.rs で消しているので問題ない。直し方: hook prompt で is_master なら通知を出さずに捨てる、または elect で昇格した時に消す。表示のみ。716e41d9e の push 前検証の指摘。"
+title = "session-master: master に戻った旧 master の prompt に古い takeover 降格通知が出る"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "session-master",
     "p2",
 ]
-title = "session-master: master に戻った旧 master の prompt に古い takeover 降格通知が出る"
 touched_files = []
+status = "pending"
+notes = "takeover で残った takeover_notices[A] は、B が leave して A が選出で master に戻った後でも A の次の prompt で「master → member に降格した」と出る（同時に「このセッションは master」も出る）。takeover し返す経路は session.rs で消しているので問題ない。直し方: hook prompt で is_master なら通知を出さずに捨てる、または elect で昇格した時に消す。表示のみ。716e41d9e の push 前検証の指摘。"
+created_at = 1797918659
 updated_at = 1797918659
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p session-master --test takeover_followup_notice_20261222 -- --ignored"
+rev = "9937fd839a140d75dd486d7454b328371121a064"
+observed_at = 1797918659
 detail = """
 exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 11.22s
      Running tests/takeover_followup_notice_20261222.rs (target/debug/deps/takeover_followup_notice_20261222-7695c52dc2cb7d8c)
 error: test failed, to rerun pass `-p session-master --test takeover_followup_notice_20261222`"""
-observed_at = 1797918659
-outcome = "reproduced"
-rev = "9937fd839a140d75dd486d7454b328371121a064"
 
 [[task]]
-created_at = 1797924891
 id = "c5cde9b8"
-notes = "2026-12-22 の blastguard 0.2.1896 push 前検証で、origin/main (07d483497) の worktree でも同じテスト名で失敗すると確認。今回の変更とは無関係。system_harm_bypass_round2b_20261107 2件 / verify_987e3708_piped_relative_rm_controls 2件 / worktree_protected_paths_adversarial 1件も実装 agent の観測で失敗（クリーン HEAD 比較は未実施）。期待が古い（false-positive 側）のか実装の穴（fail-open 側）かは未仕分けで、制限側の fail-open で起票。"
+title = "blastguard: rm_by_target 2件と round4_bypass_closure 3件が origin/main で失敗（rm -rf $TMPDIR/scratch/* が期待に反し allow 等）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "fail-open",
     "test",
     "p2",
 ]
-title = "blastguard: rm_by_target 2件と round4_bypass_closure 3件が origin/main で失敗（rm -rf $TMPDIR/scratch/* が期待に反し allow 等）"
 touched_files = []
+status = "pending"
+notes = "2026-12-22 の blastguard 0.2.1896 push 前検証で、origin/main (07d483497) の worktree でも同じテスト名で失敗すると確認。今回の変更とは無関係。system_harm_bypass_round2b_20261107 2件 / verify_987e3708_piped_relative_rm_controls 2件 / worktree_protected_paths_adversarial 1件も実装 agent の観測で失敗（クリーン HEAD 比較は未実施）。期待が古い（false-positive 側）のか実装の穴（fail-open 側）かは未仕分けで、制限側の fail-open で起票。"
+created_at = 1797924891
 updated_at = 1797924891
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p blastguard --test rm_by_target"
+rev = "a2ed39556b0d3e4094b08f5e21103969f705be49"
+observed_at = 1797924891
 detail = """
 exit 101: an_fully_committed_subdirectory
     not_allow_glob_operand_in_temp_root
@@ -310,117 +313,117 @@ test result: FAILED. 20 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out;
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
      Running tests/rm_by_target.rs (target/debug/deps/rm_by_target-64a3dd3cfbb203ca)
 error: test failed, to rerun pass `-p blastguard --test rm_by_target`"""
-observed_at = 1797924891
-outcome = "reproduced"
-rev = "a2ed39556b0d3e4094b08f5e21103969f705be49"
 
 [[task]]
-created_at = 1797925137
 id = "5f613825"
-notes = "docs/specs/blastguard-rm-claude-winhome.md の限界節は対象外と明記しているので、直すなら spec 更新も要る。テスト find_delete_of_windows_profile_is_denied / mv_of_claude_dir_is_denied。"
+title = "blastguard: find <winhome> -delete と mv ~/.claude <x> が allow（rm では deny の破壊が別動詞で通る）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "fail-open",
     "p2",
 ]
-title = "blastguard: find <winhome> -delete と mv ~/.claude <x> が allow（rm では deny の破壊が別動詞で通る）"
 touched_files = []
+status = "pending"
+notes = "docs/specs/blastguard-rm-claude-winhome.md の限界節は対象外と明記しているので、直すなら spec 更新も要る。テスト find_delete_of_windows_profile_is_denied / mv_of_claude_dir_is_denied。"
+created_at = 1797925137
 updated_at = 1797925137
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p blastguard --test rm_followups_red_20261222 find_delete_of_windows_profile_is_denied -- --ignored"
+rev = "e63bc64eebb99d212546c70de63554d9714083c6"
+observed_at = 1797925137
 detail = """
 exit 101: pe なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 17.14s
      Running tests/rm_followups_red_20261222.rs (target/debug/deps/rm_followups_red_20261222-033e1a73dd6b4713)
 error: test failed, to rerun pass `-p blastguard --test rm_followups_red_20261222`"""
-observed_at = 1797925137
-outcome = "reproduced"
-rev = "e63bc64eebb99d212546c70de63554d9714083c6"
 
 [[task]]
-created_at = 1797925160
 id = "486c040a"
-notes = "実例: settings.json を読むだけの python3 -c で止められた。理由: rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)。policy は『文字列やコメントの中の呼び出しは呼び出しではない』と『interpreter だけがあるときは生の字面を見る』で記述が割れており、どちらが正か要判断。"
+title = "blastguard: main checkout で python3 -c の文字列リテラル内の 'rm -rf <追跡名>' を削除と誤判定して deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "false-positive",
     "p2",
 ]
-title = "blastguard: main checkout で python3 -c の文字列リテラル内の 'rm -rf <追跡名>' を削除と誤判定して deny"
 touched_files = []
+status = "pending"
+notes = "実例: settings.json を読むだけの python3 -c で止められた。理由: rm: a recursive rm of the main checkout's own files (cwd is the main checkout) destroys main's working tree (CLAUDE.md section 8)。policy は『文字列やコメントの中の呼び出しは呼び出しではない』と『interpreter だけがあるときは生の字面を見る』で記述が割れており、どちらが正か要判断。"
+created_at = 1797925160
 updated_at = 1797925160
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p blastguard --test rm_followups_red_20261222 python_string_literal_mentioning_rm_is_allowed_in_main_checkout -- --ignored"
+rev = "e63bc64eebb99d212546c70de63554d9714083c6"
+observed_at = 1797925160
 detail = """
 exit 101: ope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
      Running tests/rm_followups_red_20261222.rs (target/debug/deps/rm_followups_red_20261222-033e1a73dd6b4713)
 error: test failed, to rerun pass `-p blastguard --test rm_followups_red_20261222`"""
-observed_at = 1797925160
-outcome = "reproduced"
-rev = "e63bc64eebb99d212546c70de63554d9714083c6"
 
 [[task]]
-created_at = 1797925170
 id = "bb0d60de"
-notes = "crates/fde/README.ja.md 290 行と hint_gate.rs は意図的な fail-open と記述（ask は人間への経路、memory-gate は他判定に使われない）。ただし hint_gate.rs が言う『判定不能の原因を stderr に出す』も壊れた JSON では出ない（ask_gate.rs の .ok()? が握りつぶす）。設計を維持するなら少なくとも stderr 出力の欠落は直す。"
+title = "fde: ask-gate / memory-gate が壊れた JSON payload を無出力で allow（CLAUDE.md §3 と食い違い）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "fail-open",
     "p2",
 ]
-title = "fde: ask-gate / memory-gate が壊れた JSON payload を無出力で allow（CLAUDE.md §3 と食い違い）"
 touched_files = []
+status = "pending"
+notes = "crates/fde/README.ja.md 290 行と hint_gate.rs は意図的な fail-open と記述（ask は人間への経路、memory-gate は他判定に使われない）。ただし hint_gate.rs が言う『判定不能の原因を stderr に出す』も壊れた JSON では出ない（ask_gate.rs の .ok()? が握りつぶす）。設計を維持するなら少なくとも stderr 出力の欠落は直す。"
+created_at = 1797925170
 updated_at = 1797925170
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p fde --test gate_failopen_red_20261222 -- --ignored"
+rev = "e63bc64eebb99d212546c70de63554d9714083c6"
+observed_at = 1797925170
 detail = """
 exit 101: scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 7.25s
      Running tests/gate_failopen_red_20261222.rs (target/debug/deps/gate_failopen_red_20261222-160f90076386a6ab)
 error: test failed, to rerun pass `-p fde --test gate_failopen_red_20261222`"""
-observed_at = 1797925170
-outcome = "reproduced"
-rev = "e63bc64eebb99d212546c70de63554d9714083c6"
 
 [[task]]
-created_at = 1797925209
 id = "b3e2bc7e"
-notes = "ゲートは reason が backlog で始まる ignore だけ、しかも base に無い新規テストファイルでだけ通す。README.ja.md 95 行の手順どおりだと commit できない（2026-12-22 に実際に block された）。README かゲートのどちらかを揃える。backlog add の id 書き戻しも RED 形式前提なので併せて直す。"
+title = 'backlog README の #[ignore = "RED: ..."] 手順が check-test-weakening に ignore-added で block される'
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "backlog",
     "docs",
     "p2",
 ]
-title = 'backlog README の #[ignore = "RED: ..."] 手順が check-test-weakening に ignore-added で block される'
 touched_files = []
+status = "pending"
+notes = "ゲートは reason が backlog で始まる ignore だけ、しかも base に無い新規テストファイルでだけ通す。README.ja.md 95 行の手順どおりだと commit できない（2026-12-22 に実際に block された）。README かゲートのどちらかを揃える。backlog add の id 書き戻しも RED 形式前提なので併せて直す。"
+created_at = 1797925209
 updated_at = 1797925209
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "sh crates/backlog/tests/repro_readme_ignore_form_20261222.sh"
+rev = "d635bedd9e45d6e9d0185d2d779f45196f92ec5f"
+observed_at = 1797925209
 detail = """
 exit 1: pro.rs", "kind": "ignore-added", "detail": "#[ignore] attributes 0 -> 1", "acknowledged": false}]}
 
@@ -428,174 +431,189 @@ scripts/test_backlog_readme_ignore_form_20261222.py:92: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/test_backlog_readme_ignore_form_20261222.py::ReadmeIgnoreForm::test_documented_readme_form_is_not_blocked
 1 failed, 1 passed in 0.26s"""
-observed_at = 1797925209
-outcome = "reproduced"
-rev = "d635bedd9e45d6e9d0185d2d779f45196f92ec5f"
 
 [[task]]
-created_at = 1797932429
 id = "4659370e"
-notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
+title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
 touched_files = []
-untestable = "Stop hook が transcript 上の複合コマンドの中の add の成否を区別できるかは、transcript fixture を組む設計を決めてからでないと観測を固定できない"
+status = "pending"
+notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
+created_at = 1797932429
 updated_at = 1797932429
 weight = 0.0
+rev = 0
+untestable = "Stop hook が transcript 上の複合コマンドの中の add の成否を区別できるかは、transcript fixture を組む設計を決めてからでないと観測を固定できない"
 
 [[task]]
-created_at = 1797932434
 id = "e43b2721"
-notes = "C2 は main の transcript と案内文付き deny だけを追う。subagent の transcript は別ファイル。reviewgate など harness_core::gate::issue_hint を使わない gate の deny も対象外。"
+title = "fde stop-gate(C2): subagent の deny と、起票手順文の付かない deny（reviewgate 等・panic 経路）を検出しない"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate(C2): subagent の deny と、起票手順文の付かない deny（reviewgate 等・panic 経路）を検出しない"
 touched_files = []
-untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"
+status = "pending"
+notes = "C2 は main の transcript と案内文付き deny だけを追う。subagent の transcript は別ファイル。reviewgate など harness_core::gate::issue_hint を使わない gate の deny も対象外。"
+created_at = 1797932434
 updated_at = 1797932434
 weight = 0.0
+rev = 0
+untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"
 
 [[task]]
-created_at = 1797932438
 id = "edf0a0ee"
-notes = "gate-block-to-issue B の実装判断。起票した課題を自動で次の処理に回すなら例外の裁定が要る。あわせて未検証の判断2点: recheck は untestable 行を cancel しない / edit --repro-test 受理で untestable 理由を消す。merge_driver と GitHub mirror が untestable を保持するかも未確認。"
+title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "backlog",
     "p2",
 ]
-title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
 touched_files = []
-untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
+status = "pending"
+notes = "gate-block-to-issue B の実装判断。起票した課題を自動で次の処理に回すなら例外の裁定が要る。あわせて未検証の判断2点: recheck は untestable 行を cancel しない / edit --repro-test 受理で untestable 理由を消す。merge_driver と GitHub mirror が untestable を保持するかも未確認。"
+created_at = 1797932438
 updated_at = 1797932438
 weight = 0.0
+rev = 0
+untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
 
 [[task]]
-created_at = 1797932443
 id = "83cd0f9a"
-notes = "orchestrator の C1 作業中に観測。原因未調査。実 HOME の配布版で再現するかも未確認。"
+title = "blastguard: 隔離 HOME で gh workflow run ci.yml が allow（CLAUDE.md §7 は Ask）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "fail-open",
     "p2",
 ]
-title = "blastguard: 隔離 HOME で gh workflow run ci.yml が allow（CLAUDE.md §7 は Ask）"
 touched_files = []
-untestable = "観測は隔離 HOME の一回だけで、再現条件（HOME・cwd・gh 設定）が特定できていない"
+status = "pending"
+notes = "orchestrator の C1 作業中に観測。原因未調査。実 HOME の配布版で再現するかも未確認。"
+created_at = 1797932443
 updated_at = 1797932443
 weight = 0.0
+rev = 0
+untestable = "観測は隔離 HOME の一回だけで、再現条件（HOME・cwd・gh 設定）が特定できていない"
 
 [[task]]
-created_at = 1797932447
 id = "5a7a24c9"
-notes = "2026-12-22、孤立 worktree（gitdir 消失）を cwd にしたまま ~/src/.harness-worktrees/<orphan> を rm -rf したら: rm: cannot determine the main checkout, so <path> cannot be placed — refusing。cwd を自 worktree に移すと通った。判定不能→deny は §3 どおりだが、対象が明らかに repo 外のときまで止めるのは誤検知候補。"
+title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "false-positive",
     "p2",
 ]
-title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
 touched_files = []
-untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
+status = "pending"
+notes = "2026-12-22、孤立 worktree（gitdir 消失）を cwd にしたまま ~/src/.harness-worktrees/<orphan> を rm -rf したら: rm: cannot determine the main checkout, so <path> cannot be placed — refusing。cwd を自 worktree に移すと通った。判定不能→deny は §3 どおりだが、対象が明らかに repo 外のときまで止めるのは誤検知候補。"
+created_at = 1797932447
 updated_at = 1797932447
 weight = 0.0
+rev = 0
+untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
 
 [[task]]
-created_at = 1797932483
 id = "df09d7e3"
-notes = "2026-12-22、cwd が main checkout のまま find /tmp -maxdepth 1 ( -name 'backlog-ce-*' ... ) -exec rm -rf {} + を実行したら: blastguard: this command deletes or moves away /home/hiroyuki_nakayama/src/harness/{}, which stands for any top-level entry of the main checkout。find の起点が /tmp で -maxdepth 1 なので main には届かない。rm -rf /tmp/backlog-ce-* では通った。"
+title = "blastguard: find /tmp -maxdepth 1 -name ... -exec rm -rf {} + の {} を cwd(main) 基準に解釈して deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "false-positive",
     "p2",
 ]
-title = "blastguard: find /tmp -maxdepth 1 -name ... -exec rm -rf {} + の {} を cwd(main) 基準に解釈して deny"
 touched_files = []
-untestable = "find の起点パスで {} の置き場を決める仕様が policy に無く、期待値（-maxdepth と起点からの到達範囲の扱い）を決める必要がある"
+status = "pending"
+notes = "2026-12-22、cwd が main checkout のまま find /tmp -maxdepth 1 ( -name 'backlog-ce-*' ... ) -exec rm -rf {} + を実行したら: blastguard: this command deletes or moves away /home/hiroyuki_nakayama/src/harness/{}, which stands for any top-level entry of the main checkout。find の起点が /tmp で -maxdepth 1 なので main には届かない。rm -rf /tmp/backlog-ce-* では通った。"
+created_at = 1797932483
 updated_at = 1797932483
 weight = 0.0
+rev = 0
+untestable = "find の起点パスで {} の置き場を決める仕様が policy に無く、期待値（-maxdepth と起点からの到達範囲の扱い）を決める必要がある"
 
 [[task]]
-created_at = 1797933310
 id = "f2ab5cfa"
-notes = "2026-12-22、ループ変数 $t の deny は変数なしで書き直し解消、fde --version の deny は別コマンドで目的を達成したが、Stop hook が両方を未起票として block。C2 は deny 後の成功した再試行を『対処済み』と数えない。さらに 'fde --version' は全語リテラルなのに『subcommand word cannot be statically resolved to a literal』で deny され、gate の誤検知候補。"
+title = "fde stop-gate(C2): 書き方を変えて解消済みの deny も未起票として Stop を block する／fde --version を非リテラルとして deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate(C2): 書き方を変えて解消済みの deny も未起票として Stop を block する／fde --version を非リテラルとして deny"
 touched_files = []
-untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
+status = "pending"
+notes = "2026-12-22、ループ変数 $t の deny は変数なしで書き直し解消、fde --version の deny は別コマンドで目的を達成したが、Stop hook が両方を未起票として block。C2 は deny 後の成功した再試行を『対処済み』と数えない。さらに 'fde --version' は全語リテラルなのに『subcommand word cannot be statically resolved to a literal』で deny され、gate の誤検知候補。"
+created_at = 1797933310
 updated_at = 1797933310
 weight = 0.0
+rev = 0
+untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
 
 [[task]]
-created_at = 1797975724
 id = "3dd31016"
-issue_number = 2201
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
-notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log. Untestable for now: single non-reproducing failure; no deterministic repro yet (12/12 reruns passed)."
+title = "fde: g1_ test failed once during I8 fix run, passed on all reruns"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "flaky",
     "p2",
 ]
-title = "fde: g1_ test failed once during I8 fix run, passed on all reruns"
 touched_files = []
+status = "pending"
+notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log. Untestable for now: single non-reproducing failure; no deterministic repro yet (12/12 reruns passed)."
+created_at = 1797975724
 updated_at = 1797975724
 weight = 0.0
+issue_number = 2201
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
+rev = 0
 
 [[task]]
-created_at = 1797975737
 id = "0346355b"
-issue_number = 2202
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2202"
-notes = "main == origin/main at 43c6b89bc (W3, Q4 residual pushed). Run scripts/rollout-plugins.sh without --canary via master queue once silent-Ask (a5cdfa4b) is pushed. Do not run concurrently with subagents (load spike observed). Untestable: operational step, routed through the master queue."
+title = "full plugin rollout (non-canary) after blastguard W3/Q4/N1-N2/I8/silent-Ask pushes"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "rollout",
     "p2",
 ]
-title = "full plugin rollout (non-canary) after blastguard W3/Q4/N1-N2/I8/silent-Ask pushes"
 touched_files = []
+status = "pending"
+notes = "main == origin/main at 43c6b89bc (W3, Q4 residual pushed). Run scripts/rollout-plugins.sh without --canary via master queue once silent-Ask (a5cdfa4b) is pushed. Do not run concurrently with subagents (load spike observed). Untestable: operational step, routed through the master queue."
+created_at = 1797975737
 updated_at = 1797975737
 weight = 0.0
+issue_number = 2202
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2202"
+rev = 0
+
+[[task]]
+id = "4e1e0dec"
+title = "fde gate: 未批准 target 内で fde status（読み取り専用）が deny される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "deny 逐語: fde: denied: Bash runs in <target> inside <target>: registered target <target> is not ratified"
+created_at = 1797989846
+updated_at = 1797989846
+weight = 0.0
+rev = 0
+untestable = "gate の例外設計の判断（単独 fde status を read-only 例外に含めるか、SKILL.md に外から打つと明記するか）。2026-12-23 session c80e262a で 'fde status; echo' が deny（連結付きなので単独が通るかは未確認）。fde run next 単独は許可済み"

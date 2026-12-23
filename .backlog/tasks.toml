@@ -846,3 +846,21 @@ scripts/tests/test_fde_gate_assign_subst.py:29: AssertionError
 =========================== short test summary info ============================
 FAILED scripts/tests/test_fde_gate_assign_subst.py::test_readonly_command_substitution_assignment_is_allowed
 1 failed in 0.23s'''
+
+[[task]]
+id = "a5882b37"
+title = "P-wants: headless の子プロセス(ctxrot distill の claude -p)に fde の Stop hook が届くか未観測"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "wants-order spec 検証 F7 (UNVERIFIED)。fde は GUARD_DISABLE を見ない(grep 0 件)。届くなら wants が残る repo で子プロセスが timeout まで block されうる。crates/ctxrot/src/hooks/distill.rs:21-22"
+created_at = 1797996608
+updated_at = 1797996608
+weight = 0.0
+rev = 0
+untestable = "実際の headless claude -p を起動し hook の配線を観測する必要があり、test runner(cargo test/pytest)の中で再現できない"

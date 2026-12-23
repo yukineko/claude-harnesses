@@ -117437,3 +117437,193 @@ rev = "fd607b0d46eaff49800186e04c0efc4e0fb969c6"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "7b80371b"
+title = "blastguard G1: undetermined feed into recursive remover via parallel / |& / subshell / group / abs path / gxargs is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "review 2b40/1859; ruling 2026-12-23. Measured Allow(empty): ls | parallel rm -rf; ls |& xargs rm -rf; ls | (xargs rm -rf); ls | { xargs rm -rf; }; ls | /usr/bin/xargs rm -rf; ls | gxargs rm -rf. Twin ls | xargs rm -rf is deny. Controls allow."
+created_at = 1797986975
+updated_at = 1797989581
+weight = 0.0
+issue_number = 2203
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2203"
+issue_closed_at = 1797989584
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test undetermined_xargs_consumers_g1_20261223 g1_undetermined_feed_into_recursive_remover_is_deny"
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+observed_at = 1797986975
+detail = """
+exit 101: ng blastguard v0.2.1926 (/Users/yuki/src/.harness-worktrees/red-gaps3/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.98s
+     Running tests/undetermined_xargs_consumers_g1_20261223.rs (target/debug/deps/undetermined_xargs_consumers_g1_20261223-c2043eb177dbbe93)
+error: test failed, to rerun pass `-p blastguard --test undetermined_xargs_consumers_g1_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test undetermined_xargs_consumers_g1_20261223"
+exit = 0
+passed = 3
+rev = "f6a472d4926dd659cd61551253f54bf7a59bfe0c"
+observed_at = 1797989564
+output_digest = "sha256:3028d3bed13e3268556bfe2eb12e69575481ac08be530b2221c6e3d39e657c49"
+excerpt = """
+
+running 3 tests
+test g1_anchor_plain_xargs_is_deny ... ok
+test g1_controls_stay_allow ... ok
+test g1_undetermined_feed_into_recursive_remover_is_deny ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.19s
+
+   Compiling blastguard v0.2.1928 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.24s
+     Running tests/undetermined_xargs_consumers_g1_20261223.rs (target/debug/deps/undetermined_xargs_consumers_g1_20261223-5b19e5a88165cc82)
+"""
+
+[task.closure.red]
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ab099bd0"
+title = "blastguard R6-1: script -c payload (compound / quoted shell) weaker than sh -c with harmful piped stdin"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """review 2b40/1859. Measured Allow(empty) with echo 'rm -rf /etc' | script -c P: P=if true; then sh; fi ; P="sh" ; P=s""h. Twin | P is deny. Already deny (dropped): nice -n 5 sh, env -u X sh, busybox sh, $SHELL. Control script -q /dev/null cat allow."""
+created_at = 1797986999
+updated_at = 1797989595
+weight = 0.0
+issue_number = 2204
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2204"
+issue_closed_at = 1797989597
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test launcher_payload_shapes_r6_20261223 r6_1_script_c_payload_shapes_are_deny"
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+observed_at = 1797986999
+detail = """
+exit 101: 37s
+
+   Compiling blastguard v0.2.1926 (/Users/yuki/src/.harness-worktrees/red-gaps3/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests/launcher_payload_shapes_r6_20261223.rs (target/debug/deps/launcher_payload_shapes_r6_20261223-5edaa431d47fcdb2)
+error: test failed, to rerun pass `-p blastguard --test launcher_payload_shapes_r6_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test launcher_payload_shapes_r6_20261223"
+exit = 0
+passed = 3
+rev = "f6a472d4926dd659cd61551253f54bf7a59bfe0c"
+observed_at = 1797989591
+output_digest = "sha256:674971be4dfb99a4bfff2d7b732bf1726f67dea41da430cae4f8ecc117137893"
+excerpt = """
+
+running 3 tests
+test r6_controls_stay_allow ... ok
+test r6_1_script_c_payload_shapes_are_deny ... ok
+test r6_anchor_twins_are_deny ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.19s
+
+   Compiling blastguard v0.2.1928 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
+     Running tests/launcher_payload_shapes_r6_20261223.rs (target/debug/deps/launcher_payload_shapes_r6_20261223-a457dbab99b92622)
+"""
+
+[task.closure.red]
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f13ac170"
+title = "check-backlog-store.py --staged is schema-blind: unknown task key passes the gate"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = 'review 2b40/1859. Staged row with untestable = "x" exits 0 ("2 indexed file(s) clean") while backlog list fails unknown field. Control schema-valid store passes.'
+created_at = 1797987015
+updated_at = 1797989783
+weight = 0.0
+issue_number = 2205
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2205"
+issue_closed_at = 1797989785
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_store_schema_20261223.py -k unknown_task_key"
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+observed_at = 1797987015
+detail = """
+exit 1: indexed .backlog/*.toml file(s) clean.
+E           
+E           stderr=
+
+scripts/test_backlog_store_schema_20261223.py:79: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_store_schema_20261223.py::StoreSchema::test_unknown_task_key_is_rejected
+======================= 1 failed, 1 deselected in 0.24s ========================"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_backlog_store_schema_20261223.py"
+exit = 0
+passed = 2
+rev = "f6a472d4926dd659cd61551253f54bf7a59bfe0c"
+observed_at = 1797989782
+output_digest = "sha256:2fde7bc86c5c494830da18bd5831fcc2c5186a4e1827f068979e1a21f78ba6ea"
+excerpt = """
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/yuki/src/.harness-worktrees/session-efe84509
+plugins: anyio-4.9.0, langsmith-0.4.8
+collected 2 items
+
+scripts/test_backlog_store_schema_20261223.py ..                         [100%]
+
+============================== 2 passed in 0.39s ===============================
+"""
+
+[task.closure.red]
+rev = "fbf9ca69c36163c1119defdb6ae2d23919fcb9ef"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

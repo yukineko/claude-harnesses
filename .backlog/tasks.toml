@@ -68,20 +68,22 @@ touched_files = []
 status = "pending"
 notes = "docs/specs/blastguard-rm-claude-winhome.md の限界節は対象外と明記しているので、直すなら spec 更新も要る。テスト find_delete_of_windows_profile_is_denied / mv_of_claude_dir_is_denied。"
 created_at = 1797925137
-updated_at = 1797925137
+updated_at = 1798003525
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test rm_followups_red_20261222 find_delete_of_windows_profile_is_denied -- --ignored"
-rev = "e63bc64eebb99d212546c70de63554d9714083c6"
-observed_at = 1797925137
+cmd = "cargo test -p blastguard --test protected_tops_other_verbs_20261223"
+rev = "956c1ff9a40a5b6bd1b4f75734f5988e1da4fc91"
+observed_at = 1798003510
 detail = """
-exit 101: pe なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.14s
-     Running tests/rm_followups_red_20261222.rs (target/debug/deps/rm_followups_red_20261222-033e1a73dd6b4713)
-error: test failed, to rerun pass `-p blastguard --test rm_followups_red_20261222`"""
+exit 101: 
+
+   Compiling blastguard v0.2.1945 (/Users/yuki/src/.harness-worktrees/red-5f613825/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
+     Running tests/protected_tops_other_verbs_20261223.rs (target/debug/deps/protected_tops_other_verbs_20261223-96bc41623fbe1f14)
+error: test failed, to rerun pass `-p blastguard --test protected_tops_other_verbs_20261223`"""
 
 [[task]]
 id = "486c040a"

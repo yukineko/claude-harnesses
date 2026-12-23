@@ -174,6 +174,10 @@ class PluginVersionsEmptySet(Base):
         r = self.repo(); _plugin(r, "p1", "1.0.0")
         r.write(".claude-plugin/marketplace.json",
                 json.dumps({"plugins": [{"name": "p1", "version": "1.0.0"}]}))
+        # check-plugin-versions.py also requires each crate version to equal
+        # its source-less [[package]] entry in Cargo.lock (backlog 24d810b3).
+        r.write("Cargo.lock",
+                'version = 4\n\n[[package]]\nname = "p1"\nversion = "1.0.0"\n')
         self.assertEqual(r.run("check-plugin-versions.py").returncode, 0)
 
     def test_control_drift_is_rc1(self):

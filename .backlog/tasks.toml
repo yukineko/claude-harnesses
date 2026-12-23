@@ -993,3 +993,22 @@ exit 101: sult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered ou
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
      Running tests/backlog_20261118_zsh_equals_shell_scope.rs (target/debug/deps/backlog_20261118_zsh_equals_shell_scope-93edaeb9d747a20e)
 error: test failed, to rerun pass `-p blastguard --test backlog_20261118_zsh_equals_shell_scope`"""
+
+[[task]]
+id = "968734ed"
+title = "blastguard: 引用内の =word (sh -c '=git push -f origin main') が Allow"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 544c28be 修正時に観測。=word の展開判定は引用の外だけを見るので、sh -c の中の =git push -f origin main が Allow のまま"
+created_at = 1798001759
+updated_at = 1798001759
+weight = 0.0
+rev = 0
+untestable = "観測は修正担当 agent の報告のみで、RED テストはまだ無い。次に着手する者がテストを書く"

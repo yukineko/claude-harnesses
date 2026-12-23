@@ -302,11 +302,10 @@ fn latest_run_path(cwd: &Path) -> Determination<Option<PathBuf>> {
 fn save_run(_held: &run_lock::LockGuard, path: &Path, run: &RunState) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(run)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(&tmp, path)
+    match crate::state::write_bytes_atomic(path, text.as_bytes()) {
+        Determination::Known(()) => Ok(()),
+        Determination::Undetermined(why) => Err(std::io::Error::other(why.to_string())),
+    }
 }
 
 fn now_secs() -> i64 {

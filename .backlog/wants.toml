@@ -105,3 +105,39 @@ priority = "p2"
 project = ""
 status = "captured"
 captured_at = 1797992678
+
+[[want]]
+id = "fc44fb24"
+title = "fde deliver が批准 spec・verdict・trace(要件↔テスト↔RED/GREEN commit) を target repo の docs/specs/fde/<spec-id>/ に書き、commit 対象にする"
+notes = "2026-12-23 ユーザー指示「これらはすべてgitで追跡させてほしいspecもwants-listも」。現状: spec は ~/.local/share/fde-specs(未追跡)、evidence は ~/.fde で fde forget が消す、traceability.csv は --out の任意 dir。fde begin は spec が target 内だと exit 1 なので、repo へ入れるのは deliver 時。"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797993221
+
+[[want]]
+id = "a8b24fea"
+title = "既存の fde spec 44 件(~/.local/share/fde-specs)を所属 repo の git へ移す(harness 分は docs/specs/fde/、aegis・agud・tactio 分は各 repo)"
+notes = "同上の指示。所属は specforge.toml の target_root か req.md の内容で判定。判定できないものは移さず一覧で報告"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797993221
+
+[[want]]
+id = "50234602"
+title = "spec の未消化要件を一覧するコマンド(trace に GREEN 行が無い要件、または trace のテストが今落ちる要件)"
+notes = "2026-12-23 合意した方向: 消化は spec の状態欄ではなく git 上の trace で数える。wants 空時の補充の入力"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797993224
+
+[[want]]
+id = "3b75c67d"
+title = "wants-list が空なら未消化 spec 要件から want を起こし、それも無ければ charter gap から spec を起こす(loop 3-1b)"
+notes = "b947c94d の後段。spec は独立のまま、spec→wants、spec が尽きたら charter→spec。spec は効く DoD 項目を 1 行で持つ"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797993224

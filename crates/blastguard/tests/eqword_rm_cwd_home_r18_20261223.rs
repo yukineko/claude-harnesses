@@ -55,10 +55,8 @@ impl Fx {
             scratch::scratch_root(),
             std::process::id()
         ));
-        let other_home = std::env::temp_dir().join(format!(
-            "bgp-eqr18-home-{tag}-{}-{n}",
-            std::process::id()
-        ));
+        let other_home =
+            std::env::temp_dir().join(format!("bgp-eqr18-home-{tag}-{}-{n}", std::process::id()));
         std::fs::create_dir_all(root.join("work")).unwrap();
         std::fs::create_dir_all(&other_home).unwrap();
         Fx { root, other_home }

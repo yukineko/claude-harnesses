@@ -915,3 +915,34 @@ exit 101:  in 0.82s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 15.33s
      Running tests/eqword_rm_cwd_home_r18_20261223.rs (target/debug/deps/eqword_rm_cwd_home_r18_20261223-6c07c3a98d9cd3e1)
 error: test failed, to rerun pass `-p blastguard --test eqword_rm_cwd_home_r18_20261223`"""
+
+[[task]]
+id = "c6232984"
+title = "blastguard test: rm -d .claude/hooks still expects Deny though .claude is Allow; re-anchor blocked by test-weakening gate (needs human ack; review R20-4)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "needs-human",
+    "false-positive",
+]
+touched_files = []
+status = "pending"
+notes = 'Re-anchored 19 of 20 superseded test fns in dac134ec3 (pushed 02d8e0d37; review verdict-re R20-1..R20-6: every Deny->Allow change covered verbatim by a ruling, none vacuous, none deleted). Remaining: round4_bypass_closure::rm_dir_flag_on_protected_container_is_denied stays RED on purpose. Changing `rm -d .claude/hooks` from Deny to Allow per 「.claude以下の処理はallowでいい」 (policy l.279) was blocked by the test-weakening gate, verbatim: "[BLOCK] crates/blastguard/tests/round4_bypass_closure.rs: assertion-removed (assertion macros 8 -> 7; weakened test fn(s): rm_dir_flag_on_protected_container_is_denied() 4 -> 3)". Not bypassed; needs a human decision (ack the weakening with the ruling as reason, or keep). Also R20-3: `cat list | parallel rm {}` Deny reason misattributes `{}` to the ~/.claude whole-tree rule (scope/protected_tops.rs brace matching) and the hook-level verdict with a real HOME is Allow; test pins detect() only.'
+created_at = 1798001438
+updated_at = 1798001438
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test round4_bypass_closure"
+rev = "02d8e0d3794099747cf913dea50b95526b0cf976"
+observed_at = 1798001438
+detail = """
+exit 101: red; 0 filtered out; finished in 0.07s
+
+   Compiling blastguard v0.2.1941 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running tests/round4_bypass_closure.rs (target/debug/deps/round4_bypass_closure-4fd1c6a9b6fc9cce)
+error: test failed, to rerun pass `-p blastguard --test round4_bypass_closure`"""

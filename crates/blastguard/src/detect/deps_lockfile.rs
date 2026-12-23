@@ -10,7 +10,9 @@
 //! lockfile-bypassing fetch/run/update routes: `npx <pkg>` (not `npx --no-install`), `pnpm|yarn dlx`,
 //! `bunx`, `bun add|x|update` and `bun install` without `--frozen-lockfile`, `deno add`,
 //! `deno install <arg>`, `pipx install|run|...`, `uvx`, `uv tool run|install|upgrade`,
-//! `npm|pnpm|yarn update|up|upgrade`, `cargo update`, `go install mod@ver`, and `xargs [opts]
+//! `npm|pnpm|yarn update|up|upgrade`, `cargo update`, `go install mod@ver`, (want 3a134985)
+//! `npm exec|x|create|init|innit|install-test|it`, `pnpm exec|create`, `yarn create`, `bun create`,
+//! `pip|pip3|python -m pip download`, `uv lock --upgrade|-U|--upgrade-package`, and `xargs [opts]
 //! CMD...` (CMD judged as if one stdin word were appended). One bad command anywhere in a
 //! compound command denies the line (command words are normalised like B3: `env` / `command`
 //! prefixes, absolute paths, `bash -c` payloads, via `shell_stages`). A package argument that
@@ -138,19 +140,42 @@ fn analyse(name: &str, args: &[String]) -> Option<String> {
         "npm" => js(
             args,
             NPM_INSTALL,
-            &["add", "update", "up", "upgrade", "udpate"],
+            &[
+                "add",
+                "update",
+                "up",
+                "upgrade",
+                "udpate",
+                "exec",
+                "x",
+                "create",
+                "init",
+                "innit",
+                "install-test",
+                "it",
+            ],
             false,
         ),
-        "yarn" => js(args, &["install"], &["add", "dlx", "up", "upgrade"], true),
+        "yarn" => js(
+            args,
+            &["install"],
+            &["add", "dlx", "up", "upgrade", "create"],
+            true,
+        ),
         "pnpm" => js(
             args,
             &["install", "i"],
-            &["add", "dlx", "update", "up", "upgrade"],
+            &["add", "dlx", "update", "up", "upgrade", "exec", "create"],
             false,
         ),
         "npx" => npx(args),
         "bunx" => Some("runs a registry package outside the lockfile".into()),
-        "bun" => js(args, &["install", "i"], &["add", "x", "update"], false),
+        "bun" => js(
+            args,
+            &["install", "i"],
+            &["add", "x", "update", "create"],
+            false,
+        ),
         "deno" => deno(args),
         "pipx" => pipx(args),
         "uvx" => Some("runs a registry package outside the lockfile".into()),
@@ -233,6 +258,10 @@ fn js(
                 "adds a package whose name is expanded by the shell".into()
             } else if v == "add" {
                 "adds a package".into()
+            } else if matches!(v, "exec" | "x" | "create" | "init" | "innit") {
+                format!("`{v}` fetches and runs a registry package outside the lockfile")
+            } else if matches!(v, "install-test" | "it") {
+                format!("`{v}` installs without --frozen-lockfile, which can rewrite the lockfile")
             } else {
                 format!("`{v}` fetches or updates packages outside the lockfile")
             })
@@ -265,6 +294,15 @@ fn uv(args: &[String]) -> Option<String> {
     let pos = positionals(args, &[]);
     match pos.first().copied() {
         Some("add") => Some("adds a dependency".into()),
+        Some("lock") => has_flag(args, &["--upgrade", "-U"])
+            .then(|| "re-resolves and rewrites the lockfile (--upgrade)".into())
+            .or_else(|| {
+                args.iter()
+                    .any(|a| {
+                        a == "--upgrade-package" || a.starts_with("--upgrade-package=") || a == "-P"
+                    })
+                    .then(|| "upgrades a package in the lockfile (--upgrade-package)".into())
+            }),
         Some("pip") => {
             let i = args.iter().position(|a| a == "pip")?;
             pip(&args[i + 1..])
@@ -286,6 +324,9 @@ fn pip(args: &[String]) -> Option<String> {
             if is_flag(a) {
                 i += 1;
                 continue;
+            }
+            if a == "download" {
+                return Some("downloads packages outside the lockfile".into());
             }
             if a != "install" {
                 return None;

@@ -592,13 +592,18 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
 - 対象プラットフォームは Unix 系(WSL 含む)。Windows は対象外(上記「対象プラットフォーム」。制限ではなく対象範囲)。
 - **gate の Bash 判定は語の解決まで**(上記 gate 節)。シェルの完全な構文解析はしない。次は**検出しない(未対応)**:
   alias・シェル関数・`PATH` 解決による別バイナリの実行(ただし `PATH=` / `PATH+=` の値に相対エントリ
-  〔空・`.`・`./x`・`$x`〕が入るコマンドは deny。`read PATH` などの代入や、コマンド外で既に相対エントリを
+  〔空・`.`・`./x`・`x/y`・`$x` 単独〕が入るコマンドは deny。`$VAR/…`・`${VAR}/…` で始まるエントリ〔`$PWD/target/debug`・`$VIRTUAL_ENV/bin` 等。実行時の値は通常絶対〕は相対とみなさない。`read PATH` などの代入や、コマンド外で既に相対エントリを
   含む PATH は見ない)。プログラムが実行時に組み立てるパス(パスを計算するスクリプトなど)。
   **コマンド内のディレクトリ移動は追う**(backlog 738d2e91): `cd` / `pushd`(`builtin cd`・`command cd`・`-L`/`-P`
   付き・引数なし=HOME・`$HOME`・`~` を含む)で動き得る cwd の集合を持ち、相対語はその全 cwd で判定する(`cd` は失敗し得るので移動前の
   cwd も残る=単調。`( )`・`{ }`・`` ` ``・ループ・関数を含むコマンドは全 cwd を全文に適用する)。`cd -`・`popd`・`cd $x`・
-  CDPATH 経由・HOME 再代入後の `cd`/`~`・グロブ引数など cwd を計算できないものは cwd 不明になり、不明の間は書き込み位置の
-  相対語を deny する。**追わないもの**: `source`/`.` したスクリプトや実行ファイルの中の `cd`、シンボリックリンクを
+  CDPATH 経由・HOME 再代入後の `cd`/`~`・グロブ引数など cwd を計算できないものは cwd 不明になり、不明の間 deny するのは
+  (a) リダイレクト出力(`>` `>>` `&>` `2>` …)の相対先、(b) 削除・書き込み・移動する動詞(rm rmdir unlink mv cp ln install touch mkdir tee
+  truncate dd chmod chown chgrp rsync scp shred tar zip unzip gzip xz patch ed vi vim nano xargs、`sed -i`、`perl -i`、`find -delete/-exec/-execdir/-ok/-okdir/-fprint*`、
+  `-o`/`-O`/`-P` 付き curl・wget)の相対オペランド(オプション語と `--` は除く)、(c) cwd の中身を名指しせず書き換える git(`clean` `rm` `mv` `checkout` `restore`
+  `apply`、`reset --hard/--merge/--keep`、`stash`〔`list`/`show` 以外〕)と、子シェル・eval の既存規則、だけ。cargo・git add/commit/merge/status・npm・
+  make・python3/bash のスクリプト実行・ls・cat などの語は書き込みパス判定にしない(R35-1)。**残る穴**: `cargo fmt`・`make clean`・`npm ci`・`python3 -c` など、
+  語に現れない形で cwd のファイルを書く・消すコマンドは、cwd 不明の間は見ない(判定不能でも deny しない既知の制限)。**追わないもの**: `source`/`.` したスクリプトや実行ファイルの中の `cd`、シンボリックリンクを
   跨ぐ `..`(字句的に結合する)、コマンド外で設定済みの CDPATH 以外の環境。
   引用符付き here-doc(`<<'X'` `<<"X"` `<<-'X'` `<<-"X"`)の本文は語として解決しない(fde-t14 R2。`<<-` は終端行の先頭タブを無視。終端行が無い場合は本文を外さない)。引用符無し here-doc の本文はコマンドの他の部分と同じく語として切り出される(本文中の `$` などで deny になりうる)。
   また保護対象または消えた target がある間は `$`・バッククォート・安全でないグロブ・`{`・`~user` を含む Bash は無関係な

@@ -14,8 +14,9 @@ title = "F1 残り: fde の state・evidence・ログを scoped_dir で (user, r
 notes = "charter goal: DESIGN-client-delivery F1。crates/fde/src/evidence/baseline.rs:8"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992672
+drop_reason = "pending p-246a2abe に移した（user 識別方法・旧 state 移行・repo 単位・push-grants の人間判断待ち）"
 
 [[want]]
 id = "89c1f099"
@@ -23,8 +24,10 @@ title = "B2/B4 を自環境で有効化し誤停止率を実測する（層フ�
 notes = "charter goal: DESIGN-client-delivery B2/B4。ANALYSIS-goal-gap-20261214 G2/G6。仮説 7f75be1e"
 priority = "p1"
 project = ""
-status = "captured"
+status = "done"
 captured_at = 1797992672
+untestable = "計測の want。層ファイルは 2026-12-14 から有効（~/.config/harness/profile/user.toml）で、1 週間の deny を blocks.jsonl から実測した。成果は数値であってテストで固定できる挙動ではない"
+decision_record = "interventions D ref=89c1f099 (2026-12-23)"
 
 [[want]]
 id = "20ff0bb1"
@@ -165,8 +168,9 @@ title = "C5: Ask 学習(S6)を撤去する"
 notes = "2026-12-23 ユーザー裁定「撤去する」(fde pending p-8dc7271d)"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797995930
+drop_reason = "pending p-3a79f67a に移した（record-approval を範囲に含めるか・学習済みデータの扱い〈不可逆〉の人間判断待ち。疑わしい承認経路は b940b593 に起票）"
 
 [[want]]
 id = "28518c7a"

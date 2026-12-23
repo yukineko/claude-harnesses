@@ -390,6 +390,24 @@ fn every_reading_on_resolved_line(
     }
     let brace_refusal = skip_brace_refusal && is_brace_refusal(&legacy);
     if !brace_refusal {
+        // A legacy Deny that is not system harm (the bare-`su` privilege rule)
+        // is not kept by the mission filter, so it would end the line as Allow
+        // before the B.5 layer ever read the piped stdin (review 5d1b R5-1):
+        // the layer's system-harm Deny, which the filter keeps, wins.
+        if legacy.is_deny() && !legacy.is_system_harm() {
+            let b5 = super::ast::b5::raise(
+                Decision::Allow,
+                c,
+                &super::ast::b5::Probes {
+                    judge: &judge,
+                    scope,
+                    wrappers_bare: bare_wrappers_as_written(c),
+                },
+            );
+            if b5.is_deny() && b5.is_system_harm() {
+                return b5;
+            }
+        }
         if let Some(deny) = acc.record(legacy) {
             return deny;
         }

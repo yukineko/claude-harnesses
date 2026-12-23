@@ -81,7 +81,9 @@ fn deliver_report_states_no_regression_and_names_the_baseline_cmd() {
     assert!(sec.contains("退行なし"), "states no regression:\n{sec}");
     assert!(sec.contains(CMD), "names the baseline CMD verbatim:\n{sec}");
     assert!(
-        !sec.contains("未設定") && !sec.contains("stale") && !sec.contains("回帰ベースライン: 退行"),
+        !sec.contains("未設定")
+            && !sec.contains("stale")
+            && !sec.contains("回帰ベースライン: 退行"),
         "must not say unset/stale/regression:\n{sec}"
     );
 }
@@ -119,7 +121,10 @@ fn deliver_report_says_baseline_unset_explicitly_when_none_recorded() {
         )
     });
     assert!(sec.contains("未設定"), "states 未設定:\n{sec}");
-    assert!(!sec.contains("退行なし"), "must not claim no regression:\n{sec}");
+    assert!(
+        !sec.contains("退行なし"),
+        "must not claim no regression:\n{sec}"
+    );
 }
 
 /// GREEN guard (unchanged behaviour): a regression makes `fde report`
@@ -149,7 +154,12 @@ echo 'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
     fx.settle();
     let od = out_dir();
     let o = fx.deliver(&od.path);
-    assert_ne!(common::code(&o), Some(0), "deliver must refuse: {}", common::show(&o));
+    assert_ne!(
+        common::code(&o),
+        Some(0),
+        "deliver must refuse: {}",
+        common::show(&o)
+    );
     assert!(
         common::stderr(&o).trim_start().starts_with(PREFIX),
         "refusal carries the deliver prefix: {}",

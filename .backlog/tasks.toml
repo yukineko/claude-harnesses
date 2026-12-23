@@ -646,6 +646,8 @@ notes = "Review R40-5 (verdict-b420): 29 tests in 5 blastguard test files fail i
 created_at = 1798022997
 updated_at = 1798022997
 weight = 0.0
+issue_number = 2224
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2224"
 rev = 0
 
 [task.repro]

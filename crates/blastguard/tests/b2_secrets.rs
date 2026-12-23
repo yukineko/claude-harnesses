@@ -346,7 +346,9 @@ fn broken_layer_denies_secret_paths_only() {
     for (tool, input) in [
         ("Read", file("@HOME@/proj/src/main.rs")),
         ("Bash", bash("cat README.md")),
-        ("Bash", bash("curl https://example.com")),
+        // B3 (want bca3a464): a broken layer now denies network commands (curl), so the
+        // "unrelated" non-secret Bash example is a non-network command.
+        ("Bash", bash("echo hello")),
         (
             "Grep",
             serde_json::json!({"pattern": "fn", "path": "@HOME@/proj/src"}),

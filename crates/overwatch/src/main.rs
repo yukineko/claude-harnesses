@@ -5,6 +5,7 @@
 mod aggregate;
 pub mod audit_round;
 mod audit_round_cli;
+mod audit_cli;
 pub mod canary;
 mod canary_cli;
 pub mod changeset;
@@ -350,6 +351,12 @@ enum Command {
         #[command(subcommand)]
         action: AuditRoundAction,
     },
+    /// Verify / export the per-scope hash-chained audit log (B6,
+    /// `harness_core::audit`). Exit 0 intact, 1 broken, 2 undetermined.
+    Audit {
+        #[command(subcommand)]
+        action: AuditAction,
+    },
     /// Aggregate the undetermined-telemetry stream (`harness_core::undetermined`)
     /// and print how often the gates gave up, grouped by crate and by site.
     ///
@@ -535,6 +542,32 @@ enum Command {
         dry_run: bool,
         #[arg(long)]
         json: bool,
+    },
+}
+
+/// Actions under `overwatch audit`.
+#[derive(Subcommand)]
+enum AuditAction {
+    /// Check the hash chain. Prints the entry count and head hash (anchor it
+    /// externally: trailing-line deletion is invisible to the chain alone).
+    Verify {
+        /// The scoped dir holding `audit.jsonl`.
+        #[arg(long, conflicts_with = "file", required_unless_present = "file")]
+        dir: Option<std::path::PathBuf>,
+        /// The audit file itself.
+        #[arg(long)]
+        file: Option<std::path::PathBuf>,
+    },
+    /// Verify, then write a byte-identical customer copy (nothing is written
+    /// unless the chain is intact).
+    Export {
+        #[arg(long, conflicts_with = "file", required_unless_present = "file")]
+        dir: Option<std::path::PathBuf>,
+        #[arg(long)]
+        file: Option<std::path::PathBuf>,
+        /// Output file (written via temp file + rename).
+        #[arg(long)]
+        out: std::path::PathBuf,
     },
 }
 
@@ -819,6 +852,13 @@ fn main() -> Result<()> {
                 probe.as_deref(),
                 signed_off_by.as_deref(),
             )?;
+        }
+        Command::Audit { action } => {
+            let code = match action {
+                AuditAction::Verify { dir, file } => audit_cli::verify(dir, file),
+                AuditAction::Export { dir, file, out } => audit_cli::export(dir, file, &out),
+            };
+            std::process::exit(code);
         }
         Command::AuditRound { action } => match action {
             AuditRoundAction::Record {

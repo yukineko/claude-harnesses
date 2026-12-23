@@ -81,6 +81,7 @@ backlog への起票は RED テストを伴って行う（`backlog add --repro-t
   - 層が Undetermined（壊れた TOML・未知キー・HOME/scope 解決不能）のときは、これら 8 プログラムに**該当するコマンドだけ** deny（それ以外は不変）。層ファイルが無ければ既存挙動のまま。
 - **B5** 依存導入: npm/pip/cargo/gem 等の install を、lockfile 準拠以外 Deny（または案件ごとの許可リスト）。
 - **B6** 監査ログ: 案件単位の append-only・hash chain の操作ログ（全ツール呼び出しと判定）。顧客に提出できる形式で export。
+  - B6 実装（harness-core 0.2.201 / overwatch 0.2.151、want a14a2095）: `harness_core::audit`。案件（user,repo scope）ごとに `<HARNESS_AUDIT_DIR || ~/.harness/audit>/<user>/<repo>/audit.jsonl` へ 1 行 `{seq,prev,hash,ts,tool,gate,outcome,rule,session}`。`prev` は直前行の exact bytes（改行除く）の sha256、`hash` は `hash` を除いた行本文の compact JSON の sha256、`session` は `usage_log::session_hash`（生 id は書かない）。C1 共通入口 `usage_log::record_gate_verdict` が verdict ごとに追記する（`tool` は payload の tool_name、無ければ gate 名）。追記は flock 下で「最終行読み＋追記」を行い、lock 不能・最終行不能は Err で何も書かない（seq を推測しない）。追記失敗は verdict を変えないが、stderr と `<usage dir>/audit-failures` に残す（黙らない）。`overwatch audit verify|export`（0 intact / 1 broken / 2 undetermined）で検証・顧客提出用 export。**既知の限界**: 末尾行の削除は chain 単独では検出できない（verify が出す head hash を外部に anchor する）。
 - **B7** prompt injection: fetchguard の走査対象を、顧客 repo の Read 結果・Bash 出力・MCP（チケット等）出力へ拡張（advisory。顧客案件では警告を監査ログにも残す）。
 - 既存 p1: 8cb24a67 / 9fc69d02 / 225d0cdf（blastguard の既知の穴）は本計画と独立に進める。
 

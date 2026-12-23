@@ -413,3 +413,12 @@ append-only なレジストリである。同じ種類の失敗は、発生し�
   - 実際の `skip_consumed` の書き手（`harness-core/src/gate/run.rs`）は `ts` を書かない。`ts` の無い上書きは順序を決められないので「後」とみなす。`unordered_overrides` は上書きの件数ではなく、同じ gate・session の verdict と `ts` の無い上書きが組になった回数を数える(その gate・session の verdict が無い上書きは数えない)。したがって**本番のログでは誤検知候補の数は上限値**であり、status は `ok` のままになる（review R46-1）。
   - session を持たない verdict は `verdicts_seen` と `unattributed_verdicts` に数えるが、status は `ok` のままになる。**すべての verdict が session を持たないときは `ok` で候補 0 件**になり、何も突き合わせられなかったことは `unattributed_verdicts` でしか分からない（review R46-2）。候補 0 件を「問題なし」と読まないこと。
   - `churn.jsonl` を書き出す仕組みはまだ無い（fugu-router の harvest の episode は session も gate も持たない）。書き出しは後続の作業である。
+
+## 監査ログの検証と export (`overwatch audit`, want a14a2095 / B6)
+
+`harness_core::audit` が書く案件単位の hash chain 監査ログ（`audit.jsonl`）を検査する。
+
+- `overwatch audit verify (--dir D | --file F)`: `D` は `audit.jsonl` を含む scoped dir。exit 0 = intact（stdout に `intact`・件数・head hash）、exit 1 = 壊れている（`first bad seq: <n>` — n は先頭から数えた最初の不正行の位置。編集・中間削除・並べ替え・途中で切れた最終行）、exit 2 = 判定不能（`no audit log`〈不在・空〉・読めない・非 UTF-8・最終行以外の parse 不能行）。判定不能を intact にしない。
+- `overwatch audit export (--dir D | --file F) --out OUT`: 先に verify し、intact のときだけ OUT に元と byte 同一の JSONL を temp+rename で書いて exit 0。broken は exit 1、判定不能は exit 2 で、どちらも OUT を作らない。
+- 正準形（`harness_core::audit` の doc が正）: 各行は `seq,prev,hash,ts,tool,gate,outcome,rule,session` の順の compact JSON。`prev` = 直前行の exact bytes（改行除く）の sha256（先頭は 64 個の 0）、`hash` = `hash` を除いた本文の compact JSON の sha256。正準形でない行（空白差など）も broken。
+- **既知の限界**: 末尾行の削除は chain 単独では検出できない（短くても自己整合する chain になる）。verify が出す head hash を外部（顧客への提出書面など）に anchor して照合する。

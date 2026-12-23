@@ -31,6 +31,7 @@ compile_error!(
 
 pub mod append;
 pub mod attribution;
+pub mod audit;
 pub mod autonomy;
 pub mod blocklog;
 pub mod boundary;

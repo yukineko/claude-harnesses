@@ -226,6 +226,8 @@ struct EntryState {
     cur: Option<(Kind, String)>,
     pending_invoked: bool,
     payload_cwd: Option<PathBuf>,
+    /// Payload `tool_name` (audit log, B6); `None` when the hook has none.
+    tool: Option<String>,
     scope: Option<ScopeField>,
     verdict_recorded: bool,
 }
@@ -235,6 +237,7 @@ static ENTRY: Mutex<EntryState> = Mutex::new(EntryState {
     cur: None,
     pending_invoked: false,
     payload_cwd: None,
+    tool: None,
     scope: None,
     verdict_recorded: false,
 });
@@ -298,11 +301,13 @@ pub fn begin_entry(kind: Kind, name: &str) {
         let mut st = entry_state();
         // A payload cwd noted before entry (Stop gates) is kept.
         let early_cwd = st.payload_cwd.take();
+        let early_tool = st.tool.take();
         *st = EntryState {
             active: true,
             cur: Some((kind, name.to_string())),
             pending_invoked: true,
             payload_cwd: early_cwd,
+            tool: early_tool,
             ..EntryState::default()
         };
     }
@@ -339,6 +344,18 @@ pub fn note_payload_cwd(cwd: &str) {
         }
     }
     flush_pending();
+}
+
+/// Report the payload's `tool_name` ("" = none), stamped on this verdict's
+/// audit-log line. Kept even before [`begin_entry`], like the payload cwd.
+pub fn note_payload_tool(tool: &str) {
+    if tool.is_empty() {
+        return;
+    }
+    let mut st = entry_state();
+    if st.tool.is_none() {
+        st.tool = Some(tool.to_string());
+    }
 }
 
 /// [`note_payload_cwd`] for a gate that parses its payload itself: takes the
@@ -562,6 +579,7 @@ pub fn record_verdict(
         return Ok(());
     }
     flush_pending();
+    append_audit(&dir, name, outcome, rule.as_ref().map(Token::as_str));
     let event = Event {
         kind,
         name: Token::new(name).unwrap_or_else(|_| Token(INVALID_NAME.to_string())),
@@ -574,6 +592,78 @@ pub fn record_verdict(
     };
     let mut stderr = std::io::stderr();
     record_in(&dir, &event, Utc::now(), &mut stderr)
+}
+
+/// The audit root (B6): `HARNESS_AUDIT_DIR`, else (release builds only, like
+/// [`entry_dir`]) [`crate::audit::default_dir`]; `None` = audit disabled.
+fn audit_root() -> Option<PathBuf> {
+    if let Some(d) = std::env::var_os(crate::audit::AUDIT_DIR_ENV).filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(d));
+    }
+    if cfg!(debug_assertions) {
+        return None;
+    }
+    Some(crate::audit::default_dir())
+}
+
+fn outcome_str(o: Outcome) -> &'static str {
+    match o {
+        Outcome::Allow => "allow",
+        Outcome::Block => "block",
+        Outcome::Deny => "deny",
+        Outcome::Ask => "ask",
+        Outcome::Panic => "panic",
+        Outcome::NotApplicable => "n/a",
+        Outcome::Invoked => "invoked",
+    }
+}
+
+/// B6: append this verdict to the audit chain of the resolved scope. The
+/// `tool` is the payload `tool_name` when the hook parsed one, else the gate
+/// `name`. This never changes the verdict (the caller already decided; a
+/// failure here is NOT turned into allow or block), but it is never silent:
+/// stderr gets a line and `<usage dir>/audit-failures` gets a counter line.
+fn append_audit(usage_dir: &Path, name: &str, outcome: Outcome, rule: Option<&str>) {
+    let Some(root) = audit_root() else {
+        return;
+    };
+    let (cwd, tool) = {
+        let st = entry_state();
+        (st.payload_cwd.clone(), st.tool.clone())
+    };
+    let fail = |why: String| {
+        eprintln!("warning: audit log: verdict of {name} NOT recorded: {why}");
+        let line = serde_json::json!({
+            "ts": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "gate": name,
+            "error": why,
+        })
+        .to_string();
+        if let Err(e) = crate::append::append_line(&usage_dir.join("audit-failures"), &line) {
+            eprintln!("warning: audit log: failure counter also not written: {e}");
+        }
+    };
+    let cwd = match cwd.map(Ok).unwrap_or_else(std::env::current_dir) {
+        Ok(c) => c,
+        Err(e) => return fail(format!("no cwd: {e}")),
+    };
+    let scope = match crate::scope::resolve(&cwd) {
+        crate::verdict::Determination::Known(s) => s,
+        crate::verdict::Determination::Undetermined(w) => {
+            return fail(format!("scope undetermined: {w:?}"));
+        }
+    };
+    let session = std::env::var("CLAUDE_CODE_SESSION_ID").unwrap_or_default();
+    let rec = crate::audit::Record {
+        tool: tool.as_deref().unwrap_or(name),
+        gate: name,
+        outcome: outcome_str(outcome),
+        rule,
+        session: &session,
+    };
+    if let Err(e) = crate::audit::append_in(&root, &scope, &rec, Utc::now()) {
+        fail(e.to_string());
+    }
 }
 
 /// `~/.harness/usage` (home resolved by [`crate::config::home`]).

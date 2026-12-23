@@ -908,38 +908,6 @@ updated_at = 1798001922
 weight = 0.0
 
 [[task]]
-created_at = 1798001002
-id = "821d63ce"
-issue_number = 2216
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2216"
-notes = "Review R18-6 (2026-12-23). Ruling 2026-11-30: unquoted =word expands in zsh to a PATH lookup (/bin/ls, /usr/bin/git), a system path independent of cwd/HOME, so rm =git / rm -f =ls / rm -rf =ls / rm -r =ls must be Deny. Observed: Deny with cwd=/Users/yuki or the repo, or HOME under /private/tmp (eqword_targets_r16_20261223.rs layout); Allow when cwd is under a temp root and HOME is elsewhere (/var/folders temp dir, or nonexistent /Users/zzz-nohome-test). RED test crates/blastguard/tests/eqword_rm_cwd_home_r18_20261223.rs on branch red-eqword-cwd (commit 5e54992e6): 8 failing (4 commands x 2 HOME kinds, main+subagent), 4 controls (rm ./=git, rm '=git') pass. Fix is in blastguard src (verdict must not depend on cwd/HOME for =word rm targets); the fix commit must keep the version bump (0.2.1942 already in the RED commit; bump again if more src changes)."
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-rev = 0
-status = "pending"
-tags = [
-    "p1",
-    "fail-open",
-]
-title = "blastguard: plain rm =word is Allow under a temp cwd with HOME elsewhere (review R18-6)"
-touched_files = []
-updated_at = 1798001002
-weight = 0.0
-
-[task.repro]
-cmd = "cargo test -p blastguard --test eqword_rm_cwd_home_r18_20261223"
-detail = """
-exit 101:  in 0.82s
-
-   Compiling blastguard v0.2.1942 (/Users/yuki/src/.harness-worktrees/red-eqword-cwd/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.33s
-     Running tests/eqword_rm_cwd_home_r18_20261223.rs (target/debug/deps/eqword_rm_cwd_home_r18_20261223-6c07c3a98d9cd3e1)
-error: test failed, to rerun pass `-p blastguard --test eqword_rm_cwd_home_r18_20261223`"""
-observed_at = 1798001002
-outcome = "reproduced"
-rev = "5e54992e6494cca776be646e75535557e0b9b3aa"
-
-[[task]]
 created_at = 1798001438
 id = "c6232984"
 issue_number = 2217

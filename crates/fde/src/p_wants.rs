@@ -219,8 +219,11 @@ enum Attribution {
 
 /// Whether the driver record `project` names the repo at `root`: the same
 /// path, or the same git common dir (a driver in another work tree of the
-/// repo). A project directory that no longer exists is a different repo;
-/// any other failure to compare is undetermined.
+/// repo). `project` comes from THIS session's own driver record (the registry
+/// scan keeps only `<session>.driver`; other sessions' records are never
+/// compared). A project directory that does not exist (NotFound) cannot be
+/// compared, so it is undetermined, not "a different repo" (want 83bc6c92,
+/// review R65-5); any other failure to compare is undetermined too.
 fn same_repo(project: &str, root: &Path) -> Result<bool, String> {
     let p = Path::new(project);
     if p == root {
@@ -229,7 +232,6 @@ fn same_repo(project: &str, root: &Path) -> Result<bool, String> {
     match p.canonicalize() {
         Ok(c) if c == root => return Ok(true),
         Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
         Err(e) => return Err(format!("cannot resolve driver project {project}: {e}")),
     }
     match (crate::git::common_dir(p), crate::git::common_dir(root)) {

@@ -76,7 +76,7 @@ id       = "fileops-home-asset"
 decision = "deny"
 reason   = "{fileops.detail}"
 [rule.match]
-tool_any = ["unlink", "rmdir"]
+tool_any = ["unlink", "rmdir", "mv", "find"]
 "fileops.classes" = ["home_asset_deny"]
 
 [[rule]]

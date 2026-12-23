@@ -36,4 +36,7 @@ blastguard に PreToolUse payload を渡して実測したところ（blastguard
 ## 限界
 
 `~/.claude` の直下以下（settings・memory を含む `~/.claude/projects/<proj>/memory` など）は 2026-12-10 裁定により守らない。
-Windows ホームは直下より深い場所を守らない。`find <winhome> -delete` と `mv ~/.claude <x>` は対象外（実装 agent の実測で allow）。
+Windows ホームは直下より深い場所を守らない。
+`find <root> -delete`（root が never-deleted top のとき。`-mindepth 1` 以上で root が残る場合を除く）と
+`mv <top> <x>`（`~/.claude`・`~/.claude/projects`・`/mnt/<d>/Users[/<name>]`）は、backlog 5f613825 で `rm` と同じ判定
+（`protected_top`）の対象になり Deny する（以前は対象外で allow だった）。サブエントリの判定は変えていない。

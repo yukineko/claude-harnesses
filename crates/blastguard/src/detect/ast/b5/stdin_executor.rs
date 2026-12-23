@@ -586,7 +586,14 @@ fn unknown_wrapper_interpreter(base: &str, args: &[Word]) -> Option<(Family, Str
         return None;
     }
     let words: Words = args.iter().map(|w| lit(w).map(str::to_string)).collect();
-    if implicit_shell_launcher(base, &words) {
+    wrapper_words_interpreter(base, &words)
+}
+
+/// The word-level core of [`unknown_wrapper_interpreter`], shared with the `-c` payload reader
+/// ([`simple_reads_stdin_shell`]) so a pipe-fed `taskset 1 sh` and a payload `script -c
+/// 'taskset 1 sh'` skip wrappers (and their positional operands) the same way (backlog e2cbd402).
+fn wrapper_words_interpreter(base: &str, words: &[Option<String>]) -> Option<(Family, String)> {
+    if implicit_shell_launcher(base, words) {
         return Some((Family::Shell, "sh".to_string()));
     }
     (0..words.len()).find_map(|j| {
@@ -630,7 +637,13 @@ fn simple_reads_stdin_shell(parts: &[Option<String>]) -> bool {
         if implicit_shell_launcher(b, rest) {
             return true;
         }
-        return family(b).is_some_and(|f| matches!(f, Family::Shell) && reads_stdin(f, rest));
+        if let Some(f) = family(b) {
+            return matches!(f, Family::Shell) && reads_stdin(f, rest);
+        }
+        // An unknown wrapper (`taskset 1 sh`, `timeout 5 sh`): the same scan as the pipe path.
+        return !INERT.contains(&b)
+            && !EXECUTORS.iter().any(|e| e.head == b)
+            && wrapper_words_interpreter(b, rest).is_some_and(|(f, _)| matches!(f, Family::Shell));
     }
     false
 }

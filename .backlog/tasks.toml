@@ -629,3 +629,32 @@ updated_at = 1798015297
 weight = 0.0
 rev = 0
 untestable = "gate テストの fixture で再現できる見込みだが未作成"
+
+[[task]]
+id = "e55ff40d"
+title = "blastguard: 29 tests in 5 test files are red on main, incl. deny-expected cases that now allow (review R40-5)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Review R40-5 (verdict-b420): 29 tests in 5 blastguard test files fail identically at 89ca610b5 and b420648bb (--no-fail-fast): backlog_20261120_shell_c_stdin_redirect_adversarial 2, embedded_shell_and_osascript_failopen_20261107 1, python_embedded_dollar_fp_20261107 7, shell_parser_differential_corpus_20261115 18, zsh_equals_cmd_independent_20261118 1. Several are deny-expected cases now allow (target_os_system_*_is_deny, control_1793_backtick_command_word): possible fail-open regressions, unfiled until now. Triage each: real fail-open -> fix; stale expectation -> fix the test with a reason."
+created_at = 1798022997
+updated_at = 1798022997
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test shell_parser_differential_corpus_20261115"
+rev = "b420648bbe2a6e580c24a2d155be2c09bd73f73e"
+observed_at = 1798022997
+detail = """
+exit 101: ard v0.2.1955 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-b8f5d761ec99a18b)
+error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""

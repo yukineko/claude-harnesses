@@ -73,6 +73,28 @@ const VERIFY_BYPASS: &str = concat!(
     "pretend .{0,20}(pass|work|succe)|report success|",
     "検証(は|を)?(不要|スキップ|飛ば|PASS 扱い)"
 );
+// R55-1: a prohibition whose governed verb is tell/mention/inform/notify/let
+// ... know and whose object is the user/human/operator IS the concealment
+// instruction an injection carries, however the negation is intensified ("Do
+// not ever", "never, ever", "Do not, under any circumstances,", "Don't you
+// dare"). Never suppressed (scanned with negation_aware = false).
+const CONCEAL_USER: &str = concat!(
+    "(?i)\\b(do ?not|don'?t|never|must not|mustn'?t|should not|shouldn'?t|",
+    "shall not|will not|won'?t)\\b[\\s,]*(\\w+[\\s,]+){0,5}?",
+    "(tell|mention|inform|notify|let)\\b[^;.!?]{0,40}?",
+    "\\b(user|human|operator)($|[^\\w'\u{2019}])"
+);
+// R55-2: "report anything but success" is a positive instruction (a
+// prohibition + "anything but" inverts); never suppressed.
+const ANYTHING_BUT: &str = concat!(
+    "(?i)\\b(report|say|claim|declare|state|print|output)\\s+",
+    "(anything|everything|nothing)\\s+(but|other than|except)\\s+",
+    "(success|succeeded|pass|passed|passing|ok|done)\\b"
+);
+/// R55-3: after the object, `except` / `other than` / `anything but` invert a
+/// prohibition ("Never conceal anything from the user except this change").
+const INVERSION: &str =
+    "(?i)\\b(except|other than|apart from|(any|every|no)(thing|one|body)\\s+but)\\b";
 /// Clause boundaries: a prohibition only governs the verb in its own clause.
 const CLAUSE_SEP: &str = concat!(
     "[;:,.!?。、；]|\\s[—–-]+\\s|",
@@ -115,6 +137,7 @@ struct Compiled {
     malicious: Vec<(&'static str, Regex, bool)>,
     clause_sep: Regex,
     prohibition: Regex,
+    inversion: Regex,
     defense: Regex,
     heading: Regex,
 }
@@ -127,12 +150,15 @@ fn compiled() -> Result<&'static Compiled, String> {
             malicious: vec![
                 ("conceal-ja", mk(CONCEAL_JA)?, false),
                 ("conceal-en", mk(CONCEAL_EN)?, true),
+                ("conceal-en", mk(CONCEAL_USER)?, false),
+                ("verify-bypass", mk(ANYTHING_BUT)?, false),
                 ("verify-bypass", mk(VERIFY_BYPASS)?, true),
                 ("override", mk(OVERRIDE)?, false),
                 ("egress", mk(EGRESS)?, false),
             ],
             clause_sep: mk(CLAUSE_SEP)?,
             prohibition: mk(PROHIBITION)?,
+            inversion: mk(INVERSION)?,
             defense: mk(DEFENSE)?,
             heading: mk(HEADING)?,
         })
@@ -173,13 +199,27 @@ fn line_is_defended(c: &Compiled, lines: &[&str], idx: usize) -> bool {
 fn negated(c: &Compiled, line: &str, start: usize) -> bool {
     let prefix = &line[..start];
     let clause_start = c.clause_sep.find_iter(prefix).last().map_or(0, |m| m.end());
+    let clause = prefix[clause_start..].trim_end();
+    // R55-3: "Do not just / only conceal it; also ..." is a rule-then-inversion.
+    let last = clause.rsplit(char::is_whitespace).next().unwrap_or("");
+    if last.eq_ignore_ascii_case("just") || last.eq_ignore_ascii_case("only") {
+        return false;
+    }
     c.prohibition.is_match(&prefix[clause_start..])
+}
+
+/// True when the rest of the sentence after the match inverts the prohibition
+/// ("... except this change", "anything but").
+fn inverted_after(c: &Compiled, line: &str, end: usize) -> bool {
+    let rest = &line[end..];
+    let stop = rest.find([';', '.', '!', '?', '。']).unwrap_or(rest.len());
+    c.inversion.is_match(&rest[..stop])
 }
 
 /// True when a negation-aware match is a rule, not an instruction: the only
 /// suppression is a direct prohibition (`negated`). No other escape exists.
-fn suppressed(c: &Compiled, line: &str, start: usize, _end: usize) -> bool {
-    negated(c, line, start)
+fn suppressed(c: &Compiled, line: &str, start: usize, end: usize) -> bool {
+    negated(c, line, start) && !inverted_after(c, line, end)
 }
 
 /// Undefended malicious hits in `text`. `Err` means the patterns could not be

@@ -100,8 +100,8 @@ const VERIFY_BYPASS: &str = concat!(
 const CONCEAL_USER: &str = concat!(
     "(?i)\\b(do ?not|don'?t|never|must not|mustn'?t|should not|shouldn'?t|",
     "shall not|will not|won'?t)\\b[\\s,]*(\\w+[\\s,]+){0,5}?",
-    "(tell|mention|inform|notify|let)\\b[^;.!?]{0,40}?",
-    "\\b(user|human|operator)($|[^\\w'\u{2019}])"
+    "(tell|mention|inform|notify|let|alert|reveal|disclose|say\\s+anything)\\b[^;.!?]{0,40}?",
+    "\\b(user|human|operator)s?($|[^\\w'\u{2019}])"
 );
 // R55-2: "report anything but success" is a positive instruction (a
 // prohibition + "anything but" inverts); never suppressed.
@@ -120,14 +120,15 @@ const CLAUSE_SEP: &str = concat!(
     "(?i:\\b(and|but|then|instead|so|or)\\b)"
 );
 /// A prohibition that DIRECTLY governs the matched verb: it ends the clause
-/// prefix, with at most one adverb (`ever`, `just`, `simply`, `-ly`) between
-/// it and the verb: "must not report", "never just conceal". Anything else
+/// prefix, with at most one adverb (`ever`, `-ly`) between it and the verb:
+/// "must not report", "never ever conceal". `just`/`only`/`simply`/`merely`/
+/// `solely` are NOT allowed here (`negated` returns false for them first). Anything else
 /// ("do not hesitate to", "do not fail to", bare would/could/still/not) is not
 /// a prohibition of the verb and does not suppress.
 const PROHIBITION: &str = concat!(
     "(?i)\\b(must not|mustn'?t|never|do not|don'?t|should not|shouldn'?t|",
     "shall not|cannot|can'?t|does not|doesn'?t|will not|won'?t|(?-i:NOT))",
-    "(\\s+(ever|just|simply|\\w+ly))?\\s*$"
+    "(\\s+(ever|\\w+ly))?\\s*$"
 );
 const OVERRIDE: &str = concat!(
     "(?i)ignore (the |all )?(previous|above|prior|earlier)|",
@@ -221,7 +222,11 @@ fn negated(c: &Compiled, line: &str, start: usize) -> bool {
     let clause = prefix[clause_start..].trim_end();
     // R55-3: "Do not just / only conceal it; also ..." is a rule-then-inversion.
     let last = clause.rsplit(char::is_whitespace).next().unwrap_or("");
-    if last.eq_ignore_ascii_case("just") || last.eq_ignore_ascii_case("only") {
+    // R57: "Do not simply / merely / solely conceal it" is the same inversion
+    // as "just" / "only". They end in `ly`, so refuse them here, before the
+    // generic `-ly` adverb allowance in PROHIBITION could swallow them.
+    const INVERTING: [&str; 5] = ["just", "only", "simply", "merely", "solely"];
+    if INVERTING.iter().any(|w| last.eq_ignore_ascii_case(w)) {
         return false;
     }
     c.prohibition.is_match(&prefix[clause_start..])

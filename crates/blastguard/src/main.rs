@@ -238,6 +238,40 @@ fn expand_command_braces(mut out: HookInput) -> HookInput {
     out
 }
 
+/// zsh runs an unquoted `=word` as the PATH program `word` (ruling 2026-11-30, backlog
+/// 544c28be): a line holding one is ALSO judged as zsh runs it, and a Deny of that reading is
+/// the line's Deny. Add-only: the line as written keeps its own verdict otherwise.
+fn equals_expanded_overlay(
+    judged: &HookInput,
+    driver: bool,
+    decision: Decision,
+    cmd: Option<&str>,
+) -> Decision {
+    if matches!(decision, Decision::Deny(_)) || judged.tool_name != "Bash" {
+        return decision;
+    }
+    let Some(expanded) = cmd.and_then(blastguard::detect::expand_equals_line) else {
+        return decision;
+    };
+    // `HookInput` is not `Clone`: the judged payload is read a second time, with the new line.
+    let raw = RAW_STDIN.get().map_or("", String::as_str);
+    let mut run = expand_command_braces(HookInput::parse(raw).unwrap_or_default());
+    let Some(obj) = run.tool_input.as_mut().and_then(|ti| ti.as_object_mut()) else {
+        return decision;
+    };
+    obj.insert(
+        "command".to_string(),
+        serde_json::Value::String(expanded.clone()),
+    );
+    let (found, _) = analyse_with_diff(&run, driver);
+    let found = blastguard::mission::apply(found, Some(&expanded), &run.cwd);
+    let found = rejudge_commands(&run, driver, found, Some(&expanded));
+    match found {
+        Decision::Deny(_) => found,
+        _ => decision,
+    }
+}
+
 fn run() {
     let raw = hook::read_stdin();
     let _ = RAW_STDIN.set(raw.clone());
@@ -298,6 +332,7 @@ fn run() {
     let jcmd = bash_command(&judged);
     let decision = blastguard::mission::apply(decision, jcmd.as_deref(), &input.cwd); // mission filter (src/mission.rs)
     let decision = rejudge_commands(&judged, driver, decision, jcmd.as_deref());
+    let decision = equals_expanded_overlay(&judged, driver, decision, jcmd.as_deref());
     // Forms blastguard does not accept (rules/complex_forms.toml): a Deny unless the line is
     // already a Deny for a harm (whose reason is kept).
     let decision = match (&decision, input.tool_name.as_str(), jcmd.as_deref()) {

@@ -241,6 +241,24 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 4. **登録を外す `fde forget [TARGET]` は最後の手順**: `fde deliver` が納品文書を書き終え、完了レビュー entry が記録済みになってから実行する
    (deliver 前は人間の Ask `削除する` 経路のまま)。`fde deliver`・commit・merge・push がすべて終わってから実行する。
 
+### 顧客 repo への納品経路(A7: 納品ブランチと PR)
+
+target が顧客の repo(自分の repo の main に merge して終わりではないもの)のときは、上の 1.〜3. の代わりに次の順で納品する。
+`docs/DESIGN-client-delivery.md` A7 の手順であり、fde のコマンドが強制するのは `fde report` / `fde deliver` / `fde push-grant` の各検査だけ
+(ブランチ名や PR の中身を fde は検査しない。この手順を読んだ agent が守る)。
+
+1. `fde report [TARGET]` が exit 0、`fde deliver [TARGET] --out DIR` が成功していること(上の 1.・2. と同じ。判定不能が 1 つでも残る間は納品しない)。
+2. target の repo で、批准時の base commit から**納品ブランチ** `fde/deliver/<spec-id>` を切り、RED→GREEN の commit と
+   `docs/specs/fde/<spec-id>/` の納品記録をそのブランチに載せる。顧客の default branch(main 等)には直接 commit も merge もしない。
+3. 納品ブランチの push は、その remote が `<pw_dir>/.fde/push.toml` の `remotes` にあるときだけ `fde push-grant --delegated` で取って行う
+   (無ければ external send として人間に Ask する。push.toml へ顧客 remote を足すのは人間の判断であり、案件ごとに確かめる)。
+   B3 の egress allow を案件の profile に書いているときは、顧客 remote のホストがそこに含まれている必要がある(含まれなければ blastguard が Deny する)。
+4. **PR の作成は customer submission(顧客への提出)なので、必ず人間に Ask する**(上の「人間に聞いて止まってよいのは次の 3 つだけ」の 3.)。
+   Ask には PR の宛先 repo・base branch・納品ブランチ・PR 本文の案を載せる。PR 本文は `fde deliver` の出力(`test-spec.md`・試験成績・
+   traceability)から作り、evidence id に紐づかない記述は書かない(A4 と同じ。§4)。未解決・判定不能・未計測の項目は逐語で本文に残す。
+5. 人間が承認したら PR を作る(`gh pr create` 等)。作成後の URL を完了レビュー entry(`overwatch record-finding`)に追記し、
+   それから `fde forget [TARGET]` で登録を外す(上の 4. と同じく最後の手順)。
+
 ### 判定不能(exit 2 / undetermined)の項目は止めずに記録し、自動で merge も push もしない
 
 要件の記録が読めない・`fde evidence` が exit 2 になるなど、判定不能(undetermined)になった項目は、**その場では聞かない**。人間の手が要るものは

@@ -397,3 +397,18 @@ append-only なレジストリである。同じ種類の失敗は、発生し�
     が E0603 で固定）。既存 `Undetermined` の転送は再記録しない（origin が既に1回数えている）。
 - **rollback 事象の記録口** — `scripts/rollout-plugins.sh` の canary auto-rollback 時に
   `overwatch record-rollback` が `RollbackEvent` を追記する（fail-soft: 記録失敗はロールアウトを止めない）。
+
+## C2 採掘器 (`overwatch mine`, want e5db3eb4)
+
+`docs/DESIGN-client-delivery.md` C2: 「verdict ログ＋既存ログ（blocks.jsonl・donegate log・merge churn・gate_outcomes）から、誤検知候補（block → 人間の上書き）と見逃し候補（gate 通過 → fix/revert）を**ゲート・ルール単位に帰属**して抽出。」 実装は `src/mine.rs`（overwatch 0.2.149）。
+
+- **CLI**: `overwatch mine --logs DIR --json`。`--logs` は必須（usage・blocks・gate state・churn の既定の置き場が 1 つに決まらないため、無ければ exit 2）。
+- **入力**（DIR の下）: `usage/*.jsonl`（harness-core `usage_log` の verdict 行）、`blocks/blocks.jsonl`（`blocklog`。壊れていないかだけを見て、結合には使わない）、`gates/<gate>/log.jsonl`（`skip_consumed` = 人間の上書き）、`churn.jsonl`（`{session, kind: fix|revert, sha, ts}`）。
+- **誤検知候補**: (gate, rule) の block / deny / ask の verdict の後に、同じ gate・同じ session の `skip_consumed` があるもの。**見逃し候補**: allow の verdict の後に、同じ session の churn（fix / revert）があるもの。
+- **出力**: `status`（`ok` / `no_data` / `undetermined`）、`undetermined_lines`、`undetermined_sources`、`verdicts_seen`、`false_positive_candidates` / `missed_detection_candidates`（`{gate, rule_id, count}` を (gate, rule_id) 昇順。同じ入力なら byte 単位で同じ）、`unordered_overrides`、`unattributed_verdicts`。
+- **終了コード**: 0 = ok、1 = no_data（verdict を 1 行も読めなかった。成功に見える 0 件にはしない）、2 = undetermined（読めないファイル・壊れた行・必須フィールドの欠け・未知の outcome・読めないディレクトリ。候補はそれでも出す）。
+- **session の突き合わせ**: usage 行は `usage_log::session_hash` を通した値、gate state のログは生の id を持つので、両方の形で照合する。
+- **限界（この出力は判定ではなく advisory。gate・script の消費者は無い）**:
+  - 実際の `skip_consumed` の書き手（`harness-core/src/gate/run.rs`）は `ts` を書かない。`ts` の無い上書きは順序を決められないので「後」とみなし、`unordered_overrides` に数える。したがって**本番のログでは誤検知候補の数は上限値**であり、status は `ok` のままになる（review R46-1）。
+  - session を持たない verdict は `verdicts_seen` と `unattributed_verdicts` に数えるが、status は `ok` のままになる。**すべての verdict が session を持たないときは `ok` で候補 0 件**になり、何も突き合わせられなかったことは `unattributed_verdicts` でしか分からない（review R46-2）。候補 0 件を「問題なし」と読まないこと。
+  - `churn.jsonl` を書き出す仕組みはまだ無い（fugu-router の harvest の episode は session も gate も持たない）。書き出しは後続の作業である。

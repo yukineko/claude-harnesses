@@ -1665,3 +1665,8 @@ reason = "zsh の語頭 =word（=rm -> /bin/rm）を、zsh が実際に実行す
 path = "crates/blastguard/src/detect/egress_allow.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "'凍結の対象外: 波 2 B3 egress allowlist（ユーザー裁定 2026-12-23）': activation by profile [egress] allow / deny=[\"egress\"], rule id egress, intersection composition, host matching, undetermined layer denies network commands only, named-remote pass, not-covered list."
+
+[[spec]]
+path = "crates/overwatch/src/mine.rs"
+doc = "docs/specs/overwatch.md"
+reason = "Section 'C2 採掘器 (`overwatch mine`, want e5db3eb4)': CLI, inputs, candidate definitions, output fields and order, exit codes 0/1/2, session_hash matching, and the stated limits (no-ts overrides counted as later = upper bound; all-unattributed gives ok with 0 candidates; no churn.jsonl writer yet)."

@@ -524,10 +524,58 @@ const COMPOUND_KEYWORDS: &[&str] = &[
     "select", "function",
 ];
 
+/// Builtins / keywords that can assign `IFS` without spelling it contiguously (the name can
+/// be computed: `declare $x$y=:`, `eval "I""FS=:"`, `source ./f`).
+const IFS_CAPABLE_WORDS: &[&str] = &[
+    "eval",
+    "source",
+    ".",
+    "declare",
+    "typeset",
+    "export",
+    "readonly",
+    "local",
+    "read",
+    "mapfile",
+    "readarray",
+    "getopts",
+    "let",
+    "unset",
+    "set",
+    "shopt",
+    "enable",
+    "builtin",
+    "command",
+    "alias",
+    "trap",
+];
+
 /// True when `command` may assign, unset, or otherwise modify `IFS` (fail-closed: when in
-/// doubt, yes). A bare word `IFS` (`IFS=:`, `export IFS`, `unset IFS`, `local IFS`, ...)
-/// counts, as does `${IFS=..}` / `${IFS:=..}`; a plain read (`$IFS`, `${IFS}`, `"$IFS"`) does not.
+/// doubt, yes). Two layers. (1) [`scan_ifs_name`] runs on the command with every `'`, `"`
+/// and `\` removed, so `I""FS`, `"I"FS`, `I\FS` and `'I'FS` read as `IFS`. (2) Any token
+/// (split on whitespace and `;|&(){}<>` and backtick) equal to one of [`IFS_CAPABLE_WORDS`],
+/// or `printf` together with a `-v` token, counts regardless of its arguments. Position-blind
+/// by design: a false hit only leaves `$` words unresolved (denied), a miss is a fail-open.
 fn touches_ifs(command: &str) -> bool {
+    let plain: String = command
+        .chars()
+        .filter(|c| !matches!(c, '\'' | '"' | '\\'))
+        .collect();
+    if scan_ifs_name(&plain) {
+        return true;
+    }
+    let toks: Vec<&str> = plain
+        .split(|c: char| c.is_whitespace() || ";|&(){}<>`".contains(c))
+        .filter(|t| !t.is_empty())
+        .collect();
+    toks.iter().any(|t| IFS_CAPABLE_WORDS.contains(t))
+        || (toks.contains(&"printf") && toks.contains(&"-v"))
+}
+
+/// The contiguous-name scan: a bare word `IFS` (`IFS=:`, `export IFS`, `unset IFS`,
+/// `local IFS`, ...) counts, as does `${IFS=..}` / `${IFS:=..}`; a plain read (`$IFS`,
+/// `${IFS}`) does not. Expects quotes and backslashes already removed.
+fn scan_ifs_name(command: &str) -> bool {
     let b = command.as_bytes();
     let mut from = 0;
     while let Some(off) = command[from..].find("IFS") {

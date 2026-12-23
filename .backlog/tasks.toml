@@ -1012,3 +1012,21 @@ updated_at = 1798001759
 weight = 0.0
 rev = 0
 untestable = "観測は修正担当 agent の報告のみで、RED テストはまだ無い。次に着手する者がテストを書く"
+
+[[task]]
+id = "611a3885"
+title = "P-wants: background agent の完了待ちでも毎回 block し、状況確認だけのターンを空回りさせる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 観測: 5 agent 並行中に stop するたび P-wants が同じ want 一覧で block。spec R5 は background 中も block と定めた(裁定)。並べる作業が尽きた後は待つ以外にすることが無く、block ごとに 1 ターン消費。案: background task があり直前ターンに新規着手がある場合は block せず待ちを許す、または block 理由に『待つ間は sleep で同ターン内に待て』を出す"
+created_at = 1798001922
+updated_at = 1798001922
+weight = 0.0
+rev = 0
+untestable = "空回りのコスト(ターン数)は実セッションでしか測れず、既存テスト基盤では計測できない"

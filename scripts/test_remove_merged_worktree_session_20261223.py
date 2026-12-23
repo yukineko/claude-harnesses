@@ -98,3 +98,94 @@ def test_d_undeterminable_process_cwds_keep_the_session_worktree(env, kind):
         proc_root.mkdir()
     r = run_script(env, proc_root=proc_root)
     assert_kept(env, wt, r)
+
+
+# --- unreadable cwd and the cgroup exception (fake proc root) ---
+# `cwd` is a regular file, so os.readlink fails (EINVAL) while <pid> exists. A
+# dangling symlink would not do: readlink succeeds on it.
+
+INIT_SCOPE = "0::/user.slice/user-{u}.slice/user@{u}.service/init.scope\n"
+APP_SLICE = "0::/user.slice/user-{u}.slice/user@{u}.service/app.slice/x.scope\n"
+
+
+def fake_proc(env, cgroup):
+    """A proc root with one process whose cwd cannot be read.
+
+    cgroup: text of <pid>/cgroup; None = no file; "dir" = unreadable (a dir).
+    """
+    root = env.tmp / "proc-fake"
+    proc = root / "4242"
+    proc.mkdir(parents=True)
+    (proc / "cwd").write_text("not a link")
+    with pytest.raises(OSError):
+        os.readlink(str(proc / "cwd"))
+    if cgroup == "dir":
+        (proc / "cgroup").mkdir()
+    elif cgroup is not None:
+        (proc / "cgroup").write_text(cgroup)
+    return root
+
+
+def assert_removed(env, wt, r):
+    assert not wt.exists(), "kept: " + r.stdout
+    assert BRANCH not in env.branches()
+
+
+def test_cg_i_own_init_scope_is_ignored(env):
+    wt = merged_session(env)
+    root = fake_proc(env, INIT_SCOPE.format(u=os.getuid()))
+    r = run_script(env, proc_root=root)
+    assert_removed(env, wt, r)
+
+
+def test_cg_ii_other_cgroup_keeps(env):
+    wt = merged_session(env)
+    root = fake_proc(env, APP_SLICE.format(u=os.getuid()))
+    r = run_script(env, proc_root=root)
+    assert_kept(env, wt, r)
+    assert "cannot determine the cwd of process 4242" in r.stdout
+
+
+def test_cg_iii_own_process_in_another_uids_init_scope_keeps(env):
+    # The owner of <pid> decides whose process it is, not the cgroup text. A
+    # process we own naming another uid's user manager is not the exception.
+    wt = merged_session(env)
+    root = fake_proc(env, INIT_SCOPE.format(u=os.getuid() + 1))
+    r = run_script(env, proc_root=root)
+    assert_kept(env, wt, r)
+    assert "cannot determine the cwd of process 4242" in r.stdout
+
+
+def test_cg_iii_process_of_another_uid_is_ignored(env):
+    # A test cannot chown without root, so the script is told it runs as a
+    # different uid; the fake <pid> (owned by us) is then another uid's.
+    wt = merged_session(env)
+    other = os.getuid() + 1
+    root = fake_proc(env, APP_SLICE.format(u=os.getuid()))
+    wrapper = (
+        "import os, runpy, sys\n"
+        "os.getuid = lambda: %d\n"
+        "sys.argv = [sys.argv[1]]\n"
+        "runpy.run_path(sys.argv[0], run_name='__main__')\n" % other
+    )
+    environ = dict(os.environ)
+    environ[PROC_ROOT_ENV] = str(root)
+    r = subprocess.run(
+        ["python3", "-c", wrapper, str(SCRIPT)],
+        cwd=str(env.repo),
+        env=environ,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert r.returncode == 0, r.stderr
+    assert_removed(env, wt, r)
+
+
+@pytest.mark.parametrize("cgroup", [None, "dir"], ids=["missing", "unreadable"])
+def test_cg_iv_unreadable_cwd_and_cgroup_keeps(env, cgroup):
+    wt = merged_session(env)
+    root = fake_proc(env, cgroup)
+    r = run_script(env, proc_root=root)
+    assert_kept(env, wt, r)
+    assert "cannot determine the cwd of process 4242" in r.stdout

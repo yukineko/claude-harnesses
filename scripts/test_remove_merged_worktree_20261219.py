@@ -116,15 +116,29 @@ def test_dirty_worktree_is_kept(env, kind):
     assert r.stdout.strip() != "", "must print why it was kept"
 
 
-def test_session_branch_is_kept(env):
+def test_session_worktree_in_use_is_kept(env):
+    # A session worktree someone is working in (a live same-uid process has its
+    # cwd inside) is never removed, even though it is merged and clean.
     wt = env.worktree("session-abc")
     diverge_main(env)
     env.merge("session-abc", ff=False)
+    child = subprocess.Popen(["sleep", "30"], cwd=str(wt))
+    try:
+        r = env.run_script()
+        assert child.poll() is None, "the process must be alive during the run"
+        assert r.returncode == 0, r.stderr
+        assert wt.exists(), "removed: " + r.stdout
+        assert "session-abc" in env.branches()
+        assert "has its cwd inside it" in r.stdout
+    finally:
+        child.kill()
+        child.wait()
+    # control: once nobody is in it, the same worktree is removed, so the
+    # keeping above was caused by the live process.
     r = env.run_script()
     assert r.returncode == 0, r.stderr
-    assert wt.exists()
-    assert "session-abc" in env.branches()
-    assert r.stdout.strip() != ""
+    assert not wt.exists(), "kept: " + r.stdout
+    assert "session-abc" not in env.branches()
 
 
 def test_locked_worktree_is_kept(env):

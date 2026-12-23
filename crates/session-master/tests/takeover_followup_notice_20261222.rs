@@ -58,7 +58,6 @@ fn assert_no_notice_for_master(sb: &Sandbox, now: i64) {
 }
 
 #[test]
-#[ignore = "backlog 561d569f: RED: takeover の古い降格通知が master 復帰後にも出る"]
 fn f_stale_notice_after_taker_leaves() {
     let sb = taken_over();
     let o = sb.sm(&["leave"], TAKER, NOW + 1);

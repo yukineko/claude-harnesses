@@ -163,6 +163,31 @@ pub(in crate::detect) fn fileops_decision(cmd: &str, rest: &[&str], ctx: &Ctx<'_
     // quoted operand with a space (`'/etc/new file'`, `/etc/new\ file`) arrives
     // in pieces and its last piece (`file'`) reads as a relative path. Rejoin
     // by the shell's quoting rules first (the system pre-pass does the same).
+    // zsh equals expansion (ruling 2026-11-30, 「zshでは危険だがbashでは安全ならすべてDeny」):
+    // an unquoted `=word` operand is the PATH program `word` (a system path),
+    // not a file under the cwd. A chmod mode (`=rw`, `=x`) is the one other
+    // reading of a leading `=`, so it is skipped for the permission verbs.
+    let is_mode = |w: &str| {
+        matches!(cmd, "chmod" | "chown" | "chgrp")
+            && w[1..].chars().all(|c| "rwxXstugo,=+-".contains(c))
+    };
+    // For the copy verbs only the destination is mutated; a `=word` SOURCE is
+    // a plain read of the program file.
+    let dest_only = matches!(cmd, "cp" | "install" | "ln");
+    let n = rest.len();
+    if let Some((_, w)) = rest.iter().enumerate().find(|(i, w)| {
+        w.len() > 1
+            && w.starts_with('=')
+            && !is_mode(w)
+            && (!dest_only
+                || *i + 1 == n
+                || (*i > 0 && matches!(rest[*i - 1], "-t" | "--target-directory")))
+    }) {
+        return Decision::deny_system_harm(format!(
+            "`{cmd} {w}`: zsh expands the unquoted `{w}` to the PATH program's path (a system \
+             directory), so this {cmd} mutates a system file"
+        ));
+    }
     let words = crate::detect::vars::quote_aware_words(&rest.join(" "));
     let rest: Vec<&str> = words.iter().map(String::as_str).collect();
     let rest = rest.as_slice();

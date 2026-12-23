@@ -617,6 +617,8 @@ notes = "review e183. Measured at f8ff8f0bd: echo 'rm -rf /etc' | script -c 'tas
 created_at = 1797990003
 updated_at = 1797990003
 weight = 0.0
+issue_number = 2206
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2206"
 rev = 0
 
 [task.repro]

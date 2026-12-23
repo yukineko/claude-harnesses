@@ -45,8 +45,9 @@ title = "B3 egress allowlist: 案件ごとの許可ドメイン以外への送�
 notes = "charter goal: DESIGN-client-delivery B3"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992675
+drop_reason = "完了: RED 393da8ca2（egress_allowlist_bca3a464_20261223）/ fix a388009ad（blastguard 0.2.1967, harness-core 0.2.200）。凍結の例外はユーザー裁定 2026-12-23「凍結の対象外として進める (推奨)」で B3 に限定、spec は docs/specs/blastguard-policy.md。pushed 8f5c3f0ab、canary rollout。残 low: R44-5 git remote update/archive/config、R45-2 deny=[egress] の blastguard テスト無し。captured のまま実装したため drop で閉じる"
 
 [[want]]
 id = "561f189e"
@@ -72,8 +73,9 @@ title = "A7 納品経路: 顧客 repo への納品ブランチ／PR 作成手順
 notes = "charter goal: DESIGN-client-delivery A7"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992675
+drop_reason = "完了: crates/fde/skills/fde/SKILL.md『顧客 repo への納品経路』（fde 0.1.405）。納品ブランチ push は external send の Ask、PR 作成は customer submission の Ask（review R47-1 で委任 push 不可を反映）。手順なのでテスト不能、D fde-delivery-route-411de4a0 で事後確認。pushed 8f5c3f0ab"
 
 [[want]]
 id = "e645520b"
@@ -90,8 +92,9 @@ title = "C2 採掘器: verdict ログから誤検知・見逃し候補をゲー�
 notes = "charter goal: DESIGN-client-delivery C2。C3/C4/C6 はこの後"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992678
+drop_reason = "完了: RED b85ebc969（mine_e5db3eb4_20261223）/ fix 47941ad17（overwatch 0.2.149、overwatch mine）。spec docs/specs/overwatch.md。pushed 8f5c3f0ab、canary rollout。残: churn.jsonl の書き出し元なし、R46-1 本番の skip_consumed に ts が無く誤検知候補は上限値、R46-2 全 verdict が session なしでも status ok。captured のまま実装したため drop で閉じる"
 
 [[want]]
 id = "31b57f0c"

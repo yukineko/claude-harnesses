@@ -281,12 +281,20 @@ const UNDETERMINED_XARGS_REASON: &str =
 fn undetermined_recursive_xargs(cmd: &str) -> bool {
     let pieces = pipe_pieces(cmd);
     pieces.iter().enumerate().any(|(i, (text, piped_in))| {
-        let w = words(text);
-        if !w.iter().any(|x| x == "xargs") {
+        if !*piped_in {
             return false;
         }
-        let toks: Vec<&str> = w.iter().map(String::as_str).collect();
-        if !*piped_in || !crate::detect::find_xargs::is_recursive_xargs_remover(&toks) {
+        // The consumer is recognised by the same normalised command heads as the xargs feed
+        // filter (path-qualified, `g`-prefixed, `parallel`/`sem`, after `{` / wrappers), not by
+        // the literal word `xargs`.
+        let w = words(text);
+        // a brace group's `{` is a reserved word in front of the first command, not an argv word
+        let toks: Vec<&str> = w
+            .iter()
+            .map(String::as_str)
+            .skip_while(|t| *t == "{")
+            .collect();
+        if !crate::detect::find_xargs::is_recursive_xargs_remover(&toks) {
             return false;
         }
         match i.checked_sub(1).and_then(|j| pieces.get(j)) {
@@ -365,8 +373,15 @@ fn pipe_pieces(line: &str) -> Vec<(String, bool)> {
         } else if c == '"' {
             in_d = true;
             cur.push(c);
-        } else if c == '|' && chars.get(i + 1) != Some(&'|') && chars.get(i + 1) != Some(&'&') {
+        } else if c == '|' && chars.get(i + 1) == Some(&'&') {
+            // `|&` pipes stdout AND stderr: the same pipe as `|`
+            i += 1;
             flush(&mut cur, &mut piped, true);
+        } else if c == '|' && chars.get(i + 1) != Some(&'|') {
+            flush(&mut cur, &mut piped, true);
+        } else if c == '(' && cur.trim().is_empty() {
+            // `ls | (xargs rm -rf)`: the subshell's first command still reads the pipe, so a
+            // `(` straight after a pipe keeps the pipe state for the piece that follows
         } else if matches!(c, '|' | '&' | ';' | '\n' | '(' | ')') {
             if matches!(c, '|' | '&') && chars.get(i + 1) == Some(&c) {
                 i += 1;

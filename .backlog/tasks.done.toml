@@ -118641,3 +118641,157 @@ error: test failed, to rerun pass `-p blastguard --test backlog_20261118_zsh_equ
 observed_at = 1798000988
 outcome = "reproduced"
 rev = "d009fbe9b27522a7a8e48a4c52436d88a0c9a815"
+
+[[task]]
+id = "5f613825"
+title = "blastguard: find <winhome> -delete と mv ~/.claude <x> が allow（rm では deny の破壊が別動詞で通る）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "docs/specs/blastguard-rm-claude-winhome.md の限界節は対象外と明記しているので、直すなら spec 更新も要る。テスト find_delete_of_windows_profile_is_denied / mv_of_claude_dir_is_denied。"
+created_at = 1797925137
+updated_at = 1798005719
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test protected_tops_other_verbs_20261223"
+rev = "956c1ff9a40a5b6bd1b4f75734f5988e1da4fc91"
+observed_at = 1798003510
+detail = """
+exit 101: 
+
+   Compiling blastguard v0.2.1945 (/Users/yuki/src/.harness-worktrees/red-5f613825/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.34s
+     Running tests/protected_tops_other_verbs_20261223.rs (target/debug/deps/protected_tops_other_verbs_20261223-96bc41623fbe1f14)
+error: test failed, to rerun pass `-p blastguard --test protected_tops_other_verbs_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test protected_tops_other_verbs_20261223"
+exit = 0
+passed = 10
+rev = "702cae42a44d4d9b2210362f544ff5a9dc8f36a9"
+observed_at = 1798005701
+output_digest = "sha256:e0a4b4ae4a514f48cffce7cec403bec930cb99ce29908c6ffb14afcb6a9ce6af"
+excerpt = """
+
+running 10 tests
+test find_delete_of_windows_profile_is_denied ... ok
+test find_delete_of_windows_users_dir_is_denied ... ok
+test find_delete_of_claude_dir_is_denied ... ok
+test find_delete_of_claude_projects_is_denied ... ok
+test control_find_delete_of_build_dir_is_allowed ... ok
+test mv_of_claude_dir_is_denied ... ok
+test mv_of_claude_projects_is_denied ... ok
+test mv_of_windows_profile_is_denied ... ok
+test control_rm_forms_are_denied ... ok
+test measure_table ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.55s
+
+   Compiling blastguard v0.2.1947 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.73s
+     Running tests/protected_tops_other_verbs_20261223.rs (target/debug/deps/protected_tops_other_verbs_20261223-bf4a6760de8eb896)
+"""
+
+[task.closure.red]
+rev = "956c1ff9a40a5b6bd1b4f75734f5988e1da4fc91"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "8816fb1c"
+title = "session-master: rollout 実行中の item が pending のまま takeover 後の新 master に渡り二重実行され得る"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "session-master",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "rollout_phase は item を in_progress にしないため takeover の R3(b) を素通りし、新 master の next が同じ item を返す（B の drain は rollout.lock で止まる。開いているのは next の手動経路）。B が取った後は A の complete() が pending でない item を飛ばし結果が失われる見込み（未テスト）。直し方候補: takeover が rollout.lock 保持中を拒否する、または rollout 中の item を in_progress にする。716e41d9e の push 前検証の指摘。"
+created_at = 1797918640
+updated_at = 1798005734
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test takeover_inflight_item_8816fb1c_20261223"
+rev = "69e92eb5ff1dc9f8c64d8e4fa65ac7bb46a98ce0"
+observed_at = 1798003617
+detail = """
+exit 101: ster v0.1.53 (/Users/yuki/src/.harness-worktrees/red-8816fb1c/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
+     Running tests/takeover_inflight_item_8816fb1c_20261223.rs (target/debug/deps/takeover_inflight_item_8816fb1c_20261223-15e6ba520ce7a765)
+error: test failed, to rerun pass `-p session-master --test takeover_inflight_item_8816fb1c_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p session-master --test takeover_inflight_item_8816fb1c_20261223"
+exit = 0
+passed = 3
+rev = "702cae42a44d4d9b2210362f544ff5a9dc8f36a9"
+observed_at = 1798005720
+output_digest = "sha256:cc1299aac4743b098bb3735aad925c6854d84e041fcb1a021313ca40315188fd"
+excerpt = """
+
+running 3 tests
+test f_inflight_plain_next_item_not_reissued_after_takeover ... ok
+test f_inflight_control_completed_item_never_reaches_b ... ok
+test f_inflight_rollout_item_is_not_reissued_to_new_master_after_takeover ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s
+
+   Compiling syn v2.0.118
+   Compiling aho-corasick v1.1.4
+   Compiling regex-automata v0.4.14
+   Compiling regex v1.12.4
+   Compiling darling_core v0.21.3
+   Compiling darling_core v0.20.11
+   Compiling prettyplease v0.2.37
+   Compiling serde_derive v1.0.228
+   Compiling tracing-attributes v0.1.31
+   Compiling darling_macro v0.20.11
+   Compiling darling_macro v0.21.3
+   Compiling tracing v0.1.44
+   Compiling darling v0.20.11
+   Compiling darling v0.21.3
+   Compiling serde v1.0.228
+   Compiling cached_proc_macro v0.27.0
+   Compiling bon-macros v3.9.3
+   Compiling cached v0.59.0
+   Compiling toml_datetime v0.6.11
+   Compiling serde_spanned v0.6.9
+   Compiling insta v1.49.0
+   Compiling toml_edit v0.22.27
+   Compiling bon v3.9.3
+   Compiling toml v0.8.23
+   Compiling harness-core v0.2.199 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/harness-core)
+   Compiling brush-parser v0.4.0
+   Compiling session-master v0.1.54 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.50s
+     Running tests/takeover_inflight_item_8816fb1c_20261223.rs (target/debug/deps/takeover_inflight_item_8816fb1c_20261223-aa941d18e1d0af48)
+"""
+
+[task.closure.red]
+rev = "69e92eb5ff1dc9f8c64d8e4fa65ac7bb46a98ce0"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

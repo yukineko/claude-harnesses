@@ -598,6 +598,14 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   作業でも deny される(判定不能は制限側)。安全な相対グロブ(2026-12-07 ユーザー裁定)は gate が cwd で自分で展開し、
   マッチした全パスを canonicalize する。target に届くもの(symlink 経由を含む)が1つでもあれば deny、マッチ0件は
   リテラル扱い、展開不能(NotFound 以外の IO エラー等)は deny。
+- **変数の解決は「形」の allowlist でしか行わない**(backlog d09306e0)。`NAME=literal;` の置換・`for` 展開・
+  `NAME=$(安全なコマンド)` の中和は、全 simple command のコマンド語が素のリテラル(`$`・引用符・`\`・グロブを含まない)で、
+  かつ `[`..`]` の添字を持つ語・`$[`・`((`/`$((`・`[[`・算術を評価しうる組み込み(`let` `declare` `eval` `printf` `test` `[` ほか)
+  が無いときだけ走る。外れたら `$` 語は未解決のまま(書き込み引数なら deny)。コマンド語そのものが展開(`$x`・`${e}al`・
+  `$e"al"`・`$(...)`)のときは何が走るか分からないので、そのコマンドを deny する。子シェル(`bash|sh|zsh|dash|ksh|ash|mksh|fish ... -c PAYLOAD`、
+  `env`/`command`/`nice`/`exec`/`time`/`xargs`/`sudo` 越しを含む)と `eval ARGS` は payload を同じ gate 論理で再帰判定する
+  (深さ 3 まで。超過・payload が単一リテラル語でない・子シェルを走らせるコマンドに `BASH_ENV`/`ENV` がある場合は deny)。
+  **検出しない(未対応)**: `-c` を伴わない子シェル(`bash script.sh`、stdin からの `bash`)が読むスクリプトの中身。
 - **登録済み target を削除すると**、その target は「消えた(gone)」扱いになり、無関係な作業は止めなくなるが、
   (ただし per-repo: gone target は登録時に記録した repo〈git common dir〉と呼び出し側の repo〈Bash は cwd、Edit 系は
   パスの最寄りの既存祖先〉が**両方わかっていて異なる**場合に限り、判定対象から完全に外れる。別 repo から元のパスを

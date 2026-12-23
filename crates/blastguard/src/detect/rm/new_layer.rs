@@ -57,6 +57,13 @@ pub(super) fn known_allow(rest: &[&str], ctx: &Ctx<'_>) -> bool {
     {
         return false;
     }
+    // zsh equals expansion (ruling 2026-11-30): a raw unquoted `=word` operand
+    // is the PATH program (a system path) whatever the cwd, so it is never a
+    // Scratch / OwnWorktree Allow; the legacy reading judges it (a quoted
+    // `'=git'` starts with the quote in the raw token and is unaffected).
+    if rest.iter().any(|t| t.len() > 1 && t.starts_with('=')) {
+        return false;
+    }
     let Some(operands) = tied_operand_values("rm", rest) else {
         return false;
     };

@@ -1655,3 +1655,8 @@ reason = "The cwd walk line (cd / pushd / env -C / git -C decide each command's 
 path = "crates/blastguard/src/scope/protected_tops.rs"
 doc = "docs/specs/blastguard-rm-claude-winhome.md"
 reason = "R1/R2/R5: deny rm/unlink/rmdir of ~/.claude itself (+ ~/.claude/*) and /mnt/<d>/Users/<name> (+ direct entries); this file is the whole decision"
+
+[[spec]]
+path = "crates/blastguard/src/detect/equals_line.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "zsh の語頭 =word（=rm -> /bin/rm）を、zsh が実際に実行する形（= を外した行）でも判定し、そちらが Deny なら Deny にする。方針の system harm 節と「複雑な形の例（zsh 固有の構文 =(…) 等）」の扱い（裁定 2026-11-30 zsh-dangerous => Deny）。backlog 544c28be。"

@@ -117627,3 +117627,125 @@ rev = "fbf9ca69c36163c1119defdb6ae2d23919fcb9ef"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d850fef1"
+title = "R7-2 blastguard feed_is_determined() word match: undetermined feed into xargs recursive remover is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "review e183. mission.rs feed_is_determined() treats producer as determined if echo/printf/find appears anywhere. Measured at f8ff8f0bd Allow: grep -rl echo . ; ls | grep echo ; git ls-files | grep find ; ls echo (each piped to xargs with a recursive remove). cat f | grep printf already Deny. Controls echo a / printf / find ./build stay allow."
+created_at = 1797990048
+updated_at = 1797992536
+weight = 0.0
+issue_number = 2208
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2208"
+issue_closed_at = 1797992539
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test feed_determined_word_match_r7_20261223 word_in_undetermined_feed_is_still_deny"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990048
+detail = """
+exit 101:   Compiling blastguard v0.2.1929 (/Users/yuki/src/.harness-worktrees/red-r7/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/feed_determined_word_match_r7_20261223.rs (target/debug/deps/feed_determined_word_match_r7_20261223-58ec7da262174677)
+error: test failed, to rerun pass `-p blastguard --test feed_determined_word_match_r7_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test feed_determined_word_match_r7_20261223"
+exit = 0
+passed = 2
+rev = "f3a8f7569d5634817da8dea8494444af242f8a35"
+observed_at = 1797992523
+output_digest = "sha256:41ede05431bc4e8afe8c8faade6a68bd6ca133979039ad6c7142a882f63b9c38"
+excerpt = """
+
+running 2 tests
+test r72_controls_keep_current_decision ... ok
+test word_in_undetermined_feed_is_still_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.81s
+
+   Compiling blastguard v0.2.1933 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.46s
+     Running tests/feed_determined_word_match_r7_20261223.rs (target/debug/deps/feed_determined_word_match_r7_20261223-54c389c578f0ee42)
+"""
+
+[task.closure.red]
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "2d715f8b"
+title = "R7-1 check-backlog-store.py ignores unknown keys inside [task.closure] / [task.repro]"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "review e183. Measured at f8ff8f0bd: unknown key inside [task.closure] or [task.repro] passes the gate (rc 0) though backlog list fails (deny_unknown_fields). The claimed task = 5 case is NOT reproduced (already rejected)."
+created_at = 1797990027
+updated_at = 1797992541
+weight = 0.0
+issue_number = 2207
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2207"
+issue_closed_at = 1797992544
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_store_nested_schema_20261223.py"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990027
+detail = """
+exit 1: 
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_store_nested_schema_20261223.py::NestedSchema::test_unknown_key_in_task_closure_is_rejected
+FAILED scripts/test_backlog_store_nested_schema_20261223.py::NestedSchema::test_unknown_key_in_task_repro_is_rejected
+========================= 2 failed, 1 passed in 0.61s =========================="""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_backlog_store_nested_schema_20261223.py"
+exit = 0
+passed = 3
+rev = "f3a8f7569d5634817da8dea8494444af242f8a35"
+observed_at = 1797992540
+output_digest = "sha256:8cac7d5456e21d2370f700758878ce3c331d461b88a58dfc996e2d32a67319a6"
+excerpt = """
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/yuki/src/.harness-worktrees/session-efe84509
+plugins: anyio-4.9.0, langsmith-0.4.8
+collected 3 items
+
+scripts/test_backlog_store_nested_schema_20261223.py ...                 [100%]
+
+============================== 3 passed in 0.57s ===============================
+"""
+
+[task.closure.red]
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

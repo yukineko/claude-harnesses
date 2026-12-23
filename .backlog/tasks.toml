@@ -845,6 +845,8 @@ notes = "Review lock R17-4 (2026-12-23): after 731500ca1 (check-plugin-versions.
 created_at = 1797999330
 updated_at = 1797999330
 weight = 0.0
+issue_number = 2215
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2215"
 rev = 0
 
 [task.repro]

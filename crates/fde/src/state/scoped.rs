@@ -196,14 +196,24 @@ fn copy_target(from: &Path, to: &Path) -> std::io::Result<()> {
             reg = Some(ent.path());
             continue;
         }
-        std::fs::copy(ent.path(), to.join(ent.file_name()))?;
+        copy_file_nofollow(&ent.path(), &to.join(ent.file_name()))?;
     }
     if let Some(r) = reg {
-        let tmp = to.join(".registration.json.migrating");
-        std::fs::copy(&r, &tmp)?;
-        std::fs::rename(&tmp, to.join(REGISTRATION))?;
+        copy_file_nofollow(&r, &to.join(REGISTRATION))?;
     }
     Ok(())
+}
+
+/// Copy one file through the exclusive no-follow temp helper: the bytes land in an unpredictable
+/// `create_new` + `O_NOFOLLOW` temp and are renamed into place, so a symlink planted at the
+/// destination (or at a fixed temp name) is replaced, never written through. Any failure
+/// (including an undetermined write) is an `Err`, never success.
+fn copy_file_nofollow(src: &Path, dst: &Path) -> std::io::Result<()> {
+    let bytes = std::fs::read(src)?;
+    match crate::state::write_bytes_atomic(dst, &bytes) {
+        Determination::Known(()) => Ok(()),
+        Determination::Undetermined(why) => Err(std::io::Error::other(why.to_string())),
+    }
 }
 
 /// [`migrate_legacy`] for callers that must not fail because of it: a failed migration leaves

@@ -39,7 +39,7 @@ pub(crate) fn redact_secrets(s: &str) -> (String, bool) {
 
 /// Fixed prefix of every stderr line (exit 1 and exit 2).
 const PREFIX: &str = "fde deliver:";
-/// The three files, in the order they are written and printed.
+/// The four files, in the order they are written and printed.
 const NAMES: [&str; 4] = [
     "test-spec.md",
     "test-report.md",

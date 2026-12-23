@@ -788,6 +788,8 @@ notes = """Triage of c5cde9b8 (2026-12-23, at f3a8f7569; table: scratchpad triag
 created_at = 1797996403
 updated_at = 1797996403
 weight = 0.0
+issue_number = 2212
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2212"
 rev = 0
 
 [task.repro]

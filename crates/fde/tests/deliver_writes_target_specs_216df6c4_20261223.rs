@@ -44,7 +44,6 @@ fn finished_human() -> Fx {
 }
 
 #[test]
-#[ignore = "RED(216df6c4): deliver does not write docs/specs/fde into the target yet"]
 fn human_ratified_deliver_writes_spec_and_trace_and_no_verdict() {
     let fx = finished_human();
     let head = fx.head();
@@ -78,7 +77,6 @@ fn human_ratified_deliver_writes_spec_and_trace_and_no_verdict() {
 }
 
 #[test]
-#[ignore = "RED(216df6c4): deliver does not write docs/specs/fde into the target yet"]
 fn delegated_deliver_also_writes_the_verdict_used_to_ratify() {
     let fx = Fx::delegated(&std_spec());
     fx.complete();
@@ -114,7 +112,6 @@ fn delegated_deliver_also_writes_the_verdict_used_to_ratify() {
 }
 
 #[test]
-#[ignore = "RED(216df6c4): deliver does not write docs/specs/fde into the target yet"]
 fn no_other_repository_is_written() {
     let fx = finished_human();
     let out_repo = TempRepo::new();
@@ -171,19 +168,16 @@ fn conflict(name: &str) {
 }
 
 #[test]
-#[ignore = "RED(216df6c4): deliver does not check docs/specs/fde for conflicts yet"]
 fn a_different_spec_toml_in_the_target_is_exit_1_and_nothing_is_written() {
     conflict("spec.toml");
 }
 
 #[test]
-#[ignore = "RED(216df6c4): deliver does not check docs/specs/fde for conflicts yet"]
 fn a_different_traceability_csv_in_the_target_is_exit_1_and_nothing_is_written() {
     conflict("traceability.csv");
 }
 
 #[test]
-#[ignore = "RED(216df6c4): deliver does not write docs/specs/fde into the target yet"]
 fn identical_files_in_the_target_succeed_and_are_not_rewritten() {
     let fx = finished_human();
     let first = out_dir();
@@ -208,7 +202,6 @@ fn identical_files_in_the_target_succeed_and_are_not_rewritten() {
 }
 
 #[test]
-#[ignore = "RED(216df6c4): deliver does not write docs/specs/fde into the target yet"]
 fn an_unwritable_target_place_is_exit_2_and_out_stays_empty() {
     let fx = finished_human();
     let specs = fx.root.join("docs/specs");

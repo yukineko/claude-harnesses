@@ -647,6 +647,8 @@ notes = "review e183. Measured at f8ff8f0bd: unknown key inside [task.closure] o
 created_at = 1797990027
 updated_at = 1797990027
 weight = 0.0
+issue_number = 2207
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2207"
 rev = 0
 
 [task.repro]

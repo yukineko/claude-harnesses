@@ -1,10 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Backlog b940b593 (p1 security): a command whose base verdict is Ask and
 //! which the MISSION FILTER turned into Allow ran without any human saying yes.
-//! `consult_memory` (main.rs) stashes a pending fingerprint when it sees the Ask
-//! (before `mission::apply`), and the PostToolUse `record-approval` promotes
-//! every pending fingerprint whose command ran. So a mission-filter Allow must
-//! NOT end up in `approved/` — nobody approved it.
+//! The approval memory (consult_memory / PostToolUse `record-approval`) used to
+//! promote that Allow into `approved/`. Resolved by REMOVING the memory (want
+//! 7af16251, user ruling 2026-12-23): this test now pins that nothing is
+//! stashed or approved (`pending/`, `approved/` stay empty) and that the
+//! `record-approval` subcommand is gone (exit 2, nothing written), while the
+//! mission filter's Allow is unchanged.
 //!
 //! The commands are mission-filter Allows taken from
 //! `mission_filter_red_20261208.rs` (`push_non_main`, `gh_cmds`). Whether the
@@ -55,8 +57,8 @@ fn git(home: &Path, dir: &Path, args: &[&str]) {
 
 impl Fx {
     fn new(name: &str) -> Fx {
-        let root = neutral_base::neutral_base()
-            .join(format!("bg-b940b593-{}-{name}", std::process::id()));
+        let root =
+            neutral_base::neutral_base().join(format!("bg-b940b593-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let base = std::fs::canonicalize(&root).unwrap();
@@ -75,7 +77,14 @@ impl Fx {
         git(
             &home,
             &primary,
-            &["worktree", "add", "-q", "-b", "feat-x", wt.to_str().unwrap()],
+            &[
+                "worktree",
+                "add",
+                "-q",
+                "-b",
+                "feat-x",
+                wt.to_str().unwrap(),
+            ],
         );
         assert!(wt.join(".git").is_file(), "fixture: linked worktree");
         Fx {
@@ -132,10 +141,13 @@ impl Fx {
             bounded::ChildStdin::Bytes(payload.as_bytes()),
             bounded::TOOL_DEADLINE,
         );
+        // `record-approval` no longer exists (want 7af16251, user ruling
+        // 2026-12-23): the unknown-subcommand path exits 2 and does nothing.
+        let expected = if event == "PostToolUse" { 2 } else { 0 };
         assert_eq!(
             out.status.code(),
-            Some(0),
-            "hook must exit 0 ({event} {command}); stderr: {}",
+            Some(expected),
+            "hook must exit {expected} ({event} {command}); stderr: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -182,6 +194,10 @@ fn mission_allow_is_not_recorded_as_human_approval() {
         if !pending.is_empty() {
             witnessed.push(*c);
         }
+        assert!(
+            pending.is_empty(),
+            "approval memory is removed: nothing may be stashed for {c:?}: {pending:?}"
+        );
         // The command ran (it was allowed); the PostToolUse event fires.
         let (post, pout) = fx.run("PostToolUse", c, false, &fx.wt, &fx.wt);
         let approved = fx.files_in("approved");
@@ -226,5 +242,9 @@ fn recorded_mission_allow_does_not_allow_later_in_another_context() {
             bad.push(format!("{c:?}: approved/ holds {approved:?}"));
         }
     }
-    assert!(bad.is_empty(), "memory carried a non-approval:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "memory carried a non-approval:\n{}",
+        bad.join("\n")
+    );
 }

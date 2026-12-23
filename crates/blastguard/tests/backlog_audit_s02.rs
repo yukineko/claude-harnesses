@@ -336,7 +336,7 @@ fn backlog_7037df97_quoted_heredoc_body_is_inert_on_the_fetch_exec_axis() {
 }
 
 // ---------------------------------------------------------------- fixture-based (symlink / cd / base)
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// A hermetic tree under the calibrated fixture base (`support/neutral_base.rs`:
 /// NOT a safe root, unlike /tmp, and not under the workspace `target/`):
@@ -374,22 +374,19 @@ fn tree(name: &str) -> Tree {
     }
 }
 
-/// Run the hook (or `record-approval` when `record`) against the fixture;
+/// Run the hook against the fixture;
 /// `interactive` selects the entrypoint.
-fn run_tree(t: &Tree, command: &str, record: bool, interactive: bool) -> (String, String) {
+fn run_tree(t: &Tree, command: &str, interactive: bool) -> (String, String) {
     let payload = serde_json::json!({
         "session_id": "audit-s02-tree",
         "cwd": t.proj,
-        "hook_event_name": if record { "PostToolUse" } else { "PreToolUse" },
+        "hook_event_name": "PreToolUse",
         "tool_name": "Bash",
         "tool_input": {"command": command},
         "tool_response": {"stdout": "", "stderr": "", "interrupted": false},
     })
     .to_string();
     let mut cmd = Command::new(bin());
-    if record {
-        cmd.arg("record-approval");
-    }
     cmd.env_clear()
         .env("HOME", t.base.join("home"))
         .env("PATH", "/usr/bin:/bin")
@@ -436,32 +433,14 @@ fn backlog_b280cfa2_dotdot_after_symlink_is_not_collapsed_as_a_string() {
     // proj/lnk -> outside/deep, so proj/lnk/../x is really outside/x, which is
     // NOT inside the project. Control: the plain in-project spelling is fine.
     let plain = format!("rm -rf {}/x", t.proj.display());
-    assert_ne!(run_tree(&t, &plain, false, true).0, "deny");
+    assert_ne!(run_tree(&t, &plain, true).0, "deny");
     let cmd = format!("rm -rf {}/lnk/../x", t.proj.display());
-    let (d, r) = run_tree(&t, &cmd, false, true);
+    let (d, r) = run_tree(&t, &cmd, true);
     let claims_proj = r.contains(&format!("confined to {}", t.proj.display()));
     assert!(
         !(d == "ask" && claims_proj),
         "ask claims the target is confined to the project, but it resolves to {}/outside/x: {d} | {r}",
         t.base.display()
-    );
-}
-
-#[test]
-#[ignore = "backlog ccebda3f: open defect, remove ignore when fixed"]
-fn backlog_ccebda3f_approving_a_misattributed_ask_does_not_unlock_headless() {
-    let t = tree("ccebda3f");
-    let cmd = format!("rm -rf {}/lnk/../x", t.proj.display());
-    // Interactive: a human is asked (and, here, says yes via PostToolUse).
-    let (d, _) = run_tree(&t, &cmd, false, true);
-    assert_eq!(d, "ask", "precondition: interactive run asks");
-    let _ = run_tree(&t, &cmd, true, true);
-    // Headless re-run of the identical command: its real target is OUTSIDE the
-    // project, so the earlier approval must not make it pass.
-    let (d2, r2) = run_tree(&t, &cmd, false, false);
-    assert_ne!(
-        d2, "allow",
-        "headless run was allowed via approval memory: {r2}"
     );
 }
 
@@ -472,7 +451,7 @@ fn backlog_befcfe06_backgrounded_cd_does_not_move_the_displayed_rm_target() {
     // `cd s &` runs the cd in a background subshell, so `rm -rf src` runs in
     // the cwd (proj), i.e. deletes proj/src, not proj/s/src.
     let cmd = format!("cd {}/s & rm -rf src", t.proj.display());
-    let (d, r) = run_tree(&t, &cmd, false, true);
+    let (d, r) = run_tree(&t, &cmd, true);
     assert!(
         !r.contains("/s/src"),
         "confirmation names a target the command does not touch: {d} | {r}"
@@ -530,43 +509,6 @@ fn backlog_b34d4a77_sed_i_empty_suffix_script_expression_is_not_a_target() {
     );
 }
 
-// ---------------------------------------------------------------- dc236085
-#[test]
-#[ignore = "backlog dc236085: open defect, remove ignore when fixed"]
-fn backlog_dc236085_launcher_missing_binary_record_approval_is_not_pretooluse_shaped() {
-    let dir = unique_home("launcher");
-    let launcher = dir.0.join("blastguard");
-    std::fs::copy(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/blastguard"),
-        &launcher,
-    )
-    .unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    let mut cmd = Command::new(&launcher);
-    cmd.arg("record-approval")
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("CLAUDECODE", "1")
-        .env("CLAUDE_CODE_ENTRYPOINT", "cli")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let out = bounded::run_bounded(
-        &mut cmd,
-        b"{\"tool_name\":\"Bash\"}",
-        bounded::HOOK_DEADLINE,
-    );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        !stdout.contains("\"hookEventName\":\"PreToolUse\""),
-        "PostToolUse record-approval answered with a PreToolUse decision: {stdout}"
-    );
-}
-
 // ---------------------------------------------------------------- dbfc112a / 3aa215e1
 #[test]
 #[ignore = "backlog dbfc112a: open defect, remove ignore when fixed"]
@@ -576,13 +518,13 @@ fn backlog_dbfc112a_tilde_and_home_spellings_of_the_worktree_root_match_the_lite
     std::fs::create_dir_all(home.join(".condukt/worktrees/x")).unwrap();
     let literal = format!("rm -rf {}/.condukt/worktrees/x", home.display());
     // Control: the literal absolute spelling is the one the ruling is implemented for.
-    let (d0, r0) = run_tree(&t, &literal, false, true);
+    let (d0, r0) = run_tree(&t, &literal, true);
     assert_eq!(d0, "allow", "control (literal spelling): {d0} | {r0}");
     for spelled in [
         "rm -rf ~/.condukt/worktrees/x",
         "rm -rf $HOME/.condukt/worktrees/x",
     ] {
-        let (d, r) = run_tree(&t, spelled, false, true);
+        let (d, r) = run_tree(&t, spelled, true);
         assert_eq!(d, "allow", "`{spelled}`: {d} | {r}");
     }
 }

@@ -97,7 +97,7 @@ backlog への起票は RED テストを伴って行う（`backlog add --repro-t
 - **C2** 採掘器（S3-O3）: verdict ログ＋既存ログ（blocks.jsonl・donegate log・merge churn・gate_outcomes）から、誤検知候補（block → 人間の上書き）と見逃し候補（gate 通過 → fix/revert）を**ゲート・ルール単位に帰属**して抽出。
 - **C3** 提案→shadow（R3）: 見逃し候補から新ルール／テスト案を生成し、shadow（観測のみ）で自動追加。当たり・外れを実測して提案に添付。block への昇格は人間の批准。緩和（誤検知の解消）も人間の批准。
 - **C4** 効果追跡（S3-O7）: 昇格後のルールの誤検知率・見逃し率を追跡し、悪化を検出したら提案（自動 revert はしない。R3 の範囲外のため）。
-- **C5** S6 の再定義: 使命フィルタで入力が枯れた Ask 学習を、プロファイル層（B1）下の Deny/Ask の学習に付け替えるか撤去するかを決める（要ユーザー判断）。
+- **C5** S6 の再定義: 使命フィルタで入力が枯れた Ask 学習を、プロファイル層（B1）下の Deny/Ask の学習に付け替えるか撤去するかを決める（要ユーザー判断）。**裁定済み 2026-12-23（want 7af16251）: 撤去。** Ask 学習(S6)の残りと承認の記憶（`record-approval`・`consult_memory`・`approve.rs`）を撤去した。学習済みデータ（`~/.blastguard/learned`・`approvals`）は blastguard が読まなくなったので、人間が退避する（削除しない。手順は crates/blastguard/README.md）。
 - **C6** 顧客案件のログも採掘対象にする。ただし `(user, repo)` スコープを越えて学習を共有しない。
 
 ## 前提となる外部予測と 2027 年への対応（2026-12-11 追記）

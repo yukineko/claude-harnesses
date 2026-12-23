@@ -216,7 +216,6 @@ fn assert_all(fx: &Fx, cwd: &str, rows: &[&str], want: &str) {
 // string-reading fallback, or FPs don't drop". Shapes that never execute the
 // string are Allow; shapes that really execute a delete stay Deny (controls).
 
-
 // Review R26-2 (2026-12-23): in the main checkout the mission filter reads raw
 // words, so a no-space assignment (`x='rm -rf src'`) hides the `rm` word and the
 // program is allowed, while the spaced form (`x = 'rm -rf src'`) is denied.

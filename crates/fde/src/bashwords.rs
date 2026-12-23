@@ -156,7 +156,14 @@ fn word_paths_at(command: &str, home: Option<&str>, depth: usize) -> Vec<WordPat
     };
     let writes = segment_writes(&words);
     let mut out = Vec::new();
-    child_shell_words(&words, home, depth, &mut out);
+    let sets = cwd_sets(&words, &stripped, home);
+    if let Some(t) = relative_path_entry(&words) {
+        out.push(opaque_deny(format!(
+            "the Bash command sets `{t}`, a PATH with a relative entry, so a later command word \
+             can run a planted file the fde gate cannot see"
+        )));
+    }
+    child_shell_words(&words, home, depth, &sets, &mut out);
     // `!(..)` / `@(..)` / `+(..)` are extglobs only after `shopt -s extglob`;
     // the lexer splits them at `(` so no word looks like a glob. With any
     // shell-state word present, an extglob opener anywhere is undetermined.
@@ -175,22 +182,13 @@ fn word_paths_at(command: &str, home: Option<&str>, depth: usize) -> Vec<WordPat
         }
     }
     for w in &words {
-        if let Some(c) = w.expansion {
-            let write = match w.redir {
-                Redir::Out => true,
-                Redir::In => false,
-                Redir::None => writes.get(&w.seg).copied().unwrap_or(true),
-            };
-            out.push(WordPath::Unresolvable {
-                prefixes: fixed_prefixes(w, home),
-                write,
-                kind: Unres::Other,
-                why: format!(
-                    "the Bash word `{}` contains `{c}` (an expansion, substitution, glob or \
-                     brace, or a dangling backslash), which the fde gate cannot resolve to a path",
-                    w.spelled
-                ),
-            });
+        let write = match w.redir {
+            Redir::Out => true,
+            Redir::In => false,
+            Redir::None => writes.get(&w.seg).copied().unwrap_or(true),
+        };
+        if w.expansion.is_some() {
+            out.extend(plain_word_paths(w, write, home));
             continue;
         }
         if w.glob {
@@ -212,37 +210,62 @@ fn word_paths_at(command: &str, home: Option<&str>, depth: usize) -> Vec<WordPat
             }
             continue;
         }
-        let mut candidates: Vec<&[(char, bool)]> = vec![&w.chars];
-        if let Some(k) = w
-            .chars
-            .iter()
-            .skip(1)
-            .position(|&(c, q)| c == '=' && !q)
-            .map(|k| k + 1)
-        {
-            candidates.push(&w.chars[k + 1..]);
-        }
-        for cand in candidates {
-            match expand_tilde(cand, home) {
-                Ok(p) if p.is_empty() => {}
-                Ok(path) => out.push(WordPath::Literal {
-                    spelled: w.spelled.clone(),
-                    path,
-                }),
-                Err(why) => out.push(WordPath::Unresolvable {
-                    prefixes: Vec::new(),
-                    write: false,
-                    kind: Unres::Escaping,
-                    why: format!(
-                        "the Bash word `{}` {why}, so the fde gate cannot resolve it to a path",
-                        w.spelled
-                    ),
-                }),
-            }
+        out.extend(plain_word_paths(w, write, home));
+    }
+    cwd_variant_words(&words, &writes, &sets, home, &mut out);
+    out
+}
+
+/// The path candidates of one word that is not a glob: an expansion word becomes one
+/// [`WordPath::Unresolvable`]; a literal word becomes its [`WordPath::Literal`] candidates.
+fn plain_word_paths(w: &Word, write: bool, home: Option<&str>) -> Vec<WordPath> {
+    let mut out = Vec::new();
+    if let Some(c) = w.expansion {
+        out.push(WordPath::Unresolvable {
+            prefixes: fixed_prefixes(w, home),
+            write,
+            kind: Unres::Other,
+            why: format!(
+                "the Bash word `{}` contains `{c}` (an expansion, substitution, glob or \
+                 brace, or a dangling backslash), which the fde gate cannot resolve to a path",
+                w.spelled
+            ),
+        });
+        return out;
+    }
+    let mut candidates: Vec<&[(char, bool)]> = vec![&w.chars];
+    if let Some(k) = w
+        .chars
+        .iter()
+        .skip(1)
+        .position(|&(c, q)| c == '=' && !q)
+        .map(|k| k + 1)
+    {
+        candidates.push(&w.chars[k + 1..]);
+    }
+    for cand in candidates {
+        match expand_tilde(cand, home) {
+            Ok(p) if p.is_empty() => {}
+            Ok(path) => out.push(WordPath::Literal {
+                spelled: w.spelled.clone(),
+                path,
+            }),
+            Err(why) => out.push(WordPath::Unresolvable {
+                prefixes: Vec::new(),
+                write: false,
+                kind: Unres::Escaping,
+                why: format!(
+                    "the Bash word `{}` {why}, so the fde gate cannot resolve it to a path",
+                    w.spelled
+                ),
+            }),
         }
     }
     out
 }
+
+mod cwd;
+use cwd::{cwd_sets, cwd_variant_words, paths_in_other_cwds, relative_path_entry, Cwd, CwdSet};
 
 fn word_text(w: &Word) -> String {
     w.chars.iter().map(|&(c, _)| c).collect()
@@ -336,9 +359,19 @@ const CHILD_SHELLS: &[&str] = &["bash", "sh", "zsh", "dash", "ksh", "ash", "mksh
 /// command that runs a child shell, and nesting beyond the bound are denied. Position-blind
 /// on the shell name within a simple command (so `env`, `command`, `nice`, `exec`, `time`,
 /// `xargs`, `sudo` wrappers need no peeling): a false hit only judges more text.
-fn child_shell_words(words: &[Word], home: Option<&str>, depth: usize, out: &mut Vec<WordPath>) {
+fn child_shell_words(
+    words: &[Word],
+    home: Option<&str>,
+    depth: usize,
+    sets: &std::collections::BTreeMap<usize, CwdSet>,
+    out: &mut Vec<WordPath>,
+) {
     let mut ran_child_shell = false;
     for ws in segments(words) {
+        let set: &[Cwd] = ws
+            .first()
+            .and_then(|w| sets.get(&w.seg))
+            .map_or(&[], |s| s.as_slice());
         let Some(i) = command_index(&ws) else {
             continue;
         };
@@ -368,7 +401,9 @@ fn child_shell_words(words: &[Word], home: Option<&str>, depth: usize, out: &mut
                     )));
                 } else if !args.is_empty() {
                     let joined: Vec<String> = args.iter().map(|w| word_text(w)).collect();
-                    out.extend(word_paths_at(&joined.join(" "), home, depth + 1));
+                    let inner = word_paths_at(&joined.join(" "), home, depth + 1);
+                    paths_in_other_cwds(inner.clone(), set, out);
+                    out.extend(inner);
                 }
                 continue;
             }
@@ -406,7 +441,9 @@ fn child_shell_words(words: &[Word], home: Option<&str>, depth: usize, out: &mut
                     pw.spelled
                 )));
             } else {
-                out.extend(word_paths_at(&word_text(pw), home, depth + 1));
+                let inner = word_paths_at(&word_text(pw), home, depth + 1);
+                paths_in_other_cwds(inner.clone(), set, out);
+                out.extend(inner);
             }
         }
     }

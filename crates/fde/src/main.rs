@@ -99,6 +99,7 @@ mod git_credential;
 #[path = "git_credential/tests.rs"]
 mod git_credential_tests;
 mod globexp;
+mod globguard;
 mod heredoc;
 mod hint_gate;
 mod ingest;

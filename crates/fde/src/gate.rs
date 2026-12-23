@@ -1973,7 +1973,7 @@ pub(crate) fn guard_area(checked: &Checked, state: &Path) -> Option<Verdict> {
              may point into it is denied",
             state.display()
         ))),
-        Touch::Miss | Touch::Unknown(_) => None,
+        Touch::Miss | Touch::Unknown(_) => crate::globguard::verdict(checked, &area.canonical[0]),
     }
 }
 

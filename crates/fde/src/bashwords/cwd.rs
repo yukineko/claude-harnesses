@@ -30,7 +30,7 @@ enum CdEffect {
 }
 
 /// `base` + `rel` as a path text: an absolute `rel` wins, `.` keeps `base`.
-fn join_cwd(base: &str, rel: &str) -> String {
+pub(super) fn join_cwd(base: &str, rel: &str) -> String {
     if rel.starts_with('/') || base.is_empty() {
         rel.to_string()
     } else if rel == "." {
@@ -591,6 +591,38 @@ fn unk_peel<'a>(name: &str, args: &'a [&'a Word]) -> Option<(&'a Word, &'a [&'a 
     cmd_at(i)
 }
 
+/// Whether the expansion word `w` expands to ONE word (R37-1): the word is exactly a lone
+/// `$NAME` / `${NAME}`, or no `$` / backtick / `{` of it is outside double quotes (`"$X"`,
+/// `"$(cmd)"`). An unquoted command substitution, backtick, brace or concatenation (`$A$B`)
+/// word-splits, so its value can carry extra words (`--target-dir S`): it is not a value.
+fn non_splitting(w: &Word) -> bool {
+    is_lone_var(w)
+        || !w
+            .chars
+            .iter()
+            .any(|&(c, q)| !q && matches!(c, '$' | '`' | '{'))
+}
+
+fn is_lone_var(w: &Word) -> bool {
+    if w.chars.iter().any(|&(_, q)| q) {
+        return false;
+    }
+    let t = word_text(w);
+    let name = match t.strip_prefix('$') {
+        Some(r) => match r.strip_prefix('{') {
+            Some(b) => b.strip_suffix('}'),
+            None => Some(r),
+        },
+        None => None,
+    };
+    name.is_some_and(|n| {
+        n.chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
 /// Words that hold a value, not a path, in a segment that may run in an unknown directory
 /// (R36-2): the expansions among the arguments of `git add` / `git commit` (they touch only the
 /// index and object store: `git commit -m "$MSG"`, `git add $FILES`) and the value of cargo's
@@ -645,7 +677,7 @@ pub(super) fn unknown_value_words(
                 GitSub::Sub(sub, tail) if sub == "add" || sub == "commit" => tail
                     .iter()
                     .copied()
-                    .filter(|w| w.expansion.is_some())
+                    .filter(|w| w.expansion.is_some() && non_splitting(w))
                     .collect(),
                 _ => continue,
             },
@@ -655,6 +687,7 @@ pub(super) fn unknown_value_words(
                     p[0].expansion.is_none()
                         && matches!(word_text(p[0]).as_str(), "-p" | "--package")
                         && p[1].expansion.is_some()
+                        && non_splitting(p[1])
                 })
                 .map(|p| p[1])
                 .collect(),

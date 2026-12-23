@@ -141,3 +141,12 @@ priority = "p1"
 project = ""
 status = "captured"
 captured_at = 1797993224
+
+[[want]]
+id = "23f5cf38"
+title = "目的の正本を TOML にする: north_star と [[dod]] id を持つ goal TOML を正本、.compass/charter.md は生成物、ずれは pre-commit で検査"
+notes = "2026-12-23 ユーザー裁定「TOMLを正本とする」。charter は north_star と DoD だけに縮める(current_gap・measuring_stick は spec の trace から計算、next_action・parked は wants-list)。compass は TOML を読み、gap・next_action・parked を書く機能を外す。spec は効く DoD id を 1 行で持ち、参照の実在を機械検査"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797995122

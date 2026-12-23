@@ -600,5 +600,7 @@ notes = "verbatim: fde: gate-version-skew: gate=unknown required=0.1.418: no rea
 created_at = 1798061303
 updated_at = 1798061303
 weight = 0.0
+issue_number = 2227
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2227"
 rev = 0
 untestable = "セッションの fde gate hook は実 state dir（~/.fde）に gate-seen.json を書くので、隔離 state dir の CLI からは観測できない。模擬案件は scratchpad/dodc1/ に用意済み（toy repo・顧客テキスト・spec・questions.md）。新しいセッションを FDE_STATE_DIR を隔離先にして起動し、ratify --delegated → RED/GREEN → baseline → deliver を通して A1〜A4 を測る。A1 は部分的に PASS（questions.md の前提節は出る、ブロッキング質問の形式は未計測、evidence_quote が出ない）"

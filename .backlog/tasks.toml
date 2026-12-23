@@ -804,3 +804,33 @@ exit 101: d in 1.20s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 15.94s
      Running tests/exec_wrapper_producer_controls.rs (target/debug/deps/exec_wrapper_producer_controls-23fb5a071180c6b9)
 error: test failed, to rerun pass `-p blastguard --test exec_wrapper_producer_controls`"""
+
+[[task]]
+id = "9384c6ec"
+title = "check-plugin-versions.py ignores Cargo.lock: a Cargo.toml bump without the lock passes pre-commit (review cdd3 R13-6)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "fail-open",
+]
+touched_files = []
+status = "pending"
+notes = "On 2026-12-23 commit 24c0b5014 bumped crates/blastguard/Cargo.toml to 0.2.1935 while Cargo.lock still said 0.2.1934. check-plugin-versions.py compares only Cargo.toml/plugin.json/marketplace.json, so it printed OK and pre-commit passed; only pre-push typecheck caught it (rewrote the lock, push BLOCKED). Also covers harness-core (no plugin.json) and a missing lock entry. RED tests in commit 435005372."
+created_at = 1797997730
+updated_at = 1797997730
+weight = 0.0
+issue_number = 2213
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2213"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_plugin_versions_cargo_lock_20261223.py"
+rev = "435005372c808688747283059be768b05e51a3e7"
+observed_at = 1797997730
+detail = """
+exit 1: cargo_lock_20261223.py::test_plugin_lock_drift_fails_naming_crate_versions_and_lock
+FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_harness_core_lock_drift_fails_naming_crate_versions_and_lock
+FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_lock_missing_package_entry_is_not_consistent
+========================= 3 failed, 1 passed in 0.22s =========================="""

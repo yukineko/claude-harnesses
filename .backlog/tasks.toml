@@ -945,3 +945,21 @@ exit 101: ed out; finished in 1.02s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.16s
      Running tests/eqword_targets_r16_20261223.rs (target/debug/deps/eqword_targets_r16_20261223-427affe9ac36f62d)
 error: test failed, to rerun pass `-p blastguard --test eqword_targets_r16_20261223`"""
+
+[[task]]
+id = "7f5e10e5"
+title = "backlog next --claim: 別マシンで未 push の repro を持つ 1 件が判定不能になるとキュー全体の claim を拒否し、自動の流れが止まる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 観測: cc26864c は Mac(/Users/yuki)で起票、repro rev 76e228149 と tests/eqword_targets_r16_20261223.rs がこのマシンに無い。再実行が cargo exit 101 で判定不能となり next --claim が REFUSED。判定不能を claim しないのは正しいが、その 1 件を飛ばして次を claim する経路が無い。案: rev がローカルに無い候補は skip して理由を出す"
+created_at = 1798000341
+updated_at = 1798000341
+weight = 0.0
+rev = 0
+untestable = "rev がローカルに存在しない repro を持つ行の再現には別マシンでの commit が要り、既存テスト基盤で未到達 rev の fixture を作れるか確認していない"

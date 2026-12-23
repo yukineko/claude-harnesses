@@ -586,6 +586,9 @@ fn unknown_wrapper_interpreter(base: &str, args: &[Word]) -> Option<(Family, Str
         return None;
     }
     let words: Words = args.iter().map(|w| lit(w).map(str::to_string)).collect();
+    if implicit_shell_launcher(base, &words) {
+        return Some((Family::Shell, "sh".to_string()));
+    }
     (0..words.len()).find_map(|j| {
         let t = words[j].as_deref()?;
         let after_opt = j > 0
@@ -599,4 +602,92 @@ fn unknown_wrapper_interpreter(base: &str, args: &[Word]) -> Option<(Family, Str
         let fam = family(b)?;
         reads_stdin(fam, &words[j + 1..]).then(|| (fam, b.to_string()))
     })
+}
+
+/// The `-c` command string of a launcher option list: `Some(Some(s))` literal,
+/// `Some(None)` present but not literal, `None` no `-c` / `--command`.
+fn launcher_dash_c(words: &[Option<String>]) -> Option<Option<String>> {
+    for (i, w) in words.iter().enumerate() {
+        let Some(t) = w.as_deref() else { continue };
+        if t == "--" {
+            return None;
+        }
+        if let Some(long) = t.strip_prefix("--") {
+            if long == "command" {
+                return Some(words.get(i + 1).cloned().flatten());
+            }
+            if let Some(v) = long.strip_prefix("command=") {
+                return Some(Some(v.to_string()));
+            }
+            continue;
+        }
+        if !is_opt(t) {
+            continue;
+        }
+        let letters = &t[1..];
+        if let Some(p) = letters.find('c') {
+            let rest = &letters[p + 1..];
+            if rest.is_empty() {
+                return Some(words.get(i + 1).cloned().flatten());
+            }
+            return Some(Some(rest.to_string()));
+        }
+    }
+    None
+}
+
+/// Launchers whose implicit command is the user's shell (review 43c6 N1):
+/// `script` with no command (`script`, `script -q FILE`, `script -c sh FILE`),
+/// `runuser`/`su` with no command (`runuser -u U`, `runuser -l U`, `su U`) or
+/// `-c <shell>`. That shell reads the piped stdin like a bare `sh` does.
+fn implicit_shell_launcher(base: &str, words: &[Option<String>]) -> bool {
+    if !matches!(base, "script" | "runuser" | "su") {
+        return false;
+    }
+    if let Some(cmd) = launcher_dash_c(words) {
+        // A command string that is a stdin-reading shell; a non-literal one
+        // is undetermined, so the restrictive side.
+        let Some(c) = cmd else { return true };
+        let parts: Words = c.split_whitespace().map(|p| Some(p.to_string())).collect();
+        let Some(Some(first)) = parts.first() else {
+            return true;
+        };
+        return family(basename(first))
+            .is_some_and(|f| matches!(f, Family::Shell) && reads_stdin(f, &parts[1..]));
+    }
+    // No command string: count positional operands (value options skipped).
+    let val: &str = match base {
+        "script" => "IOBEmT",
+        "runuser" => "ugGsw",
+        _ => "gsw",
+    };
+    let mut pos = 0usize;
+    let mut i = 0;
+    let mut dd = false;
+    while let Some(w) = words.get(i) {
+        i += 1;
+        let Some(t) = w.as_deref() else {
+            pos += 1;
+            continue;
+        };
+        if dd || !is_opt(t) {
+            pos += 1;
+        } else if t == "--" {
+            dd = true;
+        } else if !t.starts_with("--") {
+            let letters: Vec<char> = t.chars().skip(1).collect();
+            if let Some(n) = letters.iter().position(|c| val.contains(*c)) {
+                if n + 1 == letters.len() {
+                    i += 1;
+                }
+            }
+        }
+    }
+    match base {
+        // util-linux: one operand is the typescript file; BSD: file then command.
+        "script" => pos <= 1,
+        // `runuser -u USER cmd…` runs cmd; `-l USER` / `USER` start a login shell.
+        "runuser" if words.iter().flatten().any(|t| t == "-u" || t == "--user") => pos == 0,
+        _ => pos <= 1,
+    }
 }

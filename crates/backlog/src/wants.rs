@@ -624,43 +624,55 @@ fn file_task(w: &Want, tag: &str, weight: f64) -> Result<(), String> {
 
 /// `want promote ID`. Idempotent on the `want:<ID>` tag.
 pub fn promote(tasks_path: &Path, id: &str) -> i32 {
+    match promote_task(tasks_path, id) {
+        Ok((msg, _)) => {
+            println!("{msg}");
+            0
+        }
+        Err(code) => code,
+    }
+}
+
+/// [`promote`] without the stdout line: `Ok((message, task id))`, or the exit
+/// code after the reason was printed to stderr.
+fn promote_task(tasks_path: &Path, id: &str) -> Result<(String, String), i32> {
     let path = wants_path(tasks_path);
     if let Err(why) = harness_core::primary_tree::refuse_if_primary(&path, "want promote") {
         eprintln!("{why}");
-        return 2;
+        return Err(2);
     }
     let Some(_guard) = try_acquire_tasks_lock(&path) else {
         eprintln!(
             "want promote: REFUSED, nothing written (could not acquire {}.lock)",
             path.display()
         );
-        return 2;
+        return Err(2);
     };
     let mut wants = match load(&path) {
         Ok(w) => w,
         Err(why) => {
             eprintln!("want promote: REFUSED, nothing written ({why})");
-            return 2;
+            return Err(2);
         }
     };
     let Some(idx) = wants.iter().position(|w| w.id == id) else {
         eprintln!("want promote: REFUSED, nothing written (unknown want id {id})");
-        return 2;
+        return Err(2);
     };
     if wants[idx].status == STATUS_QUEUED {
-        println!("want promote: {id} already queued");
-        return 0;
+        let task_id = wants[idx].task_id.clone();
+        return Ok((format!("want promote: {id} already queued"), task_id));
     }
     if let Err(why) = require_status(&wants[idx], &[STATUS_READY]) {
         eprintln!("want promote: REFUSED, nothing written ({why})");
-        return 2;
+        return Err(2);
     }
     let tag = format!("want:{id}");
     let existing = match tagged_tasks(tasks_path, &tag) {
         Ok(t) => t,
         Err(why) => {
             eprintln!("want promote: REFUSED, nothing written ({why})");
-            return 2;
+            return Err(2);
         }
     };
     if existing.is_empty() {
@@ -668,7 +680,7 @@ pub fn promote(tasks_path: &Path, id: &str) -> i32 {
             Ok(w) => w,
             Err(why) => {
                 eprintln!("want promote: REFUSED, nothing written ({why})");
-                return 2;
+                return Err(2);
             }
         };
         if let Err(why) = file_task(&wants[idx], &tag, weight) {
@@ -677,14 +689,14 @@ pub fn promote(tasks_path: &Path, id: &str) -> i32 {
                 eprintln!("want promote: last_error not recorded ({e})");
             }
             eprintln!("want promote: REFUSED, want stays ready ({why})");
-            return 2;
+            return Err(2);
         }
     }
     let task_id = match tagged_tasks(tasks_path, &tag) {
         Ok(t) if !t.is_empty() => t[0].id.clone(),
         _ => {
             eprintln!("want promote: cannot reconcile a task tagged {tag}; want not queued");
-            return 2;
+            return Err(2);
         }
     };
     wants[idx].status = STATUS_QUEUED.into();
@@ -692,10 +704,46 @@ pub fn promote(tasks_path: &Path, id: &str) -> i32 {
     wants[idx].last_error.clear();
     if let Err(why) = save(&path, wants) {
         eprintln!("want promote: task {task_id} exists but want not updated ({why})");
-        return 2;
+        return Err(2);
     }
-    println!("want promote: {id} -> task {task_id}");
-    0
+    Ok((format!("want promote: {id} -> task {task_id}"), task_id))
+}
+
+/// Refuses when the wants list cannot be read: `next --claim` must not hand
+/// out anything while it cannot tell whether a want goes first. A missing file
+/// is a genuinely empty list.
+pub fn ensure_readable(tasks_path: &Path) -> Result<(), String> {
+    load(&wants_path(tasks_path)).map(|_| ())
+}
+
+/// The promotion step of `next --claim`: promote the first ready want of the
+/// claim's project (`in_scope`; an empty `project` always is) and return its
+/// task id. `Ok(None)` = observed that there is no such want.
+pub fn promote_for_claim(
+    tasks_path: &Path,
+    in_scope: impl Fn(&str) -> bool,
+) -> Result<Option<String>, String> {
+    let wants = load(&wants_path(tasks_path))?;
+    let Some(w) = wants
+        .iter()
+        .filter(|w| w.status == STATUS_READY)
+        .filter(|w| w.project.is_empty() || in_scope(&w.project))
+        .min_by_key(|w| (prio_rank(&w.priority), w.captured_at))
+    else {
+        return Ok(None);
+    };
+    match promote_task(tasks_path, &w.id) {
+        Ok((msg, task_id)) => {
+            eprintln!("{msg} (commit tasks.toml and wants.toml)");
+            Ok(Some(task_id))
+        }
+        Err(code) => Err(format!(
+            "promoting ready want {id} failed (exit {code}, reason above); while it stays \
+             first, no lower-priority task is claimed. Fix it, or remove it with \
+             `backlog want drop {id} --reason <why>`",
+            id = w.id
+        )),
+    }
 }
 
 /// May a want be promoted now? True when `backlog next` is empty or p2.

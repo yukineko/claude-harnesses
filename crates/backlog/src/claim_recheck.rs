@@ -301,6 +301,16 @@ pub(crate) fn next_unfixed(
     }
 }
 
+/// Called at most once by [`claim_rechecked_skipping`], when the candidate that
+/// passed the re-check is not p0/p1 (or none is left). `Ok(Some(id))` = claim
+/// exactly that task instead; `Ok(None)` = nothing to put ahead, go on;
+/// `Err` = refuse the whole claim.
+pub(crate) type BelowP1<'a> = &'a mut dyn FnMut() -> Result<Option<String>>;
+
+fn is_p0_p1(t: &task::Task) -> bool {
+    t.tags.iter().any(|t| t == "p0" || t == "p1")
+}
+
 /// `next --claim` with the stored repro RE-RUN before the ticket is handed out
 /// (backlog 78cee053, audit B item 6: a RED ticket is often already fixed).
 ///
@@ -343,10 +353,10 @@ pub(crate) fn claim_rechecked_skipping(
     identity: &str,
     session_id: Option<&str>,
     store_root: Option<&Path>,
-    pick: (Option<&str>, &HashSet<String>),
+    pick: (Option<&str>, &HashSet<String>, Option<BelowP1<'_>>),
 ) -> Result<Option<task::Task>> {
-    // `pick` = (`--id` target, tasks never to be candidates).
-    let (only, extra_skip) = pick;
+    // `pick` = (`--id` target, tasks never to be candidates, promotion hook).
+    let (only, extra_skip, mut below_p1) = pick;
     const REFUSED: &str = "backlog next --claim REFUSED to claim (this is NOT \"no pending \
                            tasks\" — nothing was claimed and the queue was not judged empty)";
     // `--id`: every other task is excluded up front, so the pick (both the
@@ -360,12 +370,25 @@ pub(crate) fn claim_rechecked_skipping(
     skip.extend(extra_skip.iter().cloned());
     let mut undetermined: Vec<(String, String, String)> = Vec::new();
     let mut moved_rounds = 0usize;
+    let mut promoted: Option<String> = None;
     loop {
         let mut excluded: HashSet<String> = live_lease_view(project, "next --claim")?
             .into_keys()
             .collect();
         excluded.extend(skip.iter().cloned());
         let Some(cand) = store::next_excluding(tasks_path, tag, project, &excluded)? else {
+            if let Some(id) = below_p1.take().map(|h| h()).transpose()?.flatten() {
+                pin(tasks_path, &id, extra_skip, &mut skip, &mut undetermined)?;
+                promoted = Some(id);
+                continue;
+            }
+            // A promoted task that cannot be claimed is a refusal, never an
+            // empty queue.
+            if let (Some(id), true) = (promoted.as_deref(), undetermined.is_empty()) {
+                return Err(anyhow::anyhow!(
+                    "{REFUSED}: task {id}, promoted from a want by this call, is not claimable"
+                ));
+            }
             if undetermined.is_empty() {
                 return Ok(None);
             }
@@ -477,6 +500,13 @@ pub(crate) fn claim_rechecked_skipping(
                 ));
             }
         }
+        if !is_p0_p1(&cand) {
+            if let Some(id) = below_p1.take().map(|h| h()).transpose()?.flatten() {
+                pin(tasks_path, &id, extra_skip, &mut skip, &mut undetermined)?;
+                promoted = Some(id);
+                continue;
+            }
+        }
         let claimed = claim_ledger::claim_pinned(
             tasks_path, tag, project, identity, session_id, None, &skip, &cand.id,
         )?;
@@ -503,6 +533,20 @@ pub(crate) fn claim_rechecked_skipping(
             }
         }
     }
+}
+
+/// Restart the pick restricted to `id` (the just-promoted task).
+fn pin(
+    tasks_path: &Path,
+    id: &str,
+    extra_skip: &HashSet<String>,
+    skip: &mut HashSet<String>,
+    undetermined: &mut Vec<(String, String, String)>,
+) -> Result<()> {
+    *skip = all_ids_except(tasks_path, id)?;
+    skip.extend(extra_skip.iter().cloned());
+    undetermined.clear();
+    Ok(())
 }
 
 /// The user ruling every auto-cancel quotes (2026-11-13).

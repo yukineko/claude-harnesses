@@ -1067,14 +1067,15 @@ fn run(cli: Cli) -> Result<()> {
             all,
             id,
         } => {
-            // `next --claim` does not write tasks.toml: it records its lease
-            // under ~/.backlog/claims and never runs the issue sync (measured
-            // by the oracle author), so it stays allowed from the primary
-            // checkout. It is NOT side-effect free there: taking the
-            // tasks-file lock creates `.backlog/` (if absent) and a transient
-            // `.backlog/tasks.toml.lock` (store.rs try_acquire_tasks_lock_with),
-            // both untracked. Do not add a write guard here without a test
-            // showing it writes tasks.toml.
+            // `next --claim` records its lease under ~/.backlog/claims and never
+            // runs the issue sync, so a plain claim is allowed from the primary
+            // checkout. It can write the store: an auto-cancel writes
+            // tasks.toml, and promoting a ready want writes tasks.toml and
+            // wants.toml. Both refuse in the primary working tree, and the
+            // claim then fails with nothing claimed. It is never side-effect
+            // free there: taking the tasks-file lock creates `.backlog/` (if
+            // absent) and a transient `.backlog/tasks.toml.lock` (store.rs
+            // try_acquire_tasks_lock_with), both untracked.
             let tasks_path = store_path()?;
             // `next` carries the SAME cwd-derived default project scope as
             // `list` (`default_project_scope`), and for the same two reasons.
@@ -1146,6 +1147,36 @@ fn run(cli: Cli) -> Result<()> {
                          {why}"
                     ));
                 }
+                // A named `--id` claim is unaffected by the wants list. A
+                // `--tag` claim never promotes (the new task would not carry
+                // the tag), but still refuses on an unreadable list.
+                if id.is_none() {
+                    wants::ensure_readable(&tasks_path).map_err(|why| {
+                        anyhow::anyhow!(
+                            "backlog next --claim REFUSED to claim (this is NOT \"no pending \
+                             tasks\" — nothing was claimed): {why}"
+                        )
+                    })?;
+                }
+                let in_scope = |p: &str| match location.project_root() {
+                    Some(root) => !matches!(check_store_scope(root, p), ScopeCheck::Mismatch(_)),
+                    None => effective_project
+                        .as_deref()
+                        .is_none_or(|e| store::project_matches(p, e)),
+                };
+                let mut promote = || {
+                    wants::promote_for_claim(&tasks_path, in_scope).map_err(|why| {
+                        anyhow::anyhow!(
+                            "backlog next --claim REFUSED to claim (this is NOT \"no pending \
+                             tasks\" — nothing was claimed): {why}"
+                        )
+                    })
+                };
+                let below_p1: Option<claim_recheck::BelowP1<'_>> = if tag.is_none() {
+                    Some(&mut promote)
+                } else {
+                    None
+                };
                 ask::claim_rechecked(
                     &tasks_path,
                     tag.as_deref(),
@@ -1153,7 +1184,7 @@ fn run(cli: Cli) -> Result<()> {
                     &identity,
                     session_id.as_deref(),
                     location.project_root(), // row identity (claim_recheck::rerun_dir)
-                    id.as_deref(),
+                    (id.as_deref(), below_p1),
                 )?
             } else {
                 // A pure read, but claim-aware: a task holding a live lease in

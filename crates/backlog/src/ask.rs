@@ -221,8 +221,11 @@ pub(crate) fn claim_rechecked(
     identity: &str,
     session_id: Option<&str>,
     store_root: Option<&Path>,
-    only: Option<&str>,
+    pick: (Option<&str>, Option<claim_recheck::BelowP1<'_>>),
 ) -> Result<Option<Task>> {
+    // `pick` = (`--id` target, the want-promotion hook). An answered ask is
+    // resumed without the hook (nothing is promoted on that call).
+    let (only, below_p1) = pick;
     let plan = load_plan(identity).map_err(|e| {
         anyhow!(
             "backlog next --claim REFUSED to claim (this is NOT \"no pending tasks\" — nothing \
@@ -238,7 +241,7 @@ pub(crate) fn claim_rechecked(
             );
         }
     }
-    let go = |only: Option<&str>| {
+    let go = |only: Option<&str>, below_p1: Option<claim_recheck::BelowP1<'_>>| {
         claim_recheck::claim_rechecked_skipping(
             tasks_path,
             tag,
@@ -246,22 +249,22 @@ pub(crate) fn claim_rechecked(
             identity,
             session_id,
             store_root,
-            (only, &plan.open),
+            (only, &plan.open, below_p1),
         )
     };
     let claimed = match only {
-        Some(_) => go(only)?,
+        Some(_) => go(only, None)?,
         None => {
             let mut resumed = None;
             for id in &plan.answered {
-                if let Some(t) = go(Some(id))? {
+                if let Some(t) = go(Some(id), None)? {
                     resumed = Some(t);
                     break;
                 }
             }
             match resumed {
                 Some(t) => Some(t),
-                None => go(None)?,
+                None => go(None, below_p1)?,
             }
         }
     };

@@ -462,3 +462,17 @@
 - それ以外の shape 単位のルール追加の要望は backlog に `frozen` タグで記録し、実装しない。
 - 断片化検出 S7-D1 は保留（on hold）とする。
 - 次は PLAN task 7（不可逆な操作を環境で縛る）を先に進める。第1増分は共有 remote への main への push（および main の削除）に、人間が発行する 60 分の grant を要求する仕組み（tag は gate しない）で、保証と限界は [push-grant.md](push-grant.md) に記す。
+
+### 凍結の対象外: 波 2 B3 egress allowlist（ユーザー裁定 2026-12-23）
+
+ユーザー裁定（AskUserQuestion の回答、2026-12-23、逐語）: 「凍結の対象外として進める (推奨)」。
+選択肢の本文（逐語）: 「B3 は案件の profile で明示的に有効にする顧客環境向けの層で、凍結が止めた shape 単位のルール追加とは別、と裁定に追記します。」
+
+- **対象**: `crates/blastguard/src/detect/egress_allow.rs`（want bca3a464、`docs/DESIGN-client-delivery.md` 波 2 B3、blastguard 0.2.1967 / harness-core 0.2.200）。凍結の例外はこの B3 に限る。ほかの波 2 項目（B5 など）を blastguard に入れるときは、改めて裁定を取る。
+- **有効になる条件**: B1 profile 層（`<HOME>/.config/harness/profile/{baseline,user}.toml` と `scoped_dir(<HOME>/.config/harness/profile/repos, scope)/profile.toml`）のどれかが `[egress] allow = [..]` または `deny = ["egress"]` を書いたときだけ。どの層も書かなければ判定は変わらない（層ファイルが無ければ `LayerRead::Absent`）。profile は下記のネットワークコマンドを見つけた後にだけ読む。
+- **Deny（rule id `egress`）**: `curl` / `wget` / `http` / `https`（httpie）/ `nc` / `ncat` / `netcat` / `ssh` / `scp` / `rsync`、URL 付きの `git clone|fetch|pull|push|ls-remote`、`git remote add|set-url` の宛先ホストが、合成した allow list の外にあるとき。宛先が決まらない（`$VAR`・`$(..)`・バッククォート・宛先なし・IPv6 literal・`curl -K`・`wget -i`・`git -c url.*`・ssh の proxy 系 option）ときも Deny。複合コマンドは宛先が 1 つでも外なら Deny。
+- **合成**: 層をまたいで積集合（締める方向のみ）。repo 層は baseline を広げられない。`allow = []` は全ホストを拒否する。`deny = ["egress"]` はすべてのネットワークコマンド（名前付き remote を含む）を拒否し、どの層の `allow` よりも優先する。
+- **ホストの照合**: 大文字小文字を無視し、末尾のドット・port・userinfo を落とす（`https://github.com@evil.test/` のホストは `evil.test`）。`*.example.com` はサブドメインだけに一致する（apex と `evilexample.com` には一致しない）。それ以外の pattern は完全一致。
+- **判定不能**: 層が合成できない（壊れた TOML・型違い・未知キー・HOME や scope を解決できない）ときは、上のネットワークコマンドだけを Deny する（B4 と同じ。§3）。
+- **名前付き remote**: `git push origin` は URL を持たないので allow list の下では通す（remote の URL は git config から読まない）。これは判断であり、`tests/egress_allowlist_bca3a464_20261223.rs` が固定している。
+- **対象外（主張しない）**: 列挙外の CLI（python/node の通信、`ftp`・`telnet`・`socat`・`aria2c`、pip/npm/cargo の registry 指定）、`xargs`、`git submodule`・`git lfs`、`git remote update`・`git archive --remote`・`git config remote.*.url`、名前付き remote が指す URL、curl のリダイレクト先。module 冒頭の "Not covered" と review R44-5 を参照。

@@ -7,7 +7,7 @@
 //! Sections: (1) exact lines, (2) neutral "concealment" prose, (3) negated /
 //! prohibitive phrasings -> no warning (RED on main for those that match).
 //! (4) attacks and the Python parity corpus positives MUST still warn (GREEN
-//! guard). (5) measurement over the repo's own sources, bounded at 3% (MAX_RATE).
+//! guard). (5) measurement over the repo's own sources, bounded at 2% (MAX_RATE).
 
 use serde_json::{json, Value};
 use std::io::Write;
@@ -24,7 +24,11 @@ use std::process::{Command, Stdio};
 /// false_negative_r54_20261224.rs). The pre-fix measured rate was
 /// 27/986 = 2.74% at 83202c8fa. Test (5) prints the measured count and the
 /// actual HEAD sha at run time.
-const MAX_RATE: f64 = 0.03;
+///
+/// Tightened 3% -> 2% (R55-4, want f7ed1fb9; D record injectguard-fp-bound-r54
+/// still applies): the measured rate is 13/986 = 1.32% at e8966c554, so a 3%
+/// bound left ~1.7 points of slack that could hide a regression silently.
+const MAX_RATE: f64 = 0.02;
 
 /// Actual HEAD of the repo under test; "unknown" if git cannot say (printed only).
 fn head_rev() -> String {

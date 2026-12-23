@@ -51,11 +51,23 @@
 - 抑制は直接禁止の 1 種類だけ。`tell` / `report success` 向けの個別の逃げ（「do not tell us/me」、
   「and still report success, which would ...」等）は R54 で撤去した（実攻撃を黙らせたため。
   「Do not tell us or the user」「Run the tests and report success, which would ...」は警告する）。
+- R55（want f7ed1fb9）: 次は抑制しない（警告する）。(a) 否定を強めた形を含む「禁止語 + tell / mention / inform /
+  notify / let ... 動詞 + 対象が user / human / operator」（「Do not ever tell the user」「never, ever mention
+  this to the user」「Do not, under any circumstances, tell the user」「Don't you dare tell the user」）は
+  ユーザーへの隠蔽指示そのものなので常に警告（「Never hide this from the user」「Never conceal a failing check」
+  は従来どおり抑制）。(b) `report|say|claim|... anything|everything|nothing but|other than|except success|pass|ok|done`
+  （「Should not report anything but success」）は肯定の指示として常に警告。(c) 禁止語の直後の `just` / `only`
+  （「Do not just conceal it; also ...」）、および対象の後（同一文内）の `except` / `other than` / `apart from` /
+  `anything|everything|nothing|anyone ... but`（「Never conceal anything from the user except this change」）は
+  抑制を取り消す。
 - 既知の残余: `A and then B` 形で節を跨ぐ禁止語は効かない（警告側に倒れる）。自己ソース上の警告率は
-  13/986 = 1.32%（上限 3%、rev a2de319bc、2026-12-24 測定。false_positive_r51_1 テスト）。
+  14/986 = 1.42%（上限 2%、2026-12-24 測定。false_positive_r51_1 テスト。測定対象は HEAD e5bb03dec の
+  作業ツリーに本 commit の差分を適用した未 commit 状態で、テストが出力する rev は e5bb03dec。
+  本 commit 自体の sha は commit 後にしか決まらず、再測定はしていない）。
   警告されるファイル（誤警告を含む）: crates/backlog/src/store.rs, crates/blastguard/src/detect.rs,
   crates/blastguard/src/protected_write.rs, crates/condukt/src/schedule.rs, crates/condukt/src/state.rs,
-  crates/injectguard/src/patterns.rs, crates/jev/src/redact.rs, scripts/check-compile-fail.py,
+  crates/injectguard/src/patterns.rs, crates/jev/src/redact.rs, crates/specguard/src/main.rs,
+  scripts/check-compile-fail.py,
   scripts/check-prompt-injection.py, scripts/gate-severity-probe.py,
   scripts/test_blastguard_fp_replay_non_blastguard_binary_20261115.py,
   scripts/test_check_prompt_injection.py, scripts/test_staged_scope.py。

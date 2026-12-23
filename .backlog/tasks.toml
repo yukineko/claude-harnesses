@@ -618,3 +618,31 @@ exit 101: ompiling blastguard v0.2.1950 (/Users/yuki/src/.harness-worktrees/red-
     Finished `test` profile [unoptimized + debuginfo] target(s) in 9.12s
      Running tests/python_c_nospace_assign_r26_2_20261223.rs (target/debug/deps/python_c_nospace_assign_r26_2_20261223-b6433163c5f63b1d)
 error: test failed, to rerun pass `-p blastguard --test python_c_nospace_assign_r26_2_20261223`"""
+
+[[task]]
+id = "3d70b52b"
+title = "blastguard: python3 -c with a no-space assignment (x='rm -rf src'; os.system(x)) is Allow in the main checkout (review R26-2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "pending"
+notes = "Observed on 0.2.1949 (2026-12-23), main-checkout cwd with tracked src: Allow for getattr(os,'system')(x) and 'from os import system as f; f(x)' when assigned no-space (x='rm -rf src'); spaced forms Deny. os.popen/subprocess.run/os.system no-space and the ANSI-C form are already Deny. Mission filter reads raw words so no-space assignment hides rm. Spec docs/specs/blastguard-policy.md:84-87. Test nospace_assign_then_run_is_denied_in_main_checkout RED; two controls pass."
+created_at = 1798009050
+updated_at = 1798009050
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test python_c_nospace_assign_r26_2_20261223"
+rev = "2af3cff91cabdd9d3ceaf0fb8557007d36944a16"
+observed_at = 1798009050
+detail = """
+exit 101: ompiling blastguard v0.2.1950 (/Users/yuki/src/.harness-worktrees/red-r26-2/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running tests/python_c_nospace_assign_r26_2_20261223.rs (target/debug/deps/python_c_nospace_assign_r26_2_20261223-b6433163c5f63b1d)
+error: test failed, to rerun pass `-p blastguard --test python_c_nospace_assign_r26_2_20261223`"""

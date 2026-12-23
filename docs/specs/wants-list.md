@@ -122,7 +122,7 @@ want に starvation が起きないよう、want の `ready` が N cycle（既�
 
 ### fde `/fde:loop`
 
-- Step 3-1 の前に `backlog want promote --next`（ready があれば 1 件を issue キューへ昇格）を足す。
+- Step 3-1 に手動の昇格手順は足さない。`backlog next --claim` 自身が ready の want を昇格して claim する（§8）。
   昇格した task は通常どおり `backlog next --claim` で拾われる。順序は backlog の既存 sort
   （priority → weight desc → created_at。`crates/backlog/src/store.rs:1722-1731`）に `want:` の weight を
   載せて実現する（新 ordering 経路は作らない）。注意: sort は priority が第 1 キー、weight は同 tier 内
@@ -200,12 +200,17 @@ fail-closed（判定不能 → 制限側）:
 
 1. 順序: 「p0,p1,want-list,p2にしたい」（同日、先の「issue を先」を上書き）。§3 の順序は
    **p0 issue → p1 issue → `ready` の want → p2 issue** に改める。`--stale` の可視化は残す。
-   実現方法（2026-12-22 AI 判断・D 記録。テストで測れない設計判断なので事後レビュー対象）: driver は 1 cycle の
-   先頭で `backlog next` を覗き、返る issue が **p0 / p1 なら want を promote しない**。p2 か空のときだけ
-   `backlog want promote --next` で ready の want を 1 件 issue キューへ送り、その task は p1 タグ（tier 内で最大の
-   weight）で積む。積んだ時点で p0/p1 は空なので、取り出し順は p0 → p1 → want → p2 になる（promote 後に新しく
-   積まれた p1 は want の後ろに回る。これは許容する）。順序を見るテスト（§6 test 13）は `backlog next` の結果と
-   promote の有無を組み合わせて観測する。
+   実現方法（2026-12-23 改訂。2026-12-22 の AI 判断「手順書で driver に昇格させる」を置き換える）。
+   ユーザー指示（2026-12-23、逐語）: 「これが機械的にfde loopで実施されないのが問題なので、まずそれをなおして。memoryに頼るとこういうことになる」
+   - `--id` なしの `backlog next --claim` が機械的に昇格する。判定は claim が実際に渡す候補で行う:
+     再検査を通った最初の候補が p0 / p1 ならそれを claim し、そうでない（p2・優先度タグなし・候補なし）と
+     確定したら、同じ project の ready の want（`project` が空の want を含む。優先度 → captured_at 昇順の先頭）を
+     1 件昇格して、その task を claim する。
+   - 昇格した task は p1 タグ（tier 内で最大の weight）で積む。promote 後に新しく積まれた p1 は want の後ろに
+     回る。これは許容する。
+   - 回答済み ask の task を返す呼び出しと `--tag` 付きの claim では昇格しない。
+   - wants.toml が読めない・昇格の失敗・lock 取得失敗・primary tree で昇格が必要なときは非 0 で、何も claim しない。
+   - 手動の `backlog want promote --next` は CLI として残す。
 3. stop-gate の wants Unknown（store が読めない）は、既存の `Outcome::Undetermined`（UNCHECKED として allow）に
    流さず、**明示的に Block** する（§5 と同じ。判定不能は制限側）。
 2. 置き場: 「git 管理にする」。§2 の `~/.backlog/wants/<slug>.toml`（追跡外）は採らない。want store は
@@ -218,6 +223,7 @@ fail-closed（判定不能 → 制限側）:
 
 実装済み（push 済み）: backlog 0.3.193〜0.3.197 の `want add/list/next/specify/ready/promote [--next]/done [--decision-record]/drop`、
 fde 0.1.328〜0.1.330 の stop-gate wants probe と `/fde:loop` の wants 手順。
+backlog 0.3.241（2026-12-23）: `next --claim` が ready の want を自動で昇格する（§8 の実現方法）。
 
 残課題（レビューで CONFIRMED / UNVERIFIED、後回し。CLAUDE.md §0）:
 - `want done --decision-record REF` は REF が介入台帳に実在するか検証しない。untestable は自己申告（review c425 F1、p2）。

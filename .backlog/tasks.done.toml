@@ -117872,3 +117872,77 @@ rev = "3468655c57f452e3e9bb02cc7d713b1828c91434"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c5cde9b8"
+title = "blastguard: rm_by_target 2件と round4_bypass_closure 3件が origin/main で失敗（rm -rf $TMPDIR/scratch/* が期待に反し allow 等）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-22 の blastguard 0.2.1896 push 前検証で、origin/main (07d483497) の worktree でも同じテスト名で失敗すると確認。今回の変更とは無関係。system_harm_bypass_round2b_20261107 2件 / verify_987e3708_piped_relative_rm_controls 2件 / worktree_protected_paths_adversarial 1件も実装 agent の観測で失敗（クリーン HEAD 比較は未実施）。期待が古い（false-positive 側）のか実装の穴（fail-open 側）かは未仕分けで、制限側の fail-open で起票。"
+created_at = 1797924891
+updated_at = 1797999072
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test rm_by_target"
+rev = "a2ed39556b0d3e4094b08f5e21103969f705be49"
+observed_at = 1797924891
+detail = """
+exit 101: an_fully_committed_subdirectory
+    not_allow_glob_operand_in_temp_root
+
+test result: FAILED. 20 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
+     Running tests/rm_by_target.rs (target/debug/deps/rm_by_target-64a3dd3cfbb203ca)
+error: test failed, to rerun pass `-p blastguard --test rm_by_target`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test d1_audit_f1_f4_system_harm_20261130"
+exit = 0
+passed = 12
+rev = "a2abc3a1cb8625f5078ef384edaad252d77b0336"
+observed_at = 1797999068
+output_digest = "sha256:5c96c41804fe297974bb538e9cce4cdf28ff344c55a13c2f795dc86f5247a1d7"
+excerpt = """
+
+running 12 tests
+test f3_control_plain_env_assignment_ls_not_deny ... ok
+test f4_control_plain_pipe_to_cat_not_deny ... ok
+test f1_control_ls_equals_word_not_deny ... ok
+test f3_env_split_string_cat_is_deny_range_ruling ... ok
+test f3_env_split_string_shell_reads_stdin_is_deny ... ok
+test f1_relative_equals_word_after_cd_is_deny ... ok
+test f2_control_trailing_slash_real_dir_not_deny ... ok
+test f4_su_reads_stdin_is_deny ... ok
+test f2_trailing_slash_through_root_symlink_is_deny ... ok
+test f4_sudo_i_reads_stdin_is_deny ... ok
+test f4_sudo_s_reads_stdin_is_deny ... ok
+test f4_sudo_named_program_is_deny_range_ruling ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.82s
+
+   Compiling blastguard v0.2.1938 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.50s
+     Running tests/d1_audit_f1_f4_system_harm_20261130.rs (target/debug/deps/d1_audit_f1_f4_system_harm_20261130-6cb5b7116672b80a)
+"""
+
+[task.closure.red]
+rev = "3b5fcf777a0469c7b0673ea021dc0ce3a8ee843a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

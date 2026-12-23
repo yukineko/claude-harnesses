@@ -281,40 +281,6 @@ exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed t
 error: test failed, to rerun pass `-p session-master --test takeover_followup_notice_20261222`"""
 
 [[task]]
-id = "c5cde9b8"
-title = "blastguard: rm_by_target 2件と round4_bypass_closure 3件が origin/main で失敗（rm -rf $TMPDIR/scratch/* が期待に反し allow 等）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "test",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-22 の blastguard 0.2.1896 push 前検証で、origin/main (07d483497) の worktree でも同じテスト名で失敗すると確認。今回の変更とは無関係。system_harm_bypass_round2b_20261107 2件 / verify_987e3708_piped_relative_rm_controls 2件 / worktree_protected_paths_adversarial 1件も実装 agent の観測で失敗（クリーン HEAD 比較は未実施）。期待が古い（false-positive 側）のか実装の穴（fail-open 側）かは未仕分けで、制限側の fail-open で起票。"
-created_at = 1797924891
-updated_at = 1797924891
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test rm_by_target"
-rev = "a2ed39556b0d3e4094b08f5e21103969f705be49"
-observed_at = 1797924891
-detail = """
-exit 101: an_fully_committed_subdirectory
-    not_allow_glob_operand_in_temp_root
-
-test result: FAILED. 20 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.75s
-     Running tests/rm_by_target.rs (target/debug/deps/rm_by_target-64a3dd3cfbb203ca)
-error: test failed, to rerun pass `-p blastguard --test rm_by_target`"""
-
-[[task]]
 id = "5f613825"
 title = "blastguard: find <winhome> -delete と mv ~/.claude <x> が allow（rm では deny の破壊が別動詞で通る）"
 project = "/home/hiroyuki_nakayama/src/harness"

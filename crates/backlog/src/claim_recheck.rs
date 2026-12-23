@@ -301,11 +301,21 @@ pub(crate) fn next_unfixed(
     }
 }
 
-/// Called at most once by [`claim_rechecked_skipping`], when the candidate that
-/// passed the re-check is not p0/p1 (or none is left). `Ok(Some(id))` = claim
-/// exactly that task instead; `Ok(None)` = nothing to put ahead, go on;
-/// `Err` = refuse the whole claim.
-pub(crate) type BelowP1<'a> = &'a mut dyn FnMut() -> Result<Option<String>>;
+/// What the want list puts ahead of everything below p0/p1.
+pub(crate) enum Ahead {
+    /// Claim exactly this task (a ready want promoted by this call) instead.
+    Claim(String),
+    /// Claim nothing: a captured/specified want goes first and the hook's
+    /// owner reports it (`want_to_advance`).
+    Stop,
+    /// Nothing to put ahead, go on.
+    Nothing,
+}
+
+/// Called at most once by [`claim_rechecked_skipping`], when the top candidate
+/// is not p0/p1 (BEFORE its re-run, so a p2 row is not touched while a want
+/// goes first) or none is left. `Err` = refuse the whole claim.
+pub(crate) type BelowP1<'a> = &'a mut dyn FnMut() -> Result<Ahead>;
 
 fn is_p0_p1(t: &task::Task) -> bool {
     t.tags.iter().any(|t| t == "p0" || t == "p1")
@@ -377,10 +387,14 @@ pub(crate) fn claim_rechecked_skipping(
             .collect();
         excluded.extend(skip.iter().cloned());
         let Some(cand) = store::next_excluding(tasks_path, tag, project, &excluded)? else {
-            if let Some(id) = below_p1.take().map(|h| h()).transpose()?.flatten() {
-                pin(tasks_path, &id, extra_skip, &mut skip, &mut undetermined)?;
-                promoted = Some(id);
-                continue;
+            match below_p1.take().map(|h| h()).transpose()? {
+                Some(Ahead::Claim(id)) => {
+                    pin(tasks_path, &id, extra_skip, &mut skip, &mut undetermined)?;
+                    promoted = Some(id);
+                    continue;
+                }
+                Some(Ahead::Stop) => return Ok(None),
+                Some(Ahead::Nothing) | None => {}
             }
             // A promoted task that cannot be claimed is a refusal, never an
             // empty queue.
@@ -400,6 +414,17 @@ pub(crate) fn claim_rechecked_skipping(
             }
             return Err(anyhow::anyhow!(msg));
         };
+        if !is_p0_p1(&cand) {
+            match below_p1.take().map(|h| h()).transpose()? {
+                Some(Ahead::Claim(id)) => {
+                    pin(tasks_path, &id, extra_skip, &mut skip, &mut undetermined)?;
+                    promoted = Some(id);
+                    continue;
+                }
+                Some(Ahead::Stop) => return Ok(None),
+                Some(Ahead::Nothing) | None => {}
+            }
+        }
         // `pick_next` only returns rows with a reproduced repro, so a missing
         // record here is a broken invariant, refused rather than claimed.
         let Some(stored) = cand.repro.as_ref() else {
@@ -498,13 +523,6 @@ pub(crate) fn claim_rechecked_skipping(
                     rerun.cmd,
                     rerun.detail
                 ));
-            }
-        }
-        if !is_p0_p1(&cand) {
-            if let Some(id) = below_p1.take().map(|h| h()).transpose()?.flatten() {
-                pin(tasks_path, &id, extra_skip, &mut skip, &mut undetermined)?;
-                promoted = Some(id);
-                continue;
             }
         }
         let claimed = claim_ledger::claim_pinned(

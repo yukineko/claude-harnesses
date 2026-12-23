@@ -634,5 +634,7 @@ notes = "session efe84509, 2026-12-24"
 created_at = 1798061426
 updated_at = 1798061426
 weight = 0.0
+issue_number = 2229
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2229"
 rev = 0
 untestable = 'deny 本文: "fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ..."。既存 a90e7fbf と同じ規則。迂回はしておらず、grant はすべて単独コマンドで実行した。gate の挙動は正しく、課題は記録のみ'

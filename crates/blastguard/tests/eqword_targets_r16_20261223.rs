@@ -111,25 +111,21 @@ fn assert_not_allow(command: &str, tag: &str) {
 }
 
 #[test]
-#[ignore = "RED(cc26864c): `shred =ls` is Allow"]
 fn shred_eqword_is_not_allow() {
     assert_not_allow("shred =ls", "shred");
 }
 
 #[test]
-#[ignore = "RED(cc26864c): `shred -u =ls` is Allow"]
 fn shred_u_eqword_is_not_allow() {
     assert_not_allow("shred -u =ls", "shredu");
 }
 
 #[test]
-#[ignore = "RED(cc26864c): `tee =ls` is Allow"]
 fn tee_eqword_is_not_allow() {
     assert_not_allow("tee =ls", "tee");
 }
 
 #[test]
-#[ignore = "RED(cc26864c): `echo x | tee -a =ls` is Allow"]
 fn piped_tee_append_eqword_is_not_allow() {
     assert_not_allow("echo x | tee -a =ls", "teea");
 }

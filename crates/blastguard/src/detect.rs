@@ -98,6 +98,7 @@ mod cwd;
 mod env_chdir;
 use env_chdir::{env_changes_dir, env_literal_chdir};
 mod denoise;
+mod deps_lockfile;
 mod device_call;
 mod echo_script_file;
 mod egress_allow;
@@ -175,9 +176,7 @@ pub fn profile_overlay(
         return decision;
     }
     let reason = match (tool, command) {
-        ("Bash", Some(c)) => prod_destructive_deny(c, cwd)
-            .or_else(|| secrets_deny_bash(c, cwd))
-            .or_else(|| egress_allow::deny(c, std::path::Path::new(cwd))),
+        ("Bash", Some(c)) => profile_layer::bash_deny(c, cwd),
         ("Read" | "Grep" | "Glob", _) => tool_input.and_then(|v| secrets_deny_tool(tool, v, cwd)),
         _ => None,
     };

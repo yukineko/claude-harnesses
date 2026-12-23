@@ -2,7 +2,8 @@
 //! **deny の和集合**として合成する。
 //!
 //! 層ファイルは TOML で、キーは `deny = ["secrets", ...]` と `[egress] allow = [...]`
-//! （B3。複数層は積集合）だけ。トップレベル `allow` を含む未知キー・未知カテゴリ・不正 TOML・読めないファイルは **Undetermined** で、
+//! （B3。複数層は積集合）と `[deps] lockfile_only = true|false`（B5。どの層かが true なら有効、
+//! false は緩めない）だけ。トップレベル `allow` を含む未知キー・未知カテゴリ・不正 TOML・読めないファイルは **Undetermined** で、
 //! 1 層でも Undetermined なら [`compose`] 全体が Undetermined になる
 //! （層を黙って空扱いにすると deny が消える = fail-open なので、CLAUDE.md §3 に従い
 //! 制限側に倒す）。存在しないファイルだけが [`LayerRead::Absent`]（空層）。
@@ -35,6 +36,16 @@ struct RawLayer {
     deny: Vec<Category>,
     /// B3 egress allowlist (`[egress] allow = [...]`). Absent = not set by this layer.
     egress: Option<RawEgress>,
+    /// B5 `[deps] lockfile_only = true|false`. Absent = not set by this layer.
+    deps: Option<RawDeps>,
+}
+
+/// `[deps]` テーブル（B5）。`lockfile_only` は必須（キー無し・非 bool は parse error =
+/// Undetermined）。
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawDeps {
+    lockfile_only: bool,
 }
 
 /// `[egress]` テーブル。`allow` は必須（キー無しの `[egress]` は parse error = Undetermined）。
@@ -52,6 +63,8 @@ pub struct Layer {
     /// この層の `[egress] allow = [...]`。`None` = この層は allowlist を設定していない
     /// （`Some(vec![])` = 設定済みだが空 = 全ホスト deny）。
     pub egress_allow: Option<Vec<String>>,
+    /// この層の `[deps] lockfile_only`。`None` = この層は設定していない。
+    pub deps_lockfile_only: Option<bool>,
 }
 
 /// 1 層を読んだ結果。
@@ -70,9 +83,17 @@ pub enum LayerRead {
 pub struct Profile {
     denies: BTreeSet<Category>,
     egress_allow: Vec<Vec<String>>,
+    deps_lockfile_only: bool,
 }
 
 impl Profile {
+    /// B5: いずれかの層が `[deps] lockfile_only = true` を設定していれば true。
+    /// 締める方向のみ — 後の層の `false` は緩めない。
+    #[must_use]
+    pub fn deps_lockfile_only(&self) -> bool {
+        self.deps_lockfile_only
+    }
+
     /// deny されているカテゴリの集合。
     #[must_use]
     pub fn denies(&self) -> BTreeSet<Category> {
@@ -102,6 +123,7 @@ pub fn load_layer(path: &Path) -> LayerRead {
         Ok(raw) => LayerRead::Known(Layer {
             denies: raw.deny.into_iter().collect(),
             egress_allow: raw.egress.map(|e| e.allow),
+            deps_lockfile_only: raw.deps.map(|d| d.lockfile_only),
         }),
         Err(e) => {
             match Determination::<LayerRead>::undetermined(format!(
@@ -121,6 +143,7 @@ pub fn load_layer(path: &Path) -> LayerRead {
 pub fn compose(baseline: &LayerRead, user: &LayerRead, repo: &LayerRead) -> Determination<Profile> {
     let mut denies = BTreeSet::new();
     let mut egress_allow = Vec::new();
+    let mut deps_lockfile_only = false;
     for layer in [baseline, user, repo] {
         match layer {
             LayerRead::Absent => {}
@@ -129,6 +152,7 @@ pub fn compose(baseline: &LayerRead, user: &LayerRead, repo: &LayerRead) -> Dete
                 if let Some(a) = &l.egress_allow {
                     egress_allow.push(a.clone());
                 }
+                deps_lockfile_only |= l.deps_lockfile_only == Some(true);
             }
             LayerRead::Undetermined(why) => {
                 return Determination::undetermined(format!(
@@ -141,5 +165,6 @@ pub fn compose(baseline: &LayerRead, user: &LayerRead, repo: &LayerRead) -> Dete
     Determination::Known(Profile {
         denies,
         egress_allow,
+        deps_lockfile_only,
     })
 }

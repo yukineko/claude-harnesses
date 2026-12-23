@@ -815,3 +815,34 @@ updated_at = 1797991970
 weight = 0.0
 rev = 0
 untestable = "gate の判定範囲の判断。2026-12-23 session c80e262a: (1) push-grant の --help（パイプ付き）が 'the only form the model may run is exactly one ... --delegated --verdict PATH URL REF SHA' で deny（単独で通るかは未確認）。(2) backlog add --title/--untestable の引用符付き文字列に push-grant のコマンド名を書いただけで同じ理由で deny（呼び出していないのに名指し扱い）。(3) 同 session の forget に '; echo' を連結した deny は呼び出し側の誤り（gate は正しい）"
+
+[[task]]
+id = "fbb24df9"
+title = "fde gate: コマンド置換の代入 t=$(echo x); echo $t が登録 target 無しでも state dir 保護で deny される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 観測。書き込みもリダイレクトも無い読み取りループが deny。代入は書き込み位置ではない"
+created_at = 1797993310
+updated_at = 1797993310
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest -q scripts/tests/test_fde_gate_assign_subst.py"
+rev = "4672bb178588c73027617919398251e5c7345907"
+observed_at = 1797993310
+detail = '''
+exit 1: log add --untestable "<理由>"`（または再現テスト付き）で課題にして、次の処理へ進む。\n').returncode
+
+scripts/tests/test_fde_gate_assign_subst.py:29: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/tests/test_fde_gate_assign_subst.py::test_readonly_command_substitution_assignment_is_allowed
+1 failed in 0.23s'''

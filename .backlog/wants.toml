@@ -64,8 +64,9 @@ title = "B6 監査ログ: 案件単位の append-only hash chain 操作ログと
 notes = "charter goal: DESIGN-client-delivery B6"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992675
+drop_reason = "完了: RED ce6613d1e / fix d49e4ada5（harness-core 0.2.201 audit、overwatch 0.2.151 audit verify/export）。pushed 9780fe6d7、rollout --canary。末尾行の削除は鎖だけでは検出できない（head hash を外部に控える）。運用の残りは新しい want に分けた"
 
 [[want]]
 id = "411de4a0"
@@ -192,8 +193,9 @@ title = "DoD-C1: 模擬案件は指定せず、実施済みの fde run (deliver 
 notes = "2026-12-23 ユーザー指示「なにも指定しない、やったやつで検証するだけ」。tactio 案(28518c7a)は取り下げ"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797995965
+drop_reason = "完了（検証）: 実施済み 26 run の納品物で判定。A4 PASS、A1/A2/A3 は未実施で DoD-C1 は未達（報告 scratchpad dodc1-report.md）。A3 の穴は RED fb045cba4 / fix 9042a6927（fde 0.1.407、deliver に回帰ベースライン節）で修正し pushed 9780fe6d7。残 A1・A2・再測定は新しい want に分けた"
 
 [[want]]
 id = "216df6c4"
@@ -244,3 +246,39 @@ project = ""
 status = "dropped"
 captured_at = 1798016267
 drop_reason = "完了: RED d7a0c7541（approval_memory_removed_7af16251_20261223）/ fix c95b65064 で approve.rs・consult_memory・record-approval・hooks.json PostToolUse を撤去、保護3点は維持。pushed 9a29c4d4d、blastguard 0.2.1965 canary rollout 済み。b940b593 も done。実データ（~/.blastguard/learned・approvals）の退避は README の mv 手順でユーザーが行う。captured のまま実装したため want done が通らず drop で閉じる"
+
+[[want]]
+id = "a4aec83a"
+title = "DoD-C1 残 A2: 納品物（test-spec.md / traceability.csv）に要件ごとの fingerprint を出し、再批准で変更のない要件の evidence が引き継がれたことを示す"
+notes = "fdb505bf の検証（scratchpad dodc1-report.md）: 26 run の納品物にあるのは仕様全体の fingerprint だけ（test-spec.md「仕様 fingerprint (sha256 の全 64 桁)」）。要件 id は SPEC-<仕様fp12>-R1。"
+priority = "p1"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798044496
+
+[[want]]
+id = "a3c3f110"
+title = "DoD-C1 残 A1: blocking な assumption がある spec で、顧客に送れる質問リスト（例 deliver/questions.md）を出す"
+notes = "fdb505bf の検証: 曖昧点は [[assumption]] として spec 内にあるが、顧客に送れる形式の質問リストはどの run にも無い。形式は判断が要る。"
+priority = "p1"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798044496
+
+[[want]]
+id = "289815dc"
+title = "DoD-C1 再測定: A1〜A3 を入れたあと、顧客テキストを入力にした fde run を 1 件通して A1〜A4 を測り直す"
+notes = "fdb505bf の結論: 既存 run は A1〜A3 を通していないので DoD-C1 は未達。A3 は 9042a6927 で deliver に回帰ベースライン節を追加済み。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798044496
+
+[[want]]
+id = "c7db6dae"
+title = "B6 監査ログの運用: ローテーション／サイズ上限（R49-2）と、verify が audit-failures の件数を表示する（R49-3）"
+notes = "verdict-9780: 監査ログに上限が無く verify は全読み込み。追記失敗は stderr と audit-failures にだけ残り、verify は intact と言う。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798044496

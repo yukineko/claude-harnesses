@@ -118196,3 +118196,91 @@ rev = "388a1ecd91b8498cd83a86c7ea19e228cb168e4f"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "64112b0b"
+title = "blastguard: 44 tests assert expectations that later rulings superseded (re-anchor; triage of c5cde9b8)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "false-positive",
+]
+touched_files = []
+status = "done"
+notes = """Triage of c5cde9b8 (2026-12-23, at f3a8f7569; table: scratchpad triage-c5cde9b8.md, copied into this note's summary): 44 blastguard tests fail because their expectation contradicts a later ruling, not because the gate is wrong. 36 pipe-to-bash tests (exec_wrapper_producer_controls 22, backlog_68b1a9dc_controls 10, backlog_68b1a9dc_abs_echo_consumers 2, verify_987e3708_piped_relative_rm_controls 2) expect allow/not-deny for "... | bash"; ruling 2026-12-20 keeps them Deny ("Changing either back to Allow needs a new explicit ruling"). 4 .claude tests (round4_bypass_closure 3, worktree_protected_paths_adversarial 1) expect block; ruling 2026-12-10 makes .claude Allow. 1 credential helper test (system_harm_bypass_round2b f3) expects allow; ruling 2026-12-19 chose stop. rm_by_target 2 (top-level main entry now Deny per policy line 77; glob under literal scratch dir Allow per 2026-11-19), parallel_feed_verdict_parity expects Ask (Ask eradicated 2026-12-08). Action: an independent test author re-anchors each assertion to the current ruling, citing it; no gate change. Keep failures visible until then."""
+created_at = 1797996403
+updated_at = 1798001426
+weight = 0.0
+issue_number = 2212
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2212"
+issue_closed_at = 1798001428
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test exec_wrapper_producer_controls"
+rev = "debfaf17fcae89eb729aaf8019abc223c3e3c931"
+observed_at = 1797996403
+detail = """
+exit 101: d in 1.20s
+
+   Compiling blastguard v0.2.1938 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.94s
+     Running tests/exec_wrapper_producer_controls.rs (target/debug/deps/exec_wrapper_producer_controls-23fb5a071180c6b9)
+error: test failed, to rerun pass `-p blastguard --test exec_wrapper_producer_controls`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test exec_wrapper_producer_controls"
+exit = 0
+passed = 27
+rev = "02d8e0d3794099747cf913dea50b95526b0cf976"
+observed_at = 1798001413
+output_digest = "sha256:d15b93e780bc7513936e181120dae871611fa49ce82474a03d57539c0000fb64"
+excerpt = """
+
+running 27 tests
+test command_echo_quoted_rm_procsub_bash_denied ... ok
+test command_v_echo_literal_into_sh ... ok
+test command_echo_unquoted_rm_into_bash_denied ... ok
+test command_capital_v_printf_literal_into_sh ... ok
+test bash_c_body_path_then_env_echo_not_allow ... ok
+test brace_group_env_echo_into_sh_not_allow ... ok
+test command_p_echo_literal_into_sh ... ok
+test command_function_shadow_into_sh_not_allow ... ok
+test env_echo_pipe_amp_sh_rm_denied ... ok
+test env_echo_unquoted_var_into_sh_not_allow ... ok
+test env_assignment_echo_literal_into_sh ... ok
+test env_function_shadow_into_sh_not_allow ... ok
+test env_echo_into_sh_into_sh_not_allow ... ok
+test env_ignore_env_echo_literal_into_sh ... ok
+test env_echo_unquoted_rm_into_bash_denied ... ok
+test env_double_dash_echo_into_sh_not_allow ... ok
+test env_printf_quoted_rm_into_sh_denied ... ok
+test env_split_string_echo_literal_into_sh ... ok
+test env_then_command_echo_literal_into_sh ... ok
+test path_assign_then_env_echo_into_sh_not_allow ... ok
+test for_path_then_env_echo_into_sh_not_allow ... ok
+test path_rewrite_then_env_echo_into_sh_not_allow ... ok
+test prefix_path_env_echo_into_sh_not_allow ... ok
+test hash_p_then_env_echo_into_sh_not_allow ... ok
+test printf_v_path_then_env_echo_into_sh_not_allow ... ok
+test read_path_then_env_echo_into_sh_not_allow ... ok
+test source_then_env_echo_into_sh_not_allow ... ok
+
+test result: ok. 27 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+   Compiling blastguard v0.2.1941 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.94s
+     Running tests/exec_wrapper_producer_controls.rs (target/debug/deps/exec_wrapper_producer_controls-409c53730452c4f2)
+"""
+
+[task.closure.red]
+rev = "3b5fcf777a0469c7b0673ea021dc0ce3a8ee843a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

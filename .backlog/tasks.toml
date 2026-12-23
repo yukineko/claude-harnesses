@@ -853,38 +853,6 @@ updated_at = 1797996035
 weight = 0.0
 
 [[task]]
-created_at = 1797996403
-id = "64112b0b"
-issue_number = 2212
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2212"
-notes = """Triage of c5cde9b8 (2026-12-23, at f3a8f7569; table: scratchpad triage-c5cde9b8.md, copied into this note's summary): 44 blastguard tests fail because their expectation contradicts a later ruling, not because the gate is wrong. 36 pipe-to-bash tests (exec_wrapper_producer_controls 22, backlog_68b1a9dc_controls 10, backlog_68b1a9dc_abs_echo_consumers 2, verify_987e3708_piped_relative_rm_controls 2) expect allow/not-deny for "... | bash"; ruling 2026-12-20 keeps them Deny ("Changing either back to Allow needs a new explicit ruling"). 4 .claude tests (round4_bypass_closure 3, worktree_protected_paths_adversarial 1) expect block; ruling 2026-12-10 makes .claude Allow. 1 credential helper test (system_harm_bypass_round2b f3) expects allow; ruling 2026-12-19 chose stop. rm_by_target 2 (top-level main entry now Deny per policy line 77; glob under literal scratch dir Allow per 2026-11-19), parallel_feed_verdict_parity expects Ask (Ask eradicated 2026-12-08). Action: an independent test author re-anchors each assertion to the current ruling, citing it; no gate change. Keep failures visible until then."""
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-rev = 0
-status = "pending"
-tags = [
-    "p2",
-    "false-positive",
-]
-title = "blastguard: 44 tests assert expectations that later rulings superseded (re-anchor; triage of c5cde9b8)"
-touched_files = []
-updated_at = 1797996403
-weight = 0.0
-
-[task.repro]
-cmd = "cargo test -p blastguard --test exec_wrapper_producer_controls"
-detail = """
-exit 101: d in 1.20s
-
-   Compiling blastguard v0.2.1938 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.94s
-     Running tests/exec_wrapper_producer_controls.rs (target/debug/deps/exec_wrapper_producer_controls-23fb5a071180c6b9)
-error: test failed, to rerun pass `-p blastguard --test exec_wrapper_producer_controls`"""
-observed_at = 1797996403
-outcome = "reproduced"
-rev = "debfaf17fcae89eb729aaf8019abc223c3e3c931"
-
-[[task]]
 created_at = 1798000341
 id = "7f5e10e5"
 notes = "2026-12-23 観測: cc26864c は Mac(/Users/yuki)で起票、repro rev 76e228149 と tests/eqword_targets_r16_20261223.rs がこのマシンに無い。再実行が cargo exit 101 で判定不能となり next --claim が REFUSED。判定不能を claim しないのは正しいが、その 1 件を飛ばして次を claim する経路が無い。案: rev がローカルに無い候補は skip して理由を出す"
@@ -970,3 +938,36 @@ error: test failed, to rerun pass `-p blastguard --test eqword_rm_cwd_home_r18_2
 observed_at = 1798001002
 outcome = "reproduced"
 rev = "5e54992e6494cca776be646e75535557e0b9b3aa"
+
+[[task]]
+created_at = 1798001438
+id = "c6232984"
+issue_number = 2217
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2217"
+notes = 'Re-anchored 19 of 20 superseded test fns in dac134ec3 (pushed 02d8e0d37; review verdict-re R20-1..R20-6: every Deny->Allow change covered verbatim by a ruling, none vacuous, none deleted). Remaining: round4_bypass_closure::rm_dir_flag_on_protected_container_is_denied stays RED on purpose. Changing `rm -d .claude/hooks` from Deny to Allow per 「.claude以下の処理はallowでいい」 (policy l.279) was blocked by the test-weakening gate, verbatim: "[BLOCK] crates/blastguard/tests/round4_bypass_closure.rs: assertion-removed (assertion macros 8 -> 7; weakened test fn(s): rm_dir_flag_on_protected_container_is_denied() 4 -> 3)". Not bypassed; needs a human decision (ack the weakening with the ruling as reason, or keep). Also R20-3: `cat list | parallel rm {}` Deny reason misattributes `{}` to the ~/.claude whole-tree rule (scope/protected_tops.rs brace matching) and the hook-level verdict with a real HOME is Allow; test pins detect() only.'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "p2",
+    "needs-human",
+    "false-positive",
+]
+title = "blastguard test: rm -d .claude/hooks still expects Deny though .claude is Allow; re-anchor blocked by test-weakening gate (needs human ack; review R20-4)"
+touched_files = []
+updated_at = 1798001438
+weight = 0.0
+
+[task.repro]
+cmd = "cargo test -p blastguard --test round4_bypass_closure"
+detail = """
+exit 101: red; 0 filtered out; finished in 0.07s
+
+   Compiling blastguard v0.2.1941 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running tests/round4_bypass_closure.rs (target/debug/deps/round4_bypass_closure-4fd1c6a9b6fc9cce)
+error: test failed, to rerun pass `-p blastguard --test round4_bypass_closure`"""
+observed_at = 1798001438
+outcome = "reproduced"
+rev = "02d8e0d3794099747cf913dea50b95526b0cf976"

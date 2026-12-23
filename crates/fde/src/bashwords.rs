@@ -116,8 +116,15 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     let stripped = crate::heredoc::strip_quoted_bodies(command);
     // R6 of the gate false-positive fixes: a same-command `NAME=/literal;` statement lets
     // later `$NAME` uses resolve; see [`substitute_literal_assignments`].
-    let stripped = neutralize_safe_expansions(&stripped);
-    let stripped = substitute_literal_assignments(&stripped);
+    // R30-1/R30-2: the substitutions judge `$NAME` by its value as ONE word; an IFS change
+    // makes bash split the value differently (`t=x:.fde; IFS=:; rm -rf $t`). When the command
+    // touches IFS at all, resolve nothing: every `$` word stays unresolved and is denied.
+    let stripped = if touches_ifs(&stripped) {
+        stripped
+    } else {
+        let s = neutralize_safe_expansions(&stripped);
+        substitute_literal_assignments(&s)
+    };
     let words = match lex(&stripped) {
         Ok(w) => w,
         Err(partial) => {
@@ -516,6 +523,35 @@ const COMPOUND_KEYWORDS: &[&str] = &[
     "if", "then", "else", "elif", "fi", "while", "until", "for", "do", "done", "case", "esac",
     "select", "function",
 ];
+
+/// True when `command` may assign, unset, or otherwise modify `IFS` (fail-closed: when in
+/// doubt, yes). A bare word `IFS` (`IFS=:`, `export IFS`, `unset IFS`, `local IFS`, ...)
+/// counts, as does `${IFS=..}` / `${IFS:=..}`; a plain read (`$IFS`, `${IFS}`, `"$IFS"`) does not.
+fn touches_ifs(command: &str) -> bool {
+    let b = command.as_bytes();
+    let mut from = 0;
+    while let Some(off) = command[from..].find("IFS") {
+        let i = from + off;
+        from = i + 3;
+        let before = if i == 0 { None } else { Some(b[i - 1] as char) };
+        let after = b.get(i + 3).map(|&c| c as char);
+        if before.is_some_and(is_word_char) || after.is_some_and(is_word_char) {
+            continue; // part of a longer name
+        }
+        let braced = before == Some('{') && i >= 2 && b[i - 2] == b'$';
+        if braced {
+            if matches!(after, Some('=')) || command[i + 3..].starts_with(":=") {
+                return true;
+            }
+            continue;
+        }
+        if before == Some('$') {
+            continue; // `$IFS` read
+        }
+        return true;
+    }
+    false
+}
 
 fn is_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'

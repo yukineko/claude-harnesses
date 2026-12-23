@@ -2,7 +2,7 @@
 rust-version.workspace = true
 license.workspace = true
 name = "overwatch"
-version = "0.2.148"
+version = "0.2.149"
 edition = "2021"
 description = "Lease and event store for condukt task orchestration that manages the claim registry, heartbeat lifecycle and runtime state so parallel sessions do not duplicate work."
 
@@ -23,6 +23,7 @@ clap = { workspace = true }
 dirs = "5"
 anyhow = { workspace = true }
 regex = { workspace = true }
+chrono = { workspace = true }
 
 [dev-dependencies]
 # Fault-injection seam (tests/fault_injection.rs): forces every

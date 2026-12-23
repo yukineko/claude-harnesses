@@ -55,8 +55,9 @@ title = "B5 依存導入: lockfile 準拠以外の install を Deny"
 notes = "charter goal: DESIGN-client-delivery B5"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992675
+drop_reason = "完了: RED f01b5a517 / fix b2fe0f796（harness-core 0.2.202 profile [deps] lockfile_only、blastguard 0.2.1969 rule deps、bash_deny に B4/B2/B3/B5 を集約）。spec 紐付け 49c419b6e。pushed 49c419b6e、rollout --canary drift 0。凍結の例外は blastguard-policy.md に裁定逐語で追記。穴（R50-3）は新しい want に分けた"
 
 [[want]]
 id = "a14a2095"
@@ -282,3 +283,12 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798044496
+
+[[want]]
+id = "c005c9b3"
+title = "B5 deps の穴を塞ぐか spec の対象外に明記する: npx / pnpm dlx / yarn dlx / bun add・install / deno add / pipx install / xargs npm install / uv pip install -r、pip install -rFILE と --requirement=FILE（R50-3）"
+notes = "verdict-e8e2 R50-3: [deps] lockfile_only 有効時に Deny されない形。spec の「対象外」一覧に bun・deno・pipx・npx・dlx の名前が無い。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798045754

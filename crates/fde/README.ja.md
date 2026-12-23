@@ -598,11 +598,11 @@ state dir は環境変数 `FDE_STATE_DIR`(設定済みかつ空でない場合)�
   付き・引数なし=HOME・`$HOME`・`~` を含む)で動き得る cwd の集合を持ち、相対語はその全 cwd で判定する(`cd` は失敗し得るので移動前の
   cwd も残る=単調。`( )`・`{ }`・`` ` ``・ループ・関数を含むコマンドは全 cwd を全文に適用する)。`cd -`・`popd`・`cd $x`・
   CDPATH 経由・HOME 再代入後の `cd`/`~`・グロブ引数など cwd を計算できないものは cwd 不明になり、不明の間 deny するのは
-  (a) リダイレクト出力(`>` `>>` `&>` `2>` …)の相対先、(b) 削除・書き込み・移動する動詞(rm rmdir unlink mv cp ln install touch mkdir tee
+  (a) リダイレクト出力(`>` `>>` `&>` `2>` …)の相対先(fd 複製・クローズ `>&N` `N>&M` `>&-` `N>&-` と `/dev/null` 等の絶対パスはパスではないので対象外。`>&file` のように数字でない語は bash がファイルへ書くので対象)、(b) 削除・書き込み・移動する動詞(`env`/`command`/`builtin`/`exec`/`nohup`/`time`/`timeout N`/`nice`/`stdbuf` は剥がして中身で判定する。`env -C`・`env -S`・`sudo` など未知の形は書き込み動詞扱い。`bash -c`/`sh -c` のリテラル payload は同じ規則で判定し、非リテラルは deny。ループ本体は文ごとに判定し、ループ変数が書き込み動詞のオペランドなら deny のまま。rm rmdir unlink mv cp ln install touch mkdir tee
   truncate dd chmod chown chgrp rsync scp shred tar zip unzip gzip xz patch ed vi vim nano xargs、`sed -i`、`perl -i`、`find -delete/-exec/-execdir/-ok/-okdir/-fprint*`、
-  `-o`/`-O`/`-P` 付き curl・wget)の相対オペランド(オプション語と `--` は除く)、(c) cwd の中身を名指しせず書き換える git(`clean` `rm` `mv` `checkout` `restore`
-  `apply`、`reset --hard/--merge/--keep`、`stash`〔`list`/`show` 以外〕)と、子シェル・eval の既存規則、だけ。cargo・git add/commit/merge/status・npm・
-  make・python3/bash のスクリプト実行・ls・cat などの語は書き込みパス判定にしない(R35-1)。**残る穴**: `cargo fmt`・`make clean`・`npm ci`・`python3 -c` など、
+  `-o`/`-O`/`-P` 付き curl・wget)の相対オペランド(オプション語と `--` は除く)、(c) cwd の中身を名指しせず書き換える git(`clean`〔`-n`/`--dry-run` かつ `-f`/`-x`/`-i` なしは除く〕 `rm` `mv` `checkout` `restore`
+  `apply`〔`--check`/`--stat`/`--numstat`/`--summary` のみは除く〕、`reset --hard/--merge/--keep`、`stash`〔`list`/`show` 以外〕)と、子シェル・eval の既存規則、だけ。cargo・git add/commit/merge/status・npm・
+  make・python3/bash のスクリプト実行・ls・cat などの語は書き込みパス判定にしない(R35-1)。`git add`/`git commit` の `$` 語(`-m "$MSG"` `$FILES`)と `cargo -p $c` の値は、cwd 不明の間は読み取り扱い(R36-2。cd が失敗して元の cwd で動く場合も同じ緩和になる既知の割り切り)。**残る穴**: `cargo fmt`・`make clean`・`npm ci`・`python3 -c` など、
   語に現れない形で cwd のファイルを書く・消すコマンドは、cwd 不明の間は見ない(判定不能でも deny しない既知の制限)。**追わないもの**: `source`/`.` したスクリプトや実行ファイルの中の `cd`、シンボリックリンクを
   跨ぐ `..`(字句的に結合する)、コマンド外で設定済みの CDPATH 以外の環境。
   引用符付き here-doc(`<<'X'` `<<"X"` `<<-'X'` `<<-"X"`)の本文は語として解決しない(fde-t14 R2。`<<-` は終端行の先頭タブを無視。終端行が無い場合は本文を外さない)。引用符無し here-doc の本文はコマンドの他の部分と同じく語として切り出される(本文中の `$` などで deny になりうる)。

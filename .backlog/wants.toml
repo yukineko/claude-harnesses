@@ -1,0 +1,107 @@
+[[want]]
+id = "b947c94d"
+title = "loop の順序を p0/p1 → wants-list → p2 → charter 実施(作業リストを wants-list に定める) にする"
+notes = "2026-12-23 ユーザー裁定「wants-listにないときはp2にすすみ、それもないならcharterを実施し、wants-listに作業リストを定め、loopはwants-listからタスクを実行する」。ずれ1: captured/specified want の消化(loop SKILL 3-1a, SKILL.md:189)が p2 の後。ずれ2: 3-1b の補充が compass enqueue --repro-test で backlog 行(SKILL.md:231)、wants に積まない"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797992672
+
+[[want]]
+id = "8ba0768d"
+title = "F1 残り: fde の state・evidence・ログを scoped_dir で (user, repo) ごとに分ける"
+notes = "charter goal: DESIGN-client-delivery F1。crates/fde/src/evidence/baseline.rs:8"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797992672
+
+[[want]]
+id = "89c1f099"
+title = "B2/B4 を自環境で有効化し誤停止率を実測する（層ファイルが無い）"
+notes = "charter goal: DESIGN-client-delivery B2/B4。ANALYSIS-goal-gap-20261214 G2/G6。仮説 7f75be1e"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797992672
+
+[[want]]
+id = "20ff0bb1"
+title = "A6 残り: 未批准 target 内の読み取り専用コマンドを止めない"
+notes = "charter goal: DESIGN-client-delivery A6。backlog 4e1e0dec と同じ事象"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797992672
+
+[[want]]
+id = "bca3a464"
+title = "B3 egress allowlist: 案件ごとの許可ドメイン以外への送信を Deny"
+notes = "charter goal: DESIGN-client-delivery B3"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "561f189e"
+title = "B5 依存導入: lockfile 準拠以外の install を Deny"
+notes = "charter goal: DESIGN-client-delivery B5"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "a14a2095"
+title = "B6 監査ログ: 案件単位の append-only hash chain 操作ログと export"
+notes = "charter goal: DESIGN-client-delivery B6"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "411de4a0"
+title = "A7 納品経路: 顧客 repo への納品ブランチ／PR 作成手順を SKILL に定義"
+notes = "charter goal: DESIGN-client-delivery A7"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "e645520b"
+title = "B7 prompt injection 走査の置き場を決め直す（fetchguard は 770a3cb41 で撤去済み）"
+notes = "charter goal: DESIGN-client-delivery B7"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992678
+
+[[want]]
+id = "e5db3eb4"
+title = "C2 採掘器: verdict ログから誤検知・見逃し候補をゲート・ルール単位に帰属して抽出"
+notes = "charter goal: DESIGN-client-delivery C2。C3/C4/C6 はこの後"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992678
+
+[[want]]
+id = "31b57f0c"
+title = "C5: Ask 学習をプロファイル層下へ付け替えるか撤去するか（要ユーザー判断）"
+notes = "charter goal: DESIGN-client-delivery C5"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992678
+
+[[want]]
+id = "a9a33434"
+title = "模擬顧客案件の候補を 1 件選ぶ（DoD-C1 用、要ユーザー判断）"
+notes = "旧 charter next_action から引き継ぎ"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992678

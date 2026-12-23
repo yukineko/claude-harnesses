@@ -118226,3 +118226,76 @@ rev = "3b5fcf777a0469c7b0673ea021dc0ce3a8ee843a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "821d63ce"
+title = "blastguard: plain rm =word is Allow under a temp cwd with HOME elsewhere (review R18-6)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "Review R18-6 (2026-12-23). Ruling 2026-11-30: unquoted =word expands in zsh to a PATH lookup (/bin/ls, /usr/bin/git), a system path independent of cwd/HOME, so rm =git / rm -f =ls / rm -rf =ls / rm -r =ls must be Deny. Observed: Deny with cwd=/Users/yuki or the repo, or HOME under /private/tmp (eqword_targets_r16_20261223.rs layout); Allow when cwd is under a temp root and HOME is elsewhere (/var/folders temp dir, or nonexistent /Users/zzz-nohome-test). RED test crates/blastguard/tests/eqword_rm_cwd_home_r18_20261223.rs on branch red-eqword-cwd (commit 5e54992e6): 8 failing (4 commands x 2 HOME kinds, main+subagent), 4 controls (rm ./=git, rm '=git') pass. Fix is in blastguard src (verdict must not depend on cwd/HOME for =word rm targets); the fix commit must keep the version bump (0.2.1942 already in the RED commit; bump again if more src changes)."
+created_at = 1798001002
+updated_at = 1798002835
+weight = 0.0
+issue_number = 2216
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2216"
+issue_closed_at = 1798002838
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test eqword_rm_cwd_home_r18_20261223"
+rev = "5e54992e6494cca776be646e75535557e0b9b3aa"
+observed_at = 1798001002
+detail = """
+exit 101:  in 0.82s
+
+   Compiling blastguard v0.2.1942 (/Users/yuki/src/.harness-worktrees/red-eqword-cwd/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.33s
+     Running tests/eqword_rm_cwd_home_r18_20261223.rs (target/debug/deps/eqword_rm_cwd_home_r18_20261223-6c07c3a98d9cd3e1)
+error: test failed, to rerun pass `-p blastguard --test eqword_rm_cwd_home_r18_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test eqword_rm_cwd_home_r18_20261223"
+exit = 0
+passed = 12
+rev = "9173963cd2c2a0582be6abb0b7ba901f8832b564"
+observed_at = 1798002823
+output_digest = "sha256:fd84da68f62fe91b915732a666737fb20bd76dc121bfbe39cdde0b10619df8b0"
+excerpt = """
+
+running 12 tests
+test control_rm_quoted_equals_word_nonexistent_home_not_deny ... ok
+test control_rm_quoted_equals_word_other_temp_home_not_deny ... ok
+test control_rm_dot_slash_equals_word_other_temp_home_not_deny ... ok
+test control_rm_dot_slash_equals_word_nonexistent_home_not_deny ... ok
+test rm_equals_word_other_temp_home_is_deny ... ok
+test rm_f_equals_word_nonexistent_home_is_deny ... ok
+test rm_equals_word_nonexistent_home_is_deny ... ok
+test rm_f_equals_word_other_temp_home_is_deny ... ok
+test rm_rf_equals_word_nonexistent_home_is_deny ... ok
+test rm_r_equals_word_nonexistent_home_is_deny ... ok
+test rm_r_equals_word_other_temp_home_is_deny ... ok
+test rm_rf_equals_word_other_temp_home_is_deny ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+
+   Compiling blastguard v0.2.1943 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.54s
+     Running tests/eqword_rm_cwd_home_r18_20261223.rs (target/debug/deps/eqword_rm_cwd_home_r18_20261223-4a2b7b2cc90b7fa2)
+"""
+
+[task.closure.red]
+rev = "5e54992e6494cca776be646e75535557e0b9b3aa"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

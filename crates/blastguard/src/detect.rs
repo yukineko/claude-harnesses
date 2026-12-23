@@ -100,6 +100,7 @@ use env_chdir::{env_changes_dir, env_literal_chdir};
 mod denoise;
 mod device_call;
 mod echo_script_file;
+mod egress_allow;
 mod egress_call;
 pub mod embedded_shell;
 mod executors;
@@ -160,11 +161,9 @@ pub fn profile_overlay_input(
     )
 }
 
-/// Wave 2 profile-layer overlay (B4 `prod_destructive`, B2 `secrets`).
-///
-/// Never downgrades an existing [`Decision::Deny`] (its reason is kept); an Allow
-/// or Ask becomes a Deny when an enabled (or undetermined) profile category
-/// matches. B4 applies to Bash; B2 to Bash and Read/Grep/Glob.
+/// Wave 2 profile-layer overlay (B4 `prod_destructive`, B2 `secrets`, B3 `egress_allow`):
+/// never downgrades a [`Decision::Deny`]; an Allow/Ask becomes a Deny when an enabled (or
+/// undetermined) profile category matches. B2 also covers Read/Grep/Glob; B4/B3 Bash only.
 pub fn profile_overlay(
     decision: Decision,
     tool: &str,
@@ -176,7 +175,9 @@ pub fn profile_overlay(
         return decision;
     }
     let reason = match (tool, command) {
-        ("Bash", Some(c)) => prod_destructive_deny(c, cwd).or_else(|| secrets_deny_bash(c, cwd)),
+        ("Bash", Some(c)) => prod_destructive_deny(c, cwd)
+            .or_else(|| secrets_deny_bash(c, cwd))
+            .or_else(|| egress_allow::deny(c, std::path::Path::new(cwd))),
         ("Read" | "Grep" | "Glob", _) => tool_input.and_then(|v| secrets_deny_tool(tool, v, cwd)),
         _ => None,
     };

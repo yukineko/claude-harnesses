@@ -20,6 +20,10 @@
 /// (`detect::prod_destructive`); `rule_id` keys on it.
 pub const PROD_DESTRUCTIVE_REASON: &str = "production-destructive command denied";
 
+/// Fixed prefix of every B3 egress-allowlist deny reason (`detect::egress_allow`);
+/// `rule_id` keys on it.
+pub const EGRESS_ALLOWLIST_REASON: &str = "egress allowlist denied";
+
 /// Fixed prefixes of the B2 secrets deny reasons (`detect::secrets`); `rule_id` keys on them.
 pub const SECRETS_READ_REASON: &str = "secret path access denied";
 pub const SECRETS_EXFIL_REASON: &str = "secret exfiltration denied";
@@ -51,6 +55,10 @@ pub fn rule_id(reason: &str) -> &'static str {
     // be composed). First, because the reason embeds the CLI's own verb words.
     if reason.starts_with(PROD_DESTRUCTIVE_REASON) {
         return "prod-destructive";
+    }
+    // Wave 2 B3: an egress allowlist / `deny = ["egress"]` refused a network command.
+    if reason.starts_with(EGRESS_ALLOWLIST_REASON) {
+        return "egress";
     }
     // Wave 2 B2: a profile layer enabled `secrets` (or the layers could not be composed).
     if reason.starts_with(SECRETS_READ_REASON) {

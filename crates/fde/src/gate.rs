@@ -180,17 +180,16 @@
 //!      payload cwd); paths a program constructs at run time. Quoted here-doc
 //!      bodies are not words (fde-t14 R2, `crate::heredoc`); unquoted ones are
 //!      lexed as words like the rest of the command.
-//!    * Exception (user ruling 2026-11-03), Bash only: a Bash call that
-//!      touches a target whose status is `Unratified` is not a violation when
-//!      its command is an exact single `fde status|report|begin` invocation
-//!      ([`is_allowed_fde_invocation`]). plain `fde ratify` stays denied (ratification is an
-//!      Ask approval then `fde ratify --by-ask`). The same exception covers exactly one
-//!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]) and a single
-//!      read-only `fde wait [TARGET] [--timeout SECS]` ([`is_allowed_fde_wait`], fde-t14 R3):
-//!      no redirect, chain or extra argument. The exception does not apply to a target whose status is
-//!      `Undetermined` (still `Undetermined`, i.e. deny — the gate does not
-//!      know the target is merely unratified), nor to an area that cannot be
-//!      determined, nor to Edit / Write / MultiEdit / NotebookEdit.
+//!    * Exception (user ruling 2026-11-03), Bash only: a Bash call that touches a target whose
+//!      status is `Unratified` is not a violation when its command is an exact single
+//!      `fde status|report|begin` ([`is_allowed_fde_invocation`]). plain `fde ratify` stays
+//!      denied (ratification is an Ask approval then `fde ratify --by-ask`). Also covers exactly one
+//!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]), a single
+//!      read-only `fde wait [TARGET] [--timeout SECS]` ([`is_allowed_fde_wait`], fde-t14 R3) and
+//!      `fde questions [TARGET] --out DIR` only when DIR resolves outside every registered target
+//!      (`questions_out`, want 59289aad; it writes into DIR): no redirect, chain or extra argument.
+//!      Not for a target whose status is `Undetermined` (deny), an area that cannot be
+//!      determined, nor Edit / Write tools.
 //! 7. Nothing guarded or gone touched: `Clean`.
 
 use std::path::{Component, Path, PathBuf};
@@ -205,6 +204,7 @@ use crate::target::{self, ResolvedTarget};
 
 mod cd_out;
 mod push_toml;
+mod questions_out;
 mod readlist;
 mod readonly;
 mod transfer;
@@ -1682,11 +1682,11 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
     };
 
     // Step 6 exception: only a Bash command, only an exact single
-    // `fde status|report|begin`, only against an `Unratified` status or a
-    // gone root (step 5).
+    // `fde status|report|begin` (or `questions --out` outside every target), only vs `Unratified`/gone (step 5).
     let fde_allowance = match &checked {
-        Checked::Bash { command, .. } => {
+        Checked::Bash { command, cwd, .. } => {
             is_allowed_fde_invocation(command)
+                || questions_out::allowed(command, cwd, &targets, state)
                 || is_allowed_hostaudit_deps_scan(command)
                 || is_allowed_push_grant(command)
                 || is_allowed_fde_wait(command)

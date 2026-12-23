@@ -92,6 +92,10 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 `blocking = true` は番号付き質問(依存する要件 id・原文・`回答: ＿＿＿`)、それ以外は「前提として置いたもの(確認のみ)」。
 exit 0 = 質問なし / 1 = blocking の質問あり(ファイルは書く。顧客に送って回答を待つ) / 2 = 判定不能(何も書かない)。
 `fde deliver` も同じ形式の `questions.md` を納品物に含める。
+批准前(target が Unratified)でも、モデルは Bash で `fde questions [TARGET] --out DIR`(`--out=DIR` も可)を実行してよい。
+ただし DIR は **target・fde の state dir・`~/.fde` の外**に解決されること(cwd 基準で解決し symlink・`..` を辿った後に比較。
+未作成なら最寄りの既存の祖先で解決)。`--out` なし・target 内・解決不能は gate が拒否する(unratified な target には何も書かない)。
+連結・パイプ・リダイレクト・`$(...)` を含む形は `fde report` と同様に許可されない。
 
 ## 不変条件(外さない)
 

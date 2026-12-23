@@ -254,8 +254,179 @@ pub(super) fn paths_in_other_cwds(paths: Vec<WordPath>, set: &[Cwd], out: &mut V
     }
 }
 
+/// What a simple command can do to filesystem entries named relative to an unknown cwd
+/// (backlog 738d2e91, review R35-1: a subcommand word such as cargo `build` or git `commit` is
+/// not a path, so only verbs that delete / write / move entries make a word a write path).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum UnkVerb {
+    /// Writes no filesystem entry named by a word (cargo, git add/commit/merge, npm, make,
+    /// python3 / bash running a script, ls, cat ...).
+    NoPath,
+    /// Deletes / writes / moves the entries its operands name: every relative non-option
+    /// operand after the command word is a write path.
+    Operands,
+    /// Rewrites cwd entries without naming them (`git clean`, `git reset --hard`,
+    /// `git checkout`, `git restore`, `git stash`, `git rm` ...): denied whole.
+    Opaque,
+}
+
+/// The [`UnkVerb`] of each segment's command (leading assignments / keywords skipped).
+pub(super) fn segment_unk_verbs(words: &[Word]) -> std::collections::HashMap<usize, UnkVerb> {
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let is_assign = |w: &Word| {
+        w.chars
+            .iter()
+            .position(|&(c, q)| c == '=' && !q)
+            .is_some_and(|k| {
+                k > 0
+                    && w.chars[..k]
+                        .iter()
+                        .all(|&(c, q)| !q && (c.is_ascii_alphanumeric() || c == '_'))
+            })
+    };
+    let mut seg_words: std::collections::BTreeMap<usize, Vec<&Word>> = Default::default();
+    for w in words.iter().filter(|w| w.redir == Redir::None) {
+        seg_words.entry(w.seg).or_default().push(w);
+    }
+    let mut out = std::collections::HashMap::new();
+    for (seg, ws) in seg_words {
+        let mut rest = ws.iter().copied().skip_while(|w| {
+            w.expansion.is_none() && (is_assign(w) || KEYWORDS.contains(&literal(w).as_str()))
+        });
+        let Some(cmd) = rest.next() else { continue };
+        let rest: Vec<&Word> = rest.collect();
+        out.insert(seg, unk_verb(cmd, &rest));
+    }
+    out
+}
+
+/// Verbs whose non-option operands are the filesystem entries they delete, write or move.
+const OPERAND_VERBS: &[&str] = &[
+    "rm", "rmdir", "unlink", "mv", "cp", "ln", "install", "touch", "mkdir", "tee", "truncate",
+    "dd", "chmod", "chown", "chgrp", "rsync", "scp", "shred", "mkfifo", "mknod", "patch", "tar",
+    "unzip", "zip", "gzip", "gunzip", "bzip2", "xz", "ed", "ex", "vi", "vim", "nano", "xargs",
+];
+
+/// Classify one command for the unknown-cwd rule. An unresolvable command word, an unparsable
+/// wrapper or git prefix is write-capable (fail closed); a command that is none of the listed
+/// verbs is `NoPath`.
+fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let plain = |w: &Word| w.expansion.is_none() && !w.glob;
+    if cmd.expansion.is_some() {
+        return UnkVerb::Operands;
+    }
+    let lit = literal(cmd);
+    let name = lit.rsplit('/').next().unwrap_or("");
+    if WRAPPERS.contains(&name) {
+        return match peel_wrapper(name, rest) {
+            Some((inner, inner_rest)) => unk_verb(inner, inner_rest),
+            None => UnkVerb::Operands,
+        };
+    }
+    if OPERAND_VERBS.contains(&name) {
+        return UnkVerb::Operands;
+    }
+    let any = |f: &dyn Fn(&str) -> bool| rest.iter().any(|w| !plain(w) || f(&literal(w)));
+    match name {
+        "sed" | "gsed" => {
+            if any(&|t| {
+                t.starts_with("--in-place")
+                    || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
+            }) {
+                UnkVerb::Operands
+            } else {
+                UnkVerb::NoPath
+            }
+        }
+        "perl" => {
+            if rest.iter().any(|w| {
+                let t = literal(w);
+                plain(w) && t.starts_with('-') && !t.starts_with("--") && t.contains('i')
+            }) {
+                UnkVerb::Operands
+            } else {
+                UnkVerb::NoPath
+            }
+        }
+        "find" => {
+            const EFFECTS: &[&str] = &[
+                "-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf",
+                "-fls",
+            ];
+            if any(&|t| EFFECTS.contains(&t)) {
+                UnkVerb::Operands
+            } else {
+                UnkVerb::NoPath
+            }
+        }
+        "curl" | "wget" => {
+            if any(&|t| {
+                t.starts_with("-o")
+                    || t.starts_with("-O")
+                    || t.starts_with("-P")
+                    || t.starts_with("--output")
+                    || t.starts_with("--directory-prefix")
+            }) {
+                UnkVerb::Operands
+            } else {
+                UnkVerb::NoPath
+            }
+        }
+        "git" => git_unk_verb(rest),
+        _ => {
+            // Unknown command (possibly a wrapper of a writer, fde-gate-fp R5): later argv
+            // holding a WRITERS name AND an unresolvable word is write-capable.
+            let names_writer = rest
+                .iter()
+                .any(|w| plain(w) && WRITERS.contains(&literal(w).as_str()));
+            if names_writer && rest.iter().any(|w| w.expansion.is_some()) {
+                UnkVerb::Operands
+            } else {
+                UnkVerb::NoPath
+            }
+        }
+    }
+}
+
+/// `git` under an unknown cwd: the subcommands that rewrite or delete cwd entries without
+/// naming them are `Opaque`; add / commit / merge / status / log / ... are `NoPath`.
+fn git_unk_verb(args: &[&Word]) -> UnkVerb {
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let mut args = args;
+    let (sub, tail) = loop {
+        let Some((first, tail)) = args.split_first() else {
+            return UnkVerb::NoPath; // bare `git`
+        };
+        if first.expansion.is_some() || first.glob {
+            return UnkVerb::Opaque;
+        }
+        match literal(first).as_str() {
+            "--no-pager" | "--paginate" | "-P" => args = tail,
+            "-C" | "-c" => match tail.split_first() {
+                Some((v, after)) if v.expansion.is_none() && !v.glob => args = after,
+                _ => return UnkVerb::Opaque,
+            },
+            t => break (t.to_string(), tail),
+        }
+    };
+    let flag = |f: &[&str]| {
+        tail.iter()
+            .any(|w| w.expansion.is_some() || w.glob || f.contains(&literal(w).as_str()))
+    };
+    let first_tail = tail.first().map(|w| literal(w));
+    match sub.as_str() {
+        "clean" | "rm" | "mv" | "checkout" | "restore" | "apply" => UnkVerb::Opaque,
+        "reset" if flag(&["--hard", "--merge", "--keep"]) => UnkVerb::Opaque,
+        "stash" if !matches!(first_tail.as_deref(), Some("list" | "show")) => UnkVerb::Opaque,
+        _ => UnkVerb::NoPath,
+    }
+}
+
 /// The relative words of each segment again under every other possible directory of that
-/// segment; under an unknown directory a relative word in a write position is denied.
+/// segment; under an unknown directory only a redirect-out target, a relative operand of a
+/// delete / write / move verb ([`UnkVerb::Operands`]) or a worktree-rewriting git subcommand
+/// ([`UnkVerb::Opaque`]) is denied.
 pub(super) fn cwd_variant_words(
     words: &[Word],
     writes: &std::collections::HashMap<usize, bool>,
@@ -263,10 +434,27 @@ pub(super) fn cwd_variant_words(
     home: Option<&str>,
     out: &mut Vec<WordPath>,
 ) {
+    let unk = segment_unk_verbs(words);
     let mut cmd_word: std::collections::HashMap<usize, usize> = Default::default();
     for (i, w) in words.iter().enumerate() {
         if is_command_word(w) {
             cmd_word.entry(w.seg).or_insert(i);
+        }
+    }
+    // Non-option operands after the command word (an option is a literal word starting with
+    // `-` before a literal `--`).
+    let mut operand = vec![false; words.len()];
+    let mut past_dd: std::collections::HashSet<usize> = Default::default();
+    for (i, w) in words.iter().enumerate() {
+        if w.redir != Redir::None || cmd_word.get(&w.seg).is_none_or(|&c| i <= c) {
+            continue;
+        }
+        let t: String = w.chars.iter().map(|&(c, _)| c).collect();
+        let literal = w.expansion.is_none() && !w.glob;
+        if literal && !past_dd.contains(&w.seg) && t == "--" {
+            past_dd.insert(w.seg);
+        } else {
+            operand[i] = !literal || past_dd.contains(&w.seg) || !t.starts_with('-');
         }
     }
     for (i, w) in words.iter().enumerate() {
@@ -291,7 +479,20 @@ pub(super) fn cwd_variant_words(
                 Cwd::Unknown => {
                     let leads_abs = matches!(w.chars.first(), Some(&('/', _)))
                         || w.chars.first() == Some(&('~', false));
-                    if write && !is_cmd && !leads_abs {
+                    let verb = unk.get(&w.seg).copied().unwrap_or(UnkVerb::NoPath);
+                    if is_cmd && verb == UnkVerb::Opaque {
+                        out.push(opaque_deny(format!(
+                            "the Bash command `{}` rewrites or deletes files in the current \
+                             directory after a `cd` whose target the fde gate cannot compute",
+                            w.spelled
+                        )));
+                    }
+                    let hit = match w.redir {
+                        Redir::Out => true,
+                        Redir::In => false,
+                        Redir::None => verb == UnkVerb::Operands && operand[i],
+                    };
+                    if hit && !is_cmd && !leads_abs {
                         out.push(WordPath::Unresolvable {
                             why: format!(
                                 "the Bash word `{}` is a relative path written after a `cd` \
@@ -321,8 +522,7 @@ pub(super) fn relative_path_entry(words: &[Word]) -> Option<String> {
         let bad = v.split(':').any(|e| {
             !(e.starts_with('/')
                 || e.starts_with("~/")
-                || e.starts_with("$HOME/")
-                || e.starts_with("${HOME}/")
+                || var_slash_prefix(e)
                 || e == "$PATH"
                 || e == "${PATH}")
         });
@@ -331,4 +531,30 @@ pub(super) fn relative_path_entry(words: &[Word]) -> Option<String> {
         }
     }
     None
+}
+
+/// `$NAME/...` or `${NAME}/...` (NAME a shell identifier): a PATH entry led by a variable
+/// whose runtime value is normally absolute (PWD, HOME, VIRTUAL_ENV, CARGO_HOME ...). A bare
+/// `$NAME` with no `/`, an empty entry, `.`, `./x` and `x/y` are still relative.
+fn var_slash_prefix(e: &str) -> bool {
+    let Some(r) = e.strip_prefix('$') else {
+        return false;
+    };
+    let (name, after) = match r.strip_prefix('{') {
+        Some(b) => match b.split_once('}') {
+            Some(p) => p,
+            None => return false,
+        },
+        None => {
+            let n = r
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(r.len());
+            r.split_at(n)
+        }
+    };
+    let mut nc = name.chars();
+    nc.next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && nc.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && after.starts_with('/')
 }

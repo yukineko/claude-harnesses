@@ -1450,8 +1450,8 @@ fn bash_command(input: &HookInput) -> Option<String> {
     Some(command.to_string())
 }
 
-/// Downgrade an `Ask` this session has already answered, and stash the pending
-/// fingerprint for the ones it has not.
+/// Downgrade an `Ask` this session has already answered. It stashes no pending
+/// fingerprint (see the comment at the end of the body).
 ///
 /// # What this may and may not do
 ///
@@ -1491,16 +1491,17 @@ fn consult_memory(input: &HookInput, decision: Decision) -> Decision {
     if store.lookup(&fingerprint).is_approved() {
         return Decision::Allow;
     }
-    // Not approved (or the store could not say). Ask — and leave behind what
-    // the human is about to look at, so a `PostToolUse` can promote it if they
-    // say yes. A failure to stash costs nothing but another ask.
-    let _ = hook::catch_and_log("blastguard-approval-pending", || {
-        let _ = store.put_pending(
-            &approve::command_key(&input.tool_name, &command),
-            &fingerprint,
-            &command,
-        );
-    });
+    // Not approved (or the store could not say): the ask stands. NO pending
+    // fingerprint is stashed here (backlog b940b593). A pending record is the
+    // claim "a human is being shown this command"; at this point the verdict is
+    // not final — `mission::apply`, the re-judge/overlay passes and `emit`'s
+    // hardening can still turn this Ask into an Allow (no human prompt at all)
+    // or a Deny, and `record_approval` would then promote the pending record
+    // into `approved/` for a command nobody approved. Since the 2026-12-04 Ask
+    // eradication `emit_line_annotated` never prints an `ask` (it denies any Ask
+    // it receives), so no final decision is a human prompt and nothing may be
+    // stashed. Any future path that really prompts a human must call
+    // `put_pending` at the point where that final Ask is printed.
     Decision::Ask(reason)
 }
 
@@ -1508,7 +1509,8 @@ fn consult_memory(input: &HookInput, decision: Decision) -> Decision {
 ///
 /// The tool having RUN is the evidence a human approved it: a `Deny` never
 /// reaches `PostToolUse` at all, and an `Ask` the human refused never runs. So
-/// this promotes the pending fingerprint `consult_memory` stashed, without
+/// this promotes a pending fingerprint (none is stashed today: no Ask is ever
+/// printed, so `consult_memory` leaves none; see its body), without
 /// needing to know (and without being able to know) what the human clicked.
 ///
 /// It records regardless of whether the command SUCCEEDED. Approval is about

@@ -468,7 +468,7 @@
 ユーザー裁定（AskUserQuestion の回答、2026-12-23、逐語）: 「凍結の対象外として進める (推奨)」。
 選択肢の本文（逐語）: 「B3 は案件の profile で明示的に有効にする顧客環境向けの層で、凍結が止めた shape 単位のルール追加とは別、と裁定に追記します。」
 
-- **対象**: `crates/blastguard/src/detect/egress_allow.rs`（want bca3a464、`docs/DESIGN-client-delivery.md` 波 2 B3、blastguard 0.2.1967 / harness-core 0.2.200）。凍結の例外はこの B3 に限る。ほかの波 2 項目（B5 など）を blastguard に入れるときは、改めて裁定を取る。
+- **対象**: `crates/blastguard/src/detect/egress_allow.rs`（want bca3a464、`docs/DESIGN-client-delivery.md` 波 2 B3、blastguard 0.2.1967 / harness-core 0.2.200）。凍結の例外は B3、および下の B5 に限る（B5 はユーザー裁定 2026-12-24 で追加）。ほかの波 2 項目を blastguard に入れるときは、改めて裁定を取る。
 - **有効になる条件**: B1 profile 層（`<HOME>/.config/harness/profile/{baseline,user}.toml` と `scoped_dir(<HOME>/.config/harness/profile/repos, scope)/profile.toml`）のどれかが `[egress] allow = [..]` または `deny = ["egress"]` を書いたときだけ。どの層も書かなければ判定は変わらない（層ファイルが無ければ `LayerRead::Absent`）。profile は下記のネットワークコマンドを見つけた後にだけ読む。
 - **Deny（rule id `egress`）**: `curl` / `wget` / `http` / `https`（httpie）/ `nc` / `ncat` / `netcat` / `ssh` / `scp` / `rsync`、URL 付きの `git clone|fetch|pull|push|ls-remote`、`git remote add|set-url` の宛先ホストが、合成した allow list の外にあるとき。宛先が決まらない（`$VAR`・`$(..)`・バッククォート・宛先なし・IPv6 literal・`curl -K`・`wget -i`・`git -c url.*`・ssh の proxy 系 option）ときも Deny。複合コマンドは宛先が 1 つでも外なら Deny。
 - **合成**: 層をまたいで積集合（締める方向のみ）。repo 層は baseline を広げられない。`allow = []` は全ホストを拒否する。`deny = ["egress"]` はすべてのネットワークコマンド（名前付き remote を含む）を拒否し、どの層の `allow` よりも優先する。
@@ -476,3 +476,17 @@
 - **判定不能**: 層が合成できない（壊れた TOML・型違い・未知キー・HOME を解決できない・git work tree の中で scope を解決できない）ときは、上のネットワークコマンドだけを Deny する（B4 と同じ。§3）。git work tree の外（cwd のどの祖先にも `.git` が無い）では repo 層が当てはまらないので、scope を解決できなくても repo 層は `Absent` として扱い、baseline と user の層だけで判定する（`detect/profile_layer.rs`）。
 - **名前付き remote**: `git push origin` は URL を持たないので allow list の下では通す（remote の URL は git config から読まない）。これは判断であり、`tests/egress_allowlist_bca3a464_20261223.rs` が固定している。
 - **対象外（主張しない）**: 列挙外の CLI（python/node の通信、`ftp`・`telnet`・`socat`・`aria2c`、pip/npm/cargo の registry 指定）、`xargs`、`git submodule`・`git lfs`、`git remote update`・`git archive --remote`・`git config remote.*.url`、名前付き remote が指す URL、curl のリダイレクト先。module 冒頭の "Not covered" と review R44-5 を参照。
+
+### 凍結の対象外: 波 2 B5 依存導入の lockfile 準拠（ユーザー裁定 2026-12-24）
+
+ユーザー裁定（AskUserQuestion の回答、2026-12-24、逐語）: 「B3 と同じ例外で blastguard に (推奨)」。
+選択肢の本文（逐語）: 「profile 層に [deps] を足し、設定した案件だけで lockfile 準拠以外の install（npm install <pkg>、pip install <pkg>、cargo add など）を Deny。npm ci / pip install -r の lock / cargo build --locked は通す。凍結の例外を B5 にも広げると裁定に追記します。」
+
+- **対象**: `crates/blastguard/src/detect/deps_lockfile.rs`（want 561f189e、`docs/DESIGN-client-delivery.md` 波 2 B5、blastguard 0.2.1969 / harness-core 0.2.202）。
+- **有効になる条件**: B1 profile 層のどれかが `[deps]` に `lockfile_only = true` を書いたときだけ。どれかの層が true なら有効で、別の層の `false` は緩めない（締める方向のみ。`harness_core::profile::Profile::deps_lockfile_only`）。どの層も書かなければ判定は変わらない。profile は下記の install コマンドを見つけた後にだけ読む。`lockfile_only` が bool でない・`[deps]` にキーが無い・未知キーは層が Undetermined になる。
+- **Deny（rule id `deps`）**: `npm install|i|add <pkg>` と裸の `npm install`、`yarn add`、`pnpm add`、`--frozen-lockfile` / `--immutable` の無い `yarn`・`yarn install`・`pnpm install`、`pip|pip3|python -m pip|uv pip install` の package 引数と `-e`（ローカルでも Deny）、`uv add`、`poetry add`、`cargo add`、`cargo install`、`gem install`、`bundle add`、`--frozen` / `--deployment` の無い `bundle install`（と裸の `bundle`）、`go get`。コマンド語は B3 と同じ正規化（`env` / `command` 前置・絶対パス・`bash -c` の中身）。複合コマンドは 1 つでも該当すれば Deny。
+- **通す**: `npm ci`、`yarn|pnpm install --frozen-lockfile`（`--immutable`）、`pip install -r FILE`、`cargo build|fetch --locked`、`bundle install --frozen`、`go mod download`、install 以外のすべて。
+- **判定不能**: package 引数がシェル展開（`$PKG`・`$(..)`・バッククォート。`pip install -r $FILE` も同様）のときは読めないので Deny。層が合成できない（壊れた TOML・型違い・HOME / scope 解決不能）ときは、上の install コマンドだけを Deny する（B3/B4 と同じ。§3）。
+- **判断（測れないので判断で決めた。事後確認の対象）**: キー名 `[deps] lockfile_only`、裸の `npm install` / `yarn install` / `bundle install` を lockfile を書き換えうるものとして Deny する線引き、`pip install -r FILE` を「lock」として通すこと（`--require-hashes` の有無や FILE の中身は見ない）。
+- **対象外（主張しない）**: 列挙外のパッケージマネージャ（pipenv・conda・brew・composer 等）、`npm update|uninstall`、`yarn upgrade`、`cargo update`、`go install`、`go mod tidy`、`uv sync` / `uv tool install`、`poetry install|update`、`xargs`、コマンド語が変数のもの、lockfile の実在や manifest との整合、requirements ファイルの中身（未固定の package を含みうる）。module 冒頭の "Not covered" を参照。
+

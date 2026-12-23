@@ -109,6 +109,14 @@ fn find_confined_root(rest: &[&str], ctx: &Ctx<'_>) -> Option<String> {
     None
 }
 
+/// True when `-mindepth N` with N >= 1 is spelled, so `-delete` never removes
+/// the search roots themselves. Anything unparsable counts as "not spared"
+/// (the restrictive reading).
+fn find_spares_roots(rest: &[&str]) -> bool {
+    rest.windows(2)
+        .any(|w| w[0] == "-mindepth" && w[1].parse::<u32>().is_ok_and(|n| n >= 1))
+}
+
 /// Judge a `find` invocation. `seg` is the segment `rest` was whitespace-split
 /// from: an `-exec <interpreter> -c '…'` program is read off it with its
 /// newlines intact (see `payload::faithful_tail`).
@@ -339,6 +347,16 @@ pub(super) fn find_decision(
     depth: usize,
     ctx: &Ctx<'_>,
 ) -> Decision {
+    // Backlog 5f613825: `find <root> -delete` removes the root itself (unless
+    // `-mindepth` >= 1 spares it), so a root that is a never-deleted top gets
+    // the same Deny as `rm`. The judgement is `protected_top_deny`, not a copy.
+    if rest.contains(&"-delete") && !find_spares_roots(rest) {
+        for root in find_search_roots(rest).unwrap_or_default() {
+            if let Some(deny) = super::fileops::protected_top_deny(ctx, "find -delete", root) {
+                return super::fileops::decide::home_asset_decision("find", deny);
+            }
+        }
+    }
     let (facts, payload) = find_facts(rest, seg, depth, ctx);
     let decision = judge(&facts);
     // A rule that refuses `find -exec <shell>` as a whole is not a system-harm Deny, and it hid

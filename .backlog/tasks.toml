@@ -710,3 +710,22 @@ updated_at = 1797991184
 weight = 0.0
 rev = 0
 untestable = "レビュー F1（CONFIRMED, medium, 2026-12-23, commit 82363810f）。main.rs:1163-1165 'None => effective_project.as_deref().is_none_or(|e| store::project_matches(p, e))'、want add は project を正規化せず保存。store_dir 指定時のみ（この環境は未使用）。推奨: in_scope で canonicalize_project_with_marker、解決不能は claim 拒否、テスト追加。再現 probe: /tmp/claude-1000/s/334144410987/scratchpad/probe.py"
+
+[[task]]
+id = "5a705ed1"
+title = "next --claim 昇格のレビュー軽微指摘 F2-F5（wants.toml の誤テーブル名が空扱い / --help 未更新 / p タグ判定と並びの不一致 / auto-cancel の stdout 行）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "want",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797991190
+updated_at = 1797991190
+weight = 0.0
+rev = 0
+untestable = "レビュー 2026-12-23 commit 82363810f。F2 CONFIRMED: WantFile に deny_unknown_fields が無く [[wants]] が空として読まれ p2 を claim（既存挙動、影響拡大）。F3 CONFIRMED: claim の --help が tracked store を書かないと記載のまま。F4 UNVERIFIED: claim_recheck.rs:310 の any(p0|p1) と task.priority() の最初の p タグの不一致（[p2,p1]）。F5 UNVERIFIED: mirror_close_for の println closed issue が stdout に混ざる（既存）"

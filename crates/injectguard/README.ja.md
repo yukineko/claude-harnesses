@@ -10,8 +10,9 @@
 - 走査テキスト: Read は `tool_response.file.content`、Bash は `stdout` + `stderr`、MCP は `content[].text`
   （無ければ response 全体の JSON 文字列）。形が合わなければ response 全体を走査し、スキップはしない。
 - パターン（concealment / verification-bypass / instruction-override / egress）と防御文脈の抑制は
-  `scripts/check-prompt-injection.py` から移植（`src/patterns.rs` に対応 commit を記載）。commit 時の
-  Python ゲートはそのまま残り、`scripts/tests/fixtures/injection_parity_corpus.json` で両者の一致を固定する。
+  `scripts/check-prompt-injection.py` から移植（`src/patterns.rs` に対応 commit を記載）。commit 時は
+  同バイナリの `injectguard staged`（下記）が担い（Python ゲートは切替パッチ適用まで残る）、
+  `scripts/tests/fixtures/injection_parity_corpus.json` で tool-output モードの一致を固定する。
 - ヒット時は `additionalContext` に、ツール名・「untrusted」・一致した行（最大5件）を入れて警告する。
   `decision` キーは出さない。
 - 警告は監査ログ（`harness_core::audit`、gate `injectguard`、outcome `warn`）にも追記する。
@@ -73,6 +74,37 @@
   scripts/test_check_prompt_injection.py, scripts/test_staged_scope.py。
   パターン文字列を含む fixture / セキュリティ文書は正当な警告だが、store.rs や check-compile-fail.py の
   ような記述文は誤警告で、これを黙らせる逃げは意図的に入れない（偽陰性は偽陽性より重い）。
+
+## commit 時の走査（staged）
+
+`injectguard staged`（want 33696f36、ユーザー裁定 2026-12-24「Rust に統合」）は
+`python3 scripts/check-prompt-injection.py --staged` を 1 ケースずつ移植した **blocking** ゲート。
+cwd はリポジトリ内（repo root は `git rev-parse --show-toplevel`）。PostToolUse の advisory とは別モードで、
+同じバイナリ・同じ正規表現定数（`CONCEAL_JA` / `OVERRIDE` / `DEFENSE` / `HEADING`）を共有する。
+
+- staged 集合: `git diff --cached --name-only -z --no-renames`。git 失敗・非 UTF-8 パスは exit 2（cannot determine）。
+- 対象: tracked かつ staged かつ prompt 資産 glob（`CLAUDE.md` / `docs/**/*.md` / `.compass/**/*.{md,toml}` /
+  `.claude/**/*.{md,json}` / `crates/*/skills/**/*.md` / `crates/*/agents/*.md` / `crates/*/hooks/hooks.json`）。
+  空の発見集合（tracked な資産が 0 件）は exit 2。staged に対象が無ければ exit 0（"nothing staged is in scope"）。
+- 走査は working-tree のバイトを読む。行ごとに最初に一致したカテゴリ（conceal-ja / conceal-en / verify-bypass /
+  override / egress）。防御文脈: 直上の見出しが防御語、または 4 行以内の防御マーカー。ただし追加行（`git diff HEAD -U0`）
+  のヒットに対して、**別の追加行**上のマーカーは免責にならない。HEAD が無い・diff 失敗なら見出しのみ信頼する。
+- 非 UTF-8 は `?: [non-utf8-asset]` の finding + lossy 走査。読めないファイルは `?: [unreadable-asset]`。
+- 出力: finding は stdout に `<path>:<line|?>: [<category>] <text>`、exit 1、stderr に
+  `injectguard: N suspicious line(s) in prompt assets...`。clean は stdout `injectguard: prompt assets clean (N scanned, ...)`、
+  exit 0。判定不能（exit 2）は stderr に `injectguard: UNDETERMINED, cannot determine ...`。panic も exit 2。
+
+**ツール出力モードとの差（どちらのモードに効くか）**: 上の「Python gate との差」の逸脱（単語境界、`hide ... from`、
+否定抑制、CONCEAL_USER、ANYTHING_BUT、絞った egress）は **tool-output モードのみ**。commit 時モードは Python の
+パターン（`PY_*` 定数、否定抑制なし）をそのまま使う。逆に diff を使う「追加行マーカーの自己免責禁止」は
+**commit 時モードのみ**（ツール出力に diff は無い）。比較テスト: `tests/staged_parity_33696f36_20261224.rs`
+（Python を oracle に同一 repo 状態で出力・exit code を突き合わせる）。
+
+Python との既知の差（意図的、より制限側）: (1) 非 UTF-8 の staged テキストで Python は
+`_added_lines_for_file` が UnicodeDecodeError で落ちる（docstring と矛盾）。Rust は文書化どおり finding + lossy 走査。
+(2) `git diff` の hunk 解析で、`++` で始まる追加行を Python はヘッダ扱いで落とす。Rust は最初の `@@` 以降のみ解析する。
+(3) 未確認の残差: Python の `\s` は `\x1c-\x1f` も空白とみなすが Rust の `\s` は含まない。
+切替状況: `.githooks/pre-commit` の差し替えと Python スクリプトの削除はユーザーが適用する（保留中。パッチ準備済み）。
 
 ## 既知の制限
 

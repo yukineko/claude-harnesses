@@ -7,6 +7,7 @@
 //! failed audit append each produce an explicit line in `additionalContext`.
 
 mod patterns;
+mod staged;
 
 use harness_core::audit;
 use harness_core::scope;
@@ -24,8 +25,12 @@ const MAX_QUOTE_CHARS: usize = 160;
 
 fn main() {
     let sub = std::env::args().nth(1).unwrap_or_default();
+    if sub == "staged" {
+        // Commit-time gate (blocking): the exit code is the verdict.
+        std::process::exit(staged::run());
+    }
     if sub != "post-tool-use" {
-        eprintln!("usage: injectguard post-tool-use   (PostToolUse payload on stdin)");
+        eprintln!("usage: injectguard post-tool-use   (PostToolUse payload on stdin)\n       injectguard staged   (commit-time scan of the staged prompt assets)");
         return;
     }
     let ctx = std::panic::catch_unwind(run)

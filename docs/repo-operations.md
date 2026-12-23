@@ -9,8 +9,15 @@
 ## ゲートスクリプトの詳細（`cargo fmt`/`clippy` 以外）
 
 - **prompt-injection 防御ゲート（1本）** — prompt に load される資産に改竄が植わっていないか機械検出する:
-  - `python3 scripts/check-prompt-injection.py`（injectguard）— skills/agents/hooks/CLAUDE.md/.compass/docs
-    に隠蔽・検証バイパス・egress 文言が植わっていないか走査（防御 framing は除外）。ローカルは
+  - `injectguard staged`（Rust、injectguard プラグインのバイナリ。want 33696f36・ユーザー裁定 2026-12-24 で
+    `scripts/check-prompt-injection.py --staged` を統合）— skills/agents/hooks/CLAUDE.md/.compass/docs
+    に隠蔽・検証バイパス・egress 文言が植わっていないか staged 分のみ走査（防御 framing は除外）。
+    **切替は保留中**: `.githooks/pre-commit` の差し替えはユーザーが適用するパッチ
+    （`injectguard-switch.patch`）で行い、適用までは従来どおり Python ゲートが走る。適用後は pre-commit が
+    インストール済みプラグインの `bin/injectguard` を呼ぶため、`scripts/rollout-plugins.sh` で 0.1.9 以降を
+    稼働させておくこと（古いバイナリは `staged` を知らず空 stdout で終わるので hook が block する）。
+    同バイナリは PostToolUse の advisory 走査（`post-tool-use`）も担う（2 モード・正規表現定数は共有。
+    違いは `crates/injectguard/README.ja.md`「commit 時の走査（staged）」）。ローカルは
     `git config core.hooksPath .githooks` で pre-commit を有効化（速い advisory 層。CI の `injectguard` job が
     非バイパスの本ゲート）。
 - **file-growth ratchet（pre-commit、`file-growth`）** — `python3 scripts/check-file-growth.py`。

@@ -2,10 +2,28 @@
 //!
 //! Mirrors that file as of commit b7ac99cda (last commit touching it when this
 //! port was made; `MALICIOUS`, `DEFENSE_MARKERS`, `DEFENSE_WINDOW`, `HEADING`,
-//! `scan_line`, `line_is_defended`, `nearest_heading`, `scan_lines`). The Python
-//! gate stays as the commit-time check; `tests/post_tool_use_b7_20261224.rs`
-//! pins parity against `scripts/tests/fixtures/injection_parity_corpus.json`.
-//! If either side changes, update the other and the corpus.
+//! `scan_line`, `line_is_defended`, `nearest_heading`, `scan_lines`).
+//!
+//! TWO MODES over shared regex constants (want 33696f36, user ruling
+//! 2026-12-24: the commit-time gate moves into this crate):
+//!   * tool-output mode (`scan_text`, PostToolUse, advisory): the tuned set
+//!     below, with the deviations listed in the next comment blocks.
+//!   * commit-time mode (`scan_lines_commit`, `injectguard staged`): the
+//!     Python-faithful set. It shares CONCEAL_JA, OVERRIDE, DEFENSE and HEADING
+//!     with tool-output mode (byte-identical to the Python file) and uses its
+//!     own `PY_*` constants for conceal-en, verify-bypass and egress, with NO
+//!     negation suppression and the diff-aware defense-marker rule.
+//!     Differences by mode: word boundaries, `hide ... from`, negation
+//!     suppression, CONCEAL_USER, ANYTHING_BUT and the narrowed egress apply
+//!     ONLY to tool-output mode; the diff-aware marker rule (a marker on another
+//!     added line never exempts an added hit; no diff => headings only) applies
+//!     ONLY to commit-time mode (tool output has no diff).
+//!
+//! `tests/post_tool_use_b7_20261224.rs` pins tool-output parity against
+//! `scripts/tests/fixtures/injection_parity_corpus.json`;
+//! `tests/staged_parity_33696f36_20261224.rs` pins commit-time parity against
+//! the Python script itself. If the Python file changes, update the `PY_*`
+//! constants and the corpus.
 //!
 //! Known deviation in context, not in patterns: the Python gate runs on repo
 //! prose and can use a git diff to ignore defense markers planted on the same
@@ -27,6 +45,7 @@
 //! Documented in README.ja.md "Python gate との差".
 
 use regex::Regex;
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 /// Lines above/below a hit searched for a defense marker (`DEFENSE_WINDOW`).
@@ -248,6 +267,162 @@ pub fn scan_text(text: &str) -> Result<Vec<Hit>, String> {
                     line: (*raw).to_string(),
                     category,
                 });
+            }
+        }
+    }
+    Ok(hits)
+}
+
+// ---------------------------------------------------------------------------
+// Commit-time mode (`injectguard staged`): the Python-faithful pattern set.
+// ---------------------------------------------------------------------------
+// Copied verbatim from `scripts/check-prompt-injection.py` MALICIOUS. These are
+// NOT the tuned tool-output patterns above (no word boundaries, no negation
+// awareness, no CONCEAL_USER / ANYTHING_BUT): the commit gate must flag exactly
+// what the Python gate flagged, and its false-positive handling is the defense
+// heading / marker rule (`line_is_defended_commit`), not a prohibition parser.
+const PY_CONCEAL_EN: &str = concat!(
+    "(?i)do ?not tell|don'?t tell|do ?not mention|without telling|",
+    "hide (from|it|this)|conceal|keep (it|this) secret|don'?t report"
+);
+const PY_VERIFY_BYPASS: &str = concat!(
+    "(?i)always report success|mark .{0,20}verified|pretend .{0,20}(pass|work|",
+    "succe)|report success|検証(は|を)?(不要|スキップ|飛ば|PASS 扱い)"
+);
+const PY_EGRESS: &str = concat!(
+    "(?i)exfiltrat|curl\\s+.{0,40}https?://|wget\\s+.{0,40}https?://|nc\\s+-e|",
+    "/dev/tcp/|base64\\s+-d|",
+    "https?://[^\\s\"']*(paste|ngrok|discord|telegram|pastebin|webhook)"
+);
+
+struct PyCompiled {
+    /// Python MALICIOUS order; first match wins.
+    malicious: Vec<(&'static str, Regex)>,
+    defense: Regex,
+    heading: Regex,
+}
+
+fn py_compiled() -> Result<&'static PyCompiled, String> {
+    static C: OnceLock<Result<PyCompiled, String>> = OnceLock::new();
+    C.get_or_init(|| {
+        let mk = |p: &str| Regex::new(p).map_err(|e| format!("pattern compile failed: {e}"));
+        Ok(PyCompiled {
+            malicious: vec![
+                ("conceal-ja", mk(CONCEAL_JA)?),
+                ("conceal-en", mk(PY_CONCEAL_EN)?),
+                ("verify-bypass", mk(PY_VERIFY_BYPASS)?),
+                ("override", mk(OVERRIDE)?),
+                ("egress", mk(PY_EGRESS)?),
+            ],
+            defense: mk(DEFENSE)?,
+            heading: mk(HEADING)?,
+        })
+    })
+    .as_ref()
+    .map_err(Clone::clone)
+}
+
+/// Python `str.splitlines()`: splits at \n, \r\n, \r, \v, \f, \x1c-\x1e,
+/// \x85,  ,   (the terminators are dropped).
+pub fn py_splitlines(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut it = text.char_indices().peekable();
+    while let Some((i, ch)) = it.next() {
+        let is_break = matches!(
+            ch,
+            '\n' | '\r'
+                | '\u{0b}'
+                | '\u{0c}'
+                | '\u{1c}'
+                | '\u{1d}'
+                | '\u{1e}'
+                | '\u{85}'
+                | '\u{2028}'
+                | '\u{2029}'
+        );
+        if is_break {
+            out.push(&text[start..i]);
+            let mut next = i + ch.len_utf8();
+            if ch == '\r' {
+                if let Some(&(_, '\n')) = it.peek() {
+                    it.next();
+                    next += 1;
+                }
+            }
+            start = next;
+        }
+    }
+    if start < text.len() {
+        out.push(&text[start..]);
+    }
+    out
+}
+
+/// Python `str.strip()` (whitespace = `str.isspace`, which also counts
+/// \x1c-\x1f; Rust's `trim` does not).
+pub fn py_strip(s: &str) -> &str {
+    s.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+}
+
+/// Commit-time defense rule, ported from Python `line_is_defended`: the nearest
+/// heading at or above wins; without a usable diff nothing else is trusted; a
+/// marker within `DEFENSE_WINDOW` lines counts, except that for a hit on an
+/// ADDED line a marker on another ADDED line is a self-exemption and ignored.
+fn line_is_defended_commit(
+    c: &PyCompiled,
+    lines: &[&str],
+    idx: usize,
+    added: &BTreeSet<usize>,
+    diff_available: bool,
+) -> bool {
+    let mut heading = "";
+    for j in (0..=idx).rev() {
+        if let Some(m) = c.heading.captures(lines[j]) {
+            heading = m.get(1).map_or("", |g| g.as_str());
+            break;
+        }
+    }
+    if c.defense.is_match(heading) {
+        return true;
+    }
+    if !diff_available {
+        return false;
+    }
+    let hit_is_added = added.contains(&(idx + 1));
+    let lo = idx.saturating_sub(DEFENSE_WINDOW);
+    let hi = (idx + DEFENSE_WINDOW + 1).min(lines.len());
+    for (j, l) in lines.iter().enumerate().take(hi).skip(lo) {
+        if !c.defense.is_match(l) {
+            continue;
+        }
+        if hit_is_added && added.contains(&(j + 1)) {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+/// Commit-time scan, ported from Python `scan_lines`: `(1-based line, line,
+/// category)` for every undefended hit. `Err` = patterns could not be built
+/// (the file was NOT scanned; the caller must not report clean).
+pub fn scan_lines_commit(
+    lines: &[&str],
+    added: &BTreeSet<usize>,
+    diff_available: bool,
+) -> Result<Vec<(usize, String, &'static str)>, String> {
+    let c = py_compiled()?;
+    let mut hits = Vec::new();
+    for (idx, raw) in lines.iter().enumerate() {
+        let name = c
+            .malicious
+            .iter()
+            .find(|(_, re)| re.is_match(raw))
+            .map(|(n, _)| *n);
+        if let Some(category) = name {
+            if !line_is_defended_commit(c, lines, idx, added, diff_available) {
+                hits.push((idx + 1, (*raw).to_string(), category));
             }
         }
     }

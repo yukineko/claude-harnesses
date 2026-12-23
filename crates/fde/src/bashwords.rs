@@ -52,6 +52,10 @@ struct Word {
     seg: usize,
     /// The word is the target of an unquoted `>` (write) or `<` (read).
     redir: Redir,
+    /// The word directly follows `>&` / `<&` (no space): a file-descriptor duplicate / close
+    /// target when it reads `N`, `N-` or `-`, else bash writes the file it names
+    /// (see [`cwd::is_fd_target`]).
+    dup: bool,
 }
 
 /// Whether a word directly follows an unquoted redirect operator.
@@ -181,11 +185,12 @@ fn word_paths_at(command: &str, home: Option<&str>, depth: usize) -> Vec<WordPat
             });
         }
     }
-    for w in &words {
+    let value_words = cwd::unknown_value_words(&words, &sets);
+    for (i, w) in words.iter().enumerate() {
         let write = match w.redir {
             Redir::Out => true,
             Redir::In => false,
-            Redir::None => writes.get(&w.seg).copied().unwrap_or(true),
+            Redir::None => writes.get(&w.seg).copied().unwrap_or(true) && !value_words.contains(&i),
         };
         if w.expansion.is_some() {
             out.extend(plain_word_paths(w, write, home));
@@ -402,7 +407,14 @@ fn child_shell_words(
                 } else if !args.is_empty() {
                     let joined: Vec<String> = args.iter().map(|w| word_text(w)).collect();
                     let inner = word_paths_at(&joined.join(" "), home, depth + 1);
-                    paths_in_other_cwds(inner.clone(), set, out);
+                    paths_in_other_cwds(
+                        inner.clone(),
+                        set,
+                        &joined.join(" "),
+                        home,
+                        depth + 1,
+                        out,
+                    );
                     out.extend(inner);
                 }
                 continue;
@@ -442,7 +454,7 @@ fn child_shell_words(
                 )));
             } else {
                 let inner = word_paths_at(&word_text(pw), home, depth + 1);
-                paths_in_other_cwds(inner.clone(), set, out);
+                paths_in_other_cwds(inner.clone(), set, &word_text(pw), home, depth + 1, out);
                 out.extend(inner);
             }
         }
@@ -1609,6 +1621,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
         fixed_len: Option<usize>,
         seg: usize,
         redir: Redir,
+        dup: bool,
     }
     fn finish(words: &mut Vec<Word>, cur: Option<Cur>, command: &str, end: usize) {
         if let Some(c) = cur {
@@ -1624,6 +1637,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 fixed_len: c.fixed_len.unwrap_or(n),
                 seg: c.seg,
                 redir: c.redir,
+                dup: c.dup,
             });
         }
     }
@@ -1634,11 +1648,13 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
     // The previous character was an unquoted `>` / `<` (so a directly
     // following `&` / `|` belongs to the redirect: `>&2`, `>|f`).
     let mut after_redir_op = false;
+    let mut dup_pending = false;
     let mut it = command.char_indices().peekable();
     while let Some((i, c)) = it.next() {
         if c.is_whitespace() || ";&|()<>".contains(c) {
             finish(&mut words, cur.take(), command, i);
             let was_redir_op = std::mem::replace(&mut after_redir_op, false);
+            dup_pending = false;
             match c {
                 '>' => {
                     pending = Redir::Out;
@@ -1648,7 +1664,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                     pending = Redir::In;
                     after_redir_op = true;
                 }
-                '&' | '|' if was_redir_op => {}
+                '&' | '|' if was_redir_op => dup_pending = c == '&' && pending != Redir::None,
                 ';' | '&' | '|' | '(' | ')' | '\n' => {
                     seg += 1;
                     pending = Redir::None;
@@ -1666,6 +1682,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
             fixed_len: None,
             seg,
             redir: std::mem::replace(&mut pending, Redir::None),
+            dup: std::mem::replace(&mut dup_pending, false),
         });
         match c {
             '\'' => loop {

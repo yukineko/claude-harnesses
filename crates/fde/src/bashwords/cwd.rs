@@ -235,20 +235,25 @@ fn path_under(p: &str, wp: &WordPath) -> Option<WordPath> {
 }
 
 /// `paths` (the judgement of a child-shell payload run in segment `seg`) again for every other
-/// directory the segment may run in.
-pub(super) fn paths_in_other_cwds(paths: Vec<WordPath>, set: &[Cwd], out: &mut Vec<WordPath>) {
+/// directory the segment may run in. Under an unknown directory the payload text is judged as
+/// if it followed a `cd` to an uncomputable target (R36-2: only its delete / write / move verb
+/// operands, redirect targets and worktree-rewriting git subcommands are denied, as for the
+/// outer command), so `bash -c 'cargo test'` is no longer denied whole.
+pub(super) fn paths_in_other_cwds(
+    paths: Vec<WordPath>,
+    set: &[Cwd],
+    payload: &str,
+    home: Option<&str>,
+    depth: usize,
+    out: &mut Vec<WordPath>,
+) {
     for c in set {
         match c {
             Cwd::Rel(p) if p.is_empty() => {}
             Cwd::Rel(p) => out.extend(paths.iter().filter_map(|wp| path_under(p, wp))),
             Cwd::Unknown => {
-                if !paths.is_empty() {
-                    out.push(opaque_deny(
-                        "a child shell runs after a `cd` the fde gate cannot compute, so it \
-                         cannot tell which directory its relative paths are in"
-                            .to_string(),
-                    ));
-                }
+                let probe = format!("cd $__fde_unknown_cwd__\n{payload}");
+                out.extend(word_paths_at(&probe, home, depth));
             }
         }
     }
@@ -319,7 +324,7 @@ fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
     let lit = literal(cmd);
     let name = lit.rsplit('/').next().unwrap_or("");
     if WRAPPERS.contains(&name) {
-        return match peel_wrapper(name, rest) {
+        return match unk_peel(name, rest) {
             Some((inner, inner_rest)) => unk_verb(inner, inner_rest),
             None => UnkVerb::Operands,
         };
@@ -389,38 +394,279 @@ fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
     }
 }
 
-/// `git` under an unknown cwd: the subcommands that rewrite or delete cwd entries without
-/// naming them are `Opaque`; add / commit / merge / status / log / ... are `NoPath`.
-fn git_unk_verb(args: &[&Word]) -> UnkVerb {
-    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+/// The subcommand of a `git` invocation (`args` = the words after `git`) and the words after it.
+enum GitSub<'a, 'b> {
+    /// Bare `git`.
+    Bare,
+    /// A subcommand word or a global option value that cannot be resolved.
+    Unparsed,
+    Sub(String, &'a [&'b Word]),
+}
+
+/// Skip `--no-pager`, `--paginate`, `-P`, `-C <path>` and `-c <kv>` before the subcommand.
+fn git_sub<'a, 'b>(args: &'a [&'b Word]) -> GitSub<'a, 'b> {
     let mut args = args;
-    let (sub, tail) = loop {
+    loop {
         let Some((first, tail)) = args.split_first() else {
-            return UnkVerb::NoPath; // bare `git`
+            return GitSub::Bare;
         };
         if first.expansion.is_some() || first.glob {
-            return UnkVerb::Opaque;
+            return GitSub::Unparsed;
         }
-        match literal(first).as_str() {
+        match word_text(first).as_str() {
             "--no-pager" | "--paginate" | "-P" => args = tail,
             "-C" | "-c" => match tail.split_first() {
                 Some((v, after)) if v.expansion.is_none() && !v.glob => args = after,
-                _ => return UnkVerb::Opaque,
+                _ => return GitSub::Unparsed,
             },
-            t => break (t.to_string(), tail),
+            t => return GitSub::Sub(t.to_string(), tail),
         }
+    }
+}
+
+/// `git clean` that only lists (R36-2): `-n` / `--dry-run` present and no `-f` / `--force` /
+/// `-i` / `-x` / `-X` (short flags may be clustered). Any unresolvable word, or any other
+/// option shape, is not a dry run.
+fn git_clean_is_dry_run(tail: &[&Word]) -> bool {
+    let mut dry = false;
+    for w in tail {
+        if w.expansion.is_some() || w.glob {
+            return false;
+        }
+        let t = word_text(w);
+        if t == "--" {
+            break;
+        }
+        if t == "--dry-run" {
+            dry = true;
+        } else if t.starts_with("--") {
+            if t.starts_with("--force") || t == "--interactive" || t.starts_with("--exclude") {
+                return false;
+            }
+        } else if let Some(cl) = t.strip_prefix('-') {
+            if cl.contains(['f', 'i', 'x', 'X', 'e']) {
+                return false;
+            }
+            dry |= cl.contains('n');
+        }
+    }
+    dry
+}
+
+/// `git apply` that does not touch the worktree (R36-2): one of `--check` / `--stat` /
+/// `--numstat` / `--summary` and none of the flags that apply the patch anyway.
+fn git_apply_is_check_only(tail: &[&Word]) -> bool {
+    let mut check = false;
+    for w in tail {
+        if w.expansion.is_some() || w.glob {
+            return false;
+        }
+        let t = word_text(w);
+        match t.as_str() {
+            "--check" | "--stat" | "--numstat" | "--summary" => check = true,
+            "--apply" | "--index" | "--cached" | "--3way" | "-3" | "--reject" | "-N"
+            | "--intent-to-add" => return false,
+            _ => {}
+        }
+    }
+    check
+}
+
+/// `git` under an unknown cwd: the subcommands that rewrite or delete cwd entries without
+/// naming them are `Opaque`; add / commit / merge / status / log / ... are `NoPath` (add and
+/// commit only touch the index and object store, R36-2), as are `clean` listing only and
+/// `apply` checking only.
+fn git_unk_verb(args: &[&Word]) -> UnkVerb {
+    let (sub, tail) = match git_sub(args) {
+        GitSub::Bare => return UnkVerb::NoPath,
+        GitSub::Unparsed => return UnkVerb::Opaque,
+        GitSub::Sub(s, t) => (s, t),
     };
     let flag = |f: &[&str]| {
         tail.iter()
-            .any(|w| w.expansion.is_some() || w.glob || f.contains(&literal(w).as_str()))
+            .any(|w| w.expansion.is_some() || w.glob || f.contains(&word_text(w).as_str()))
     };
-    let first_tail = tail.first().map(|w| literal(w));
+    let first_tail = tail.first().map(|w| word_text(w));
     match sub.as_str() {
+        "clean" if git_clean_is_dry_run(tail) => UnkVerb::NoPath,
+        "apply" if git_apply_is_check_only(tail) => UnkVerb::NoPath,
         "clean" | "rm" | "mv" | "checkout" | "restore" | "apply" => UnkVerb::Opaque,
         "reset" if flag(&["--hard", "--merge", "--keep"]) => UnkVerb::Opaque,
         "stash" if !matches!(first_tail.as_deref(), Some("list" | "show")) => UnkVerb::Opaque,
         _ => UnkVerb::NoPath,
     }
+}
+
+/// Whether `w` is the target of a file-descriptor duplicate / close redirect (`>&2`, `2>&1`,
+/// `>&-`, `2>&-`, `<&0`): not a path (R36-1). `>&file` (a non-digit word) makes bash write the
+/// file, so it is not one.
+pub(super) fn is_fd_target(w: &Word) -> bool {
+    if !w.dup || w.expansion.is_some() || w.glob {
+        return false;
+    }
+    let t = word_text(w);
+    let d = t.strip_suffix('-').unwrap_or(&t);
+    t == "-" || (!d.is_empty() && d.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The wrapped command of `env` / `command` / `builtin` / `exec` / `nohup` / `stdbuf` /
+/// `timeout` / `nice` / `time` (`args` = the words after the wrapper), for the unknown-cwd
+/// classification (R36-2). `None` for any option or operand shape not listed (`env -C`,
+/// `env -S`, `sudo`, `ionice`...): the caller then treats the command as write-capable.
+fn unk_peel<'a>(name: &str, args: &'a [&'a Word]) -> Option<(&'a Word, &'a [&'a Word])> {
+    let lit = |w: &Word| (w.expansion.is_none() && !w.glob).then(|| word_text(w));
+    let cmd_at = |i: usize| -> Option<(&'a Word, &'a [&'a Word])> {
+        let w = *args.get(i)?;
+        if w.glob {
+            return None;
+        }
+        Some((w, &args[i + 1..]))
+    };
+    let mut i = 0;
+    match name {
+        "timeout" | "nice" | "time" => return peel_wrapper(name, args),
+        "builtin" | "nohup" => {}
+        "command" => {
+            while args
+                .get(i)
+                .and_then(|w| lit(w))
+                .is_some_and(|t| t == "-p" || t == "--")
+            {
+                i += 1;
+            }
+        }
+        "exec" => loop {
+            match args.get(i).and_then(|w| lit(w)).as_deref() {
+                Some("-c" | "-l" | "--") => i += 1,
+                Some("-a") => i += 2,
+                _ => break,
+            }
+        },
+        "env" => loop {
+            let w = *args.get(i)?;
+            if is_assign_shape(w) {
+                i += 1;
+                continue;
+            }
+            match lit(w).as_deref() {
+                Some("--" | "-i" | "-" | "--ignore-environment" | "-v") => i += 1,
+                Some("-u") => i += 2,
+                Some(t) if t.starts_with("--unset=") => i += 1,
+                Some(t) if t.starts_with("-u") && !t.starts_with("--") => i += 1,
+                Some(t) if t.starts_with('-') => return None,
+                _ => break,
+            }
+        },
+        "stdbuf" => loop {
+            match args.get(i).and_then(|w| lit(w)).as_deref() {
+                Some("-i" | "-o" | "-e" | "--input" | "--output" | "--error") => i += 2,
+                Some(t)
+                    if t.starts_with("--input=")
+                        || t.starts_with("--output=")
+                        || t.starts_with("--error=") =>
+                {
+                    i += 1
+                }
+                Some(t)
+                    if t.len() > 2
+                        && !t.starts_with("--")
+                        && matches!(&t[..2], "-i" | "-o" | "-e") =>
+                {
+                    i += 1
+                }
+                Some(t) if t.starts_with('-') => return None,
+                _ => break,
+            }
+        },
+        _ => return None,
+    }
+    // The wrapped command word must not itself be an option (`nohup --help`, `builtin -x`).
+    if args
+        .get(i)
+        .and_then(|w| lit(w))
+        .is_some_and(|t| t.starts_with('-'))
+    {
+        return None;
+    }
+    cmd_at(i)
+}
+
+/// Words that hold a value, not a path, in a segment that may run in an unknown directory
+/// (R36-2): the expansions among the arguments of `git add` / `git commit` (they touch only the
+/// index and object store: `git commit -m "$MSG"`, `git add $FILES`) and the value of cargo's
+/// `-p` / `--package` (`cargo test -p $c`). Only for a command whose unknown-cwd verb is
+/// [`UnkVerb::NoPath`]. The caller judges these words as read-only.
+pub(super) fn unknown_value_words(
+    words: &[Word],
+    sets: &std::collections::BTreeMap<usize, CwdSet>,
+) -> std::collections::HashSet<usize> {
+    let mut by_seg: std::collections::BTreeMap<usize, Vec<(usize, &Word)>> = Default::default();
+    for (i, w) in words
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| w.redir == Redir::None)
+    {
+        by_seg.entry(w.seg).or_default().push((i, w));
+    }
+    let mut out = std::collections::HashSet::new();
+    for (seg, ws) in by_seg {
+        if !sets.get(&seg).is_some_and(|s| s.contains(&Cwd::Unknown)) {
+            continue;
+        }
+        let plain: Vec<&Word> = ws.iter().map(|&(_, w)| w).collect();
+        let Some(ci) = plain.iter().position(|w| {
+            !(w.expansion.is_none()
+                && (is_assign_shape(w) || KEYWORDS.contains(&word_text(w).as_str())))
+        }) else {
+            continue;
+        };
+        let (mut cmd, mut rest) = (plain[ci], &plain[ci + 1..]);
+        let mut peeled = true;
+        while peeled {
+            peeled = false;
+            let lit = word_text(cmd);
+            let name = lit.rsplit('/').next().unwrap_or("");
+            if cmd.expansion.is_none() && WRAPPERS.contains(&name) {
+                match unk_peel(name, rest) {
+                    Some((c, r)) => {
+                        (cmd, rest) = (c, r);
+                        peeled = true;
+                    }
+                    None => break,
+                }
+            }
+        }
+        if cmd.expansion.is_some() || unk_verb(cmd, rest) != UnkVerb::NoPath {
+            continue;
+        }
+        let lit = word_text(cmd);
+        let value_words: Vec<&Word> = match lit.rsplit('/').next().unwrap_or("") {
+            "git" => match git_sub(rest) {
+                GitSub::Sub(sub, tail) if sub == "add" || sub == "commit" => tail
+                    .iter()
+                    .copied()
+                    .filter(|w| w.expansion.is_some())
+                    .collect(),
+                _ => continue,
+            },
+            "cargo" => rest
+                .windows(2)
+                .filter(|p| {
+                    p[0].expansion.is_none()
+                        && matches!(word_text(p[0]).as_str(), "-p" | "--package")
+                        && p[1].expansion.is_some()
+                })
+                .map(|p| p[1])
+                .collect(),
+            _ => continue,
+        };
+        for v in value_words {
+            if let Some(&(i, _)) = ws.iter().find(|&&(_, x)| std::ptr::eq(x, v)) {
+                out.insert(i);
+            }
+        }
+    }
+    out
 }
 
 /// The relative words of each segment again under every other possible directory of that
@@ -435,6 +681,7 @@ pub(super) fn cwd_variant_words(
     out: &mut Vec<WordPath>,
 ) {
     let unk = segment_unk_verbs(words);
+    let value_words = unknown_value_words(words, sets);
     let mut cmd_word: std::collections::HashMap<usize, usize> = Default::default();
     for (i, w) in words.iter().enumerate() {
         if is_command_word(w) {
@@ -467,7 +714,7 @@ pub(super) fn cwd_variant_words(
         let write = match w.redir {
             Redir::Out => true,
             Redir::In => false,
-            Redir::None => writes.get(&w.seg).copied().unwrap_or(true),
+            Redir::None => writes.get(&w.seg).copied().unwrap_or(true) && !value_words.contains(&i),
         };
         let is_cmd = cmd_word.get(&w.seg) == Some(&i);
         let base = plain_word_paths(w, write, home);
@@ -488,7 +735,7 @@ pub(super) fn cwd_variant_words(
                         )));
                     }
                     let hit = match w.redir {
-                        Redir::Out => true,
+                        Redir::Out => !is_fd_target(w),
                         Redir::In => false,
                         Redir::None => verb == UnkVerb::Operands && operand[i],
                     };

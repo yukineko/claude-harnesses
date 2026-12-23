@@ -603,36 +603,6 @@ rev = 0
 untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
 
 [[task]]
-id = "e2cbd402"
-title = "R6-1b blastguard script -c payload: taskset/timeout wrapped shell is Allow while pipe form is Deny"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "review e183. Measured at f8ff8f0bd: echo 'rm -rf /etc' | script -c 'taskset 1 sh' and 'timeout 5 sh' Allow; pipe twins Deny. nice/env/busybox/ionice/chrt/stdbuf/perl/ruby already Deny under script -c. awk -f- Allow in both forms (no twin)."
-created_at = 1797990003
-updated_at = 1797990003
-weight = 0.0
-issue_number = 2206
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2206"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test launcher_payload_wrappers_r6b_20261223 script_c_wrapped_shell_payloads_are_deny"
-rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
-observed_at = 1797990003
-detail = """
-exit 101:   Compiling blastguard v0.2.1929 (/Users/yuki/src/.harness-worktrees/red-r7/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.97s
-     Running tests/launcher_payload_wrappers_r6b_20261223.rs (target/debug/deps/launcher_payload_wrappers_r6b_20261223-0184dd4bb8c5542b)
-error: test failed, to rerun pass `-p blastguard --test launcher_payload_wrappers_r6b_20261223`"""
-
-[[task]]
 id = "4e1e0dec"
 title = "fde gate: 未批准 target 内で fde status（読み取り専用）が deny される"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -761,37 +731,6 @@ updated_at = 1797991190
 weight = 0.0
 rev = 0
 untestable = "レビュー 2026-12-23 commit 82363810f。F2 CONFIRMED: WantFile に deny_unknown_fields が無く [[wants]] が空として読まれ p2 を claim（既存挙動、影響拡大）。F3 CONFIRMED: claim の --help が tracked store を書かないと記載のまま。F4 UNVERIFIED: claim_recheck.rs:310 の any(p0|p1) と task.priority() の最初の p タグの不一致（[p2,p1]）。F5 UNVERIFIED: mirror_close_for の println closed issue が stdout に混ざる（既存）"
-
-[[task]]
-id = "d899d9ef"
-title = "check-backlog-store.py NESTED_KEYS misses closure.green / closure.red unknown keys (review 7d65 R9X-3)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "p2",
-    "fail-open",
-]
-touched_files = []
-status = "pending"
-notes = "GreenRun/RedRun are deny_unknown_fields; gate rc 0 but backlog 0.3.239 list fails. Fix: recurse NESTED_KEYS into closure.green/red. Commit 3468655c5."
-created_at = 1797992774
-updated_at = 1797992774
-weight = 0.0
-issue_number = 2209
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2209"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_backlog_store_closure_runs_20261223.py"
-rev = "3468655c57f452e3e9bb02cc7d713b1828c91434"
-observed_at = 1797992774
-detail = """
-exit 1: or
-=========================== short test summary info ============================
-FAILED scripts/test_backlog_store_closure_runs_20261223.py::ClosureRuns::test_unknown_key_in_closure_green_is_rejected
-FAILED scripts/test_backlog_store_closure_runs_20261223.py::ClosureRuns::test_unknown_key_in_closure_red_is_rejected
-========================= 2 failed, 1 passed in 0.60s =========================="""
 
 [[task]]
 id = "fee619cd"

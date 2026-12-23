@@ -117749,3 +117749,126 @@ rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e2cbd402"
+title = "R6-1b blastguard script -c payload: taskset/timeout wrapped shell is Allow while pipe form is Deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "review e183. Measured at f8ff8f0bd: echo 'rm -rf /etc' | script -c 'taskset 1 sh' and 'timeout 5 sh' Allow; pipe twins Deny. nice/env/busybox/ionice/chrt/stdbuf/perl/ruby already Deny under script -c. awk -f- Allow in both forms (no twin)."
+created_at = 1797990003
+updated_at = 1797996287
+weight = 0.0
+issue_number = 2206
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2206"
+issue_closed_at = 1797996289
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test launcher_payload_wrappers_r6b_20261223 script_c_wrapped_shell_payloads_are_deny"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990003
+detail = """
+exit 101:   Compiling blastguard v0.2.1929 (/Users/yuki/src/.harness-worktrees/red-r7/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.97s
+     Running tests/launcher_payload_wrappers_r6b_20261223.rs (target/debug/deps/launcher_payload_wrappers_r6b_20261223-0184dd4bb8c5542b)
+error: test failed, to rerun pass `-p blastguard --test launcher_payload_wrappers_r6b_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test launcher_payload_wrappers_r6c_20261223"
+exit = 0
+passed = 3
+rev = "1f5e5478950aab314718c4f6f8f5b75c132003de"
+observed_at = 1797996270
+output_digest = "sha256:40d3d6c480f787153c3527aedb84f6e39a8e4b01fc05b0046888ec2f1f357530"
+excerpt = """
+
+running 3 tests
+test script_without_piped_danger_stays_allow ... ok
+test script_c_with_typescript_file_operand_is_deny_like_the_pipe_twin ... ok
+test pipe_twins_and_no_file_forms_stay_deny ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.15s
+
+   Compiling blastguard v0.2.1935 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.49s
+     Running tests/launcher_payload_wrappers_r6c_20261223.rs (target/debug/deps/launcher_payload_wrappers_r6c_20261223-8368ef73317d2354)
+"""
+
+[task.closure.red]
+rev = "3468655c57f452e3e9bb02cc7d713b1828c91434"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d899d9ef"
+title = "check-backlog-store.py NESTED_KEYS misses closure.green / closure.red unknown keys (review 7d65 R9X-3)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "GreenRun/RedRun are deny_unknown_fields; gate rc 0 but backlog 0.3.239 list fails. Fix: recurse NESTED_KEYS into closure.green/red. Commit 3468655c5."
+created_at = 1797992774
+updated_at = 1797996291
+weight = 0.0
+issue_number = 2209
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2209"
+issue_closed_at = 1797996294
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_store_closure_runs_20261223.py"
+rev = "3468655c57f452e3e9bb02cc7d713b1828c91434"
+observed_at = 1797992774
+detail = """
+exit 1: or
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_store_closure_runs_20261223.py::ClosureRuns::test_unknown_key_in_closure_green_is_rejected
+FAILED scripts/test_backlog_store_closure_runs_20261223.py::ClosureRuns::test_unknown_key_in_closure_red_is_rejected
+========================= 2 failed, 1 passed in 0.60s =========================="""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_backlog_store_closure_runs_20261223.py"
+exit = 0
+passed = 3
+rev = "1f5e5478950aab314718c4f6f8f5b75c132003de"
+observed_at = 1797996290
+output_digest = "sha256:50e92bd6545eea98497e1d629d76b43dae8a272c40d8e1546ef38117197a0795"
+excerpt = """
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/yuki/src/.harness-worktrees/session-efe84509
+plugins: anyio-4.9.0, langsmith-0.4.8
+collected 3 items
+
+scripts/test_backlog_store_closure_runs_20261223.py ...                  [100%]
+
+============================== 3 passed in 0.57s ===============================
+"""
+
+[task.closure.red]
+rev = "3468655c57f452e3e9bb02cc7d713b1828c91434"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -463,26 +463,6 @@ rev = 0
 untestable = "git hook と fde の手順の順序の問題で、実 merge と hook の発火が要り単体の再現テストにならない"
 
 [[task]]
-id = "b940b593"
-title = "blastguard: 使命フィルタで Allow になった Ask が PostToolUse の record-approval で approved に昇格し、人間の yes なしに承認が記録される疑い"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "security",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 C5 調査で発見（コード読解による推測・未再現）。main.rs:329 consult_memory が :333 mission::apply より前に動き、Ask→Allow で実行されたコマンドを PostToolUse record-approval が approved/ に書く経路があるように見える。approved/ の最新は 2026-12-23 17:28。再現テストで確かめる。"
-created_at = 1798014592
-updated_at = 1798014592
-weight = 0.0
-rev = 0
-untestable = "まだ再現テストを書いていない推測の段階。最初の作業は再現テストを書くこと"
-
-[[task]]
 id = "6cf2dfe8"
 title = "blastguard B2/B4: 秘密を除外する rsync --exclude=/.env と、heredoc・commit 本文中の mysql 語を deny する誤停止"
 project = "/home/hiroyuki_nakayama/src/harness"

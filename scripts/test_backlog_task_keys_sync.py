@@ -53,6 +53,8 @@ class NestedKeysSync(unittest.TestCase):
         spec.loader.exec_module(mod)
         self.assertEqual(set(mod.NESTED_KEYS["closure"]), nested_struct_fields("Closure"))
         self.assertEqual(set(mod.NESTED_KEYS["repro"]), nested_struct_fields("Repro"))
+        self.assertEqual(set(mod.NESTED_KEYS["closure.green"]), nested_struct_fields("GreenRun"))
+        self.assertEqual(set(mod.NESTED_KEYS["closure.red"]), nested_struct_fields("RedRun"))
 
 
 class RealUnknownKey(unittest.TestCase):

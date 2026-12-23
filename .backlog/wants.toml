@@ -14,8 +14,9 @@ title = "F1 残り: fde の state・evidence・ログを scoped_dir で (user, r
 notes = "charter goal: DESIGN-client-delivery F1。crates/fde/src/evidence/baseline.rs:8"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992672
+drop_reason = "pending p-246a2abe に移した（user 識別方法・旧 state 移行・repo 単位・push-grants の人間判断待ち）"
 
 [[want]]
 id = "89c1f099"

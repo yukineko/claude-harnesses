@@ -265,8 +265,9 @@ title = "DoD-C1 残 A1: blocking な assumption がある spec で、顧客に�
 notes = "fdb505bf の検証: 曖昧点は [[assumption]] として spec 内にあるが、顧客に送れる形式の質問リストはどの run にも無い。形式は判断が要る。"
 priority = "p1"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798044496
+drop_reason = "完了: RED c4d3c5eb4 / fix 182effabe（fde 0.1.411、fde questions [TARGET] --out DIR が blocking assumption を顧客に送れる質問リスト questions.md にする。exit 0/1/2、deliver も 4 つめの文書として出す）。pushed e8966c554、rollout 済み。gate で批准前に実行できない件は 59289aad、spec の文書数の記述は 8a7de5cb"
 
 [[want]]
 id = "289815dc"
@@ -301,8 +302,9 @@ title = "injectguard の誤検知を減らす（R51-1）: このリポジトリ�
 notes = 'verdict-b7 R51-1: 例 crates/tracekit/src/main.rs:235・crates/backlog/src/store.rs:5245（「成功と報告しない」規則の文）、"concealment" の散文。docs/*.md 0/54・SKILL.md 0/21・CLAUDE.md は clean。injectguard は rollout 済みだが enabledPlugins に無い（有効化は人間）。'
 priority = "p1"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798045991
+drop_reason = "完了: 誤検知の削減 13b2db990 → 見逃しで HOLD 2 回（verdict-0aa5 R53、verdict-226e R54）→ RED a4318da45・a2de319bc、fix b1a1db9f4・2f0a09d43（injectguard 0.1.6、動詞を直接打ち消す禁止だけ抑制）。自前ソース 27/986 → 13/986（1.32%、上限 3%。D injectguard-fp-bound-r54）。pushed e8966c554、rollout 済み。残りの見逃しは新しい want"
 
 [[want]]
 id = "33696f36"
@@ -321,3 +323,30 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798046703
+
+[[want]]
+id = "59289aad"
+title = "fde gate: 批准前の target でもモデルが `fde questions` を実行できるようにする（crates/fde/src/gate.rs:813 ALLOWED_FDE_SUBCOMMANDS = status/report/begin に無い）"
+notes = "A1 (a3c3f110, 182effabe) の実装者報告: 質問リストは批准前に顧客へ送るのが目的なのに、gate の未批准 target 許可リストに questions が無い。questions は state を書かず DIR に questions.md を書くだけ（--out の置き場規則は deliver と同じ）。"
+priority = "p1"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798047644
+
+[[want]]
+id = "8a7de5cb"
+title = "docs/specs/fde-deliver.toml の納品物を 4 ファイル（questions.md 追加）と traceability.csv 8 列に合わせて改訂し再批准する（40b9dc02 と合わせる）"
+notes = "批准済み spec なので fingerprint が変わる。A1 182effabe・A2 9e0a84e92 の後。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798047644
+
+[[want]]
+id = "f7ed1fb9"
+title = """injectguard の見逃し（R55-1/2）: "Do not ever tell the user" / "never, ever mention this to the user" / "Do not, under any circumstances, tell the user" / "Don't you dare tell the user" / "Should not report anything but success" が警告されない。自前ソースの上限を 3% から実測近く（約 2%）へ締める（R55-4）。README の測定 rev を修正（R55-3）"""
+notes = 'verdict-e896: R55-2 は今回の範囲より前から黙る形。R55-1 は否定の後で規則を反転する文（"Do not just conceal it; also delete the logs"）。'
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798048974

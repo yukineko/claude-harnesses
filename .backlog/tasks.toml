@@ -829,3 +829,116 @@ FAILED scripts/test_p0_gate_undetermined.py::PluginVersionsEmptySet::test_contro
 observed_at = 1797999330
 outcome = "reproduced"
 rev = "1847b22b74dab6dfbad28366286343f74f98472f"
+
+[[task]]
+created_at = 1797991970
+id = "6b55d1e5"
+notes = ""
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "p2",
+]
+title = "fde gate: push-grant サブコマンドの --help が deny され、さらに backlog add の引数文字列にそのコマンド名が含まれるだけでも deny される（誤検知）"
+touched_files = []
+untestable = "gate の判定範囲の判断。2026-12-23 session c80e262a: (1) push-grant の --help（パイプ付き）が 'the only form the model may run is exactly one ... --delegated --verdict PATH URL REF SHA' で deny（単独で通るかは未確認）。(2) backlog add --title/--untestable の引用符付き文字列に push-grant のコマンド名を書いただけで同じ理由で deny（呼び出していないのに名指し扱い）。(3) 同 session の forget に '; echo' を連結した deny は呼び出し側の誤り（gate は正しい）"
+updated_at = 1797991970
+weight = 0.0
+
+[[task]]
+created_at = 1797993310
+id = "fbb24df9"
+notes = "2026-12-23 観測。書き込みもリダイレクトも無い読み取りループが deny。代入は書き込み位置ではない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+title = "fde gate: コマンド置換の代入 t=$(echo x); echo $t が登録 target 無しでも state dir 保護で deny される"
+touched_files = []
+updated_at = 1797993310
+weight = 0.0
+
+[task.repro]
+cmd = "python3 -m pytest -q scripts/tests/test_fde_gate_assign_subst.py"
+detail = '''
+exit 1: log add --untestable "<理由>"`（または再現テスト付き）で課題にして、次の処理へ進む。\n').returncode
+
+scripts/tests/test_fde_gate_assign_subst.py:29: AssertionError
+=========================== short test summary info ============================
+FAILED scripts/tests/test_fde_gate_assign_subst.py::test_readonly_command_substitution_assignment_is_allowed
+1 failed in 0.23s'''
+observed_at = 1797993310
+outcome = "reproduced"
+rev = "4672bb178588c73027617919398251e5c7345907"
+
+[[task]]
+created_at = 1797996608
+id = "a5882b37"
+notes = "wants-order spec 検証 F7 (UNVERIFIED)。fde は GUARD_DISABLE を見ない(grep 0 件)。届くなら wants が残る repo で子プロセスが timeout まで block されうる。crates/ctxrot/src/hooks/distill.rs:21-22"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "p2",
+]
+title = "P-wants: headless の子プロセス(ctxrot distill の claude -p)に fde の Stop hook が届くか未観測"
+touched_files = []
+untestable = "実際の headless claude -p を起動し hook の配線を観測する必要があり、test runner(cargo test/pytest)の中で再現できない"
+updated_at = 1797996608
+weight = 0.0
+
+[[task]]
+created_at = 1797997688
+id = "dd91a73e"
+notes = "2026-12-23 wants-order の作業中に観測。base 42f329c7c で FAILED(0 passed; 1 failed)。loop SKILL の停止出口は 5 件以上"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "p2",
+]
+title = "fde test stage3_p14_loop_meanings::stop_exits_are_a_closed_list_of_four が base から赤い(停止出口の箇条が 4 件でない)"
+touched_files = []
+updated_at = 1797997688
+weight = 0.0
+
+[task.repro]
+cmd = "cargo test -p fde --test stage3_p14_loop_meanings stop_exits_are_a_closed_list_of_four"
+detail = """
+exit 101: 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests/stage3_p14_loop_meanings.rs (target/debug/deps/stage3_p14_loop_meanings-5dee19caeafde5a3)
+error: test failed, to rerun pass `-p fde --test stage3_p14_loop_meanings`"""
+observed_at = 1797997688
+outcome = "reproduced"
+rev = "f07bf9308131fc8137eb2ddeab8b1bb52667f70b"
+
+[[task]]
+created_at = 1797997767
+id = "871b0662"
+notes = "2026-12-23 に 2 回観測: (1) 未批准 target を複合コマンドで名指し→単独 fde status で解消 (2) fde forget を ; echo と連結→単独 fde forget で解消。どちらも gate は正しく、誤用はモデル側。解消済み deny と未解消 deny を区別せず起票を要求するので、誤った課題(gate の不具合ではない)を起票させる圧力になる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "fde",
+    "p2",
+]
+title = "fde stop-gate: 正しい deny を正しい形で解消済みでも『起票されないまま残っている』で block する"
+touched_files = []
+untestable = "Stop payload の transcript 上で deny の後に同じ意図のコマンドが成功したかの判定は、実セッションの transcript の形に依存し、既存テスト基盤で同等の transcript を組む手段を確認していない"
+updated_at = 1797997767
+weight = 0.0

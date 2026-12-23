@@ -1,0 +1,212 @@
+[[want]]
+id = "b947c94d"
+title = "loop の順序を p0/p1 → wants-list → p2 → charter 実施(作業リストを wants-list に定める) にする"
+notes = "2026-12-23 ユーザー裁定「wants-listにないときはp2にすすみ、それもないならcharterを実施し、wants-listに作業リストを定め、loopはwants-listからタスクを実行する」。ずれ1: captured/specified want の消化(loop SKILL 3-1a, SKILL.md:189)が p2 の後。ずれ2: 3-1b の補充が compass enqueue --repro-test で backlog 行(SKILL.md:231)、wants に積まない"
+priority = "p1"
+project = ""
+status = "dropped"
+captured_at = 1797992672
+drop_reason = "完了: fde target wants-order (R1-R5 RED→GREEN, fde report exit 0, HEAD f07bf9308) で実装。want は昇格経路を通らず fde で直接実施したため done ではなく drop で閉じる"
+
+[[want]]
+id = "8ba0768d"
+title = "F1 残り: fde の state・evidence・ログを scoped_dir で (user, repo) ごとに分ける"
+notes = "charter goal: DESIGN-client-delivery F1。crates/fde/src/evidence/baseline.rs:8"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797992672
+
+[[want]]
+id = "89c1f099"
+title = "B2/B4 を自環境で有効化し誤停止率を実測する（層ファイルが無い）"
+notes = "charter goal: DESIGN-client-delivery B2/B4。ANALYSIS-goal-gap-20261214 G2/G6。仮説 7f75be1e"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797992672
+
+[[want]]
+id = "20ff0bb1"
+title = "A6 残り: 未批准 target 内の読み取り専用コマンドを止めない"
+notes = "charter goal: DESIGN-client-delivery A6。backlog 4e1e0dec と同じ事象"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797992672
+
+[[want]]
+id = "bca3a464"
+title = "B3 egress allowlist: 案件ごとの許可ドメイン以外への送信を Deny"
+notes = "charter goal: DESIGN-client-delivery B3"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "561f189e"
+title = "B5 依存導入: lockfile 準拠以外の install を Deny"
+notes = "charter goal: DESIGN-client-delivery B5"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "a14a2095"
+title = "B6 監査ログ: 案件単位の append-only hash chain 操作ログと export"
+notes = "charter goal: DESIGN-client-delivery B6"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "411de4a0"
+title = "A7 納品経路: 顧客 repo への納品ブランチ／PR 作成手順を SKILL に定義"
+notes = "charter goal: DESIGN-client-delivery A7"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992675
+
+[[want]]
+id = "e645520b"
+title = "B7 prompt injection 走査の置き場を決め直す（fetchguard は 770a3cb41 で撤去済み）"
+notes = "charter goal: DESIGN-client-delivery B7"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992678
+
+[[want]]
+id = "e5db3eb4"
+title = "C2 採掘器: verdict ログから誤検知・見逃し候補をゲート・ルール単位に帰属して抽出"
+notes = "charter goal: DESIGN-client-delivery C2。C3/C4/C6 はこの後"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797992678
+
+[[want]]
+id = "31b57f0c"
+title = "C5: Ask 学習をプロファイル層下へ付け替えるか撤去するか（要ユーザー判断）"
+notes = "charter goal: DESIGN-client-delivery C5"
+priority = "p2"
+project = ""
+status = "dropped"
+captured_at = 1797992678
+drop_reason = "人間の判断待ち: fde pending p-8dc7271d へ移した"
+
+[[want]]
+id = "a9a33434"
+title = "模擬顧客案件の候補を 1 件選ぶ（DoD-C1 用、要ユーザー判断）"
+notes = "旧 charter next_action から引き継ぎ"
+priority = "p2"
+project = ""
+status = "dropped"
+captured_at = 1797992678
+drop_reason = "人間の判断待ち: fde pending p-4b2d6ffe へ移した"
+
+[[want]]
+id = "fc44fb24"
+title = "fde deliver が批准 spec・verdict・trace(要件↔テスト↔RED/GREEN commit) を target repo の docs/specs/fde/<spec-id>/ に書き、commit 対象にする"
+notes = "2026-12-23 ユーザー指示「これらはすべてgitで追跡させてほしいspecもwants-listも」。現状: spec は ~/.local/share/fde-specs(未追跡)、evidence は ~/.fde で fde forget が消す、traceability.csv は --out の任意 dir。fde begin は spec が target 内だと exit 1 なので、repo へ入れるのは deliver 時。"
+priority = "p1"
+project = ""
+status = "dropped"
+captured_at = 1797993221
+drop_reason = "2026-12-23 ユーザー指示「repoごとにwantもspecも記録」「repoを横断しない」で書き直して積み直す"
+
+[[want]]
+id = "a8b24fea"
+title = "既存の fde spec 44 件(~/.local/share/fde-specs)を所属 repo の git へ移す(harness 分は docs/specs/fde/、aegis・agud・tactio 分は各 repo)"
+notes = "同上の指示。所属は specforge.toml の target_root か req.md の内容で判定。判定できないものは移さず一覧で報告"
+priority = "p1"
+project = ""
+status = "dropped"
+captured_at = 1797993221
+drop_reason = "2026-12-23 ユーザー指示「repoを横断しない」で範囲を変えて積み直す"
+
+[[want]]
+id = "50234602"
+title = "spec の未消化要件を一覧するコマンド(trace に GREEN 行が無い要件、または trace のテストが今落ちる要件)"
+notes = "2026-12-23 合意した方向: 消化は spec の状態欄ではなく git 上の trace で数える。wants 空時の補充の入力"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797993224
+
+[[want]]
+id = "3b75c67d"
+title = "wants-list が空なら未消化 spec 要件から want を起こし、それも無ければ charter gap から spec を起こす(loop 3-1b)"
+notes = "b947c94d の後段。spec は独立のまま、spec→wants、spec が尽きたら charter→spec。spec は効く DoD 項目を 1 行で持つ"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797993224
+
+[[want]]
+id = "23f5cf38"
+title = "目的の正本を TOML にする: north_star と [[dod]] id を持つ goal TOML を正本、.compass/charter.md は生成物、ずれは pre-commit で検査"
+notes = "2026-12-23 ユーザー裁定「TOMLを正本とする」。charter は north_star と DoD だけに縮める(current_gap・measuring_stick は spec の trace から計算、next_action・parked は wants-list)。compass は TOML を読み、gap・next_action・parked を書く機能を外す。spec は効く DoD id を 1 行で持ち、参照の実在を機械検査"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797995122
+
+[[want]]
+id = "c80b0d79"
+title = "C5: Ask 学習(S6)を撤去する"
+notes = "2026-12-23 ユーザー裁定「撤去する」(fde pending p-8dc7271d)"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797995930
+
+[[want]]
+id = "28518c7a"
+title = "DoD-C1: tactio を模擬顧客案件として fde で A1→A4 まで通す"
+notes = "2026-12-23 ユーザー指定「tactio」(fde pending p-4b2d6ffe)。tactio に合わせて harness を調整しない裁定あり"
+priority = "p1"
+project = ""
+status = "dropped"
+captured_at = 1797995930
+drop_reason = "2026-12-23 ユーザー指示「まった、tactioでやるというのは削除して」"
+
+[[want]]
+id = "fdb505bf"
+title = "DoD-C1: 模擬案件は指定せず、実施済みの fde run (deliver 済み) で A1→A4 が通ったかを検証する"
+notes = "2026-12-23 ユーザー指示「なにも指定しない、やったやつで検証するだけ」。tactio 案(28518c7a)は取り下げ"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797995965
+
+[[want]]
+id = "216df6c4"
+title = "fde deliver が批准 spec・verdict・trace をその run の target repo の docs/specs/fde/<spec-id>/ に書く(他 repo へは書かない)"
+notes = "2026-12-23 ユーザー指示「これらはすべてgitで追跡させてほしい」「repoごとにwantもspecも記録」「repoを横断しない」。fde begin は spec が target 内だと exit 1 なので repo へ入れるのは deliver 時"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797996616
+
+[[want]]
+id = "9f977646"
+title = "harness 向けの既存 fde spec だけを ~/.local/share/fde-specs から harness の docs/specs/fde/ へ移す(他 repo 向けには触れない)"
+notes = "2026-12-23 ユーザー指示「repoを横断しない」。aegis・agud・tactio 向けは各 repo の作業で扱う"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797996618
+
+[[want]]
+id = "8b66c65c"
+title = "merge したら worktree を削除する(remove-merged-worktree が session worktree を対象外にしている)"
+notes = "2026-12-23 ユーザー指示「不要なworktreeがあれば削除、mergeしたら削除」。現状出力逐語「kept session-6cb31756: session worktrees are merged repeatedly」"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797996618

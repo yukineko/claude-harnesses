@@ -356,11 +356,12 @@ fn one_claim_promotes_exactly_one_want() {
     assert_eq!(added, 1, "{text}");
 }
 
-/// Acceptance: no ready want, one p2 -> the p2 is claimed. Control. A
-/// captured (not ready) want is present to show it is not promoted.
+/// Acceptance: no ready want, but a captured one, and one p2 -> the want is
+/// reported as `want_to_advance`; the p2 is not claimed and the want is not
+/// promoted (fde spec `wants-order` R1, ruling 2026-12-23).
 /// Does not prove: handling of specified / blocked wants.
 #[test]
-fn without_ready_want_the_p2_is_claimed() {
+fn without_ready_want_a_captured_want_is_advanced_before_the_p2() {
     let fx = fixture();
     let minor = p2(&fx, "tiny label typo");
     // not `captured_want`: it re-commits the scripts `p2` already committed
@@ -368,8 +369,31 @@ fn without_ready_want_the_p2_is_claimed() {
     assert_eq!(c, 0, "control: want add: {o:?} {e:?}");
     commit_all(&fx, "want");
     let w = want_id(&fx, "half baked idea");
-    assert_eq!(id_of(&claim(&fx, &[])), minor);
+    let tasks_before = tasks_text(&fx);
+    assert_eq!(
+        claim(&fx, &[]),
+        serde_json::json!({"want_to_advance": {"id": w, "status": "captured"}})
+    );
     assert_eq!(want_status(&fx, &w), "captured");
+    assert_eq!(tasks_text(&fx), tasks_before, "{minor} must stay unclaimed");
+}
+
+/// Acceptance: the only want is dropped (nothing ready, nothing to advance) ->
+/// the p2 is claimed. Control.
+/// Does not prove: queued / done wants.
+#[test]
+fn with_only_a_dropped_want_the_p2_is_claimed() {
+    let fx = fixture();
+    let minor = p2(&fx, "tiny label typo");
+    let (c, o, e) = want_add(&fx, &fx.linked, "half baked idea");
+    assert_eq!(c, 0, "control: want add: {o:?} {e:?}");
+    commit_all(&fx, "want");
+    let w = want_id(&fx, "half baked idea");
+    let (c, o, e) = want(&fx, &fx.linked, &["drop", &w, "--reason", "obsolete"]);
+    assert_eq!(c, 0, "control: want drop: {o:?} {e:?}");
+    commit_all(&fx, "drop");
+    assert_eq!(id_of(&claim(&fx, &[])), minor);
+    assert_eq!(want_status(&fx, &w), "dropped");
     assert!(!tasks_text(&fx).contains("want:"));
 }
 

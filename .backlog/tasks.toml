@@ -932,6 +932,8 @@ notes = 'Re-anchored 19 of 20 superseded test fns in dac134ec3 (pushed 02d8e0d37
 created_at = 1798001438
 updated_at = 1798001438
 weight = 0.0
+issue_number = 2217
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2217"
 rev = 0
 
 [task.repro]

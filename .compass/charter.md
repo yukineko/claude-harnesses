@@ -35,3 +35,4 @@ p0/p1 issue → wants-list → p2 issue → どれも無ければ charter を実
 旧 next_action の B0 は 24be122a9 で実装済み、770a3cb41 で fetchguard ごと撤去）は wants b947c94d ほか 12 件。
 
 ## parked
+

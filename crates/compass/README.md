@@ -37,7 +37,14 @@ agreed single move) becomes condukt's input.
 
 The living artifact is `.compass/charter.md` (committed alongside the repo, like
 condukt). It holds the project's north star and definition-of-done at a higher
-altitude than a specguard canon:
+altitude than a specguard canon.
+
+When `.compass/goal.toml` exists it is the canonical statement and charter.md is
+generated from it: edit goal.toml, then run `compass goal render --write`
+(`compass goal check` exits 0 in sync, 1 different, 2 cannot determine). Direct
+writes (`charter --write`, `gap --write`, the breadcrumb) are refused. Keys:
+`north_star`, `next_action`, `[[dod]]` (`id`, `text`),
+`[measuring_stick].primary`, `[[current_gap]].text`, `[[parked]].text`.
 
 | Section | Holds | Freshness |
 |---|---|---|

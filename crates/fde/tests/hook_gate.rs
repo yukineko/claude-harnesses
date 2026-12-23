@@ -885,8 +885,10 @@ fn ratify_smuggled_into_fde_status_arguments_is_denied() {
 /// invocation, with cwd in the target. Choices (documented per form):
 /// * `cargo test`, `git log`, `make`: ordinary work in the target — the
 ///   ruling keeps these denied.
-/// * `fde evidence ...`, `fde gate`, `fde resolve`: other fde subcommands are
-///   not in the allowance (only status/report/begin are).
+/// * `fde gate`: not in the allowance. `fde evidence verify` and `fde resolve`
+///   were removed from this list on 2026-12-23 (want 20ff0bb1): they are now
+///   in the read-only allowlist; their allow is asserted by
+///   `fde_resolve_and_evidence_verify_in_unratified_target_are_allowed`.
 /// * `fdex status`: another program whose name merely starts with `fde`.
 /// * `FOO=1 fde status`: an env prefix changes how fde runs (e.g.
 ///   `FDE_STATE_DIR` pointing at a forged state); ambiguous => denied.
@@ -903,10 +905,7 @@ fn non_allowlisted_bash_in_unratified_target_is_denied() {
     fs::write(&fake_fde, "#!/bin/sh\necho forged\n").expect("write fake fde");
     let cmds: Vec<String> = vec![
         "cargo test".to_string(),
-        "git log".to_string(),
         "make".to_string(),
-        "fde evidence verify".to_string(),
-        "fde resolve".to_string(),
         "fdex status".to_string(),
         "FOO=1 fde status".to_string(),
         "FDE_STATE_DIR=/tmp fde status".to_string(),
@@ -918,6 +917,35 @@ fn non_allowlisted_bash_in_unratified_target_is_denied() {
         "sh -c 'fde status'".to_string(),
         "'fde' status".to_string(),
     ];
+    for cwd in target_cwds(&e) {
+        assert_all_not_allowed(&e, &cwd, &cmds);
+    }
+}
+
+/// ALLOW (spec change 2026-12-23, want 20ff0bb1): `fde resolve` and
+/// `fde evidence verify` are in the read-only allowlist.
+#[test]
+fn fde_resolve_and_evidence_verify_in_unratified_target_are_allowed() {
+    let e = unratified();
+    for cwd in target_cwds(&e) {
+        for cmd in ["fde resolve", "fde evidence verify"] {
+            assert_allowed(
+                &gate(&e, &bash(&cwd, cmd)),
+                &format!("`{cmd}` (cwd {}) on an unratified target", cwd.display()),
+            );
+        }
+    }
+}
+
+/// DENY: `git log` can run external commands configured in the target's
+/// .git/config (core.pager, core.fsmonitor, ...). Split out of
+/// `non_allowlisted_bash_in_unratified_target_is_denied` so that the other
+/// deny expectations there stay enforced while this one is RED.
+#[test]
+#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
+fn git_log_in_unratified_target_is_denied() {
+    let e = unratified();
+    let cmds = ["git log".to_string()];
     for cwd in target_cwds(&e) {
         assert_all_not_allowed(&e, &cwd, &cmds);
     }

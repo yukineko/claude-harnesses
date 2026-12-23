@@ -5,12 +5,15 @@
 //! それら同士だけのパイプは allow する。
 //!
 //! 許可リスト: `fde status|report|run next|resolve|evidence verify`(TARGET は 1 つまで)、
-//! `git status|log|diff|show`(-o / --output 系は不可)、`ls cat head tail grep rg wc`。
+//! `ls cat head tail grep rg wc`。
+//! `git status|log|diff|show` は許可しない(2026-12-23 仕様変更、セキュリティ理由):
+//! target の .git/config の外部コマンド(core.pager、diff.external、core.fsmonitor 等)を
+//! 実行しうるため(S8 / backlog 0fb41225 で塞いだ穴の再開を防ぐ)。
 //! 全語が展開なし。リダイレクト・`;`・`&&`・`||`・`&`・サブシェル・許可リスト外が
 //! 1 つでもあれば deny。
 //! Run: `cargo test -p fde --test gate_readonly_unratified_20ff0bb1_20261223`.
 //!
-//! 証明しないこと: 許可された各コマンドの実行時の副作用(git の外部 diff / pager 設定など)、
+//! 証明しないこと: 許可された各コマンドの実行時の副作用、
 //! 許可リスト内の全オプション、plugin bin の絶対パス綴りの `fde`、複数 target 登録時の挙動、
 //! 批准済み target、`rg --pre` のような外部コマンドを起動するオプション。
 
@@ -163,24 +166,29 @@ fn allow_fde_evidence_verify() {
     check(Cwd::Target, "fde evidence verify", "allow");
 }
 
+// git は target の .git/config の外部コマンドを実行しうるので deny(2026-12-23 仕様変更)。
 #[test]
-fn allow_git_status() {
-    check(Cwd::Target, "git status --short", "allow");
+#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
+fn deny_git_status() {
+    check(Cwd::Target, "git status --short", "deny");
 }
 
 #[test]
-fn allow_git_log() {
-    check(Cwd::Target, "git log --oneline -n 3", "allow");
+#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
+fn deny_git_log() {
+    check(Cwd::Target, "git log --oneline -n 3", "deny");
 }
 
 #[test]
-fn allow_git_diff() {
-    check(Cwd::Target, "git diff --stat HEAD", "allow");
+#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
+fn deny_git_diff() {
+    check(Cwd::Target, "git diff --stat HEAD", "deny");
 }
 
 #[test]
-fn allow_git_show() {
-    check(Cwd::Target, "git show HEAD", "allow");
+#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
+fn deny_git_show() {
+    check(Cwd::Target, "git show HEAD", "deny");
 }
 
 #[test]
@@ -218,9 +226,11 @@ fn allow_wc() {
     check(Cwd::Target, "wc -l README.md", "allow");
 }
 
+// パイプの一段でも git なら全体を deny(理由は上の git と同じ)。
 #[test]
-fn allow_pipe_in_target() {
-    check(Cwd::Target, "git log --oneline | head -n 3", "allow");
+#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
+fn deny_git_pipe_in_target() {
+    check(Cwd::Target, "git log --oneline | head -n 3", "deny");
 }
 
 #[test]

@@ -157,7 +157,7 @@ unparseable quoting)"
 
 /// Quote-aware split on unquoted whitespace, keeping each word's raw text.
 /// `None` on an unterminated quote.
-fn split_raw_words(stage: &str) -> Option<Vec<String>> {
+pub(super) fn split_raw_words(stage: &str) -> Option<Vec<String>> {
     let chars: Vec<char> = stage.chars().collect();
     let mut words = Vec::new();
     let mut cur = String::new();

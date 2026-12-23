@@ -161,15 +161,23 @@ fn control_git_commit_quoted_heredoc_then_true_is_allow() {
     );
 }
 
+/// Ruling 2026-12-11: a command word whose executed content cannot be
+/// determined is Deny, including a bare `$x foo`. This replaces the earlier
+/// Allow pin ("Policy 2b: undeterminable input is Allow"), which that ruling
+/// superseded. `=$x foo` is the zsh `=word` form of the same thing; the bare
+/// `$x foo` is pinned beside it so the two cannot drift apart. It stays a
+/// control: a real (unquoted, outside any heredoc) `=$x` command word must
+/// still be judged, so the heredoc fix must not silence it.
 #[test]
-fn control_real_undetermined_equals_command_word_is_allow() {
-    // Policy 2b: undeterminable input is Allow and there is no Ask; `=$x foo`
-    // names no system path and no target-path position, so it is Allow in
-    // both main and subagent sessions.
-    let bad = mismatches(&["=$x foo".to_string()], "ctl-undet", |_sub| "allow");
+fn control_real_undetermined_equals_command_word_is_deny() {
+    let bad = mismatches(
+        &["=$x foo".to_string(), "$x foo".to_string()],
+        "ctl-undet",
+        |_sub| "deny",
+    );
     assert!(
         bad.is_empty(),
-        "a real `=$x` command word is undeterminable, hence Allow (policy 2b):\n{}",
+        "an undeterminable command word is Deny (ruling 2026-12-11):\n{}",
         bad.join("\n")
     );
 }

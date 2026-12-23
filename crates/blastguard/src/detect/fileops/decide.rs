@@ -154,6 +154,34 @@ fn evaluate(facts: &FileopsFacts) -> Decision {
     decision
 }
 
+fn equals_deny(cmd: &str, w: &str) -> Decision {
+    Decision::deny_system_harm(format!(
+        "`{cmd} {w}`: zsh expands the unquoted `{w}` to the PATH program's path (a system \
+         directory), so this {cmd} mutates a system file"
+    ))
+}
+
+/// The `=word` rule of [`fileops_decision`] for `shred` and `tee` (backlog
+/// cc26864c), whose every operand is a write target. Redirections and option
+/// values (`shred --random-source =x` is a read) are not operands.
+pub(in crate::detect) fn equals_write_target_deny(cmd: &str, rest: &[&str]) -> Option<Decision> {
+    let value_flags: &[&str] = match cmd {
+        "shred" => &["-n", "--iterations", "-s", "--size", "--random-source"],
+        _ => &[],
+    };
+    // `rest` is split on blanks, so `'a =ls'` arrives as two pieces: rejoin by
+    // quoting. An unterminated quote keeps the pieces (the strict side).
+    let raw = crate::detect::printf_eval::split_raw_words(&rest.join(" "));
+    let words: Vec<&str> = match &raw {
+        Some(w) => w.iter().map(String::as_str).collect(),
+        None => rest.to_vec(),
+    };
+    super::positional_operands(&words, value_flags)
+        .into_iter()
+        .find(|w| w.len() > 1 && w.starts_with('='))
+        .map(|w| equals_deny(cmd, w))
+}
+
 /// The decision for one fileops call (one segment): the system pre-pass stage,
 /// then the verb's own classifier stage, each evaluated by the rules. A Deny
 /// from either stands; otherwise the system stage's Ask (it was recorded
@@ -183,10 +211,7 @@ pub(in crate::detect) fn fileops_decision(cmd: &str, rest: &[&str], ctx: &Ctx<'_
                 || *i + 1 == n
                 || (*i > 0 && matches!(rest[*i - 1], "-t" | "--target-directory")))
     }) {
-        return Decision::deny_system_harm(format!(
-            "`{cmd} {w}`: zsh expands the unquoted `{w}` to the PATH program's path (a system \
-             directory), so this {cmd} mutates a system file"
-        ));
+        return equals_deny(cmd, w);
     }
     let words = crate::detect::vars::quote_aware_words(&rest.join(" "));
     let rest: Vec<&str> = words.iter().map(String::as_str).collect();

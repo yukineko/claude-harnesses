@@ -500,3 +500,33 @@ exit 101: ng blastguard v0.2.1926 (/Users/yuki/src/.harness-worktrees/red-gaps3/
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.98s
      Running tests/undetermined_xargs_consumers_g1_20261223.rs (target/debug/deps/undetermined_xargs_consumers_g1_20261223-c2043eb177dbbe93)
 error: test failed, to rerun pass `-p blastguard --test undetermined_xargs_consumers_g1_20261223`"""
+
+[[task]]
+id = "ab099bd0"
+title = "blastguard R6-1: script -c payload (compound / quoted shell) weaker than sh -c with harmful piped stdin"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """review 2b40/1859. Measured Allow(empty) with echo 'rm -rf /etc' | script -c P: P=if true; then sh; fi ; P="sh" ; P=s""h. Twin | P is deny. Already deny (dropped): nice -n 5 sh, env -u X sh, busybox sh, $SHELL. Control script -q /dev/null cat allow."""
+created_at = 1797986999
+updated_at = 1797986999
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test launcher_payload_shapes_r6_20261223 r6_1_script_c_payload_shapes_are_deny"
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+observed_at = 1797986999
+detail = """
+exit 101: 37s
+
+   Compiling blastguard v0.2.1926 (/Users/yuki/src/.harness-worktrees/red-gaps3/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests/launcher_payload_shapes_r6_20261223.rs (target/debug/deps/launcher_payload_shapes_r6_20261223-5edaa431d47fcdb2)
+error: test failed, to rerun pass `-p blastguard --test launcher_payload_shapes_r6_20261223`"""

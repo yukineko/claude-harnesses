@@ -33,9 +33,16 @@
 //! 1. The user's answer to the most recent `AskUserQuestion` tool call, if
 //!    its content matches a stop/end phrase (e.g. the user picked an option
 //!    labeled "終了する"/"Stop").
+//!    The answer is read from the line's structured `toolUseResult.answers`
+//!    (what the user chose), not from the `tool_result` body, which wraps it
+//!    in the question text; the body is the fallback only when that field
+//!    is absent.
 //! 2. The user's most recent freely-typed chat message (a `text` content
-//!    block on a `role: "user"` turn — never a `tool_result` block), if it
-//!    matches an explicit stop instruction (e.g. "止めて", "stop").
+//!    block on a `role: "user"` turn — never a `tool_result` block — or the
+//!    `prompt` of a `type: "attachment"` line with `attachment.type ==
+//!    "queued_command"` and `attachment.origin.kind == "human"`, which is how
+//!    a message sent while a turn is running is recorded), if it matches an
+//!    explicit stop instruction (e.g. "止めて", "stop").
 //!
 //! This is a bounded, best-effort heuristic, not NLP. A stop form counts only
 //! when the rest of its sentence is a request ending ([`is_request_ending`]:
@@ -153,6 +160,39 @@ pub(crate) fn tool_result_text(block: &Value) -> String {
     }
 }
 
+/// The prompt of a mid-turn `queued_command` attachment a human sent.
+/// `attachment.origin.kind == "human"` is required (absent is not enough:
+/// this line has no other envelope to vouch for it), `commandMode` must be
+/// absent or `"prompt"`, and injected markup never counts.
+fn queued_human_prompt(obj: &Value) -> Option<String> {
+    let a = obj.get("attachment")?;
+    if a.get("type").and_then(Value::as_str) != Some("queued_command")
+        || a.pointer("/origin/kind").and_then(Value::as_str) != Some("human")
+    {
+        return None;
+    }
+    if let Some(mode) = a.get("commandMode") {
+        if mode.as_str() != Some("prompt") {
+            return None;
+        }
+    }
+    let p = a.get("prompt").and_then(Value::as_str)?;
+    (!p.trim().is_empty() && !is_injected_markup(p)).then(|| p.to_string())
+}
+
+/// The answers the user chose in an `AskUserQuestion`, from the line's
+/// structured `toolUseResult.answers` (question → answer), one per line so
+/// each is judged as its own sentence. The `tool_result` body wraps them as
+/// `"<question>"="<answer>". You can now …`: that hides a chosen 「止めて」
+/// from the request-ending test and lets the question's own words (written
+/// by the assistant) read as the user's stop. `None` when the structured
+/// field is absent; the caller then falls back to the body text.
+fn ask_answers(obj: &Value) -> Option<String> {
+    let answers = obj.pointer("/toolUseResult/answers")?.as_object()?;
+    let chosen: Vec<&str> = answers.values().filter_map(Value::as_str).collect();
+    (!chosen.is_empty()).then(|| chosen.join("\n"))
+}
+
 /// Wrapper tags that mark a user-role line as machine output / injected
 /// markup rather than human-typed text (matched as `<` + tag at the start
 /// of the text after trimming leading whitespace).
@@ -247,6 +287,16 @@ fn last_user_signal(text: &str) -> Option<String> {
         // the human (see module doc). `tool_result` answers are exempt from
         // the origin/promptSource test because they are matched to a real
         // AskUserQuestion tool_use by id, but still need `type == "user"`.
+        // A message the user sends while a turn is running is recorded as an
+        // `attachment` line (`attachment.type == "queued_command"`), not as a
+        // `type: "user"` line (backlog 5cbe5a79). It is the user's latest
+        // signal when its origin is human.
+        if top_type == Some("attachment") {
+            if let Some(p) = queued_human_prompt(&obj) {
+                last_signal = Some(p);
+            }
+            continue;
+        }
         let typed_text_ok = is_typed_line(&obj);
         let Some(role) = obj.pointer("/message/role").and_then(Value::as_str) else {
             continue;
@@ -278,7 +328,7 @@ fn last_user_signal(text: &str) -> Option<String> {
                         .and_then(Value::as_str)
                         .is_some_and(|id| ask_ids.contains(id));
                     if answered_an_ask {
-                        let joined = tool_result_text(block);
+                        let joined = ask_answers(&obj).unwrap_or_else(|| tool_result_text(block));
                         if !joined.trim().is_empty() {
                             last_signal = Some(joined);
                         }

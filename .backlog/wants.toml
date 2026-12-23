@@ -323,8 +323,9 @@ title = "docs/specs/fde-deliver.toml:77 の traceability.csv「fixed 6」列の�
 notes = "verdict-6eea R52-4: この範囲より前から kind 列が抜けて古かった。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798046703
+drop_reason = "完了（文書）: ae27f604d で docs/specs/fde-deliver.toml の traceability.csv を 8 列（引き継ぎがあるとき 9 列）に合わせた。review verdict-4d0d R58-1 で実装と一致を確認。pushed 4d0d25f35"
 
 [[want]]
 id = "59289aad"
@@ -342,8 +343,9 @@ title = "docs/specs/fde-deliver.toml の納品物を 4 ファイル（questions.
 notes = "批准済み spec なので fingerprint が変わる。A1 182effabe・A2 9e0a84e92 の後。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798047644
+drop_reason = "完了（文書）: ae27f604d で fde-deliver.toml・SKILL.md・README.ja.md を納品物 4 点に合わせた。fde-deliver.toml は draft（未批准・未登録）なので再批准は不要。pushed 4d0d25f35"
 
 [[want]]
 id = "f7ed1fb9"
@@ -361,8 +363,9 @@ title = "fde write_bytes_atomic の一時ファイルを排他作成にする（
 notes = "verdict-b88b R56-2 UNVERIFIED low: questions.md・deliver の文書で使う共有ヘルパ。O_EXCL + O_NOFOLLOW 相当（create_new）にし、symlink を置いた場合に書かないことをテストで示す。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798050401
+drop_reason = "完了: RED 74d526904 / fix 06fa0caff（write_bytes_atomic を create_new + O_NOFOLLOW、予測できない一時名、AlreadyExists は 16 回まで再試行してから undetermined）。fde 0.1.416、pushed 4d0d25f35、rollout 済み。同じ形の残り 2 か所は新しい want"
 
 [[want]]
 id = "3a134985"
@@ -381,3 +384,12 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798051799
+
+[[want]]
+id = "1f006331"
+title = "fde の残りの一時ファイル書き込みを排他作成にする（R58-4/5）: p_condukt/condukt.rs save_run の固定 <path>.tmp（fs::write）と state/scoped.rs copy_target の固定 .registration.json.migrating（fs::copy）が置かれた symlink を辿る。deliver.rs:42 の「three files」コメント（R58-6）"
+notes = "verdict-4d0d。write_bytes_atomic は 06fa0caff で create_new + O_NOFOLLOW に直した。同じ方法で揃える。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798052513

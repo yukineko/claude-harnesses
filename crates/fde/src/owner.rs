@@ -133,7 +133,7 @@ pub fn write_registrant(state_dir: &Path, key: &str, session: &str) -> Determina
 
 /// The session-master of the repo group of `root`, read-only; `None` when it
 /// cannot be determined (then only the owner passes): `Err(reason)`.
-fn master_of(root: &Path) -> Result<String, String> {
+pub(crate) fn master_of(root: &Path) -> Result<String, String> {
     let common = match crate::git::common_dir(root) {
         Determination::Known(p) => p,
         Determination::Undetermined(why) => return Err(format!("git common dir: {why}")),

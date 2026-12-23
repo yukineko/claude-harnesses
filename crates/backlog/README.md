@@ -93,7 +93,19 @@ writing.
   `pending` with the reproduced repro recorded.
 - Any other outcome is refused with a non-zero exit and nothing written to the store: no `--repro-test`,
   not reproduced, undetermined.
-- Intentional RED repros are committed with `#[ignore = "RED: ..."]` and filed with
+- **A RED procedure that can be committed (backlog b3e2bc7e)**: `scripts/check-test-weakening.py`
+  blocks a test carrying `#[ignore = "RED: ..."]` with `ignore-added` (`#[ignore] attributes 0 -> 1`)
+  even in a brand-new test file (observed 2026-12-23). The only new-file exemption is when every
+  counted `#[ignore]` has a reason starting with `backlog` (`#[ignore = "backlog <id>: ..."]`), but that
+  form is not the `"RED...` the id write-back below looks for. So: **do not add `#[ignore]`; commit the
+  failing RED test as-is in a new test file** and file it with
+  `--repro-test "cargo test -p <crate> --test <file>"` (no `-- --ignored`). With no `RED...`
+  `#[ignore]`, the id write-back then fails with `error: ... no id-less #[ignore = "RED..."]
+  attribute in the file` and exit 1, but **the row is already filed and is not rolled back** (do not
+  re-`add`). The write-back is only silently "skipped" for `pytest` / script repros (below).
+  The rest of this bullet describes the write-back when the test was committed with
+  `#[ignore = "RED: ..."]` (e.g. with an acknowledgment in the commit message).
+- If the RED repro does carry `#[ignore = "RED: ..."]`, file it with
   `--repro-test "cargo test -p <crate> --test <file> -- --ignored"`. Once filed, `add` writes the
   minted id back into the file the repro names with `--test <file>` (git-tracked
   `tests/<file>.rs` or `tests/<file>/main.rs`; several are narrowed by the `-p` package's

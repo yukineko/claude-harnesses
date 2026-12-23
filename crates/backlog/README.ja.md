@@ -92,7 +92,19 @@ backlog uninstall                                            # 再び除去す�
 
 規則と根拠テストは [backlog スキルの「起票の基準」](skills/backlog/SKILL.md) を参照すること。
 
-- 意図的な RED repro は `#[ignore = "RED: ..."]` を付けてコミットし、
+- **コミットできる RED の出し方（backlog b3e2bc7e）**: `scripts/check-test-weakening.py` は
+  `#[ignore = "RED: ..."]` を付けたテストを新規ファイルでも `ignore-added`（`#[ignore] attributes 0 -> 1`）
+  で block する（2026-12-23 観測）。新規テストファイルで免除されるのは、数えられる `#[ignore]` が
+  すべて reason を `backlog` で始めている場合（`#[ignore = "backlog <id>: ..."]`）だけ。しかしその形は
+  下の id 書き戻しが探す `"RED...` ではない。したがって手順は次のとおり:
+  **`#[ignore]` を付けず、新規テストファイルに落ちる RED テストをそのままコミットし**、
+  `--repro-test "cargo test -p <crate> --test <file>"`（`-- --ignored` 無し）で起票する。
+  この場合 `RED...` の `#[ignore]` が無いので id 書き戻しは `error: ... no id-less #[ignore = "RED..."]
+  attribute in the file` で exit 1 になるが、**行は起票済みで取り消されない**（再 `add` しない）。
+  書き戻しが「skipped」と静かに飛ばされるのは `pytest` / script の repro だけ（下記）。
+  以降の記述は、`#[ignore = "RED: ..."]` 付きでコミットできた場合（gate の ack を
+  commit message に書いた場合など）の書き戻し仕様である。
+- RED repro に `#[ignore = "RED: ..."]` を付けた場合は
   `--repro-test "cargo test -p <crate> --test <file> -- --ignored"` で起票する。
   起票に成功すると `add` は採番した id を、repro が `--test <file>` で名指したテストファイル
   （git 管理下の `tests/<file>.rs` か `tests/<file>/main.rs`。複数あれば `-p` の `Cargo.toml` の

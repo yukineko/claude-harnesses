@@ -772,36 +772,6 @@ exit 101: d in 1.20s
 error: test failed, to rerun pass `-p blastguard --test exec_wrapper_producer_controls`"""
 
 [[task]]
-id = "9384c6ec"
-title = "check-plugin-versions.py ignores Cargo.lock: a Cargo.toml bump without the lock passes pre-commit (review cdd3 R13-6)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "p2",
-    "fail-open",
-]
-touched_files = []
-status = "pending"
-notes = "On 2026-12-23 commit 24c0b5014 bumped crates/blastguard/Cargo.toml to 0.2.1935 while Cargo.lock still said 0.2.1934. check-plugin-versions.py compares only Cargo.toml/plugin.json/marketplace.json, so it printed OK and pre-commit passed; only pre-push typecheck caught it (rewrote the lock, push BLOCKED). Also covers harness-core (no plugin.json) and a missing lock entry. RED tests in commit 435005372."
-created_at = 1797997730
-updated_at = 1797997730
-weight = 0.0
-issue_number = 2213
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2213"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_plugin_versions_cargo_lock_20261223.py"
-rev = "435005372c808688747283059be768b05e51a3e7"
-observed_at = 1797997730
-detail = """
-exit 1: cargo_lock_20261223.py::test_plugin_lock_drift_fails_naming_crate_versions_and_lock
-FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_harness_core_lock_drift_fails_naming_crate_versions_and_lock
-FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_lock_missing_package_entry_is_not_consistent
-========================= 3 failed, 1 passed in 0.22s =========================="""
-
-[[task]]
 id = "cc26864c"
 title = "blastguard: =word delete/write target still Allow for plain rm / rm -f / shred / tee (review R16-1)"
 project = "/Users/yuki/src/harness"
@@ -832,3 +802,30 @@ exit 101: ed out; finished in 1.02s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.16s
      Running tests/eqword_targets_r16_20261223.rs (target/debug/deps/eqword_targets_r16_20261223-427affe9ac36f62d)
 error: test failed, to rerun pass `-p blastguard --test eqword_targets_r16_20261223`"""
+
+[[task]]
+id = "24d810b3"
+title = "scripts: test_p0_gate_undetermined control fixture lacks Cargo.lock after the lock check (review R17-4)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "Review lock R17-4 (2026-12-23): after 731500ca1 (check-plugin-versions.py requires each crate version to match Cargo.lock; a missing lock fails), scripts/test_p0_gate_undetermined.py::PluginVersionsEmptySet::test_control_consistent_plugin_is_rc0 fails (rc1 instead of 0) because its fixture has no Cargo.lock. The gate is right; the control fixture is stale. An independent test author adds a Cargo.lock with the fixture crate entry to that control. Five other failures in the same file (check-version-bumped.py) fail identically at a2abc3a1c and are pre-existing."
+created_at = 1797999330
+updated_at = 1797999330
+weight = 0.0
+issue_number = 2215
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2215"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_p0_gate_undetermined.py"
+rev = "1847b22b74dab6dfbad28366286343f74f98472f"
+observed_at = 1797999330
+detail = """
+exit 1: aseUnreadable::test_control_shared_crate_changed_without_bump_is_rc1
+FAILED scripts/test_p0_gate_undetermined.py::VersionBumpedSharedCrateBaseUnreadable::test_corrupt_manifest_at_base_with_linked_change_is_not_ok
+FAILED scripts/test_p0_gate_undetermined.py::PluginVersionsEmptySet::test_control_consistent_plugin_is_rc0
+========================= 6 failed, 10 passed in 6.77s ========================="""

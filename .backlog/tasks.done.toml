@@ -117946,3 +117946,63 @@ rev = "3b5fcf777a0469c7b0673ea021dc0ce3a8ee843a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "9384c6ec"
+title = "check-plugin-versions.py ignores Cargo.lock: a Cargo.toml bump without the lock passes pre-commit (review cdd3 R13-6)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "On 2026-12-23 commit 24c0b5014 bumped crates/blastguard/Cargo.toml to 0.2.1935 while Cargo.lock still said 0.2.1934. check-plugin-versions.py compares only Cargo.toml/plugin.json/marketplace.json, so it printed OK and pre-commit passed; only pre-push typecheck caught it (rewrote the lock, push BLOCKED). Also covers harness-core (no plugin.json) and a missing lock entry. RED tests in commit 435005372."
+created_at = 1797997730
+updated_at = 1797999327
+weight = 0.0
+issue_number = 2213
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2213"
+issue_closed_at = 1797999329
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_plugin_versions_cargo_lock_20261223.py"
+rev = "435005372c808688747283059be768b05e51a3e7"
+observed_at = 1797997730
+detail = """
+exit 1: cargo_lock_20261223.py::test_plugin_lock_drift_fails_naming_crate_versions_and_lock
+FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_harness_core_lock_drift_fails_naming_crate_versions_and_lock
+FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_lock_missing_package_entry_is_not_consistent
+========================= 3 failed, 1 passed in 0.22s =========================="""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_plugin_versions_cargo_lock_20261223.py"
+exit = 0
+passed = 4
+rev = "1847b22b74dab6dfbad28366286343f74f98472f"
+observed_at = 1797999326
+output_digest = "sha256:48513526c630c526ce25693ccbc33f89c3d3a950fa48e228f91661c0e528b972"
+excerpt = """
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.1.1, pluggy-1.6.0
+rootdir: /Users/yuki/src/.harness-worktrees/session-efe84509
+plugins: anyio-4.9.0, langsmith-0.4.8
+collected 4 items
+
+scripts/test_plugin_versions_cargo_lock_20261223.py ....                 [100%]
+
+============================== 4 passed in 0.16s ===============================
+"""
+
+[task.closure.red]
+rev = "435005372c808688747283059be768b05e51a3e7"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

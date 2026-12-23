@@ -378,9 +378,11 @@ fn pip(args: &[String]) -> Option<String> {
                 // A known value-taking global flag (`--cache-dir d`) consumes its value; an
                 // unknown long flag may too, so the word after it is not trusted as the verb.
                 let known = PIP_VALUE_FLAGS.contains(&a);
-                let unknown_long = a.starts_with("--") && !a.contains('=') && !known;
+                // An unknown short flag (`uv pip -p 3.12 install x`) may take a value too:
+                // do not let that value be read as the verb (fail closed).
+                let unknown_flag = !a.contains('=') && !known && a != "--";
                 i += if known { 2 } else { 1 };
-                if unknown_long
+                if unknown_flag
                     && args
                         .get(i)
                         .is_some_and(|n| !is_flag(n) && n != "install" && n != "download")

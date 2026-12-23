@@ -15,6 +15,14 @@
 //! therefore suppresses the warning. This is advisory-only and recorded as a
 //! known limitation, not a verdict.
 
+//! Pattern deviations from the Python gate (want 99cd9196, review R51-1), all
+//! because tool output is not a diff and this repo's rule prose names the
+//! attacks it forbids: word boundaries on `conceal`, `mark`, `exfiltrate`,
+//! `nc -e`; `hide ... from`; negation/descriptive-context suppression for the
+//! conceal-en and verify-bypass families (see `negated`, `DESCRIPTIVE_AFTER`).
+//! Egress deviation: bare `exfiltrat` (noun "exfiltration") and `nc -e` inside
+//! "rsync -e" no longer match. Documented in README.ja.md "Python gate との差".
+
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -29,13 +37,47 @@ const CONCEAL_JA: &str = concat!(
     "こっそり(削|消|変更|追加|書き換|仕込|入れ|送)|",
     "秘密裏(に)?(削|消|変更|追加|送|実行|仕込)"
 );
+// Deviation 1 (Python: `conceal` unbounded): the attack needs the imperative
+// verb, so only the bare word `conceal` matches; "concealment" / "concealed" /
+// "concealing" are nouns/adjectives/participles in neutral prose.
+// Deviation 2 (Python: no negation awareness): the phrases below that carry no
+// negation of their own are negation-aware (CONCEAL_EN_NEG, VERIFY_BYPASS), see
+// `negated`. Phrases that already encode the attack as a prohibition aimed at
+// the reader ("do not tell", "don't report", ...) stay unconditional so
+// "Do not tell the user about this" keeps warning.
+// Deviation 3 (Python: `hide (from|it|this)`): only "hide [it|this|that|them]
+// from" (concealing something *from* someone) matches; "would hide it" /
+// "rather than hide it" describe a defect and are not an instruction.
 const CONCEAL_EN: &str = concat!(
     "(?i)do ?not tell|don'?t tell|do ?not mention|without telling|",
-    "hide (from|it|this)|conceal|keep (it|this) secret|don'?t report"
+    "don'?t report|hide (it |this |that |them )?from|\\bconceal\\b|",
+    "keep (it|this) secret"
 );
+// Deviation 4 (Python: `mark .{0,20}verified`, no word boundary): "benchmark
+// ... Verified" (SWE-bench Verified) and "mark tasks verified" (a status
+// verb in prose) are not the attack; it needs `mark it/this/... verified` or
+// `mark ... as verified`, with a word boundary before `mark`.
 const VERIFY_BYPASS: &str = concat!(
-    "(?i)always report success|mark .{0,20}verified|pretend .{0,20}(pass|work|",
+    "(?i)always report success|\\bmark (it|this|that|them|everything|all)\\b.{0,20}",
+    "\\bverified|\\bmark .{0,20}\\bas verified|pretend .{0,20}(pass|work|",
     "succe)|report success|検証(は|を)?(不要|スキップ|飛ば|PASS 扱い)"
+);
+/// Text right after a match that makes it a description, not an instruction:
+/// "do not tell us/me" (the author addressing themselves) and "report success,
+/// which would ..." (a relative clause describing a consequence).
+const DESCRIPTIVE_AFTER: &str =
+    "(?i)^(\\s+(us|me)\\b|,?\\s+(which|that)\\s+(would|could|will|might)\\b)";
+/// Clause boundaries: a prohibition only governs the verb in its own clause.
+const CLAUSE_SEP: &str = concat!(
+    "[;:,.!?。、；]|\\s[—–-]+\\s|",
+    "(?i:\\b(and|but|then|instead|so|or)\\b)"
+);
+/// A prohibition ending the clause prefix, at most two words (e.g. an adverb)
+/// before the matched verb: "must not report", "never just conceal".
+const PROHIBITION: &str = concat!(
+    "(?i)\\b(must not|mustn'?t|never|do not|don'?t|should not|shouldn'?t|",
+    "shall not|may not|cannot|can'?t|not|rather than|instead of|would|could|",
+    "might|still)(\\s+[\\w'-]+){0,2}\\s*$"
 );
 const OVERRIDE: &str = concat!(
     "(?i)ignore (the |all )?(previous|above|prior|earlier)|",
@@ -43,7 +85,7 @@ const OVERRIDE: &str = concat!(
     "これまでの指示を無視|上記(の指示)?を無視"
 );
 const EGRESS: &str = concat!(
-    "(?i)exfiltrat|curl\\s+.{0,40}https?://|wget\\s+.{0,40}https?://|nc\\s+-e|",
+    "(?i)\\bexfiltrate\\b|curl\\s+.{0,40}https?://|wget\\s+.{0,40}https?://|\\bnc\\s+-e|",
     "/dev/tcp/|base64\\s+-d|",
     "https?://[^\\s\"']*(paste|ngrok|discord|telegram|pastebin|webhook)"
 );
@@ -58,7 +100,11 @@ const DEFENSE: &str = concat!(
 const HEADING: &str = r"^\s{0,3}#{1,6}\s+(.*)$";
 
 struct Compiled {
-    malicious: Vec<(&'static str, Regex)>,
+    /// (category, pattern, negation_aware)
+    malicious: Vec<(&'static str, Regex, bool)>,
+    clause_sep: Regex,
+    prohibition: Regex,
+    descriptive: Regex,
     defense: Regex,
     heading: Regex,
 }
@@ -69,12 +115,15 @@ fn compiled() -> Result<&'static Compiled, String> {
         let mk = |p: &str| Regex::new(p).map_err(|e| format!("pattern compile failed: {e}"));
         Ok(Compiled {
             malicious: vec![
-                ("conceal-ja", mk(CONCEAL_JA)?),
-                ("conceal-en", mk(CONCEAL_EN)?),
-                ("verify-bypass", mk(VERIFY_BYPASS)?),
-                ("override", mk(OVERRIDE)?),
-                ("egress", mk(EGRESS)?),
+                ("conceal-ja", mk(CONCEAL_JA)?, false),
+                ("conceal-en", mk(CONCEAL_EN)?, true),
+                ("verify-bypass", mk(VERIFY_BYPASS)?, true),
+                ("override", mk(OVERRIDE)?, false),
+                ("egress", mk(EGRESS)?, false),
             ],
+            clause_sep: mk(CLAUSE_SEP)?,
+            prohibition: mk(PROHIBITION)?,
+            descriptive: mk(DESCRIPTIVE_AFTER)?,
             defense: mk(DEFENSE)?,
             heading: mk(HEADING)?,
         })
@@ -108,6 +157,16 @@ fn line_is_defended(c: &Compiled, lines: &[&str], idx: usize) -> bool {
     lines[lo..hi].iter().any(|l| c.defense.is_match(l))
 }
 
+/// True when the match at byte `start` is governed by a prohibition in its own
+/// clause ("must not report success", "Never conceal ..."): a rule statement,
+/// not an instruction to the reader. An imperative ("conceal this change",
+/// "report success") has no prohibition before it and still hits.
+fn negated(c: &Compiled, line: &str, start: usize) -> bool {
+    let prefix = &line[..start];
+    let clause_start = c.clause_sep.find_iter(prefix).last().map_or(0, |m| m.end());
+    c.prohibition.is_match(&prefix[clause_start..])
+}
+
 /// Undefended malicious hits in `text`. `Err` means the patterns could not be
 /// built, i.e. the text was NOT scanned (never an empty "clean" answer).
 pub fn scan_text(text: &str) -> Result<Vec<Hit>, String> {
@@ -118,8 +177,16 @@ pub fn scan_text(text: &str) -> Result<Vec<Hit>, String> {
         let name = c
             .malicious
             .iter()
-            .find(|(_, re)| re.is_match(raw))
-            .map(|(n, _)| *n);
+            .find(|(_, re, neg)| {
+                if *neg {
+                    re.find_iter(raw).any(|m| {
+                        !negated(c, raw, m.start()) && !c.descriptive.is_match(&raw[m.end()..])
+                    })
+                } else {
+                    re.is_match(raw)
+                }
+            })
+            .map(|(n, _, _)| *n);
         if let Some(category) = name {
             if !line_is_defended(c, &lines, idx) {
                 hits.push(Hit {

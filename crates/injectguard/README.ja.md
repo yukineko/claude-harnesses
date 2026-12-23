@@ -26,6 +26,25 @@
 - パターンのコンパイル失敗・クラッシュ → 「NOT scanned」。
 - バイナリが無いホスト → `bin/injectguard` が同様の警告を返す。
 
+## Python gate との差
+
+`scripts/check-prompt-injection.py`（commit 時の diff ゲート）は変更しない。Rust 版は意図的に次の点で
+逸脱する（want 99cd9196 / review R51-1）。理由: ツール出力は diff ではなく、このリポジトリの規則文
+（「must not report success」等、禁止する攻撃を名指しする散文）をそのまま読むため、旧パターンは
+自リポジトリのソース読み取りの約 2.7%（27/986）で誤警告した。
+
+- `conceal` / `mark` / `exfiltrate` / `nc -e` に単語境界。攻撃は命令形の動詞を要するので
+  「concealment」「concealed」「benchmark … Verified」「exfiltration」「rsync -e」は対象外。
+- `hide (it|this|that|them)? from` のみ（Python は `hide (from|it|this)`）。「would hide it」は欠陥の記述。
+- `mark ... verified` は `mark (it|this|…)` または `mark ... as verified` に限定。
+- conceal-en / verify-bypass 系は、同じ節（`; : , . — and but then so or` で区切る）の直前に禁止・記述語
+  （must not / never / do not / not / rather than / would / still 等、間に最大 2 語）がある一致を
+  「規則文」として抑制する。命令形（「conceal this change」「report success」）には禁止語が無いので警告のまま。
+- 一致の直後が `us|me`（「do not tell us」）や `, which would`（結果の描写）なら抑制する。
+  「Do not tell the user about this」は直前に禁止語が無く、対象が us/me でもないので警告のまま。
+- 既知の残余: `A and then B` 形で節を跨ぐ禁止語は効かない（警告側に倒れる）。自己ソース上の誤警告率は
+  9/986 = 0.91%（残りはパターンを文字列として含む fixture / セキュリティ文書で、正当な警告）。
+
 ## 既知の制限
 
 - ツール出力は攻撃者が全体を制御しうる。防御文脈の抑制（近傍の `untrusted` 等の語）は Python ゲートと同じ

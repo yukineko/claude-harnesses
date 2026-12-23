@@ -578,3 +578,35 @@ exit 101: ered out; finished in 0.56s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 4.01s
      Running tests/gate_preexisting_holes_r32_20261223.rs (target/debug/deps/gate_preexisting_holes_r32_20261223-b845502d1f0e2288)
 error: test failed, to rerun pass `-p fde --test gate_preexisting_holes_r32_20261223`"""
+
+[[task]]
+id = "738d2e91"
+title = "fde gate: a cd (or pushd/subshell cd) before a recursive delete reaches the state dir; PATH=. runs planted commands (pre-existing, README 制限; review R33-1/R33-2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "pending"
+notes = "RED 47ba9c17c on red-r33, 8 of 14 fail. Allow today (all verified to reach state dir in real bash with ls): cd PS; recursive delete BS | cd PS && ... | cd .. from child cwd | pushd PS; ... | (cd PS; ...) | t=$(echo PS); cd $t; ... | for t in BS; do cd PS; ... $t; done | R33-2 PATH=.:$PATH; t=$(date) with planted ./date (borderline scope). Already deny: cd STATE; recursive delete * and . . Controls allow: cd /tmp; ls | cd PS; ls BS | cd src; cargo test | cd sub; delete build."
+created_at = 1798014934
+updated_at = 1798014934
+weight = 0.0
+issue_number = 2223
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2223"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_cd_tracking_r33_20261223"
+rev = "47ba9c17cf23db7e44527ba16c0ee059d38c61cb"
+observed_at = 1798014934
+detail = """
+exit 101: 0 measured; 0 filtered out; finished in 0.59s
+
+   Compiling fde v0.1.388 (/Users/yuki/src/.harness-worktrees/red-r33/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.11s
+     Running tests/gate_cd_tracking_r33_20261223.rs (target/debug/deps/gate_cd_tracking_r33_20261223-0348e6520b8d5be3)
+error: test failed, to rerun pass `-p fde --test gate_cd_tracking_r33_20261223`"""

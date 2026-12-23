@@ -666,3 +666,33 @@ updated_at = 1798009764
 weight = 0.0
 rev = 0
 untestable = "配列 prompt の queued_command が実 transcript で未観測で、記録の形が不明なため再現テストを書けない"
+
+[[task]]
+id = "3ac49ff9"
+title = "fde stop_intent: toolUseResult が無い AskUserQuestion 回答で質問文を停止と読む（fail-open）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "5cbe5a79 push 前検証 F2。answers が無い/非オブジェクト/文字列値なしだと tool_result 本文に戻り、assistant が書いた質問文の『止めて。』で停止を許す。修正前からある挙動。"
+created_at = 1798009774
+updated_at = 1798009774
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_stop_intent_body_fallback_20261223 -- --ignored"
+rev = "b383cdfc3172d4d5fdc317fd156e8fb523120170"
+observed_at = 1798009774
+detail = """
+exit 101: lt: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_stop_intent_body_fallback_20261223.rs (target/debug/deps/backlog_stop_intent_body_fallback_20261223-d73b1c510537e24b)
+error: test failed, to rerun pass `-p fde --test backlog_stop_intent_body_fallback_20261223`"""

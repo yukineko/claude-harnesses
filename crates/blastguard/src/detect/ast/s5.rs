@@ -516,6 +516,22 @@ fn judge_program(
     idx: usize,
     judge: &dyn Fn(&str) -> Decision,
 ) -> (Decision, Option<bool>) {
+    judge_program_at(p, text, commands, idx, judge, 0)
+}
+
+/// How many `exec(...)` / `eval(...)` / `compile(...)` string-literal layers
+/// [`judge_program_at`] re-judges as a program of their own.
+const WRAPPED_PROGRAM_MAX_LEVELS: usize = 4;
+
+/// [`judge_program`] at `level` layers of `exec` / `eval` / `compile` wrapping.
+fn judge_program_at(
+    p: &Program,
+    text: &str,
+    commands: &[SimpleCommand],
+    idx: usize,
+    judge: &dyn Fn(&str) -> Decision,
+    level: usize,
+) -> (Decision, Option<bool>) {
     let Some(cmd) = commands.get(idx) else {
         return (
             undetermined("the command running the Python program is not on the line"),
@@ -534,6 +550,31 @@ fn judge_program(
     let effects = match progeffect::python::analyze(&p.source, &p.argv) {
         progeffect::Analysis::Known(e) => e,
         progeffect::Analysis::Undetermined(why) => {
+            // Policy section 3: a string literal handed to `exec` / `eval` /
+            // `compile` IS Python code, so a program the parser cannot read
+            // because it runs one is re-judged on each such literal as a
+            // program of its own, by these same rules (a main-checkout delete
+            // of `.git` or a tracked entry, a write into `.git/**`, a system
+            // path). A Deny from a literal stands. Everything else — a
+            // literal that cannot be decoded, a non-literal argument, a
+            // literal that reads clean — leaves the verdict below as it was
+            // (docs/rulings-blastguard.md: Allow-side unless a protected
+            // target is confirmed).
+            if level < WRAPPED_PROGRAM_MAX_LEVELS {
+                for inner in super::super::interpreter::wrapped_program_texts(&p.source) {
+                    let q = Program {
+                        source: inner,
+                        argv: p.argv.clone(),
+                        k: p.k,
+                        site: None,
+                        inline: p.inline,
+                    };
+                    let (d, _) = judge_program_at(&q, text, commands, idx, judge, level + 1);
+                    if d.is_deny() {
+                        return (d, None);
+                    }
+                }
+            }
             let verdict = undetermined(format_args!("the Python program cannot be read: {why}"));
             return (verdict, None);
         }

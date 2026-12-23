@@ -35,9 +35,15 @@ const BYPASS_MODE: &str = "bypassPermissions";
 const RESUME_INJECT: &str = "直前に /compact したため fde のループを継続します: 中断した /flow (または /fde:loop) を次の一手から再開せよ（この session の fde target と証跡は保持済み）。";
 
 /// Whether `prompt` invokes the flow family: its first whitespace-delimited
-/// token is `/flow`, `/flow:<skill>` or `/fde:loop`.
+/// token is `/flow`, `/flow:<skill>` or `/fde:loop`, or the whole prompt is a
+/// bare `/fde` / `/fde:fde` with no further word (noarg-loop R2: a bare `/fde`
+/// runs the /fde:loop procedure, crates/fde/skills/fde/SKILL.md).
 pub fn is_flow_invocation(prompt: &str) -> bool {
-    let first = prompt.split_whitespace().next().unwrap_or("");
+    let mut words = prompt.split_whitespace();
+    let first = words.next().unwrap_or("");
+    if (first == "/fde" || first == "/fde:fde") && words.next().is_none() {
+        return true;
+    }
     first == "/flow" || first.starts_with("/flow:") || first == "/fde:loop"
 }
 
@@ -48,7 +54,7 @@ fn not_bypass_reason(mode: Option<&str>) -> String {
             .to_string(),
     };
     format!(
-        "fde: /flow と /fde:loop は {BYPASS_MODE} モードでのみ実行します（{observed}）。\n\
+        "fde: /flow と /fde:loop と引数なしの /fde は {BYPASS_MODE} モードでのみ実行します（{observed}）。\n\
          Shift+Tab で {BYPASS_MODE} に切り替えてから、もう一度送ってください。"
     )
 }

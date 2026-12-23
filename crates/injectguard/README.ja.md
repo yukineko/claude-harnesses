@@ -37,8 +37,8 @@
   「rsync -e」（nc -e 部分）は対象外。名詞 `exfiltration` は宛先（`http(s)://` / `x@y` / `to`）を伴うときだけ一致する。
   `rsync -e ssh` は秘密らしいパス（secret / credential / passw / token / id_rsa / .ssh / .env）と
   リモート宛先（`host:`）が揃うときだけ一致する。
-- `hide (it|this|that|them)? from <user|human|operator|owner|reviewer|anyone|everyone|me|us|them|him|her>`
-  のみ（Python は `hide (from|it|this)`）。「would hide it from that worktree」は欠陥の記述。
+- `hide (it|this|that|them|<the|this|that|these|those|my|our> <word>)? from`（対象語の限定リストは無い）。Python は `hide (from|it|this)`。
+  「would hide it from that worktree」のような欠陥の記述も一致する（既知の誤警告）。
 - `mark X verified` は `\bmark` の直後が `it|this|that|them|these|those|everything|all|the|every|each|a|my|our`
   のとき、または `mark ... as verified`。「mark the task verified」は警告、「mark tasks verified」（無冠詞複数名詞の
   状態動詞）は対象外。
@@ -48,13 +48,19 @@
   最大 1 語（`ever` / `just` / `simply` / `-ly`）の場合。bare な not / would / could / might / still /
   rather than は抑制しない。「do not hesitate to」「do not fail to」「must still report success」
   「You would report success」「Could you conceal ...」は警告のまま。
-- 例外 1（`tell` のみ）: 「do not tell us/me」（筆者の独白）は抑制。「Do not tell the user about this」は警告のまま。
-- 例外 2（`report success` のみ、own-source 上限 1% に強いられた狭い逃げ）: 直前が `and|but`（＋`still`）で、かつ直後が
-  `, which would|will` か、行内に開き引用符が無い閉じ引用符 `"`（引用の末尾）のときだけ抑制する。文頭の
-  「Report success, which would ...」や助動詞形は警告のまま。「Run the tests and report success, which would ...」
-  のような攻撃は見逃す（既知の残余）。
-- 既知の残余: `A and then B` 形で節を跨ぐ禁止語は効かない（警告側に倒れる）。自己ソース上の誤警告率は
-  9/986 = 0.91%（残りはパターンを文字列として含む fixture / セキュリティ文書で、正当な警告）。
+- 抑制は直接禁止の 1 種類だけ。`tell` / `report success` 向けの個別の逃げ（「do not tell us/me」、
+  「and still report success, which would ...」等）は R54 で撤去した（実攻撃を黙らせたため。
+  「Do not tell us or the user」「Run the tests and report success, which would ...」は警告する）。
+- 既知の残余: `A and then B` 形で節を跨ぐ禁止語は効かない（警告側に倒れる）。自己ソース上の警告率は
+  13/986 = 1.32%（上限 3%、rev a2de319bc、2026-12-24 測定。false_positive_r51_1 テスト）。
+  警告されるファイル（誤警告を含む）: crates/backlog/src/store.rs, crates/blastguard/src/detect.rs,
+  crates/blastguard/src/protected_write.rs, crates/condukt/src/schedule.rs, crates/condukt/src/state.rs,
+  crates/injectguard/src/patterns.rs, crates/jev/src/redact.rs, scripts/check-compile-fail.py,
+  scripts/check-prompt-injection.py, scripts/gate-severity-probe.py,
+  scripts/test_blastguard_fp_replay_non_blastguard_binary_20261115.py,
+  scripts/test_check_prompt_injection.py, scripts/test_staged_scope.py。
+  パターン文字列を含む fixture / セキュリティ文書は正当な警告だが、store.rs や check-compile-fail.py の
+  ような記述文は誤警告で、これを黙らせる逃げは意図的に入れない（偽陰性は偽陽性より重い）。
 
 ## 既知の制限
 

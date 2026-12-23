@@ -641,6 +641,20 @@ pub fn registered_at_secs(target: &ResolvedTarget, state_dir: &Path) -> Determin
     }
 }
 
+/// The spec path `fde begin` registered for `target` (`fde questions`).
+/// `Undetermined` when the target is not registered or the registration is
+/// unreadable.
+pub fn registered_spec_path(target: &ResolvedTarget, state_dir: &Path) -> Determination<PathBuf> {
+    match read_registration(target, state_dir) {
+        Determination::Known(Some(r)) => Determination::known(r.spec),
+        Determination::Known(None) => Determination::undetermined(format!(
+            "target {} is not registered (run `fde begin` first)",
+            target.root.display()
+        )),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
 fn read_registration(
     target: &ResolvedTarget,
     state_dir: &Path,

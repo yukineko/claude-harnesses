@@ -136,8 +136,8 @@ fn no_other_repository_is_written() {
     assert_eq!(status(&cwd_repo.root), "");
     assert_eq!(
         status(&out_repo.root).lines().count(),
-        3,
-        "only the three --out documents"
+        4,
+        "only the four --out documents (incl. questions.md)"
     );
 }
 

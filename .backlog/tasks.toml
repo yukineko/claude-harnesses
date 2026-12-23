@@ -674,3 +674,22 @@ updated_at = 1798014592
 weight = 0.0
 rev = 0
 untestable = "まだ再現テストを書いていない推測の段階。最初の作業は再現テストを書くこと"
+
+[[task]]
+id = "6cf2dfe8"
+title = "blastguard B2/B4: 秘密を除外する rsync --exclude=/.env と、heredoc・commit 本文中の mysql 語を deny する誤停止"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "仮説 7f75be1e 実測（2026-12-14〜21）の明白な誤停止 4 件。secrets-exfil が --exclude の引数を受け渡しと見る。prod-destructive が文字列中の mysql をコマンドと見る。推定の誤停止（~/.ssh/config のホスト名 grep 8 件、openssl の証明書操作 4 件）は方針判断が要る。"
+created_at = 1798014621
+updated_at = 1798014621
+weight = 0.0
+rev = 0
+untestable = "実例は blocks.jsonl にあるが再現テストは未作成。最初の作業は blocks.jsonl の実例から RED を書くこと"

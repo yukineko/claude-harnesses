@@ -24,8 +24,10 @@ title = "B2/B4 を自環境で有効化し誤停止率を実測する（層フ�
 notes = "charter goal: DESIGN-client-delivery B2/B4。ANALYSIS-goal-gap-20261214 G2/G6。仮説 7f75be1e"
 priority = "p1"
 project = ""
-status = "captured"
+status = "done"
 captured_at = 1797992672
+untestable = "計測の want。層ファイルは 2026-12-14 から有効（~/.config/harness/profile/user.toml）で、1 週間の deny を blocks.jsonl から実測した。成果は数値であってテストで固定できる挙動ではない"
+decision_record = "interventions D ref=89c1f099 (2026-12-23)"
 
 [[want]]
 id = "20ff0bb1"

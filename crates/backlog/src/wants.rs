@@ -716,26 +716,45 @@ pub fn ensure_readable(tasks_path: &Path) -> Result<(), String> {
     load(&wants_path(tasks_path)).map(|_| ())
 }
 
-/// The promotion step of `next --claim`: promote the first ready want of the
-/// claim's project (`in_scope`; an empty `project` always is) and return its
-/// task id. `Ok(None)` = observed that there is no such want.
+/// What [`promote_for_claim`] found ahead of the p2 rows.
+pub enum WantStep {
+    /// A ready want was promoted; this is its task id.
+    Promoted(String),
+    /// No ready want; this captured/specified one is to be advanced first.
+    /// Nothing was written.
+    ToAdvance { id: String, status: String },
+    /// Observed that there is no captured, specified or ready want.
+    Nothing,
+}
+
+/// The want step of `next --claim`, over the wants of the claim's project
+/// (`in_scope`; an empty `project` always is): promote the first ready one,
+/// else name the first captured/specified one.
 pub fn promote_for_claim(
     tasks_path: &Path,
     in_scope: impl Fn(&str) -> bool,
-) -> Result<Option<String>, String> {
+) -> Result<WantStep, String> {
     let wants = load(&wants_path(tasks_path))?;
-    let Some(w) = wants
-        .iter()
-        .filter(|w| w.status == STATUS_READY)
-        .filter(|w| w.project.is_empty() || in_scope(&w.project))
-        .min_by_key(|w| (prio_rank(&w.priority), w.captured_at))
-    else {
-        return Ok(None);
+    let first = |statuses: &[&str]| {
+        wants
+            .iter()
+            .filter(|w| statuses.contains(&w.status.as_str()))
+            .filter(|w| w.project.is_empty() || in_scope(&w.project))
+            .min_by_key(|w| (prio_rank(&w.priority), w.captured_at))
+    };
+    let Some(w) = first(&[STATUS_READY]) else {
+        return Ok(match first(&[STATUS_CAPTURED, STATUS_SPECIFIED]) {
+            Some(w) => WantStep::ToAdvance {
+                id: w.id.clone(),
+                status: w.status.clone(),
+            },
+            None => WantStep::Nothing,
+        });
     };
     match promote_task(tasks_path, &w.id) {
         Ok((msg, task_id)) => {
             eprintln!("{msg} (commit tasks.toml and wants.toml)");
-            Ok(Some(task_id))
+            Ok(WantStep::Promoted(task_id))
         }
         Err(code) => Err(format!(
             "promoting ready want {id} failed (exit {code}, reason above); while it stays \

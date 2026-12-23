@@ -93,14 +93,17 @@ captured --(spec)--> specified --(RED)--> ready --(promote)--> queued(backlog ta
 ### driver が issue と want のどちらを取るか（順序）
 
 1 cycle 1 件。順序は固定規則（判断に依存しない）:
+`p0/p1 issue → want（ready・captured・specified）→ p2 issue → 補充（charter から wants-list へ）`
+（2026-12-23 に改訂）。
 
-1. 壊れている系（p0 issue）: 今までどおり最優先（CLAUDE.md §0「すぐ直す」）。
-2. `ready` の want（want の優先度 p0〜p2、同順位は captured_at 昇順）。
-3. p1 / p2 の issue。
-4. キューが空なら既存どおり compass 補充（3-1b）、その後 `captured`/`specified` の want の spec 化・RED 作成
-   （これは driver が別 agent に委ねる作業で、完了すれば次 cycle で 2. が拾う）。
+1. p0 / p1 の issue。
+2. want（want の優先度 p0〜p2、同順位は captured_at 昇順）。`ready` があれば昇格して claim する。無くて
+   `captured`/`specified` があれば、`next --claim` は何も claim せず（何も書かず）
+   `{"want_to_advance":{"id":..,"status":..}}` を返し、driver がその want の spec 化・RED 作成を進める。
+3. p2 の issue。
+4. どれも無ければ補充（3-1b）: charter から作業を定めて wants-list に積み、loop は wants-list から実行する。
 
-根拠: 要望が積まれたのに p1/p2 の保守で永久に先送りされると G2 を満たさない。ただし p0 は割り込ませる。
+根拠: 要望が積まれたのに p2 の保守で永久に先送りされると G2 を満たさない。ただし p0 / p1 は割り込ませる。
 want に starvation が起きないよう、want の `ready` が N cycle（既定 3）p1/p2 に負け続けないことを
 `backlog want list --stale` で可視化する（機械判定、既定値は未測定。§5）。
 
@@ -200,12 +203,17 @@ fail-closed（判定不能 → 制限側）:
 
 1. 順序: 「p0,p1,want-list,p2にしたい」（同日、先の「issue を先」を上書き）。§3 の順序は
    **p0 issue → p1 issue → `ready` の want → p2 issue** に改める。`--stale` の可視化は残す。
+   この順序は 2026-12-23 に改訂した。現行は
+   `p0/p1 issue → want（ready・captured・specified）→ p2 issue → 補充（charter から wants-list へ）`。
+   captured / specified の want しか無いとき、`--id` も `--tag` も無い `next --claim` は p2 を claim せず、何も書かずに
+   `{"want_to_advance":{"id":..,"status":..}}` を 1 行で返して exit 0 にする（回答済み ask の task の再開が先）。
    実現方法（2026-12-23 改訂。2026-12-22 の AI 判断「手順書で driver に昇格させる」を置き換える）。
    ユーザー指示（2026-12-23、逐語）: 「これが機械的にfde loopで実施されないのが問題なので、まずそれをなおして。memoryに頼るとこういうことになる」
    - `--id` なしの `backlog next --claim` が機械的に昇格する。判定は claim が実際に渡す候補で行う:
-     再検査を通った最初の候補が p0 / p1 ならそれを claim し、そうでない（p2・優先度タグなし・候補なし）と
-     確定したら、同じ project の ready の want（`project` が空の want を含む。優先度 → captured_at 昇順の先頭）を
-     1 件昇格して、その task を claim する。
+     再検査を通った最初の候補が p0 / p1 ならそれを claim し、先頭の候補がそうでない（p2・優先度タグなし・候補なし）と
+     分かったら（2026-12-23 に改訂: その候補の再検査より前）、同じ project の ready の want（`project` が空の want を含む。
+     優先度 → captured_at 昇順の先頭）を 1 件昇格して、その task を claim する。ready が無く captured / specified が
+     あれば `want_to_advance`。
    - 昇格した task は p1 タグ（tier 内で最大の weight）で積む。promote 後に新しく積まれた p1 は want の後ろに
      回る。これは許容する。
    - 回答済み ask の task を返す呼び出しと `--tag` 付きの claim では昇格しない。
@@ -224,6 +232,7 @@ fail-closed（判定不能 → 制限側）:
 実装済み（push 済み）: backlog 0.3.193〜0.3.197 の `want add/list/next/specify/ready/promote [--next]/done [--decision-record]/drop`、
 fde 0.1.328〜0.1.330 の stop-gate wants probe と `/fde:loop` の wants 手順。
 backlog 0.3.241（2026-12-23）: `next --claim` が ready の want を自動で昇格する（§8 の実現方法）。
+backlog 0.3.243（2026-12-23）: captured / specified の want は `want_to_advance` として p2 より先に示す。
 
 残課題（レビューで CONFIRMED / UNVERIFIED、後回し。CLAUDE.md §0）:
 - `want done --decision-record REF` は REF が介入台帳に実在するか検証しない。untestable は自己申告（review c425 F1、p2）。

@@ -1122,6 +1122,9 @@ fn run(cli: Cli) -> Result<()> {
                 effective_project.as_deref(),
                 &leased,
             )?;
+            // Set by the want step of `--claim`: a captured/specified want
+            // that goes before the p2 rows.
+            let mut want_to_advance = None;
             let task = if claim {
                 // The claim is project-GLOBAL, not store-local: the store
                 // follows the checkout by design, so a claim recorded only in
@@ -1165,11 +1168,20 @@ fn run(cli: Cli) -> Result<()> {
                         .is_none_or(|e| store::project_matches(p, e)),
                 };
                 let mut promote = || {
-                    wants::promote_for_claim(&tasks_path, in_scope).map_err(|why| {
+                    let step = wants::promote_for_claim(&tasks_path, in_scope).map_err(|why| {
                         anyhow::anyhow!(
                             "backlog next --claim REFUSED to claim (this is NOT \"no pending \
                              tasks\" — nothing was claimed): {why}"
                         )
+                    })?;
+                    Ok(match step {
+                        wants::WantStep::Promoted(id) => claim_recheck::Ahead::Claim(id),
+                        wants::WantStep::ToAdvance { id, status } => {
+                            want_to_advance =
+                                Some(serde_json::json!({ "id": id, "status": status }));
+                            claim_recheck::Ahead::Stop
+                        }
+                        wants::WantStep::Nothing => claim_recheck::Ahead::Nothing,
                     })
                 };
                 let below_p1: Option<claim_recheck::BelowP1<'_>> = if tag.is_none() {
@@ -1280,9 +1292,10 @@ fn run(cli: Cli) -> Result<()> {
                     }
                     println!("{}", serde_json::to_string_pretty(&v)?);
                 }
-                None => {
-                    println!("no pending tasks");
-                }
+                None => match want_to_advance {
+                    Some(want) => println!("{}", serde_json::json!({ "want_to_advance": want })),
+                    None => println!("no pending tasks"),
+                },
             }
         }
 

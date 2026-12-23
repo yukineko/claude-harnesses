@@ -34,6 +34,10 @@ use serde_json::{json, Value};
 /// Run `fde stop-gate` with `payload` on stdin against `state`.
 fn stop_gate(state: &Path, payload: &Value) -> Output {
     let elsewhere = TempPlace::new("fde-stopgate23-cwd-");
+    // P-wants (wants-order R5): the payload carries `cwd`, here the temp dir
+    // with no .backlog/wants.toml.
+    let mut payload = payload.clone();
+    payload["cwd"] = json!(elsewhere.path.to_string_lossy());
     let mut c = Command::new(fde_bin());
     c.current_dir(&elsewhere.path)
         .arg("stop-gate")

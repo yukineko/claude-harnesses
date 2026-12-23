@@ -149,8 +149,9 @@ title = "wants-list が空なら未消化 spec 要件から want を起こし、
 notes = "b947c94d の後段。spec は独立のまま、spec→wants、spec が尽きたら charter→spec。spec は効く DoD 項目を 1 行で持つ"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797993224
+drop_reason = "完了: 課題 e2b034b4 として実装（fde spec refill、RED 63c23bee5 / fix 22e3b85c8、pushed 620d1dbf8、done）。44d9f11e で deliver の spec 置き場も読むよう修正済み（pushed b420648bb）。captured のまま昇格したため want done が通らず、drop で閉じる"
 
 [[want]]
 id = "23f5cf38"

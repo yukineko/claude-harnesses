@@ -5,7 +5,7 @@
 //!   - Step 3-0 measure   (`hypothesis list --status awaiting-measurement`,
 //!                         `hypothesis measure <ID>`; undetermined stays awaiting),
 //!   - Step 3-1b compass refill (`compass gap` -> one opportunity ->
-//!                         `compass enqueue --opportunity <id> --repro-test <cmd>`,
+//!                         `backlog want add` (wants-order R3, 2026-12-23),
 //!                         once per cycle, only when the charter is clear),
 //!   - Step 4 pivot-check (`compass pivot-check`; a pivot goes back to the human).
 //!
@@ -140,7 +140,7 @@ fn step_3_0_never_validates_or_rejects_directly_and_does_not_count_awaiting() {
 }
 
 #[test]
-fn step_3_1b_refill_uses_gap_then_enqueue_with_the_real_flags() {
+fn step_3_1b_refill_uses_gap_then_want_add() {
     let md = skill();
     let sec = section(&md, "### 3-1b");
     assert!(
@@ -148,14 +148,14 @@ fn step_3_1b_refill_uses_gap_then_enqueue_with_the_real_flags() {
             && heading_pos(&md, "### 3-1b") < heading_pos(&md, "### 3-2."),
         "3-1b must sit between 3-1 and 3-2"
     );
-    // Real shape: opportunity is a FLAG (compass enqueue --opportunity <id> --repro-test <cmd>).
+    // wants-order R3 (2026-12-23 ruling): the refill goes to the wants-list
+    // (`backlog want add`), not straight to an issue.
     assert_has(
         &sec,
         "Step 3-1b",
         &[
             "compass gap",
-            "compass enqueue",
-            "--opportunity",
+            "backlog want add",
             "--repro-test",
             "compass evaluate",
         ],

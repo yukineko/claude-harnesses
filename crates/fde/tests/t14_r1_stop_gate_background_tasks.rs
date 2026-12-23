@@ -30,6 +30,10 @@ const LEDGER: &str = "stop-advisory.jsonl";
 
 fn stop_gate(state: &Path, payload: &Value) -> Output {
     let elsewhere = TempPlace::new("fde-t14r1-cwd-");
+    // P-wants (wants-order R5): the payload carries `cwd`, here the temp dir
+    // with no .backlog/wants.toml.
+    let mut payload = payload.clone();
+    payload["cwd"] = json!(elsewhere.path.to_string_lossy());
     let mut child = Command::new(fde_bin())
         .current_dir(&elsewhere.path)
         .arg("stop-gate")

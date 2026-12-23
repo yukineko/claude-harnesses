@@ -270,14 +270,15 @@ fn xargs_push_in_line(line: &str, depth: usize) -> bool {
 
 const UNDETERMINED_XARGS_REASON: &str =
     "xargs runs a recursive remover on a list that the command line does not determine \
-     (the producer is not a literal echo/printf or a find over literal paths), so what it deletes \
+     (the producer is not a literal echo/printf; a find's output is decided by the filesystem), so what it deletes \
      cannot be told (user ruling 2026-12-23, docs/rulings-blastguard.md)";
 
 /// User ruling 2026-12-23 (AskUserQuestion, choice verbatim 「対象が決まらない再帰削除だけ Deny
 /// (推奨)」): an `xargs` that runs a recursive remover (`rm -r` / `-R` / `--recursive` / `-rf`)
 /// on a piped feed whose targets are undetermined is a Deny, overriding the 2026-12-08 mission
-/// Allow for this case only. A determined feed (a literal `echo` / `printf`, or a `find` over
-/// literal start paths) stays as the filter decides. Add-only, like the xargs push-to-main Deny.
+/// Allow for this case only. A determined feed (a literal `echo` / `printf`) stays as the filter
+/// decides. A `find` producer is undetermined for a recursive remover (user ruling 2026-12-23,
+/// backlog 74af2ff8, superseding the earlier find carve-out). Add-only, like the xargs push Deny.
 fn undetermined_recursive_xargs(cmd: &str) -> bool {
     let pieces = pipe_pieces(cmd);
     pieces.iter().enumerate().any(|(i, (text, piped_in))| {
@@ -304,8 +305,9 @@ fn undetermined_recursive_xargs(cmd: &str) -> bool {
     })
 }
 
-/// A producer piece whose output is fixed by the command line: a literal `echo` / `printf`, or a
-/// `find` whose start paths are all literal.
+/// A producer piece whose output is fixed by the command line: a literal `echo` / `printf`.
+/// A `find` is NOT determined for a recursive remover: its start paths are literal but the files
+/// it prints are decided by the filesystem (user ruling 2026-12-23, backlog 74af2ff8).
 fn feed_is_determined(piece: &str) -> bool {
     let w = words(piece);
     // a brace group's `{` is a reserved word in front of the first command, not an argv word
@@ -322,10 +324,6 @@ fn feed_is_determined(piece: &str) -> bool {
     let dynamic = |s: &str| s.contains(['$', '`', '*', '?', '[']);
     match head.as_str() {
         "echo" | "printf" => !toks[at..].iter().any(|x| dynamic(x)),
-        "find" => toks[at + 1..]
-            .iter()
-            .take_while(|x| !x.starts_with('-') && **x != "(" && **x != "!")
-            .all(|x| !dynamic(x)),
         _ => false,
     }
 }

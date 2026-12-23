@@ -946,3 +946,9 @@ User ruling 2026-12-23 (AskUserQuestion, choice verbatim): 「対象が決まら
 
 **Context:** xargs feed undetermined + recursive remover → Deny; overrides the 2026-12-08 mission Allow for this case only. The mission filter stays; no Ask and no general "never empty" guard.
 **How to apply:** `src/mission.rs` `undetermined_recursive_xargs` (add-only Deny after the filter): piped `xargs rm -r/-R/--recursive/-rf` whose producer is not a literal echo/printf or a find over literal paths. Determined feeds stay as the filter decides. Spec: docs/specs/blastguard-policy.md section 7 item 6.
+**SUPERSEDED in part (2026-12-23, backlog 74af2ff8):** the "find over literal paths" carve-out above no longer holds for recursive consumers; see the next ruling.
+
+User ruling 2026-12-23 (AskUserQuestion, "74af2ff8: blastguard は `find . | xargs rm -rf` を止めるべきですか？", answer verbatim): 「Deny にする (推奨)」 — option text: 「パイプで入ってくる対象は決まらないので、2026-12-23 の『対象が決まらない再帰削除だけ Deny』に揃える。」
+
+**Context:** supersedes the find carve-out of the ruling above for recursive consumers only. The files a `find` prints are decided by the filesystem, so the target of a recursive remover fed by `find` is undetermined.
+**How to apply:** `src/mission.rs` `feed_is_determined`: only a literal echo/printf is a determined feed for `undetermined_recursive_xargs`; `find … | xargs rm -rf` / `-I{} rm -rf {}` is Deny. Unchanged: non-recursive consumers (`find … | xargs rm -f`), `find -delete`, `xargs rm -f < list`, `xargs grep|echo`, `rm -rf build`. Spec: docs/specs/blastguard-policy.md section 7 item 6.

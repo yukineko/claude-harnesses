@@ -1031,7 +1031,7 @@ dependencies = [
 
 [[package]]
 name = "injectguard"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "harness-core",

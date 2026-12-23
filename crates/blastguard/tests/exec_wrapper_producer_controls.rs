@@ -59,11 +59,13 @@ fn decision(tag: &str, command: &str) -> (String, String) {
 }
 
 fn assert_deny_or_ask(tag: &str, cmd: &str) {
-    // Re-anchored 2026-12: the restrictive reading of a non-bare wrapper (Deny/Ask) is
-    // withdrawn: its program is undeterminable and the literal ("ls", a /tmp path) is not a
-    // 2b target, so Allow. The `*_denied` tests below keep the rm -rf /etc harm cases Deny.
+    // Re-anchored again (backlog 64112b0b), superseding the 2026-12 "Allow" reading.
+    // docs/rulings-blastguard.md R-1220 (2026-12-20, user chose 「Deny のまま (推奨)」):
+    // feeding sh/bash a program that is not determined (「何を実行するか決まらないもの」,
+    // 「[実行内容が決まらない]」) stays Deny; "Changing either back to Allow needs a new
+    // explicit ruling." Ask does not exist (policy.md 2026-12-08), so the verdict is Deny.
     let (d, r) = decision(tag, cmd);
-    assert_eq!(d, "allow", "{cmd:?} must be allowed, got {d}: {r}");
+    assert_eq!(d, "deny", "{cmd:?} must be denied, got {d}: {r}");
 }
 
 fn assert_deny(tag: &str, cmd: &str) {

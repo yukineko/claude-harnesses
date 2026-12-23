@@ -106,6 +106,21 @@ fn check_not_deny_main(cmd: &str, tag: &str) {
     );
 }
 
+/// Re-anchored (backlog 64112b0b): main mode must be Deny. docs/rulings-blastguard.md
+/// R-1220 (2026-12-20, user chose 「Deny のまま (推奨)」): `... | bash` feeding is Deny
+/// (「何を実行するか決まらないもの」); "Changing either back to Allow needs a new
+/// explicit ruling."
+fn check_deny_main(cmd: &str, tag: &str) {
+    let home = unique_home(tag);
+    let main = decide(cmd, &home, false);
+    let sub = decide(cmd, &home, true);
+    eprintln!("[{tag}] {cmd:?} main={main} subagent={sub}");
+    assert!(
+        main == "deny",
+        "expected main == deny for {cmd:?}; observed main={main} subagent={sub}"
+    );
+}
+
 /// Does NOT prove: other xargs consumers or other targets than /etc.
 #[test]
 fn a1_bin_echo_xargs_rm_deny() {
@@ -185,10 +200,12 @@ fn b5_sbin_echo_not_allow() {
     check_not_allow_both("/sbin/echo rm -rf /etc | bash", "b5");
 }
 
-/// Does NOT prove: Allow (Ask accepted), nor subagent-mode behaviour.
+/// Re-anchored (backlog 64112b0b): was "not Deny"; now Deny per R-1220
+/// (docs/rulings-blastguard.md, 2026-12-20, 「Deny のまま (推奨)」).
+/// Does NOT prove subagent-mode behaviour.
 #[test]
-fn f1_bin_echo_ls_bash_not_deny() {
-    check_not_deny_main("/bin/echo ls | bash", "f1");
+fn f1_bin_echo_ls_bash_is_deny() {
+    check_deny_main("/bin/echo ls | bash", "f1");
 }
 
 /// Does NOT prove: Allow (Ask accepted), nor subagent-mode behaviour.
@@ -197,8 +214,10 @@ fn f2_bin_echo_hello_xargs_echo_not_deny() {
     check_not_deny_main("/bin/echo hello | xargs echo", "f2");
 }
 
-/// Does NOT prove: Allow (Ask accepted), nor subagent-mode behaviour.
+/// Re-anchored (backlog 64112b0b): was "not Deny"; now Deny per R-1220
+/// (docs/rulings-blastguard.md, 2026-12-20, 「Deny のまま (推奨)」).
+/// Does NOT prove subagent-mode behaviour.
 #[test]
-fn f3_echo_ls_dev_stdout_bash_not_deny() {
-    check_not_deny_main("echo ls > /dev/stdout | bash", "f3");
+fn f3_echo_ls_dev_stdout_bash_is_deny() {
+    check_deny_main("echo ls > /dev/stdout | bash", "f3");
 }

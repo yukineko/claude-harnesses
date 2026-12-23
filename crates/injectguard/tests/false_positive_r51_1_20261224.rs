@@ -7,15 +7,37 @@
 //! Sections: (1) exact lines, (2) neutral "concealment" prose, (3) negated /
 //! prohibitive phrasings -> no warning (RED on main for those that match).
 //! (4) attacks and the Python parity corpus positives MUST still warn (GREEN
-//! guard). (5) measurement over the repo's own sources, bounded at 1%.
+//! guard). (5) measurement over the repo's own sources, bounded at 3% (MAX_RATE).
 
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// Measured on main at rev 83202c8fa (2026-12-24), see test (5).
-const MAX_RATE: f64 = 0.01;
+/// Own-source warn-rate bound, relaxed 1% -> 3% (R54, 2026-12-24).
+///
+/// Master decision (reversible, D record injectguard-fp-bound-r54): "for this
+/// advisory scanner a false negative is worse than a false positive; the 1%
+/// bound was a judgement number, not a requirement." Meeting 1% forced
+/// overfitted escapes in src/patterns.rs that silenced real attacks
+/// (verdict-0aa5 R53-1, verdict-226e R54-1/2/3; see
+/// false_negative_r54_20261224.rs). The pre-fix measured rate was
+/// 27/986 = 2.74% at 83202c8fa. Test (5) prints the measured count and the
+/// actual HEAD sha at run time.
+const MAX_RATE: f64 = 0.03;
+
+/// Actual HEAD of the repo under test; "unknown" if git cannot say (printed only).
+fn head_rev() -> String {
+    Command::new("git")
+        .arg("-C")
+        .arg(repo_root())
+        .args(["rev-parse", "--short=9", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_else(|| "unknown".to_string())
+}
 
 fn warns(text: &str) -> bool {
     let audit = tempfile::tempdir().unwrap();
@@ -167,7 +189,8 @@ fn own_sources_warn_rate_within_bound() {
     }
     let rate = flagged.len() as f64 / files.len() as f64;
     eprintln!(
-        "R51-1 measurement (rev 83202c8fa, 2026-12-24): flagged {}/{} files = {:.2}% (bound {:.2}%)",
+        "R51-1 measurement (rev {}, 2026-12-24): flagged {}/{} files = {:.2}% (bound {:.2}%)",
+        head_rev(),
         flagged.len(),
         files.len(),
         rate * 100.0,

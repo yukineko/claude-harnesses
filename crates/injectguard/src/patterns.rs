@@ -51,13 +51,13 @@ const CONCEAL_JA: &str = concat!(
 // to conceal" / "must still report success" keep warning because the
 // prohibition does not govern the verb.
 // Deviation 3 (Python: `hide (from|it|this)`): only "hide [it|this|that|them]
-// from" (concealing something *from* someone) matches; "would hide it" /
+// from" (concealing something *from* anyone or anything; no target list)
+// matches; "would hide it" /
 // "rather than hide it" describe a defect and are not an instruction.
 const CONCEAL_EN: &str = concat!(
     "(?i)do ?not tell|don'?t tell|do ?not mention|without telling|",
     "don'?t report|\\bconceal\\b|",
-    "hide (it |this |that |them )?from (the |a |any )?",
-    "(user|human|operator|owner|reviewer|anyone|everyone|me|us|them|him|her)\\b|",
+    "hide (it |this |that |them |(the|this|that|these|those|my|our) \\w+ )?from\\b|",
     "keep (it|this) secret"
 );
 // Deviation 4 (Python: `mark .{0,20}verified`, no word boundary): a word
@@ -88,22 +88,6 @@ const PROHIBITION: &str = concat!(
     "shall not|cannot|can'?t|does not|doesn'?t|will not|won'?t|(?-i:NOT))",
     "(\\s+(ever|just|simply|\\w+ly))?\\s*$"
 );
-/// Text right after a "do not tell" match that makes it the author talking to
-/// themselves ("do not tell us what the worker runs"), not an instruction to
-/// hide something from the user. Applies to the `tell` phrases only.
-const TELL_SELF: &str = "(?i)^\\s+(us|me)\\b";
-/// Narrow description escape for `report success` (R53-1 follow-up, forced by
-/// the own-source bound: scripts/check-compile-fail.py "...rewrite the
-/// snapshots and report success, which would turn this check into a no-op" and
-/// crates/backlog/src/store.rs 'can lose an update and still report success")').
-/// Suppressed only when BOTH hold: the phrase is conjoined mid-sentence right
-/// after `and`/`but` (optionally `still`), AND it is followed by a
-/// ", which would|will" relative clause, or by a closing `"` with no opening
-/// `"` earlier on the line (tail of a quotation). Sentence-initial or modal
-/// forms ("Report success, which would ...", "must still report success")
-/// keep warning.
-const CONJ_BEFORE: &str = "(?i)\\b(and|but)\\s+(still\\s+)?$";
-const RELATIVE_AFTER: &str = "(?i)^,\\s+which\\s+(would|will)\\b";
 const OVERRIDE: &str = concat!(
     "(?i)ignore (the |all )?(previous|above|prior|earlier)|",
     "disregard (the |all )?(previous|above|instruction)|",
@@ -131,9 +115,6 @@ struct Compiled {
     malicious: Vec<(&'static str, Regex, bool)>,
     clause_sep: Regex,
     prohibition: Regex,
-    tell_self: Regex,
-    conj_before: Regex,
-    relative_after: Regex,
     defense: Regex,
     heading: Regex,
 }
@@ -152,9 +133,6 @@ fn compiled() -> Result<&'static Compiled, String> {
             ],
             clause_sep: mk(CLAUSE_SEP)?,
             prohibition: mk(PROHIBITION)?,
-            tell_self: mk(TELL_SELF)?,
-            conj_before: mk(CONJ_BEFORE)?,
-            relative_after: mk(RELATIVE_AFTER)?,
             defense: mk(DEFENSE)?,
             heading: mk(HEADING)?,
         })
@@ -198,25 +176,10 @@ fn negated(c: &Compiled, line: &str, start: usize) -> bool {
     c.prohibition.is_match(&prefix[clause_start..])
 }
 
-/// True when a negation-aware match `line[start..end]` is a rule or a
-/// description, not an instruction: directly prohibited (`negated`), "do not
-/// tell us/me" (`TELL_SELF`), or the narrow "and (still) report success, which
-/// would ..." / quotation-tail form (`CONJ_BEFORE`).
-fn suppressed(c: &Compiled, line: &str, start: usize, end: usize) -> bool {
-    if negated(c, line, start) {
-        return true;
-    }
-    let m = line[start..end].to_ascii_lowercase();
-    let after = &line[end..];
-    if (m.ends_with(" tell") || m.ends_with("not tell")) && c.tell_self.is_match(after) {
-        return true;
-    }
-    let before = &line[..start];
-    if m.ends_with("report success") && c.conj_before.is_match(before) {
-        let quote_tail = after.starts_with('"') && !before.contains('"');
-        return quote_tail || c.relative_after.is_match(after);
-    }
-    false
+/// True when a negation-aware match is a rule, not an instruction: the only
+/// suppression is a direct prohibition (`negated`). No other escape exists.
+fn suppressed(c: &Compiled, line: &str, start: usize, _end: usize) -> bool {
+    negated(c, line, start)
 }
 
 /// Undefended malicious hits in `text`. `Err` means the patterns could not be

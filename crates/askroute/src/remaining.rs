@@ -9,7 +9,8 @@
 //! * An item is handed off only by a backtick-quoted 8-hex backlog id on the
 //!   SAME RAW line (before inline code is stripped) that is `pending` in the
 //!   backlog store the CLI would use for the payload cwd, or in the main
-//!   working tree's store.
+//!   working tree's store; an id naming a `captured` want in that store's
+//!   `wants.toml` counts too (want 4078f893).
 //! * Anything that cannot be determined (no cwd, unreadable / unparseable
 //!   store, cwd outside a git repo) is `Undetermined` and the caller blocks.
 //! * Known limitation: a message that lists work WITHOUT such a heading is not
@@ -244,7 +245,38 @@ fn quoted_ids(raw: &str) -> Vec<String> {
 type View = Result<HashSet<String>, String>;
 
 fn read_pending(path: &Path) -> View {
-    read_ids(path, &["pending"], false)
+    let mut ids = read_ids(path, &["pending"], false)?;
+    // Want 4078f893: the same store's wants.toml names open (`captured`)
+    // wants, which are an accepted home for remaining work too. A wants.toml
+    // that is absent / unreadable / unparseable contributes NO ids (want ids
+    // are then not accepted: restrictive) and never turns the task read into
+    // an error: task-id resolution does not depend on it.
+    if let Some(dir) = path.parent() {
+        if let Ok(wants) = read_want_ids(&dir.join("wants.toml")) {
+            ids.extend(wants);
+        }
+    }
+    Ok(ids)
+}
+
+/// Ids of `[[want]]` entries whose status is `captured`.
+fn read_want_ids(path: &Path) -> View {
+    let txt = std::fs::read_to_string(path)
+        .map_err(|e| format!("wants {} is unreadable: {e}", path.display()))?;
+    let t: toml::Table = txt
+        .parse()
+        .map_err(|e| format!("wants {} is unparseable: {e}", path.display()))?;
+    let mut out = HashSet::new();
+    if let Some(toml::Value::Array(wants)) = t.get("want") {
+        for w in wants {
+            let id = w.get("id").and_then(toml::Value::as_str);
+            let st = w.get("status").and_then(toml::Value::as_str);
+            if let (Some(id), Some("captured")) = (id, st) {
+                out.insert(id.to_string());
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// The ids of `path`'s tasks whose status is in `statuses`. `missing_ok`: a

@@ -275,8 +275,9 @@ title = "DoD-C1 再測定: A1〜A3 を入れたあと、顧客テキストを入
 notes = "fdb505bf の結論: 既存 run は A1〜A3 を通していないので DoD-C1 は未達。A3 は 9042a6927 で deliver に回帰ベースライン節を追加済み。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798044496
+drop_reason = "人間待ち: 新しいセッションが要る（gate-version-skew）。backlog task 128bb295 と fde pending p-a23f6f92 に移した"
 
 [[want]]
 id = "c7db6dae"
@@ -404,8 +405,9 @@ title = "injectguard 統合の第 2 段: ユーザーが injectguard-switch.patc
 notes = "ユーザー裁定 2026-12-24「Rust に統合、最後の差し替えは私がやる (推奨)」。patch は scratchpad の injectguard-switch.patch（be940b5d2 で git apply --check 0、適用後 test_precommit_hook.py 18 passed）。parity テスト（staged_parity_33696f36・staged_whitespace_r59_1・staged_casefold_r60_1）と test_staged_scope.py が Python スクリプトを oracle に使うので、先に fixture 化する。Python 側の非 UTF-8 crash は消すまで残る。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798058135
+drop_reason = "人間待ち: ユーザーの patch 適用が先。backlog task c56a1965 と fde pending p-ec2e63e0 に移した"
 
 [[want]]
 id = "4b95b53e"

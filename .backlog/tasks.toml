@@ -621,3 +621,20 @@ issue_number = 2228
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2228"
 rev = 0
 untestable = "ユーザー裁定 2026-12-24「Rust に統合、最後の差し替えは私がやる (推奨)」。.githooks/pre-commit と scripts/check-*.py は blastguard Q4 で model が書き換えられない。patch は /private/tmp/claude-502/-Users-yuki-src-harness/efe84509-4456-48d0-98da-2662f1521e38/scratchpad/injectguard-switch.patch（6148396df で git apply --check 0、適用後 test_precommit_hook.py 18 passed、injectguard 0.1.17 を rollout 済み）。適用後に parity テストを fixture 化して Python スクリプトを消す"
+
+[[task]]
+id = "7daabcd4"
+title = "fde gate deny の記録（このターン 3 件）: fde push-grant を含む Bash が拒否された"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "session efe84509, 2026-12-24"
+created_at = 1798061426
+updated_at = 1798061426
+weight = 0.0
+issue_number = 2229
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2229"
+rev = 0
+untestable = 'deny 本文: "fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ..."。既存 a90e7fbf と同じ規則。迂回はしておらず、grant はすべて単独コマンドで実行した。gate の挙動は正しく、課題は記録のみ'

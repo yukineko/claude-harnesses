@@ -1,0 +1,5 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","引き継ぎ","kind"
+"R1","cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored","失敗を確認","101","d739a39f41ed52d38c83b5fe7910404bd92beda6","EV-1","引き継ぎ (批准 9ca15e7b の失敗記録)",""
+"R1","cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored","合格","0","d52903bd09e65982d5e4b8836f9a73fb604d563d","EV-3","",""
+"R2","cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored","失敗を確認","101","6a5dc4d1018b12647f4011df56736502720de136","EV-2","","guard"
+"R2","cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored","合格","0","d52903bd09e65982d5e4b8836f9a73fb604d563d","EV-4","","guard"

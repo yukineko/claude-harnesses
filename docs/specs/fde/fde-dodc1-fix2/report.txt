@@ -1,0 +1,65 @@
+fde report: target /home/hiroyuki_nakayama/src/.harness-worktrees/fde-dodc1-fix2
+ratification: ratified spec /home/hiroyuki_nakayama/.local/share/fde-specs/fde-dodc1-fix2/specs/fde-dodc1-fix2.toml (fingerprint 02245425e95346a72157afceccb51f71dbbb001ceb36418ed58481d727dc7a6d)
+ratified at HEAD 22f0dbdc297d90bd7f47e80aa536cf4c39cbf2d0 (clean)
+current HEAD: 5adb8e295f4efb184a1387c7ab34318b51f10eb2
+requirements: 4
+grounds of ratification: DELEGATED (delegated-reversible), not a human ratification
+  verifier: condukt-verifier
+  author: orchestrator
+  decision: ratify
+  verdict sha256: fd32a2f7bdac169522a7ee42d9e4b90a0135a71aae5ac57ef8de58276440e9ab
+  rationale: ラウンド3 まで実施。R1(未批准 target の読み取り許可)は ラウンド2 で代入プレフィックス・パス付きコマンド名・git 長オプション省略形・file -C の 4 経路が CONFIRMED となり、未批准 target 向けの追加条件 (a)〜(d) と拒否ケースを acceptance に固定して解消。ラウンド3 の F-E(sed の w/e)は READERS に sed が無い(bashwords.rs:890-892)ため REFUTED、F-F は READERS 許可リスト方式(bashwords.rs:966-970 の READERS.contains)のため REFUTED、F-G は短いオプションの拒否ケースを acceptance に追加。許可の基準は既存の許可リスト(READERS・git_writes)だけで、新しい許可リストは足さず、判定不能は今どおり拒否。破壊・セキュリティ・fail-open で ratify を止める問題は残っていない。ラウンド3 後の spec 変更は acceptance の追加(拒否ケースの強化)のみで、再検証はラウンド上限のため行っていない(可逆な判断として事後確認の対象)。F-H(git 設定経由の実行)は backlog が再現テストなしでは起票を受け付けないため起票できず、A2 に後回しとして明記した。
+assumptions (5):
+  - type: harness (basis: 対象は harness の fde crate(CLI と gate)自体で、アプリではない。正規形に一致し SPEC_TYPES に含まれる。; reversible: true; blocking: false)
+  - S8 の許可判定は既存の bashwords の read-only 判定(read_only_command / simple_commands)を再利用し、許可の基準は bashwords の READERS 許可リストと git_writes の読み取り系サブコマンド許可リストだけ。READERS に無い git(read_only_command は git を読み取りと数えない)を通すには、git_writes を通った git に限る小さな追加だけを許す。find・sed・awk・tee・xargs・env などは READERS に無く読み取り扱いにしない。未批准 target では、これに加えて R1 acceptance の (a)〜(d)(代入プレフィックス拒否・裸のコマンド名のみ・file 除外・git 長オプションの許可リスト化)を課す。git status/diff が target 自身の設定(fsmonitor・textconv 等)を実行しうる信頼境界の問題は、批准前の target を第三者が仕込んだ場合の話で今回のスコープ外とし backlog へ後回しにする(検証者の指摘。可逆な判断)。read-only と判定できないものはすべて今どおり拒否(fail-closed)。 (basis: 要望(親の設計判断)。判定基準を 1 か所に保つと、gate の他の経路(批准済み target)と許可の定義が食い違わない。検証者が既存コードを読んで確かめる(未批准の間は Read ツールで読める)。; reversible: true; blocking: false)
+  - S9 の例外はテスト側で表現し、spec は宣言・表示するだけ。guard の完了判定ロジックは変えず、overridden_by は完了判定にも evidence にも影響しない。キー名は `overridden_by` / `override_note`。 (basis: 要望(親の設計判断)。例外を判定に織り込むと『例外宣言で guard を無効化できる』fail-open の面が増えるため、表示と整合性検査に限定する。可逆。; reversible: true; blocking: false)
+  - TAP の解釈は行頭(インデント許容)の `ok N - name` / `not ok N - name` の 2 形のみ。TAP 14 の `ok N name`(ハイフン無し)、YAML ブロック、subtest の親子集約は解釈しない(読めない行は無視し、通過行が 1 つも無ければ exit 2)。 (basis: 要望(node:test の出力が `ok N - name`)。網羅は後回し(CLAUDE.md §0)。読めない形式が exit 2 に倒れるので fail-closed は保たれる。; reversible: true; blocking: false)
+  - `起動確認: 満たした` は『現 epoch に smoke 要件の GREEN がある』ことだけを示し、起動したことの保証は CMD の中の確認(curl -f 等)に依存する。人間が外した target では出さない。 (basis: 要望と SKILL.md『GREEN は CMD が 0 で終わったことだけを示す』。行の文言に過剰な保証を含めない。; reversible: true; blocking: false)
+verifier findings (12):
+  F1 [CONFIRMED] R1 の acceptance が書き込み・実行できる読み取り風コマンドの拒否を検査していない (evidence: `rm -rf <target>/x`、`echo hi > <target>/x`、`sed -i s/a/b/ <target>/x`、`git -C <target> commit -m x` は exit 2 で拒否される)
+      resolution: find -delete・sort -o・git の書き込み系・-c・--output・awk・tee・xargs・env の拒否ケースを acceptance に追加して解消
+  F2 [CONFIRMED] READERS に git が無く read_only_command は git を読み取りと数えないため、S8 の git -C <target> log を通すには追加が要る (evidence: writes.get(seg) == Some(&false) && READERS.contains(&name))
+      resolution: A2 と R1 statement に、git_writes を通った git に限る小さな追加だけを許すと明記して解消
+  F4 [CONFIRMED] R4 が前 epoch の GREEN を満たしたと言わないことを検査していない (evidence: smoke 要件が未達(RED のみ・証跡なし)の report に `起動確認: 満たした` は出ず)
+      resolution: 前 epoch にだけ GREEN がある場合の acceptance を追加して解消
+  F5 [CONFIRMED] R3 の TAP 解釈に同名矛盾とディレクティブの大文字小文字の規定が無い (evidence: TAP の解釈は行頭(インデント許容)の `ok N - name` / `not ok N - name` の 2 形のみ)
+      resolution: not ok 優先・大文字小文字不問の acceptance を追加して解消
+  F-A [CONFIRMED] 環境変数代入プレフィックスの値が無検査で通る(GIT_EXTERNAL_DIFF=rm git diff 等) (evidence: skip_while(|w| { w.expansion.is_none() && (is_assign(w) || KEYWORDS.contains(...)) }))
+      resolution: 未批准 target 向けの追加条件 (a) と拒否ケースを acceptance に追加して解消
+  F-B [CONFIRMED] パス付きコマンド名が basename だけで READERS 判定される (evidence: let name = lit.rsplit('/').next().unwrap_or(""); ... READERS.contains(&name))
+      resolution: 追加条件 (b)(裸の名前のみ)と拒否ケースを追加して解消
+  F-C [CONFIRMED] git --output の省略形が starts_with で拒否されない疑い (evidence: t.starts_with("--output") || t.starts_with("--open-files-in-pager"))
+      resolution: 追加条件 (d)(git 長オプションの許可リスト化)と --out= 等の拒否ケースを追加して解消
+  F-D [CONFIRMED] file -C が .mgc を書く (evidence: "file",)
+      resolution: 追加条件 (c)(file 除外)と拒否ケースを追加して解消
+  F-E [REFUTED] sed の w/e で書き込み・実行できる (evidence: an allowlist deliberately smaller than "not in [`WRITERS`]": `sed` / `awk` can write, so they are absent)
+      refutation: bashwords.rs:890-892 の READERS コメント『sed / awk can write, so they are absent』と READERS の 15 語(ls cat head tail wc stat file du grep diff cmp readlink realpath md5sum sha256sum)に sed が無い。read_only_command は seg_first の各コマンド名について READERS.contains(&name) を要求する(bashwords.rs:966-970)ので sed の segment は false になり、拒否に到達する。
+  F-F [REFUTED] 許可が denylist 方式で uniq/tree/sort 引数が通る疑い (evidence: writes.get(seg) == Some(&false) && READERS.contains(&name))
+      refutation: bashwords.rs:966-970 `writes.get(seg) == Some(&false) && READERS.contains(&name)` が各 segment の先頭コマンド名に許可リスト照合を要求し、READERS(bashwords.rs:893-909)に uniq・tree・sort は無い。denylist の command_writes(bashwords.rs:463-466 の『A command not listed here ... is treated as read-only』)は segment_writes 側の判定で、許可は READERS.contains との論理積でしか成立しない。
+  F-G [CONFIRMED] git の短い形のオプション(-O<cmd>)が条件 (d) の対象外 (evidence: (d) git の `--` で始まる語は既知の読み取り専用オプションの許可リストにあるものだけ)
+      resolution: 短いオプションの拒否ケースを acceptance に追加して解消
+  F-H [UNVERIFIED] git log -p / diff が target 内の設定(diff.external・textconv・fsmonitor)で外部コマンドを実行しうる (evidence: git status / diff は index の更新と、target の .git/config にある core.fsmonitor / textconv / filter の実行を伴いうる)
+      resolution: 批准前の target を第三者が仕込んだ場合の信頼境界の問題でスコープ外。ratify を止めない。backlog は再現テスト無しでは起票を受け付けず未起票(A2 に後回しと明記、最終報告にも載せる)
+open items (CONFIRMED / UNVERIFIED findings, with their resolutions) (10):
+  F1 [CONFIRMED] R1 の acceptance が書き込み・実行できる読み取り風コマンドの拒否を検査していない -> find -delete・sort -o・git の書き込み系・-c・--output・awk・tee・xargs・env の拒否ケースを acceptance に追加して解消
+  F2 [CONFIRMED] READERS に git が無く read_only_command は git を読み取りと数えないため、S8 の git -C <target> log を通すには追加が要る -> A2 と R1 statement に、git_writes を通った git に限る小さな追加だけを許すと明記して解消
+  F4 [CONFIRMED] R4 が前 epoch の GREEN を満たしたと言わないことを検査していない -> 前 epoch にだけ GREEN がある場合の acceptance を追加して解消
+  F5 [CONFIRMED] R3 の TAP 解釈に同名矛盾とディレクティブの大文字小文字の規定が無い -> not ok 優先・大文字小文字不問の acceptance を追加して解消
+  F-A [CONFIRMED] 環境変数代入プレフィックスの値が無検査で通る(GIT_EXTERNAL_DIFF=rm git diff 等) -> 未批准 target 向けの追加条件 (a) と拒否ケースを acceptance に追加して解消
+  F-B [CONFIRMED] パス付きコマンド名が basename だけで READERS 判定される -> 追加条件 (b)(裸の名前のみ)と拒否ケースを追加して解消
+  F-C [CONFIRMED] git --output の省略形が starts_with で拒否されない疑い -> 追加条件 (d)(git 長オプションの許可リスト化)と --out= 等の拒否ケースを追加して解消
+  F-D [CONFIRMED] file -C が .mgc を書く -> 追加条件 (c)(file 除外)と拒否ケースを追加して解消
+  F-G [CONFIRMED] git の短い形のオプション(-O<cmd>)が条件 (d) の対象外 -> 短いオプションの拒否ケースを acceptance に追加して解消
+  F-H [UNVERIFIED] git log -p / diff が target 内の設定(diff.external・textconv・fsmonitor)で外部コマンドを実行しうる -> 批准前の target を第三者が仕込んだ場合の信頼境界の問題でスコープ外。ratify を止めない。backlog は再現テスト無しでは起票を受け付けず未起票(A2 に後回しと明記、最終報告にも載せる)
+  R1: RED then GREEN (cmd ["cargo test -p fde --test backlog_20261216_s8_unratified_readonly_read"]); records: RED at 089bbe3e3f600f35dcff525fe86ad2e9acc25315 (clean) os: linux, GREEN at 7bf66744108c89144974c9b48e8a55f0c0fc6729 (clean) os: linux, GREEN at 5adb8e295f4efb184a1387c7ab34318b51f10eb2 (clean) os: linux
+  R2: RED then GREEN (cmd ["cargo test -p fde --test backlog_20261216_s9_guard_override"]); records: RED at 089bbe3e3f600f35dcff525fe86ad2e9acc25315 (clean) os: linux, GREEN at 7bf66744108c89144974c9b48e8a55f0c0fc6729 (clean) os: linux, GREEN at 5adb8e295f4efb184a1387c7ab34318b51f10eb2 (clean) os: linux
+  R3: RED then GREEN (cmd ["cargo test -p fde --test backlog_20261216_baseline_tap_format"]); records: RED at 089bbe3e3f600f35dcff525fe86ad2e9acc25315 (clean) os: linux, GREEN at 7bf66744108c89144974c9b48e8a55f0c0fc6729 (clean) os: linux, GREEN at 5adb8e295f4efb184a1387c7ab34318b51f10eb2 (clean) os: linux
+  R4: RED then GREEN (cmd ["cargo test -p fde --test backlog_20261216_smoke_started_line"]); records: RED at 089bbe3e3f600f35dcff525fe86ad2e9acc25315 (clean) os: linux, GREEN at 7bf66744108c89144974c9b48e8a55f0c0fc6729 (clean) os: linux, GREEN at 5adb8e295f4efb184a1387c7ab34318b51f10eb2 (clean) os: linux
+unresolved (RED without GREEN): (none)
+unmeasured (no evidence): (none)
+complete: 4 of 4 requirement(s)
+confinement: outside 0, undetected 12, 不明 0 (records without a confinement field, written before schema 3)
+  検出は CMD テキストの語による。間接的な呼び出しは検出しない
+回帰ベースライン: 未設定
+事後レビュー: 人間のレビュー待ち (ブロックしない)
+owner: 9a6ef2a4-0b44-4107-a445-7a3e15a11a1f

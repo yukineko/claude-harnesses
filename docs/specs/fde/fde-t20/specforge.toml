@@ -1,0 +1,21 @@
+[project]
+name = "fde-t20"
+root = "."
+target_root = "/home/hiroyuki_nakayama/src/.harness-worktrees/fde-t20"
+
+[agent]
+command = "claude"
+args = [
+  "--print",
+  "--model", "sonnet",
+  "--allowedTools", "Read", "Glob", "Grep",
+  "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
+  "--disallowedTools", "Edit", "Write", "NotebookEdit", "WebFetch",
+]
+
+[output]
+spec_dir = "specs"
+sentinel = ".specforge-pending"
+impl_prompt_dir = "specs/prompts"
+impl_dir = "specs/impl"
+worktree_base = ".specforge-worktrees"

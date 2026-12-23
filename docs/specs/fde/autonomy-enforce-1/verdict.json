@@ -1,0 +1,15 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 main session 562eca5f (spec author)",
+  "verifier": "condukt:condukt-verifier subagents ac38842 (v1) and a47c97c (v2, v3), read-only",
+  "rationale": "ユーザー裁定 2026-12-22（コード強制・推奨は自分で選ぶ・僅差はまとめて聞く・不可能は要求と必要なもの・memory に規則を置かない）を Ask/Stop/memory の hook で強制する。v1 revise（F1 全 Ask deny 等）→ v2 全面改訂 → revise（V1-V8）→ v3 → 推奨 ratify（軽微 3 点、反映済み: V7a 下流消費者の列挙、V7b type 無しファイルは MEMORY.md のみと観測、V7c Edit 適用不能は allow の acceptance 追加）。仮定 A1-A2 は可逆・non-blocking。",
+  "findings": [
+    {"id": "F1", "claim": "fde gate の matcher に AskUserQuestion を足すと target 登録中は全 Ask が deny", "evidence_quote": "gate.rs Request::Other => Verdict::undetermined(\"tool {tool} is not one the fde gate judges, and targets are registered;", "status": "CONFIRMED", "resolution": "R1 を別入口 ask-gate（matcher AskUserQuestion のみ）に"},
+    {"id": "V2", "claim": "close-call 宣言は自己申告で抜けられる", "evidence_quote": "spec R2 「`[close-call: <理由>]`（理由は空でない）」", "status": "CONFIRMED", "resolution": "A1 で承知。宣言と decide の記録を事後レビューで人間が見る"},
+    {"id": "V4", "claim": "grant_home は private で gate から使えない", "evidence_quote": "crates/fde/src/push_delegate.rs:100 #[cfg(feature = \"test-grant-dir\")] fn grant_home()", "status": "CONFIRMED", "resolution": "pub(crate) 化、テストは --features test-grant-dir"},
+    {"id": "V5", "claim": "fde から interventions を呼ぶ方法が未定義", "evidence_quote": "crates/interventions/src/store.rs:14 INTERVENTIONS_DIR", "status": "CONFIRMED", "resolution": "plugin_bin 経由のサブプロセス、--note 連結、書けない環境の作り方を明記"},
+    {"id": "V6", "claim": "Stop の再入判定が stop_hook_active だけだと他ゲートの re-entry に食われる・ループの恐れ", "evidence_quote": "crates/fde/src/stop_gate.rs render: undetermined のときだけ !stop_hook_active で block", "status": "CONFIRMED", "resolution": "P-pending は最低優先、pending 一覧ハッシュの per-session marker で再入判定"},
+    {"id": "V7", "claim": "memory ゲートの Edit・frontmatter・パス・Bash の抜けと方針の整合", "evidence_quote": "spec R7 旧版「内容が読めない・frontmatter が解析できないときは allow」", "status": "CONFIRMED", "resolution": "別入口 memory-gate、パス正規化、適用後内容で判定、frontmatter 無しは deny、下流消費者の列挙、Bash は既知の抜けとして文書化"},
+    {"id": "V8", "claim": "allow 側だけの acceptance は空実装で通る", "evidence_quote": "spec R3 acceptance（allow 期待 5 件）", "status": "CONFIRMED", "resolution": "各要件に deny 側の acceptance を置く"}
+  ]
+}

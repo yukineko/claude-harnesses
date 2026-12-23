@@ -1,0 +1,10 @@
+# specforge normalize agent transcript
+# spec id : fde-02a1dc14
+# exit    : 0
+# stdout  : 1 bytes
+# stderr  : 0 bytes
+--- stdout ---
+
+
+--- stderr ---
+

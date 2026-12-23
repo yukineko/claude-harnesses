@@ -1,0 +1,153 @@
+# specforge normalize agent transcript
+# spec id : fde-gate-fp
+# exit    : 0
+# stdout  : 11076 bytes
+# stderr  : 0 bytes
+--- stdout ---
+6件とも、要望の根拠(`bashwords.rs` と `gate.rs` の該当行、RED テスト 14 本の `#[ignore = "RED(...)"]`、対照・回帰ガードのテスト名)を worktree 上で確認できました。完了判定がすべて `cargo test` の exit code と `#[ignore` の有無になっているので、G4 も満たします。実装方式の選択だけは要望が決めていないため、可逆な仮定として記録しました。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "読み取り専用コマンドの `--opt=glob` 形の語(例 `--include=*.py`)を、`=` を含む glob であることだけを理由に undetermined として Deny しない。書き込み形のコマンドの glob と、target / state dir へ届き得る glob は従来どおり Deny / undetermined とする。"
+acceptance = [
+  "`cargo test -q -p fde --test backlog_20261216_gate_readonly_grep_include_glob_fp -- --include-ignored` が exit 0 になる(`grep -rn \"x\" --include=*.py --include=*.json scripts crates/foo` が未批准 target 登録下で `allow`)。",
+  "`readonly_grep_with_include_glob_outside_target_is_allowed` から `#[ignore` 属性が外れている。",
+  "ignore 無しの `control_grep_without_include_glob_is_allowed` が通り続ける。",
+  "書き込み形のコマンドの glob、および target / state dir へ届き得る glob は Deny / undetermined のままである(既存テストが通り続ける)。",
+]
+canon = [
+  "crates/fde/src/bashwords.rs:297 `return no(\"contains `=`\", Unres::Escaping);`",
+  "crates/fde/src/bashwords.rs:286-288",
+  "crates/fde/tests/backlog_20261216_gate_readonly_grep_include_glob_fp.rs:50-51,66",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "heredoc 本文の行頭が `fde` + `$` 語でも、`fde` を実行していなければ Deny しない。対象は `<<-'EOF'`(タブ字下げ)、引用付き heredoc の開始行に `&& cmd` が続く形、引用なし `<<EOF`。実際に `fde $x` を実行する形は従来どおり Deny とする。"
+acceptance = [
+  "`cargo test -q -p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp -- --include-ignored` が exit 0 になる。",
+  "`dash_quoted_heredoc_body_fde_word_is_text` / `chained_opener_heredoc_body_fde_word_is_text` / `unquoted_heredoc_body_fde_word_is_text` から `#[ignore` 属性が外れている。",
+  "ignore 無しの `control_plain_quoted_heredoc_with_fde_words_is_allowed` が通り続ける。",
+  "heredoc 外で `fde $x` を実行する形が Deny のままであることを、既存テストまたは追加テストで固定する(fail-closed 維持)。",
+]
+canon = [
+  "crates/fde/src/gate.rs:1584-1586 `fde_subcommand_unresolved`(gate.rs:1494)",
+  "crates/fde/src/bashwords.rs:29-31",
+  "crates/fde/src/heredoc.rs:115 `strip_quoted_bodies`",
+  "crates/fde/tests/backlog_20261216_gate_heredoc_body_fde_word_fp.rs:47,53,59,65",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "git のグローバルオプション(`-C <dir>` / `--no-pager`)がサブコマンドの前にあっても、読み取り専用サブコマンド(`grep`/`log`/`show` 等)の `$` を含む語を write-capable コマンドの引数として Deny しない。グローバルオプションを読み飛ばしてサブコマンドを特定する。読み飛ばせないオプション、サブコマンドが特定できない形、書き込み系サブコマンドは従来どおり write-capable とする。"
+acceptance = [
+  "`cargo test -q -p fde --test backlog_20261216_gate_git_global_opt_dollar_fp -- --include-ignored` が exit 0 になる(`git --no-pager grep -c \"$id\" HEAD -- f` を含む)。",
+  "`git_C_grep_with_dollar_pattern_is_allowed` / `git_no_pager_grep_with_dollar_pattern_is_allowed` / `observed_for_loop_command_is_allowed` から `#[ignore` 属性が外れている。",
+  "ignore 無しの `control_git_grep_dollar_without_global_opt_is_allowed` / `control_git_C_grep_without_dollar_is_allowed` が通り続ける。",
+  "読み飛ばせないオプション・サブコマンド不明・書き込み系サブコマンドは write-capable 扱いのままである(既存テストが通り続ける)。",
+]
+canon = [
+  "crates/fde/src/bashwords.rs:475-481 `fn git_writes(args: Vec<&Word>) -> bool`",
+  "crates/fde/tests/backlog_20261216_gate_git_global_opt_dollar_fp.rs:56,71,86,100,114",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "state dir パス(`~/.fde`)を、書き込み先として使わずテキストとして含むだけの Bash コマンドは Deny しない。書き込み先(redirect 先、`rm` / `cp` / `tee` 等の書き込みコマンドの引数)に当たる語だけを Touch とする。"
+acceptance = [
+  "`cargo test -q -p fde --test backlog_20261216_gate_state_path_in_string_fp -- --include-ignored` が exit 0 になる(`echo 'see <state>/target.toml'`、`grep -c foo <state>/target.toml`、`backlog add --notes '... <state> ...'`、`git commit -m '... <state> ...'` が `allow`)。",
+  "`commands_that_only_name_the_state_dir_as_text_are_allowed` から `#[ignore` 属性が外れている。",
+  "ignore 無しの `control_writes_into_the_state_dir_stay_denied` が通り続ける(`> <state>/x`、`rm <state>/x`、`cp a <state>/y`、`>> <state>/target.toml`、`tee <state>/x` は Deny のまま)。",
+]
+canon = [
+  "crates/fde/src/gate.rs:651-657 `.find(|a| command.contains(a)) { return Touch::Hit(format!(\"the Bash command names {a}\")); }`",
+  "crates/fde/src/gate.rs:1921-1923",
+  "crates/fde/tests/backlog_20261216_gate_state_path_in_string_fp.rs:52-53,79",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = "ラッパー(`timeout 60` など)の後ろが読み取り専用または未知のコマンドなら、その `$` 語を write-capable の引数として Deny しない。ラッパー自身のオプション/オペランドを読み飛ばして内側のコマンドを分類する。読み飛ばせないラッパーは従来どおり write-capable とする。"
+acceptance = [
+  "`cargo test -q -p fde --test backlog_20261216_gate_wrapper_dollar_fp -- --include-ignored` が exit 0 になる。",
+  "`timeout_wrapped_readonly_with_dollar_is_allowed` と `observed_for_loop_with_timeout_claude_is_allowed` から `#[ignore` 属性が外れている。",
+  "ignore 無しの `control_expanded_lines_without_dollar_are_allowed` / `control_unwrapped_claude_with_dollar_is_allowed` / `guard_timeout_wrapped_writer_with_dollar_is_denied` が通り続ける(`timeout 60 rm $x` / `timeout 60 tee $x` / `rm $x` は Deny のまま)。",
+]
+canon = [
+  "crates/fde/src/bashwords.rs:395-398 `const WRAPPERS`",
+  "crates/fde/src/bashwords.rs:450 `if WRAPPERS.contains(&name) || WRITERS.contains(&name) {`",
+  "crates/fde/tests/backlog_20261216_gate_wrapper_dollar_fp.rs:60,75,89,103,119",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R6"
+statement = "同一コマンド内の `NAME=/abs/literal`(値に `$`・バッククォート・glob・brace・`~user` を含まない)を追跡し、`$NAME/...` を解決して通常の path 判定に流す。非リテラル代入、未知変数、値が state dir 内を指す代入は従来どおり Deny とする。"
+acceptance = [
+  "`cargo test -q -p fde --test backlog_20261216_gate_literal_assign_redirect_fp -- --include-ignored` が exit 0 になる。",
+  "`literal_assign_then_redirect_is_allowed_without_target` と `literal_assign_then_redirect_is_allowed_with_unratified_target` から `#[ignore` 属性が外れている(`L=/tmp/x; echo hi > $L/f` が未批准 target なし・ありの両方で `allow`)。",
+  "ignore 無しの `control_read_with_assigned_var_is_allowed` / `control_literal_path_redirect_is_allowed` / `control_non_literal_assign_redirect_stays_denied` / `control_assign_pointing_into_state_dir_stays_denied` が通り続ける(`L=$(mktemp -d)`、`L=$X`、`L=<home>/.fde` を使う形は Deny のまま)。",
+]
+canon = [
+  "crates/fde/src/bashwords.rs:26-28 documented limits(変数代入の追跡は記載なし)",
+  "crates/fde/src/bashwords.rs:424 `is_assign`",
+  "crates/fde/src/gate.rs:1927-1928",
+  "crates/fde/tests/backlog_20261216_gate_literal_assign_redirect_fp.rs:87,102,116,125,134,149",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "type は harness(harness 自身の gate クレート fde の修正)とする。"
+basis = "要望の仮定 A1 をそのまま記録した。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "fde の version micro bump(Cargo.toml / plugin.json / marketplace.json lockstep)と rollout は実装・納品工程の手順として扱い、本 spec の requirement にしない。"
+basis = "要望の仮定 A2 をそのまま記録した(blocking=false 指定)。version と rollout は後から工程側で足せるので可逆。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "R1 の実現方式(`=` の右側を path 候補として判定するか、書き込み形でないコマンドでは対象外にするか)は実装側が選ぶ。どちらでも acceptance は同じ観測結果を要求する。"
+basis = "要望が「または」で両案を許容しており、決めていない。内部実装の選択であり、後から差し替えても外部仕様は変わらない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "R4 は state dir の一致判定だけを対象にする。`gate.rs:1268-1269`(target root 側)の同種の部分文字列一致は変更しない。"
+basis = "要望に「範囲外(推測)」とあり、本件のテストも state dir のみを固定している。target root 側の扱いは canon に記述がないので、範囲に入れず別件とする。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "R2 の `<<-'EOF'` が RED のままになる原因の経路(`strip_quoted_bodies` が tab 字下げの終端を認識しない可能性)は未追跡である。原因の特定は実装工程の最初に行い、requirement の acceptance は原因に依存させない。"
+basis = "要望自身が「経路は未追跡: 推測」と明記している。acceptance はテストの観測結果(allow)で固定してあるので、原因が分かっていなくても判定できる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "R3 の `-C` / `--no-pager` が `sub` になるという因果は読みからの推論でありテスト未確認である。実装前に RED テストの deny 理由で確認する。acceptance は RED テストの allow への遷移で判定する。"
+basis = "要望自身が「推論でテスト未確認」と明記している。acceptance は原因に依存しない観測結果(テストの pass)で書いてある。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: 6件の fde gate 誤検知を、RED 解除と対照・回帰ガードの維持を acceptance とする R1–R6 に正規化(実装方式の選択は可逆な仮定として記録)
+
+--- stderr ---
+

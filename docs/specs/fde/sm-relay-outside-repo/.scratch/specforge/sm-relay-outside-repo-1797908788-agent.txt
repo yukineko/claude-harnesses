@@ -1,0 +1,103 @@
+# specforge normalize agent transcript
+# spec id : sm-relay-outside-repo
+# exit    : 0
+# stdout  : 8454 bytes
+# stderr  : 0 bytes
+--- stdout ---
+正典（`relay.rs`・`gate.rs`・README・SKILL・fde の文書）の確認は終わり、矛盾は見つかっていません。これから Spec IR を出力します。
+
+出力形式には `kind` の欄がありませんが、R2 は要望が回帰ガードと宣言しているため `kind = "guard"` を付けます。`crates/fde/README.ja.md:205` に「要件は任意キー `kind = "guard"` を持てる」とあります。
+
+**判定理由**
+- **G1（接地）**: 各 acceptance は、要望本文と次の正典に接地しています。
+  - `relay.rs:1-3`: 「a destination that cannot be confirmed as the master or an in-session subagent is denied」
+  - `README.ja.md:74`: 「判定不能は **clean に潰さず、必ず制限側（Deny）に解決する**」
+- **G3（矛盾）**: R1 の Allow は、transcript を観測して自セッションの subagent と確かめた場合に限られます。判定不能を通すわけではないので、上の規律と矛盾しません。
+- **仮定**: 要望が細部を決めていない点は `[[assumption]]` に記録しました。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "session-master の PreToolUse gate は、SendMessage の payload の cwd で group が解決できない(git repo の外)場合でも、`to` が `main` か、transcript で構造的に確かめられる自セッションの subagent なら Allow する。"
+acceptance = [
+  "cwd のどの祖先にも `.git` が無い payload(session_id あり)で、transcript_path の transcript に `agentId` が `to` と完全一致する JSON 行があるとき、`session-master gate` は exit 0 で deny JSON を出力しない",
+  "同じ条件で、一致が `agent_id` の完全一致である場合も deny JSON を出力しない",
+  "同じ条件で、一致が `type = tool_use` かつ `name` が `Agent` または `Task` の `input.name` の完全一致である場合も、それぞれ deny JSON を出力しない",
+  "同じ条件で `to` に末尾の ` [ref]` や前後空白が付いていても、relay.rs の normalize_to で正規化した名前が transcript で一致すれば deny JSON を出力しない",
+  "cwd が repo の外で `to` が `main`、または前後空白を付けた ` main ` のとき、transcript_path が無くても deny JSON を出力しない",
+]
+canon = [
+  "crates/session-master/src/relay.rs:1-3 (master か in-session subagent と確かめられない宛先は deny)",
+  "crates/session-master/src/relay.rs:18-26 (normalize_to)",
+  "crates/session-master/src/relay.rs:79-82 (`main` 宛ては Allow)",
+  "crates/session-master/src/relay.rs:119-164 (transcript_knows / value_knows)",
+  "crates/session-master/README.ja.md:59-62 (SendMessage の規則)",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "repo の外で確かめられない宛先や必須項目の欠けた SendMessage は従来どおり Deny し、repo 内の SendMessage の判定と repo の外の Bash の扱いは変えない。"
+kind = "guard"
+acceptance = [
+  "cwd が repo の外で、transcript に `to` の該当がないとき deny JSON を出力し、reason に `判定不能` と `git repo が見つからない` の両方を含む",
+  "cwd が repo の外で、payload に transcript_path が無いとき、または transcript_path のファイルを開けない・読めないとき、`to` が `main` でなければ deny JSON を出力し、reason に `判定不能` と `git repo が見つからない` を含む",
+  "cwd が repo の外で、`to` が transcript の本文の文字列、または Agent / Task 以外の tool_use の `input.name` にだけ現れ、構造的な一致がないとき deny JSON を出力し、reason に `判定不能` と `git repo が見つからない` を含む",
+  "cwd が repo の外で `to` が `Main` のように大文字小文字だけ `main` と異なり、transcript でも確かめられないとき deny JSON を出力する",
+  "payload に session_id が無い、cwd が無い、`tool_input.to` が無いの各場合は、transcript に一致があっても deny JSON を出力する",
+  "repo 内では、master からの SendMessage は Allow、member から別の member 宛ては Deny、member から master 宛てと `main` 宛ては Allow、未知の宛先は Deny のまま(既存の crates/session-master/tests/gate_relay.rs が pass する)",
+  "repo の外の Bash で `git push` は Deny のまま、master 専用でない Bash は Allow のまま",
+]
+canon = [
+  "crates/session-master/src/gate.rs:5-7 (cannot-determine は Deny)",
+  "crates/session-master/src/gate.rs:183-212 (to / session_id / cwd 欠落と group 解決失敗の Deny)",
+  "crates/session-master/src/group.rs:68-71 (`から上に git repo が見つからない`)",
+  "crates/session-master/README.ja.md:74-89 (fail-closed の扱い)",
+  "crates/session-master/tests/gate_relay.rs",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "session-master と fde の文書を、repo の外の SendMessage の実挙動に R1 の実装と同じ commit で合わせ、両 plugin の version を 3 ファイル lockstep で上げる。"
+acceptance = [
+  "crates/session-master/README.ja.md の判定不能表(repo が見つからない行と SendMessage の行)と SendMessage の規則の節の両方に、repo の外でも自セッションの subagent 宛てと `main` 宛ては通り、それ以外は Deny される旨が書かれている",
+  "crates/session-master/skills/session-master/SKILL.md の判定不能の説明に同じ旨が書かれている",
+  "crates/session-master/src/gate.rs と src/relay.rs の module doc のそれぞれに同じ旨が書かれている",
+  "crates/fde/skills/fde/SKILL.md と crates/fde/README.ja.md の `cd /tmp` の案内の両方に、repo の外では他セッション宛ての SendMessage が session-master に Deny される(自分の subagent 宛ては通る)旨が書かれている",
+  "session-master の version が 0.1.44 より大きく、Cargo.toml・.claude-plugin/plugin.json・marketplace.json の当該エントリで一致する",
+  "fde の version が 0.1.339 より大きく、Cargo.toml・.claude-plugin/plugin.json・marketplace.json の当該エントリで一致する",
+  "R1 の挙動を実装する commit に、上の文書変更が含まれる",
+]
+canon = [
+  "CLAUDE.md §4 (実装を変えたら同じコミットで記述も直す)",
+  "CLAUDE.md 「プラグインを改修したとき・バージョンを上げたとき」(micro 以上・3 ファイル lockstep)",
+  "crates/session-master/README.ja.md:74-86",
+  "crates/session-master/skills/session-master/SKILL.md:32-50",
+  "crates/fde/skills/fde/SKILL.md:230",
+  "crates/fde/README.ja.md:433",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "例外の適用条件は「group の解決(group::resolve)が失敗したこと」とする。`.git` が見つからない場合に加え、`.git` が読めない・gitfile が壊れているなどの解決失敗も含む。group は解決できたが state の読み書き・lock・時刻で失敗する場合は、従来どおり Deny する。"
+basis = "要望は「repo の外の cwd(group が解決できない)」と書くが、他の解決失敗を分けていない。subagent の確認は group に依存しないため同じ扱いにできる。state の失敗は「repo 内の判定は変えない」に倣って対象外とした。実装時に両者を区別できる形にする必要がある。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "repo の外では、`to` が他セッションの登録名と同じでも、transcript で自セッションの subagent 名と一致すれば Allow する。"
+basis = "repo 内では登録済みセッションの照合が transcript より先に行われる(relay.rs:83-94)が、repo の外では登録名を参照できない。要望の R1 は transcript の一致だけを条件にしている。同名の場合に Claude Code がどちらへ配送するかは、このリポジトリでは観測していない。配送先が他セッションなら、member 同士の禁止を通り抜ける余地が残る。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: repo の外でも自セッションの subagent 宛てと main 宛ての SendMessage を通す 3 要件(R2 は guard)と、可逆な仮定 2 件に正規化した
+
+--- stderr ---
+

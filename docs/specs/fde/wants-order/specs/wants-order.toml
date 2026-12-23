@@ -1,0 +1,141 @@
+[spec]
+id = "wants-order"
+title = "loop の処理順を p0/p1 → wants-list → p2 → charter にし、wants が残る間は停止させない"
+status = "draft"
+provenance_commit = "d550d9d91"
+date = "2026-12-23"
+canon = [
+    "want b947c94d（.backlog/wants.toml）",
+    ".compass/charter.md next_action（2026-12-23 ユーザー裁定「wants-listにないときはp2にすすみ、それもないならcharterを実施し、wants-listに作業リストを定め、loopはwants-listからタスクを実行する」）",
+]
+
+[[requirement]]
+id = "R1"
+statement = "`--id` も `--tag` も無い `backlog next --claim` は、claim できる p0/p1 issue も昇格できる ready の want も無く、範囲内に captured か specified の want があるとき、p2 issue を claim せず、その want を `want_to_advance` として示す。`--claim` の無い `backlog next` の出力は変えない。"
+acceptance = [
+    'captured の want 1 件と p2 issue 1 件だけの状態で `backlog next --claim` を実行すると、stdout は JSON 1 行 {"want_to_advance": {"id": "<そのid>", "status": "captured"}} で exit 0 になり、tasks.toml と wants.toml は変わらず、claim ledger に lease が増えない',
+    'specified の want でも同じで、status は "specified" になる',
+    "claim できる issue が 1 件も無い場合も、captured の want があれば want_to_advance を返す",
+    "対象の want が複数あるときは優先度 p0→p2、同順位は captured_at 昇順の先頭を返す（古い p2 の want と新しい p0 の want では p0）",
+    "claim できる p0 または p1 の issue があれば、従来どおりそれを claim し、want_to_advance を出さない",
+    "範囲内に ready の want があれば、より高い優先度の captured の want があっても、ready の want を昇格して claim する",
+    "captured / specified / ready の want が無ければ（queued / done / dropped のみ）、p2 issue を従来どおり claim する",
+    "project が別 project を指す want は対象にせず、project が空の want は対象にする",
+    "wants.toml が読めないか parse できないときは非 0 で終了し、何も claim せず、want_to_advance も出さない",
+    "`--tag` または `--id` を付けた呼び出しは want_to_advance を出さない",
+    "`--claim` の無い `backlog next` は、captured / specified の want があっても従来どおり p2 task の JSON か `no pending tasks` を出し、want_to_advance を出さない",
+    "既存の `cargo test -p backlog` と `cargo test -p fde`（P-driver の probes と `want promote` のテストを含む）が green のまま",
+]
+canon = [
+    "crates/backlog/src/wants.rs:729 promote_for_claim `.filter(|w| w.status == STATUS_READY)`",
+    "crates/backlog/src/wants.rs:750-752 next_allows_promote は `backlog next --project` を読む",
+    "crates/fde/src/p_driver/probes.rs:517 P-driver は `backlog next --project` を読む",
+    "crates/fde/src/intake.rs:400 `fde intake` は `next --claim --id` を使う",
+]
+falsifiable = true
+assumptions = ["A3"]
+
+[[requirement]]
+id = "R2"
+statement = "loop SKILL の 3-1 / 3-1a は、取り出し順を p0 → p1 → wants-list → p2 → 補充 と書き、`want_to_advance` を受けたら 3-1a でその want を進めると書く。"
+acceptance = [
+    "crates/fde/skills/loop/SKILL.md の `### 3-1.` 節（見出しから次の `### ` まで）に文字列 `want_to_advance` と `3-1a` の両方がある",
+    "`### 3-1a.` 節に文字列 `want_to_advance` があり、旧条件の文字列 `issue キューに claim できるものが無く` が無い",
+    "`### 3-1a.` 節に `fde pending add` と `backlog want drop` の両方がある（人間の判断が要る want は pending に積んで drop する）",
+    "`### 3-1a.` 節に `fde pending resolve` と `backlog want add` の両方がある（回答が付いた want を wants-list に積み直す）",
+    "crates/fde/skills/loop/SKILL.md 全体に旧順序の文字列 `p0 → p1 → ready の want → p2` が無く、`p0 → p1 → wants-list → p2` がある",
+    "停止の出口を書く節（文字列 `止めてよいのは次の出口だけ` を含む節）に文字列 `P-wants` がある",
+]
+canon = [
+    "crates/fde/skills/loop/SKILL.md:172 「取り出し順 p0 → p1 → ready の want → p2」",
+    "crates/fde/skills/loop/SKILL.md:189 「issue キューに claim できるものが無く、…最古の 1 件を次の順で進める」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "loop SKILL の 3-1b（補充）は、charter から起こした作業を `backlog want add` で wants-list に積む。`compass enqueue` で backlog issue を積む手順は 3-1b から外す。"
+acceptance = [
+    "crates/fde/skills/loop/SKILL.md の 3-1b 節（見出し `### 3-1b.` から次の `### ` まで）に `backlog want add` があり、`compass enqueue` が無い",
+    "同じ節に、charter が not-clear または判定不能なら want を積まずに報告して Step 4 へ進む、という記述（文字列 `not-clear`）が残る",
+]
+canon = [
+    "crates/fde/skills/loop/SKILL.md:231 `compass enqueue --opportunity <id> --repro-test \"<RED を再現するコマンド>\"`",
+]
+falsifiable = true
+assumptions = ["A4"]
+
+[[requirement]]
+id = "R4"
+statement = "順序を書いている文書（docs/specs/wants-list.md と backlog の SKILL.md・README）を新しい順序に合わせる。"
+acceptance = [
+    "docs/specs/wants-list.md に文字列 `p0/p1 issue → want（ready・captured・specified）→ p2 issue → 補充（charter から wants-list へ）` がある",
+    "docs/specs/wants-list.md に旧文字列 `4. キューが空なら既存どおり compass 補充` と `3. p1 / p2 の issue。` が無い",
+    "docs/specs/wants-list.md に文字列 `want_to_advance` がある。旧順序 `**p0 issue → p1 issue → `ready` の want → p2 issue**` を記録として残す場合は、同じ段落に文字列 `2026-12-23 に改訂` がある",
+    "crates/backlog/skills/backlog/SKILL.md・crates/backlog/README.md・crates/backlog/README.ja.md のいずれにも旧順序の文字列 `p0 → p1 → ready の want → p2` が無い",
+    "crates/backlog/skills/backlog/SKILL.md に文字列 `want_to_advance` がある",
+]
+canon = [
+    "docs/specs/wants-list.md:97-100 §3 の順序",
+    "crates/backlog/skills/backlog/SKILL.md:69 「順序は p0 → p1 → ready の want → p2」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = "`fde stop-gate` に P-wants を加える。Stop payload の cwd が属する git repo（linked worktree ならその worktree root）の `.backlog/wants.toml` に status が captured / specified / ready の want が 1 件以上ある間は、driver 登録の有無に関係なく、すべてのセッションの停止を block し、理由に残っている want の id・status・title を並べる。回数で allow に落とさない。出口は (a) want を done / dropped にする、(b) transcript にユーザーの明示的な停止指示がある（可視の allow、systemMessage で残りの want を列挙）、(c) `condukt circuit check --run flow-<session> --session <session> --no-compaction-axis` が、exit code と verdict が一致する trip で reason が `failure_streak`・`budget_over_cap`・`stall` のいずれか（測定済みの reason の許可リスト）を返す（可視の allow）、(d) 判定不能（payload・cwd・git の失敗、wants.toml が読めない・parse できない・status が欠落または未知、circuit check の subprocess の失敗・出力の parse 不能・exit code と verdict の不一致・許可リスト外の reason の trip）は既存の Undetermined と同じく初回 block・`stop_hook_active` の再入は可視の allow、だけ。Stop payload の background_tasks が 1 件以上でも block のまま（P-driver と同じ）。block の理由には抜け方（`backlog want done`・`backlog want drop`・`fde pending add`）を書く。"
+acceptance = [
+    "captured の want 1 件を持つ repo を cwd にした Stop payload（driver 登録なし、stop_hook_active=false、background_tasks なし）で `fde stop-gate` が decision block を返し、理由にその want の id と title が入る",
+    "同じ状態で stop_hook_active=true でも block を返す",
+    "specified・ready の want でも block、queued・done・dropped のみなら P-wants は block しない",
+    ".backlog/wants.toml が無い repo では P-wants は block しない",
+    "cwd が git repo でないと確認できたときは P-wants は block しない",
+    "linked worktree の下位ディレクトリを cwd にしたとき、その worktree root の .backlog/wants.toml を読む（primary 作業ツリーの wants.toml ではない）",
+    "transcript の最後のユーザー発話が既存の明示停止の判定（`user_stop`）に当たるとき、block せず systemMessage に残りの want の id を並べる",
+    "`condukt circuit check` が測定済みの trip（例: reason が streak 上限）を返すとき（driver 登録が無い session でも）block せず systemMessage を出す",
+    "circuit check が reason `idle_unmeasured` の trip を返すとき、stop_hook_active=false で block する",
+    "circuit check が reason `session_compacted` または許可リストに無い未知の reason の trip を返すとき、stop_hook_active=false で block する",
+    "P-wants が呼ぶ circuit check の引数に `--no-compaction-axis` が含まれる",
+    "circuit check が exit 0 で verdict trip（または非 0 で verdict continue）を返すとき、reason が許可リスト内でも stop_hook_active=false で block し、理由に判定不能と書く",
+    "payload が parse できない・cwd が無い・git が失敗する・wants.toml が parse できない・status が欠落または未知のとき、stop_hook_active=false で block（理由に判定不能）、stop_hook_active=true で systemMessage 付きの allow",
+    "background_tasks が 1 件以上でも、captured の want が残っていれば block する",
+    "block の理由に文字列 `backlog want done`・`backlog want drop`・`fde pending add` が入る",
+    "既存の `cargo test -p fde` の stop-gate テストが green のまま",
+]
+canon = [
+    "2026-12-23 ユーザー指示「memoryとかの問題で止まったのなら、そもそもそれはhookするべき、仕組みがないなら、その仕組みを実装してほしい」「判断するな」",
+    "2026-12-23 ユーザー裁定（AskUserQuestion）: 適用範囲「全セッション」、明示的な停止指示「止めさせる」、判定不能と circuit trip「既存どおり残す」",
+    "crates/fde/src/stop_gate.rs:357-360 明示停止（user_stop）は可視の allow（2026-12-20 裁定）",
+    "crates/fde/src/stop_gate.rs:518-523 Undetermined は初回 block・再入は可視の allow",
+    "docs/rulings.md:702-707 2026-12-16「無限loopは論外」（P-wants については 2026-12-23 の「全セッション」裁定が上書き）",
+]
+falsifiable = true
+assumptions = ["A1", "A2"]
+
+[[assumption]]
+id = "A1"
+statement = "P-wants の『ユーザーの明示的な停止指示』の判定は、既存の P-driver が使う `user_stop` の判定をそのまま使う。"
+basis = "2026-12-23 ユーザー裁定「止めさせる」。stop_gate.rs:357-360 が 2026-12-20 裁定の明示停止を user_stop で判定している。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "loop SKILL 3-5 の既存の出口のうち『人間の批准待ち』『park 済みの open ask のみ』は P-wants の出口にしない。人間の判断が要る want は `fde pending add` に積んでから `backlog want drop` する（出口 (a)）ので、人間待ちのまま want が残る状態は作らない。"
+basis = "2026-12-23 に C5・模擬案件の want をこの手順で pending へ移した（p-8dc7271d・p-4b2d6ffe）。ユーザー指示「判断するな」により、モデルが止まれる出口を増やさない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "want_to_advance は何も書かないので、primary tree で実行しても拒否しない。"
+basis = "docs/specs/wants-list.md §8-1 の primary tree での拒否は「昇格が必要なとき」に限られる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "3-1b の want 追加には RED テストを要求せず、1 回で積む件数も固定しない。want 経由の task には tag `compass` が付かないため、compass outcome の自動記録は行われなくなる。"
+basis = "want は captured の時点で審査なし（wants-list.md §3）。RED は ready にするとき 3-1a で要求される。"
+reversible = true
+blocking = false

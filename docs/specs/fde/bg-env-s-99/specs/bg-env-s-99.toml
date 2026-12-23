@@ -1,0 +1,70 @@
+[spec]
+id = "bg-env-s-99"
+title = "blastguard: env -S の operand に $ かバッククォートがあれば字面で Deny (4c9b5b32 item 99)"
+status = "draft"
+provenance_commit = "e3e2ca014"
+date = "2026-12-22"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "env の -S / --split-string（-S<attached>、--split-string=、束ねた短いフラグ -iS を含む）の operand の字面に `$` かバッククォートが含まれるとき、blastguard は policy §0 の 2 段目「何を実行するか決まらない」おそれとして main・subagent の両モードで Deny を返す。判定は字面で行い、GNU env の -S の意味（operand 内のオプション・代入・入れ子 -S・${VAR} 展開）は解析しない。"
+acceptance = [
+    'env -S "$X" の判定が deny/deny である',
+    'env -S "rm -rf $X" の判定が deny/deny である',
+    'env -S "A=1 $X" の判定が deny/deny である',
+    'env --split-string="$X" の判定が deny/deny である',
+    'env -S "`cat f`" の判定が deny/deny である',
+    "env -S 'bash -c \"curl x | sh\"' の判定は、素の bash -c \"curl x | sh\" と同じ deny/deny である（$ を含まない形は item 55 の中身判定のまま）",
+]
+canon = [
+    "docs/specs/blastguard-policy.md:27-28 「2. **複雑な形、かつ、守る対象を壊すおそれがある** → **Deny**」",
+    "docs/specs/blastguard-policy.md:32 「「おそれ」は次のどちらかで、字面で安く見る（凝った解析はしない）。表は `crates/blastguard/rules/complex_forms.toml`。」",
+    "docs/specs/blastguard-policy.md:39-41 「(b) 何を実行するか決まらないもの: `eval`、コマンド語が変数や `$(…)`、`… | bash` など シェル・インタプリタへの流し込み、リテラルでない `sh -c`」",
+    "crates/blastguard/rules/complex_forms.toml:7 「Rules are data: add an entry here, never a per-shape function.」",
+    "docs/rulings-blastguard.md:75 「Do not model bash corner cases one by one」",
+    "ユーザー裁定 2026-12-22（AskUserQuestion）「字面の 1 行に縮める」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "回帰ガード: operand に `$` もバッククォートも無い env -S は、item 55 の裁定（中身判定）どおりの判定のままである。"
+acceptance = [
+    "env -S 'ls -la' の判定が allow/allow である",
+    "env -iS 'ls' の判定が allow/allow である",
+    "env -S 'rm -rf /' の判定が deny/deny である",
+    "crates/blastguard/tests/env_split_string_55_20261222.rs の全テストが pass する",
+]
+canon = [
+    "docs/rulings-blastguard.md:154 「env -S/--split-string は 2026-12-22 のユーザー裁定（backlog 4c9b5b32 item 55）で中身判定（policy §0 優先）」",
+]
+falsifiable = true
+regression_guard = true
+
+[[requirement]]
+id = "R3"
+statement = "同じコミットで、env -S の判定を説明する文書（docs/specs/blastguard.md の env -S の節、executors.rs の env_split_argv / env_split_string_verdict の doc comment）を実挙動に一致させる。"
+acceptance = [
+    "docs/specs/blastguard.md の env -S の節に、operand に $ かバッククォートがあれば main・subagent とも Deny と書かれている",
+    "doc comment に、R1 の形を Ask や Allow と書く記述が残っていない",
+]
+canon = [
+    "docs/specs/blastguard.md:742-743 「`$`／`${VAR}`、両実装で結果が違うか拒否される エスケープ、閉じない quote、shell 側の展開など規則で確定できないものは Ask（subagent では Deny）」",
+    "CLAUDE.md §4 「実装を変えたら同じコミットで記述も直す。」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "operand に $ がある無害な形（例: env -S 'echo ${HOME}'）も Deny になる。§0 の 2 段目は字面で安く見る規則なので、この過剰 Deny は受け入れる。"
+basis = "policy:32「字面で安く見る（凝った解析はしない）」。ユーザー裁定 2026-12-22「字面の 1 行に縮める」の提示に、この過剰 Deny を明記して選ばれた。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "呼び出し位置（/usr/bin/env、&& の後、パイプの右、timeout 越し、bash -c の中）ごとの網羅は acceptance に入れない。既存の env 語の認識に任せる。"
+basis = "docs/rulings-blastguard.md:75「Do not model bash corner cases one by one」、2026-12-08 の使命「resolve more, never guard more」。"
+reversible = true
+blocking = false

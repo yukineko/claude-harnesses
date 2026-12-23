@@ -1,0 +1,125 @@
+# specforge normalize agent transcript
+# spec id : fde-t14
+# exit    : 0
+# stdout  : 13209 bytes
+# stderr  : 0 bytes
+--- stdout ---
+R1〜R3 は、いずれも現行コードの記述に照らして反証可能な acceptance に落とせました。書けなかった決定点は、`[[assumption]]` として記録しています。
+
+- **R1:** 変更点は `crates/fde/src/stop_gate.rs` の冒頭 doc にあります。そこには「A known-incomplete target blocks even on re-entry (it is a determined fact...)」とあります。この記述は、subagent が登録した target を advisory に落とすことで意図的に変わります。矛盾ではなく変更対象です。判別シグナルに環境変数を使えないことは `crates/blastguard/src/interactive.rs:38` で確認しました。そこには「`CLAUDE_CODE_CHILD_SESSION`, `AI_AGENT` — likewise present and equal in both measurements」とあります。
+- **R2:** `crates/fde/src/bashwords.rs` の限界宣言は「here-doc bodies (lexed as words like the rest of the command)」です。要望はこの限界を引用符付き heredoc に限って解消するものです。引用符無し heredoc は従来どおりです。
+- **R3:** `fde status` の終了コードは現行コードで 0 / `EXIT_NEGATIVE` / `undetermined` に分かれています（`crates/fde/src/main.rs:588` 付近）。`wait` はこの語彙に沿って 0 / 1 / 2 を定義します。
+- **未検証の外部仕様:** SubagentStart / SubagentStop が実在するか、payload が `session_id` と `agent_id` を持つか、subagent が親と session id を共有するか、の 3 点は repo 内に裏付けがありません。要望自体が未検証と明記しています。外れた場合は集合が空になるか形跡が残るので、いずれも block のままで悪化しません。そのため可逆な仮定として記録しました。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "fde stop-gate は、自 session の未完了 target があっても、この session に実行中の subagent が 1 件以上あると確実に読めたときだけ block せず systemMessage に落とし、それ以外（0 件・読めない・壊れている・agent_id 欠落の形跡・帰属判定不能）は今どおり block する。"
+acceptance = [
+  "`fde subagent-start` は stdin の payload の session_id と agent_id を読み、state dir にその session の実行中 subagent 集合へ agent_id を追加する。同じ agent_id の再 start は 1 件のまま。テスト: start を 2 回呼んだ後に集合が 1 件であること。",
+  "`fde subagent-stop` は同 session の集合から agent_id を削除する。集合に無い agent_id の stop は何も壊さず exit 0。テスト: start→stop で 0 件、未 start の stop で集合不変。",
+  "集合の 1 件の TTL は 2 時間。2 時間を超えた start 記録は「実行中」に数えない（時刻を注入できる形で境界 2h 未満=数える・2h 超=数えない を検証）。",
+  "stop-gate: owner.json が自 session を指す未完了 target があり、集合に有効な agent_id が 1 件以上あるとき、stdout は {\"systemMessage\":...} のみで decision=block を含まず、メッセージに target の root と未完了の旨を逐語で含む。",
+  "stop-gate: 実行中 subagent が 0 件のとき、同じ未完了 target で今どおり {\"decision\":\"block\",...} を返す（現行テストと同一出力）。",
+  "stop-gate: 親 session 自身が登録した未完了 target は、実行中 subagent の有無に関わらず block する扱いを保つ。subagent が登録した target（owner が別の帰属を示す）は subagent 実行中のみ advisory に落ちる。",
+  "stop-gate: 集合ファイルが読めない（権限）・JSON が壊れている・agent_id が無い payload を記録した形跡（マーカー）がある、のいずれでも block する（各ケース 1 テスト）。",
+  "stop-gate: owner.json が読めない・壊れている場合は今どおり block する（判定不能は制限側、CLAUDE.md §3）。",
+  "hooks/hooks.json に SubagentStart と SubagentStop の command（`fde subagent-start` / `fde subagent-stop`）が登録され、stop_gate.rs 冒頭の outcome 表がこの分岐を含むよう同一コミットで更新される。plugin の version は 3 ファイル lockstep で micro 上げ。"
+]
+canon = [
+  "crates/fde/src/stop_gate.rs 冒頭 doc: \"A known-incomplete target blocks even on re-entry (it is a determined fact, not a guess); only \\\"cannot determine\\\" is bounded by `stop_hook_active`.\" （この挙動の限定的変更）",
+  "crates/blastguard/src/interactive.rs:38: \"`CLAUDE_CODE_CHILD_SESSION`, `AI_AGENT` — likewise present and equal in both measurements.\" （環境変数は判別シグナルにならない）",
+  "CLAUDE.md §3: \"判定不能 — IO 失敗 / ロック取得失敗 / subprocess の異常終了 / パース不能 / panic / 空集合 — は `clean` ではない。必ず `block` か `ask` に解決する。\"",
+  "crates/fde/hooks/hooks.json: Stop に `fde stop-gate` があり SubagentStart/SubagentStop は未登録（追加対象）"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "fde gate は引用符付き heredoc（<<'EOF' / <<\"EOF\" / <<-'EOF' / <<-\"EOF\"）の本文を Bash の語の解決から外し、同じ行の heredoc 外の語は従来どおり判定する。"
+acceptance = [
+  "bashwords の語分割で、`cat > <許可パス> <<'EOF'\\n本文に `x` と $HOME と <未批准 target のパス>\\nEOF` の本文由来の語は resolve 対象に出ず、backtick・$・target パスが deny/unresolvable の理由にならない（gate 経由で allow になること）。",
+  "<<\"EOF\"、<<-'EOF'、<<-\"EOF\" でも同様に本文が外れる（各 1 テスト）。",
+  "<<- は終端行の先頭タブを無視して終端判定する（`\\tEOF` で終わる）。先頭空白（タブ以外）の `  EOF` は <<- でも終端でない。",
+  "終端行が無い引用符付き heredoc は本文が最後まで続き、その後に語が出ない。",
+  "引用符無し heredoc（<<EOF）の本文は今どおり語として解決される。同入力の出力が変更前と一致するテストで固定する。",
+  "同じコマンド行の heredoc 外の書き込み先（`cat > <未批准 target 内のパス> <<'EOF'`）は deny のまま。終端行の後に続く行の語（`EOF` の次行のコマンド）も従来どおり判定される。",
+  "bashwords.rs 冒頭 doc の限界記述「here-doc bodies (lexed as words like the rest of the command)」を、引用符付きは外す・引用符無しは従来、と同一コミットで修正する。"
+]
+canon = [
+  "crates/fde/src/bashwords.rs 冒頭 doc: \"here-doc bodies (lexed as words like the rest of the command).\"（現行の documented limit。変更対象）",
+  "crates/fde/src/bashwords.rs 冒頭 doc: \"A word is *unresolvable* when it contains an unquoted or double-quoted `$` or backtick\"（現行の判定。heredoc 外の語はこのまま）",
+  "crates/fde/src/gate.rs:1431: \"True when `command` contains, anywhere (quotes and heredoc bodies included), the invocation shape\"（ask-record 検出は本文を含めて見る。R2 の対象外として据え置く）"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "`fde wait [TARGET] [--timeout SECS]` を、状態を読むだけのポーリング形として新設し、fde gate は単独呼び出しを未批准 target でも常に allow する。"
+acceptance = [
+  "批准済み（`fde status` が 0）の target に対し `fde wait` は即 exit 0。",
+  "未批准の target に `--timeout 0` で呼ぶと exit 1（timeout）。ポーリング中に批准されたら exit 0（状態を途中で批准に変えるテスト）。",
+  "target 未登録・状態読み取り不能（壊れた state）では exit 2 で、stderr に理由を出す。0/1 にならない。",
+  "timeout 既定は 600 秒、ポーリング間隔は 2 秒（定数として存在し、テストで定数値を検証）。--timeout 非数・負は exit 2。",
+  "wait 実行の前後で state dir と target の全ファイルのハッシュが不変（何も書かない）。",
+  "gate: `fde wait`、`fde wait <TARGET>`、`fde wait --timeout 30`、`fde wait <TARGET> --timeout 30` の単独の Bash 呼び出しは、未批准 target があっても allow。",
+  "gate: `fde wait && touch x`、`fde wait > f`、`fde wait; rm x`、`echo $(fde wait)` のような連結・リダイレクト・合成は従来の判定（未批准 target 内への書き込みを含めば deny）で、wait だから通る扱いにならない。",
+  "main.rs の fde サブコマンド表・README の記述に wait の exit code 0/1/2 が同一コミットで載る。"
+]
+canon = [
+  "crates/fde/src/main.rs:588 付近 `Cmd::Status`: 批准済み=0、Unratified=EXIT_NEGATIVE、Undetermined=undetermined(why)（終了コード語彙の先例）",
+  "crates/fde/src/main.rs 冒頭 doc の deliver 行: \"0 written / 1 refused ... / 2 undetermined\"（0/1/2 の意味の先例）",
+  "CLAUDE.md §3: \"判定不能 ... は `clean` ではない。\"（exit 2 の根拠）"
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "SubagentStart / SubagentStop の payload は session_id と agent_id を持つ。持たない payload を start/stop が受けたら、その session に「agent_id 欠落の形跡」マーカーを書き、stop-gate はそれを判定不能として block する。"
+basis = "要望が「未検証」と明記し、repo 内に SubagentStart payload の記録がない（SubagentStop は harness-status/src/agents.rs が transcript の hook_success として観測するのみ）。持たない場合は block のままなので悪化しない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "subagent は親と同じ session id を共有する。共有しない場合、集合は親 session のキーに入らず 0 件扱いとなり、stop-gate は今どおり block する。"
+basis = "要望の仮定どおり。根拠は ANALYSIS §7 の観測のみで実測は未。外れても挙動が現状と同じになる向きの仮定。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "実行中 subagent 集合は state dir 配下の session 単位の 1 ファイル（session_id をキー、agent_id→start 時刻）に置く。別 session の集合は読まない。TTL 超過の記録は読み取り時に数えない（削除は stop か次回書き込み時）。"
+basis = "要望は「state dir に記録、1 件の TTL は 2 時間」までしか決めていない。形式と配置は未指定。揮発データなので後から差し替えても害が小さい。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "subagent が登録した target の判別は、owner.json の帰属だけでは付かないため、「owner が自 session の未完了 target があり、実行中 subagent が 1 件以上」を advisory に落とす条件とし、その場合の systemMessage に root と未完了の旨を載せる。subagent 登録か親登録かを区別して親登録だけ block し続ける精密化は、registered_session では区別できないので行わない。"
+basis = "要望の実現方法の節が条件を「自 session の未完了 target があり、実行中 subagent が 1 件以上」と書いている。一方、R1 本文の「親が自分で登録した未完了 target は今どおり block」とは、subagent が同じ session id を共有する限り機械的に区別できず緊張がある。要望の実現方法に従い、親登録の target も subagent 実行中は advisory になる。この緊張は人間が事後に確認すべき点として残す。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "R2 の「引用符付き」は <<'X'、<<\"X\"、<<-'X'、<<-\"X\"（`<<` と引用符の間の空白あり・なし両方）。here-string `<<<` は heredoc ではない。同一行に複数の heredoc があれば、各本文を出現順に外す。"
+basis = "要望は 3 形式を例示するのみ。空白の扱いと複数 heredoc は書かれていない。シェルの構文に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "fde gate が allow する `fde wait` の単独呼び出しは、1 つの単純コマンドで、コマンド語が `fde` またはパスの最後の要素が `fde`、引数が [TARGET] と [--timeout SECS] のみ。TARGET の解決は `fde status` と同じ。"
+basis = "要望は「単独呼び出し」「連結・リダイレクト・合成は従来の判定」としか決めていない。既存の invokes_fde_verb の語判定に倣った。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: R1〜R3 を現行コードに接地して draft 化。SubagentStart payload と session id 共有は未検証のため仮定 A1/A2 に置き、外れても現状の block に戻る向きにした。A4 に親登録 target が advisory になる緊張を残した。
+
+--- stderr ---
+

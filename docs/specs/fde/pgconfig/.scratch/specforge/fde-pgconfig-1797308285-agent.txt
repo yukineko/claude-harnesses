@@ -1,0 +1,166 @@
+# specforge normalize agent transcript
+# spec id : fde-pgconfig
+# exit    : 0
+# stdout  : 15544 bytes
+# stderr  : 0 bytes
+--- stdout ---
+正典 (`CLAUDE.md` §3、`docs/specs/parallelguard.md`、`crates/parallelguard/README.md`、要望が引く `main.rs` / `load.rs` / `monitor.rs` の定数) を読みました。
+
+**判定**
+- **既定値**: 正典が逐語で固定しています。
+  - `docs/specs/parallelguard.md:9` 「全ツール deny = PSI some avg10 >= 60 または MemAvailable < 1GiB」
+  - 同 :9 「build freeze = memory PSI >= 60 で freeze、< 20 で thaw」
+  - 同 :25 「cores/4」「MemAvailable/2GiB」
+  - 同 :25 「PSI some avg10 がすべて 20 未満かつ MemAvailable >= 4GiB」「閾値は試行値」
+  - 同 :67 「この状態が連続 3 サンプル続く」
+- **失敗の扱い**: `CLAUDE.md:150` 「閾値の sanitize は**ゲートを無効化しない範囲に clamp** する（床なし clamp は「常に合格」を意味する）」。`CLAUDE.md:131-133` 「パース不能 … は **`clean` ではない**」。
+- **G3 (矛盾)**: なし。2026-12-10 裁定は既定値を決めたもので、「動的変更を禁じる」記述は無い。2026-12-15 の要望は既定値を変えない (要望 3)。
+- **G2 (沈黙)**: 次の点は canon が沈黙しています。
+  - config のパスと形式
+  - clamp の具体的な上下限
+  - CLI の動詞
+  - 値の出所の語彙
+  - 長寿命の監視プロセスでの再読込タイミング
+  - これらは元に戻せる設計判断なので、`[[assumption]]` として記録して先へ進みます。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "要望が列挙した全閾値 (OVERLOAD.psi_deny_at / OVERLOAD.mem_available_min_kib / CORES_PER_AGENT / KIB_PER_AGENT / LOW_LOAD_PSI_BELOW / LOW_LOAD_MEM_AVAILABLE_MIN_KIB / TRIGGER_IO / CALM_BELOW / CONSECUTIVE) を config ファイルから設定でき、gate / admission_limit / is_low_load / monitor がコンパイル時定数でなく実効値を使う。"
+acceptance = [
+  "一時 state dir に config で psi_deny_at=40 を書き、PSI some avg10=50 のサンプルで `gate` を呼ぶと deny になる。同じ入力で config 無しなら (50 < 60 なので) allow になる。",
+  "config で mem_available_min_kib を 2097152 にし MemAvailable=1.5GiB のサンプルで `gate` を呼ぶと deny になる。config 無しなら allow になる。",
+  "config で cores_per_agent / kib_per_agent を変えると、`admission_limit(sample)` が floor(min(cores/cores_per_agent, MemAvailable/kib_per_agent) × (1 − max_psi/100)) の式どおりの値を返す (固定サンプルでの単体テスト)。",
+  "config で low_load_psi_below と low_load_mem_available_min_kib を変えると、`is_low_load(sample)` の境界が変わる (境界値の直下/直上の 2 サンプルで true/false が反転する)。",
+  "config で trigger_io / calm_below / consecutive を変えると、monitor のディスク起因判定の発火 (IO PSI >= trigger_io かつ cpu・memory < calm_below の連続 consecutive サンプル) と解除の境界が変わる (サンプル列を与える単体テストで、旧定数では発火しない列が発火する)。",
+  "grep で `OVERLOAD` / `CORES_PER_AGENT` / `KIB_PER_AGENT` / `LOW_LOAD_*` / `TRIGGER_IO` / `CALM_BELOW` / `CONSECUTIVE` の判定箇所への直接参照が、既定値の定義 (Default 実装) 以外に残っていない。"
+]
+canon = [
+  "docs/specs/parallelguard.md:9 「閾値: 全ツール deny = PSI some avg10 >= 60 または MemAvailable < 1GiB。」",
+  "docs/specs/parallelguard.md:25 「閾値は試行値」",
+  "crates/parallelguard/src/tool_gate.rs:8-13 (Overload は値として渡される)",
+  "crates/parallelguard/src/load.rs:141-148, crates/parallelguard/src/monitor.rs:69-71 (定数の現在地)"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "hook は呼び出しのたびに config ファイルを読み直し、再ビルド・rollout・セッション再起動なしに、変更が次の hook 呼び出しで反映される。"
+acceptance = [
+  "同一プロセス外の 2 回の `parallelguard gate` 呼び出しの間に config を書き換えると、1 回目は旧値、2 回目は新値で判定される (同一サンプルで allow → deny に反転する統合テスト)。",
+  "`gate` / `post` / `subagent-stop` / `boundary` / `status` / `rustc-wrapper` の各エントリポイントが、プロセス起動ごとに config の読込処理を 1 回通る (単体テストまたは呼び出し点の grep で確認)。",
+  "長寿命の monitor は tick ごとに config を読み直し、監視プロセスを再起動せずに新しい trigger_io が次の tick から効く (2 tick のテストで検証)。"
+]
+canon = [
+  "docs/specs/parallelguard.md:60 「監視プロセスは、ロックで選ばれたマシン全体の singleton として動く。」(再起動なしで効くには tick ごとの再読込が必要)",
+  "要望 Wanted behaviour 1 (原文: 「次の hook 呼び出しで反映」)"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "config を書き換える CLI (`parallelguard config ...`) と、実効値と出所を表示する `config show` を提供し、モデルが 1 コマンドで「閾値を上げて」を実行できる。"
+acceptance = [
+  "`parallelguard config set psi_deny_at 70` が終了ステータス 0 で config を更新し、直後の `parallelguard config show` が psi_deny_at=70 を表示する。",
+  "`parallelguard config show` が対象の全閾値について「キー名・実効値・出所 (default / file / clamped)」を 1 行ずつ出す。config 無しなら全行が出所 default で、値が README/spec の既定値と一致する。",
+  "`parallelguard config reset <key>` と `config reset --all` が、該当キー (または全キー) を既定値に戻し、`config show` の出所が default に戻る。",
+  "`config set` は既存の他キーを保持する (キー A を設定してからキー B を設定しても A が残る)。書き込みは一時ファイル + rename 等で原子的で、書き込み途中に中断しても config が半端な内容にならない (中断を模した単体テスト)。",
+  "未知のキー名や数値でない値を `config set` に渡すと、非 0 終了し、config ファイルは変更されない。"
+]
+canon = [
+  "要望 Wanted behaviour 2 (原文: 「閾値を上げて」を 1 コマンドで、実効値と出所を表示)",
+  "docs/specs/parallelguard.md:20-22 (main: CLI 入口 `status` 等。サブコマンド追加先)"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "config ファイルが無いとき、挙動は現行と完全に同一で、既定値は現行定数と一致する。"
+acceptance = [
+  "config ファイルが無い状態で、既存の parallelguard テストスイート (tests/ 配下を含む) が無修正で全て通る。",
+  "既定値の単体テスト: psi_deny_at=60.0, mem_available_min_kib=1_048_576, cores_per_agent=4, kib_per_agent=2*1024*1024, low_load_psi_below=20.0, low_load_mem_available_min_kib=4*1024*1024, trigger_io=60.0, calm_below=20.0, consecutive=3。",
+  "config 無しの `status` 出力の既存部分 (load sample・admission limit・ledger) が、config 行の追加分を除いて現行と一致する。"
+]
+canon = [
+  "docs/specs/parallelguard.md:9 「全ツール deny = PSI some avg10 >= 60 または MemAvailable < 1GiB」",
+  "docs/specs/parallelguard.md:25 (cores/4, 2GiB, 20, 4GiB)、:67 (連続 3 サンプル)",
+  "要望 Wanted behaviour 3 (原文: 「With no config file, behaviour is exactly as today」)"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = "壊れた config・範囲外の値はゲートを無効化せず、『問題なし』とも読まれず、`status` と `config show` に可視の失敗として現れる。"
+acceptance = [
+  "psi_deny_at=1000 (無効化側) と psi_deny_at=0 (常時 deny 側) を config に書くと、実効値は assumption A2 の範囲内に clamp され、`gate` は PSI=99 のサンプルで deny する (ゲートが無効化されない)。",
+  "mem_available_min_kib=0 を書いても、実効値は床 (A2) に clamp され、MemAvailable が床未満のサンプルで `gate` が deny する。",
+  "config が TOML としてパース不能 / 型が違う / 読み取り IO 失敗のとき、`gate` はコンパイル時既定値で判定を続け (ゲートは有効のまま)、panic せず、allow を既定にしない。",
+  "上記の clamp と読込失敗のいずれでも、`status` の出力に config 状態の行 (`config: ERROR ...` または `config: CLAMPED <key> ...`) が出る。正常時は `config: ok` と区別できる。「config: ok」が失敗時に出るケースが無い (失敗 3 種 × status の単体テスト)。",
+  "`config show` は clamp されたキーの出所を `clamped` とし、元の指定値と実効値を併記する。読込失敗時は原因を出力し、終了ステータスが非 0 になる。",
+  "`config set` で範囲外の値を渡すと、clamp した値を保存せず、非 0 終了で範囲を示して拒否する (読込側の clamp は手書き編集に対する二重の防御)。"
+]
+canon = [
+  "CLAUDE.md:150 「閾値の sanitize は**ゲートを無効化しない範囲に clamp** する（床なし clamp は「常に合格」を意味する）。」",
+  "CLAUDE.md:131-133 「判定不能 — IO 失敗 / ロック取得失敗 / subprocess の異常終了 / パース不能 / panic / 空集合 — は **`clean` ではない。必ず `block` か `ask` に解決する。**」",
+  "docs/specs/parallelguard.md:14 「測れない負荷 (…) は過負荷として扱う。」",
+  "要望 Wanted behaviour 4"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R6"
+statement = "「指示で変えられる」は、モデルが CLI を 1 コマンド実行する形で実現し、モデルが CLI の使い方に迷わないよう `parallelguard config` が自己説明 (--help) を持ち、既存の skill / README に使い方が記載される。"
+acceptance = [
+  "`parallelguard config --help` が set / show / reset と全キー名・単位・許容範囲を出力する。",
+  "crates/parallelguard/README.md と README.ja.md に config ファイルの場所・キー一覧・CLI の使い方・clamp 範囲が記載される (キー名と範囲が `config --help` と一致することをテストで照合)。",
+  "「閾値を上げて」に相当する操作が、`config set <key> <value>` 1 回の Bash 呼び出しで完結する (追加の対話・再起動が要らない)。"
+]
+canon = [
+  "要望 User request (verbatim) 「なんなら指示でもってかえられるようにして」",
+  "crates/parallelguard/README.md (env var と CLI の既存記載)"
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "config の置き場所は `<state の親>/config.toml`、すなわち既定で `$HOME/.parallelguard/config.toml` とする。`PARALLELGUARD_CONFIG` (空でない絶対パス) があれば優先する。形式は TOML のフラットなキー (psi_deny_at, mem_available_min_kib, cores_per_agent, kib_per_agent, low_load_psi_below, low_load_mem_available_min_kib, trigger_io, calm_below, consecutive)。state dir 配下には置かない。"
+basis = "canon は config のパスと形式を決めていない。既存の `main.rs:108-117` は `$HOME/.parallelguard/state` と `PARALLELGUARD_STATE_DIR` の流儀を持ち、他クレートも `~/.hostaudit/config.toml` 等の TOML を使う (crates/hostaudit/README.ja.md:46)。新規ファイルで既存の永続データは無く、書き手は本 CLI だけなので、後から形式を差し替える害は小さい。state dir に置かないのは、台帳や待ち行列の掃除と取り違えないため。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "clamp の範囲は次のとおりとする。psi_deny_at と trigger_io は [20.0, 95.0]。mem_available_min_kib は [262144, 16777216] (256MiB–16GiB)。low_load_psi_below と calm_below は [1.0, 50.0] で、かつ calm_below < trigger_io を保つ (違反時は calm_below を trigger_io − 1.0 に clamp して出所 clamped)。low_load_mem_available_min_kib は [262144, 67108864]。cores_per_agent は [1, 64]。kib_per_agent は [262144, 67108864]。consecutive は [1, 60]。範囲は `config --help` と README に明記する。"
+basis = "CLAUDE.md:150 は「ゲートを無効化しない範囲に clamp」を要求するが、具体値を書いていない。上限側 (PSI 100 超など) は常に合格、下限側 (0) は常時 deny を意味するため、両端を既定値 (60 / 1GiB / 20 / 4GiB / 3) を含む範囲に収めた。kill の閾値 (PSI >= 90、docs/specs/parallelguard.md:9) より上に deny 閾値を置かないため 95 未満とした。数値は試行値の扱い (docs/specs/parallelguard.md:25) に倣い、後から人間が調整できる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "config が読めない・パースできないときは、コンパイル時既定値で判定を続ける (gate は deny に倒さない)。その代わり `status` と `config show` に `config: ERROR <原因>` を出し、`config show` は非 0 終了にする。キー単位の範囲外は、そのキーだけ clamp して他キーは有効のままにする。"
+basis = "CLAUDE.md:131-133 はパース不能を `block` か `ask` にせよと言う。ただし全ツール deny にすると、モデルが `config reset` を Bash で実行できず復旧手段を失う。既定値で動かせばゲートは有効のままで、『clean』にもならず (ERROR が可視)、制限側の意味は保たれる。より厳しい『全 deny』を選ぶ場合は人間が裁定すればよく、差し替えは局所的。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "要望の対象外とする: kill 閾値 (PSI >= 90 / 120 秒 / 6 サンプル)、memory.high、build freeze 閾値 (memory PSI 60 / 20)、既存の env var (PARALLELGUARD_WAIT_BUDGET_MS 等)。env var は従来どおり動き、config と競合する項目は無い。"
+basis = "要望は 'Every threshold above' と、列挙した 3 ファイルの定数に限っている。kill・freeze の閾値は安全装置 (escalation) に属し、動的に緩められると壊れた側の影響が大きい。要望に含まれていない拡張を黙って足さない。後から同じ仕組みで追加できる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "『指示で変えられる』は、新しい自然言語パーサを parallelguard に入れず、モデルが `config set` を実行することで実現する。「閾値を上げて」の幅 (どのキーをいくつにするか) はモデルが決め、CLI が範囲外を拒否する (R5)。"
+basis = "要望の 'CLI changes the file, so a model can carry out an instruction ... by running one command' が実現方法を指定している。意図の解釈は LLM の仕事で、決定論的な範囲検証は CLI の仕事とする分担。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: 全閾値の config 化・hook ごとの再読込・config CLI・無 config で現行同一・clamp と失敗の可視化を R1–R6 に分解。config 形式・clamp 範囲・失敗時の挙動など canon が沈黙する点は、元に戻せる仮定 A1–A5 として記録。
+
+--- stderr ---
+

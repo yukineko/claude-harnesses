@@ -1,0 +1,16 @@
+{
+ "decision": "ratify",
+ "author": "spec-author",
+ "verifier": "spec-verifier-adversarial (fde-gate-fp, round 3)",
+ "rationale": "spec と実装経路を再読して照合した(テストは実行していない)。F7 は解消した: 6 要件すべての証跡 CMD に `&& test \"$(grep -c 'fn guard_' <file>)\" -ge N` が入った(R1=2,R2=1,R3=1,R4=3,R5=2,R6=3)。evidence の CMD は `/bin/sh -c <cmd>`、cwd は target root(crates/fde/src/evidence/bwrap.rs:210,249)で、相対パスと $() は正しく評価される。guard_* が 0 件なら grep -c が 0 を返し test が偽で CMD は非 0 になる。ignore 残存も `! grep -q '#\\[ignore'` で非 0。F1〜F5 は前回の確認どおり解消。guard_* の中身の十分性(空の assert、コメント行の `fn guard_`、1 本のテストが複数形をループする場合の件数)は CMD で機械判定できないが、テスト作成は実装者とは別の agent が行う前提で、これは §0 に従い後回しにできるテストの完全性の問題と判断した。F8 として記録し、批准後に別 agent が guard を書く際の注意点とする。仮定は type: harness が A1 の 1 件のみ、blocking は 0 件、全要件に assumptions の宣言がある。",
+ "findings": [
+  {"id":"F1","claim":"R4 が substring 網を緩めるのに WRITERS 外の書き込み手段が未固定。","evidence_quote":"R4 acceptance: `引用内でも bash -c / sh -c / python3 -c / eval / xargs / mv / dd / sed -i 等が state dir を書く形は Deny のまま` + CMD の `-ge 3`","status":"CONFIRMED","resolution":"resolved: 列挙が spec に入り、guard_* の実在が CMD で機械判定される。"},
+  {"id":"F2","claim":"R6 の未批准 target 代入・再代入・接頭代入が未固定。","evidence_quote":"R6 acceptance: `L=<target>; echo hi > $L/f`、`L=/tmp/x; L=$X; ...`、`L=/tmp/x echo hi > $L/f` が Deny のまま + CMD の `-ge 3`","status":"CONFIRMED","resolution":"resolved: 3 形が列挙され、件数下限が CMD に入った。"},
+  {"id":"F3","claim":"Deny 維持の acceptance に具体名と CMD が無い。","evidence_quote":"R2/R3/R5 の guard 列挙 + 各 CMD の `-ge N`。R5 の guard_timeout_wrapped_writer_with_dollar_is_denied は wrapper_dollar_fp.rs:119 に実在","status":"CONFIRMED","resolution":"resolved。"},
+  {"id":"F4","claim":"ignore 除去が機械判定されない。","evidence_quote":"各 CMD: `... --include-ignored && ! grep -q '#\\[ignore' <file>`","status":"CONFIRMED","resolution":"resolved。"},
+  {"id":"F5","claim":"git_writes docstring と実挙動の食い違いの種。","evidence_quote":"R3 acceptance: `同じコミットで bashwords.rs の git_writes docstring を実挙動に合わせて直す`","status":"CONFIRMED","resolution":"resolved。"},
+  {"id":"F6","claim":"R3 の :100,:114 と R6 の :116 以降の行番号は未確定。","evidence_quote":"git テストの fn :56/:71/:86 は一致。","status":"UNVERIFIED","resolution":"unverified のまま許容: 軽微で acceptance は関数名判定のため pass 可否に影響しない。"},
+  {"id":"F7","claim":"guard_* の実在・件数を判定する CMD が無く、0 件でも空振りで通る。","evidence_quote":"旧 CMD は `cargo test ... --include-ignored && ! grep -q '#\\[ignore' <file>` のみ。新 CMD は `&& test \"$(grep -c 'fn guard_' <file>)\" -ge N` を追加。/bin/sh -c・cwd=target root で評価される(bwrap.rs:210,249)。","status":"CONFIRMED","resolution":"resolved: 件数下限が CMD に入り、0 件は非 0 になる。"},
+  {"id":"F8","claim":"件数下限は guard の中身の十分性を保証しない。N が緩い箇所がある(R2=1 だが列挙は heredoc の前・後・終端後の 3 位置、R3=1 だが 2 形、R4=3 だが 8 手段)。空 assert やコメント行の `fn guard_` でも件数は満たせる。","evidence_quote":"CMD 末尾 `-ge 1`(R2,R3)/`-ge 3`(R4) と、acceptance の列挙(R2: 開始行の前後・heredoc 終端の後、R4: bash -c / python3 -c / eval / xargs / mv / dd / sed -i)","status":"UNVERIFIED","resolution":"unverified のまま許容: 1 本のテストが複数形をループして網羅できる。guard の内容はテスト作成 agent が書き、別 agent の検証対象になる。テストの完全性の問題なので §0 により後回し可。批准後、guard 作成者は列挙した形を全て固定すること。"}
+ ]
+}

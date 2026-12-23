@@ -1,0 +1,133 @@
+# specforge normalize agent transcript
+# spec id : fde-a1
+# exit    : 0
+# stdout  : 9433 bytes
+# stderr  : 0 bytes
+--- stdout ---
+要望の4要件はどれも、読んだ正典の本文に逐語で接地できました。要望内の決定点（終了コードの優先順位、書式の細部）は、元に戻せる設計判断として仮定に記録しています。
+
+読んだ正典は次の5つです。
+- `docs/DESIGN-client-delivery.md:87`（A1 の定義）
+- `docs/ANALYSIS-goal-gap-20261214.md:142`（A1 が無いという記述）
+- `CLAUDE.md:142`（空集合を合格にしない原則）
+- `crates/fde/skills/fde/SKILL.md:121-124`（(a) 把握の手順と `specforge draft`）
+- `crates/fde/README.ja.md:71`（`fde intake` のコマンド表の行）
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "`fde ingest check` は req.md の各要件候補の各引用行と questions.md の各質問の引用行を、引用元ファイルの指定行（範囲）と逐語の部分文字列一致で照合し、全件一致のときだけ exit 0 を返す。"
+acceptance = [
+  "全引用が引用元の N〜M 行（`\\r` を除き `\\n` で連結）に部分文字列として存在し、各候補に引用が1つ以上あり、questions.md も整合する入力で exit 0 になり、stdout に `ok` が出る。",
+  "引用 TEXT を1文字だけ変えた入力（他の引用はすべて一致）で exit 1 になり、stderr に該当の候補見出しと引用が1件1行で出る。",
+  "TEXT が引用元に存在するが指定行（範囲）の外にある入力で exit 1 になる。",
+  "行番号が 0、ファイル行数超過、N>M のいずれかの入力で exit 1 になる。",
+  "TEXT が空の引用（`> [src: F:1] ` で TEXT が空）の入力で exit 1 になる。",
+  "引用が1つも無い `## ` 候補を含む入力で exit 1 になる。",
+  "空白の正規化・大文字小文字の無視・曖昧一致をしない。全角/半角の空白違いや大小文字違いの TEXT は exit 1 になる。",
+  "questions.md の質問の引用が不一致の入力で exit 1 になる。",
+  "複数行範囲 `F:N-M` の引用が N〜M 行を `\\n` で連結した文字列に対して照合される（行をまたぐ TEXT は、改行を含まない1行 TEXT では一致しない）。",
+]
+canon = [
+  "docs/DESIGN-client-delivery.md:87 「受け入れ基準候補を**顧客文書の逐語引用付き**で生成」",
+  "docs/ANALYSIS-goal-gap-20261214.md:142 「無かった機能: A1（顧客テキストからの要件取り込み）。`fde intake` は backlog の claim と登録をするだけである。」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "`fde ingest check` は --questions のファイルを、質問リストが明示的に存在する場合だけ有効とし、欠落・矛盾・引用の無い質問は exit 1 にする。"
+acceptance = [
+  "--questions のファイルが存在しない（NotFound）入力で exit 1 になり、stderr に理由が出る。",
+  "--questions のファイルが空、または空白だけの入力で exit 1 になる。",
+  "質問行（`- ` 始まり）も `質問なし` 行も無い入力で exit 1 になる。",
+  "質問が0件で `質問なし` だけの行がある入力は、req.md が整合していれば exit 0 になる。",
+  "質問が1件以上あり、うち1件に引用行（`> [src: ...]`）が無い入力で exit 1 になる。",
+  "`質問なし` 行と質問行が併存する入力で exit 1 になり、stderr に矛盾である旨が出る。",
+]
+canon = [
+  "docs/DESIGN-client-delivery.md:87 「曖昧点は推測で埋めず質問リストとして出力（顧客に送れる形式）。」",
+  "CLAUDE.md:142 「エラー時に**空の集合**を返さない。空集合は下流で「検査対象なし ＝ 合格」と読まれる。」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "`fde ingest check` は判定不能な入力で exit 2 を返し、「問題なし」と読める出力を一切しない（制限側）。"
+acceptance = [
+  "--source のファイルが存在しない・ディレクトリ・UTF-8 でない・権限なしのそれぞれで exit 2 になり、stdout に `ok` が出ない。",
+  "--req のファイルが存在しない・ディレクトリ・UTF-8 でない・権限なしのそれぞれで exit 2 になる。",
+  "--questions が NotFound 以外の理由（ディレクトリ・UTF-8 でない・権限なし）で読めない入力で exit 2 になる。",
+  "--source が0個の入力で exit 2 になる。",
+  "req.md に `## ` 候補が0個の入力、および --req が空の入力で exit 2 になる。",
+  "`> [src:` 行の番号が数でない、または `]` が無い等で書式として解析できない入力で exit 2 になる。`## ` 見出しの前にある引用行も exit 2 になる。",
+  "引用の FILE が --source のどれにも一致しない入力、および複数（basename 衝突）に一致する入力で exit 2 になる。",
+  "exit 2 のとき stdout は空で、stderr に理由が逐語で出る。",
+]
+canon = [
+  "CLAUDE.md:142 「エラー時に**空の集合**を返さない。空集合は下流で「検査対象なし ＝ 合格」と読まれる。」",
+  "crates/fde/src/main.rs:163 「(exit 0 ok, 1 refused, 2 undetermined; nothing claimed or registered otherwise)」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "SKILL.md の (a) 把握に「顧客テキストから始める」手順を `specforge draft` より前に足し、README.ja.md のコマンド表に `fde ingest check` の行を足す。"
+acceptance = [
+  "crates/fde/skills/fde/SKILL.md に `顧客テキストから始める`・`fde ingest check`・`--source`・`--questions` を含む手順文がある。",
+  "SKILL.md で `fde ingest check` の最初の出現位置が `specforge draft` の最初の出現位置より前にある。",
+  "手順文が、顧客文書を target と state dir の外に置くこと、LLM が req.md と questions.md を書くこと、推測は推測と明記して質問リストへ回すこと、`fde ingest check` が exit 0 になってから `specforge draft` に進むことを述べている。",
+  "crates/fde/README.ja.md のコマンド表に `fde ingest check` を含む行がある。",
+  "検査は文言の存在と出現順に限る。手順が実際に守られるかは検査しない（仮定 A5）。",
+]
+canon = [
+  "crates/fde/skills/fde/SKILL.md:121 「2. 要件素材(markdown)を **target の外かつ state dir の外**に書く。」",
+  "crates/fde/skills/fde/SKILL.md:124 「3. 下書き spec を **`specforge draft` だけ**で作る」",
+  "crates/fde/README.ja.md:71 `fde intake` のコマンド表の行（新コマンドはこの表に並べる）",
+  "crates/fde/src/main.rs:163 intake の doc comment（新サブコマンドはこれと並ぶ）",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "exit 1 になる条件と exit 2 になる条件が同じ入力に同時に成り立つときは、exit 2 を優先する。"
+basis = "要望は優先順位を書いていない。「判定不能は制限側（0 にしない）」に倣い、判定不能を不整合より強く扱う。終了コードの優先順位は後から差し替えても害が小さい。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "questions.md の引用行が書式として解析できない場合、および引用の FILE が --source に一致しない・複数に一致する場合は、req.md と同様に exit 2 とする。"
+basis = "R3 は req.md の引用行を対象に書かれており、questions.md の扱いは書かれていない。R1 が「questions.md の質問の引用も同じ照合を受ける」としているので、同じ規則に揃える。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "行の分割は `\\n` で行い、末尾の改行による最終の空行は行数に数えない。req.md と questions.md の `## `・`- `・引用行・`質問なし` 以外の行（空行・地の文）は無視する。ただし書式に合わない `> [src:` 行は R3 のとおり exit 2 とする。"
+basis = "要望は「1始まりの行番号」と「`\\r` を除き `\\n` で連結」までで、末尾改行と無関係な行の扱いが書かれていない。通常のエディタの慣習に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "exit 0 のとき stdout に `ok` を出し、exit 1 / 2 のとき stdout には何も出さない。診断は stderr のみに出す。"
+basis = "R3 が「stdout に `ok` を出さない」と書いているため、exit 0 のときは出すと読んだ。成功時の stdout の文言は要望で固定されていない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "version の micro bump、引用書式そのもの、意味的な妥当性の検査は requirement に含めない。引用書式は設計判断として変更可能とする。"
+basis = "要望の仮定 A1〜A5 に従う。引用が要件候補を本当に支えるかは LLM の判断領域である。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: fde ingest check（引用照合・質問リスト検査・exit 2 の扱い・SKILL/README の手順）の4要件を G1–G4 を満たして仕様化。細部は元に戻せる仮定5件として記録。
+
+--- stderr ---
+

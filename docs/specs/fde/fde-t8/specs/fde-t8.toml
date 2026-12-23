@@ -1,0 +1,96 @@
+[spec]
+id = "fde-t8"
+title = "fde: 進捗の停滞を検出する（fde run stall、仮説 H1 の最小版）"
+
+[[requirement]]
+id = "R1"
+statement = "`fde run stall [TARGET]` は、登録済みで未完了の target が停滞しているかを判定し、JSON を stdout に出す。停滞は次のどれか 1 つ以上: (a) 進捗なし — 最後の進捗時刻から現在まで idle 上限を超えた。最後の進捗時刻 = max(登録時刻 `registered_at`, 現 epoch の evidence 記録〈RED・GREEN・PASS のどれも数える。author・セッションは問わない。`imported_from` を持つ取り込み記録と `recorded_at` を持たない記録は数えない〉の `recorded_at` の最大値)。(b) 連続失敗 — `fde run classify` の streak 記録が現 epoch のもので、その count が `classify::shrinks` で shrink になる。streak は直近の 1 要件だけを持つので、検出できるのもその 1 要件だけ。JSON のキーは `stalled`（bool）、`reasons`（各要素 `kind` = `idle` | `repeated_failure`、`idle` は `idle_secs` と `since`、`repeated_failure` は `req` と `count`）、`last_progress_at`（unix 秒）、`idle_limit_secs`。終了コードは 0 = 停滞なし、1 = 停滞あり、2 = 判定不能。完了済み（report と同じ完了判定で完了）の target は停滞なし（exit 0、`stalled: false`）。完了判定は report と共有する副作用のない関数で行い、stall は review entry を記録しない（report の完了時の記録処理を呼ばない）。判定不能（exit 2、停滞なしに倒さない）: 未登録（stderr に `is not registered`）、登録時刻が無い・読めない、台帳が読めない・壊れている、streak 記録が読めない・壊れている（無いのは「連続失敗なし」）、現在時刻が取れない、最後の進捗時刻が現在より未来、idle 上限が不正（R2）、批准済みなのに現 epoch が決まらない。未批准の target は epoch を持たないので、(a) は登録時刻だけで数え、(b) は出さない（classify は批准前は記録されない）。批准が遅い target は、批准直後に記録が無ければ登録時刻からの idle で停滞と出うる（A2 で許容。表示だけで block は増えない）。"
+assumptions = ["A1", "A2", "A3", "A5"]
+acceptance = [
+    "批准済み・未完了で、最後の記録の recorded_at が idle 上限より古い target: exit 1、reasons に kind `idle`、idle_secs が上限より大きい。",
+    "同じ target で最後の記録が上限以内: exit 0、`stalled: false`。",
+    "記録が無い target は登録時刻から idle を数える（登録時刻が上限より古ければ exit 1、新しければ exit 0）。",
+    "上限より古い通常の記録と、上限以内の `imported_from` 付きの記録だけがある target: 取り込み記録は数えず exit 1（idle）。",
+    "現 epoch の streak の count が shrink の閾値に達している target（要件 R1）: exit 1、reasons に kind `repeated_failure`、req `R1`、count。閾値未満なら repeated_failure は出ない。streak の epoch が現 epoch と違えば repeated_failure は出ない。",
+    "streak 記録が壊れている（JSON でない）: exit 2。",
+    "完了済み（report 0）の target: exit 0、`stalled: false`。stall の実行で review entry が増えない（stall 前後で `fde status` の entry 表示が変わらない、または完了レビューの記録処理が呼ばれないことを観測するテスト）。",
+    "未登録: exit 2、stderr に `is not registered`。",
+    "未批准の target: 登録時刻が上限より古ければ exit 1（idle）、新しければ exit 0。批准済みで現 epoch が決まらない（批准記録が壊れている）target: exit 2。",
+    "台帳が壊れている: exit 2。最後の進捗時刻が現在より未来（`FDE_TEST_NOW` を記録より前にする）: exit 2。",
+    "現在時刻はテスト専用の cargo feature `test-clock`（既定で無効）の下でだけ、環境変数 `FDE_TEST_NOW`（unix 秒）で差し替えられる。既定ビルドでは環境変数を付けても無視される（`#[cfg(not(feature = \"test-clock\"))]` のテストで固定）。",
+]
+canon = [
+    "docs/ANALYSIS-goal-gap-20261214.md H1: 停滞の検出・再開・予算の上限があれば、人が張り付かなくても 1 案件が最後まで進む",
+    "ユーザー回答 2026-12-14: T8 は「fde の進捗停滞を検出（推奨）」。再開と予算は次に回す。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "idle 上限は既定 3600 秒。人間が target.toml の `[stall] idle_secs = N` で変えられる（モデルは target.toml を書けない、従来どおり）。有効範囲は 300〜86400 の整数（両端を含む）。範囲外・整数でない（浮動小数・文字列・負数）・`stall` が表でない・読めない値は判定不能（exit 2）で、既定値に倒さない。`[stall]` を持つ target.toml でも、他のコマンド（evidence・ratify --delegated 等）の target.toml の読み取りは失敗しない。"
+assumptions = ["A4"]
+acceptance = [
+    "target.toml が無い・[stall] が無いとき idle_limit_secs は 3600。",
+    "`[stall] idle_secs = 600` のとき idle_limit_secs は 600 で、判定もそれに従う。",
+    "`idle_secs = 300` と `idle_secs = 86400` は受け付ける。",
+    "`idle_secs = 299`、`86401`、`-5`、`600.0`、`\"x\"`、および `stall = 5`（表でない）は exit 2（各 1 テスト）。",
+    "`[stall] idle_secs = 600` を持つ target.toml の target で `fde evidence red` が従来どおり記録できる（target.toml の他の読み手が [stall] で失敗しない）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "表示: `fde report` は未完了の target で停滞していれば `停滞:` で始まる行に理由（idle なら経過分数、repeated_failure なら要件と回数）を出す。停滞が判定不能なら `停滞: 判定不能` と理由を出す。report の終了コードは変えない。`fde stop-gate` が未完了 target で block するときの理由にも同じ行を含める。"
+assumptions = ["A1"]
+acceptance = [
+    "idle で停滞した未完了 target の `fde report` 出力に `停滞:` で始まる行があり、終了コードは停滞が無い場合と同じ（1）。",
+    "停滞していない未完了 target の report に `停滞:` の行は無い。",
+    "停滞の判定が不能（streak 記録が壊れている）な未完了 target の report に `停滞: 判定不能` があり、終了コードは 1 のまま。",
+    "停滞した未完了 target を持つセッションの stop-gate の block 理由に `停滞:` が含まれる。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "文書: SKILL.md と README.ja.md に `fde run stall` の用途（無人実行の監督で止まっている target を見つける）、終了コード、停滞の 2 種類（idle・repeated_failure）、`[stall] idle_secs`、判定不能を停滞なしに倒さないことを書く。/fde:loop の skill（crates/fde/skills/loop/SKILL.md）に、各課題の区切りで `fde run stall` を見て停滞なら問題を小さくする・やり方を変える（CLAUDE.md §0 の W-G の順）旨を書く。"
+assumptions = ["A1"]
+acceptance = [
+    "SKILL.md と README.ja.md に `fde run stall` と `idle_secs` がある。`fde run stall` と `repeated_failure` と `idle` が同じ段落にある。",
+    "loop の skill に `fde run stall` があり、同じ段落に `小さく` がある。",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "最小版は検出と表示だけ。自動の再開・予算の上限は入れない（ユーザー回答）。"
+basis = "ユーザー回答 2026-12-14。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "進捗の時刻は evidence 記録の recorded_at（T22 で schema 4 に入った）と登録時刻 registered_at を使う。批准時刻は ratification.json に無いので使わない（登録時刻は批准時刻以前なので、idle は長めに数える＝停滞側に倒れる）。取り込み記録は元マシンの時刻を持つので数えない。"
+basis = "fde-t22 R1、crates/fde/src/ratify.rs の Registration.registered_at、検証 F1・F2・F5。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "連続失敗の閾値は既存の classify の shrink 判定をそのまま使い、別の値を持たない。streak は直近の 1 要件だけを保持する既存の形のまま使う。"
+basis = "crates/fde/src/run_driver.rs: `if classify::shrinks(found.class, count)`、検証 F3。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "既定 1 時間、範囲 5 分〜24 時間。範囲外は判定不能にして、設定で検出を無効化できないようにする（CLAUDE.md §3）。"
+basis = "CLAUDE.md §3。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "type: harness"
+basis = "harness 自身（fde）を直す課題。"
+reversible = true
+blocking = false

@@ -1,0 +1,132 @@
+[spec]
+id = "fde-t22"
+title = "fde: 別マシンの evidence 記録を合算する（export / import）と、記録への実行 OS の保存"
+
+[[requirement]]
+id = "R1"
+statement = "evidence の記録に、記録したマシンの OS（std::env::consts::OS の値）と記録時刻（unix 秒）を保存する。ledger の schema を 4 に上げる。schema 3 以前の記録は os・時刻が無いものとして読み、`fde report` に `os: unknown` と出す。"
+assumptions = ["A1", "A2"]
+acceptance = [
+    "新しく記録した RED / GREEN / PASS の各記録が `os`（現在の OS 名）と `recorded_at`（unix 秒の整数）を持ち、ledger の schema が 4 である（記録ファイルを読み戻して確認）。",
+    "confinement を持つ記録を含む schema 3 の ledger を読める（corrupt にならない）。`fde report` は exit コードを変えず、その記録に `os: unknown` と出す。読み込み時の schema の昇格で、schema 3 の記録に os や recorded_at が補われない（書き直された ledger を読み戻して確認）。",
+    "`os` / `recorded_at` / `imported_from` を持つ記録が schema 3 以前の ledger にあれば corrupt（判定不能、exit 2）。confinement は schema 3 と 4 で許可する。",
+    "未知の schema（5 以上）の ledger は従来どおり判定不能（exit 2）。",
+    "`platforms` を宣言した要件で、os が unknown の記録は、その要件の完了に数えない。platforms の無い要件では os unknown の記録も従来どおり数える。",
+    "`fde report` の各記録の行に `os: <名前>` を出す。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "`fde evidence export --out <FILE> [TARGET]` は、批准済み target の現在の epoch で数えられる記録（前の epoch から引き継いだ RED は除く）を、書き出し元の情報（spec fingerprint・ratified_head・os・ホスト名・fde の版・書き出し時刻）とともに 1 つの JSON ファイルに書き出す。"
+assumptions = ["A3", "A4", "A9"]
+acceptance = [
+    "批准済み target で export すると exit 0 で、FILE に schema 版・spec fingerprint・ratified_head・書き出し元の os とホスト名・fde の版・記録の配列（req / kind / cmd / cmd_redacted / exit_code / head / dirty / os / recorded_at / author / confinement / tdd_task）が入る。",
+    "未批准・未登録の target では exit 1 で何も書かない。数えられる記録が 0 件なら exit 1 で何も書かない。前の epoch から引き継いだ RED は書き出さない。",
+    "FILE が既に存在する（壊れた symlink を含む）、FILE が target の中、FILE が fde の state dir の中、FILE の親ディレクトリが無い、のどれかなら exit 1 で何も書かない（各 1 テスト。target・state dir の判定は親ディレクトリを canonicalize してから行う）。FILE は O_CREAT|O_EXCL|O_NOFOLLOW 相当で作る。",
+    "書き出す cmd は秘密らしい引数だけを伏せる（fde deliver の伏せ字のうち秘密の置換。パスの置換はしない）。秘密を伏せた記録だけが `cmd_redacted: true` を持つ。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "`fde evidence import --file <FILE> [TARGET]` は、ファイルの全記録が検査をすべて通ったときだけ全件を取り込み（全件か無しか）、取り込んだ記録に `imported_from`（書き出し元の os・ホスト名・fde の版・書き出し元の ratified_head・ファイルの sha256）を付ける。取り込めるのは、要件の platforms が宣言されていて、そこに今の OS が含まれない要件（手元では実行できない要件）の記録だけである。取り込んだ記録は、その要件の完了判定にローカルの記録と同じ規則で数える。"
+assumptions = ["A3", "A5", "A6", "A7", "A10"]
+acceptance = [
+    "マシン A を模した state dir（OS を macos として記録）で platforms = [\"macos\"] の要件の RED→GREEN を記録して export し、Linux 上のマシン B を模した別の state dir（同じ repo・同じ spec を批准済み）に import すると exit 0 で、B の `fde report` がその要件を RED then GREEN と示し、各記録に `imported_from` の os とホスト名が出る。",
+    "platforms が無い要件、または platforms に今の OS を含む要件の記録を 1 件でも含むファイルは exit 1 で何も取り込まない（手元で取れる要件は手元の記録が要る）。",
+    "記録の os が、その要件の platforms に含まれない、今の OS と同じ、または unknown の記録を 1 件でも含むファイルは exit 1。ファイル全体の os と記録の os が食い違うファイルも exit 1。",
+    "今の OS が判定できない（platforms の語彙の外、platforms.rs が None を返す）ときは、どの記録も取り込まず exit 1。",
+    "記録の req が B の批准済み spec に無いファイルは exit 1。spec fingerprint が B の現在の批准と違うファイルは exit 1。",
+    "記録の head が B の repo に無いコミット、B の批准時 HEAD の子孫でない、または B の現在の HEAD の祖先でない記録を 1 件でも含むファイルは exit 1。git が答えられない（shallow 等）ときは exit 2。どちらも何も取り込まない。",
+    "記録の kind と exit_code が食い違う（RED で exit_code 0、GREEN または PASS で非 0）記録、または author が無い・空の記録を 1 件でも含むファイルは exit 1。取り込み後の台帳で、同じ CMD の GREEN の author が RED の author と同じになるなら exit 1。",
+    "cmd_redacted: true の記録を含むファイルは exit 1（伏せ字の CMD は組の判定に使えないため取り込まない）。",
+    "取り込む記録には B の現在の spec fingerprint と ratified_head を付ける。取り込み後の台帳を既存の評価（evaluate と履歴の検査）にかけ、判定が Known でなければ（未知の要件・順序の矛盾・RED 後の PASS など）exit 1 で何も書かない。記録はファイルの順に、既存の記録の後ろへ追記する。",
+    "記録が 0 件のファイルは exit 1。壊れた JSON・未知の schema・読めないファイル・通常ファイルでない（FIFO・ディレクトリ・symlink）・16 MiB を超えるファイルは exit 2。--file が fde の state dir の中なら exit 1。B の target が未批准・未登録なら exit 1。どれも何も取り込まない。",
+    "重複キーは (req, kind, cmd, exit_code, head, os, recorded_at, author, 書き出し元のホスト名)。同じファイルを 2 回 import すると 2 回目は exit 0 で増加 0。既に取り込んだ記録と新しい記録が混ざったファイルは、新しい記録だけを追加する。",
+    "import は既存の台帳の排他ロックと原子的な書き換えを使い、失敗しても台帳は import 前か後のどちらかの状態になる。",
+    "B の `fde report` は、取り込んだ記録が 1 件でもあれば「取り込んだ記録: N 件（自己申告。fde は書き出し元での実行を確かめていない）」の節と、それに依存して完了した要件の一覧を出す。完了レビュー entry（postreview）にも同じ件数・要件・書き出し元の os とホスト名を載せる。fde deliver の納品文書には、取り込んだ記録に「取り込み（OS: <os>）」とだけ書き、ホスト名は書かない。",
+    "取り込んだ記録は evidence として数える: 取り込み後、証跡ゼロを条件とする `fde forget` の本人実行は許されない（ローカル記録があるときと同じ）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "fde gate は `fde evidence import` を state dir に書く操作として、批准済み target に対する単独呼び出しだけ許可する。`fde evidence export` は `--out` が target の外かつ state dir の外のときだけ許可する。SKILL.md と README.ja.md に export / import の手順を足す。"
+assumptions = ["A3"]
+acceptance = [
+    "未批准の target を名指す `fde evidence import` は gate が拒否する。批准済み target への単独呼び出しは allow。連結・リダイレクト・置換を含む呼び出しは従来の判定。",
+    "`fde evidence export --out` が target の中・state dir の中を指すとき gate が拒否する。外なら allow。",
+    "SKILL.md（skills/fde/SKILL.md）と README.ja.md に、別 OS のマシンで記録 → export → ファイルを運ぶ（手段は範囲外）→ import の手順、取り込めるのは手元で実行できない要件だけであること、取り込んだ記録が自己申告であることを書く（文字列の存在を確かめるテスト）。",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "OS 名は std::env::consts::OS の値をそのまま使い、spec の platforms と同じ語彙で比較する（T21 の platforms と同じ）。"
+basis = "T21 で platforms の判定に std::env::consts::OS を使っている。語彙をそろえる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "schema 3 以前の記録の os は unknown として扱い、推測で現在の OS を入れない。platforms を宣言した要件では unknown を完了に数えない（制限側）。"
+basis = "旧記録がどのマシンで取られたかは観測できない。判定不能は制限側。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "export ファイルの運搬（コピー・共有ストレージ等）は範囲外。fde はファイルの内容だけを検査する。"
+basis = "ユーザー回答「別マシンの記録を合算」。運搬手段は指定されていない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "ホスト名は /proc/sys/kernel/hostname か hostname コマンドで取り、取れなければ `unknown`。ホスト名は識別の表示用で、判定には使わない（重複キーには含める）。"
+basis = "表示と事後確認のため。真正性の根拠にはならない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "取り込んだ記録の真正性（書き出し元で本当に CMD を実行したか）は fde から観測できず、export ファイルはモデルが書けるので偽造できる。そのため取り込みを完了に数えるのは、platforms が宣言され今の OS を含まない要件（手元では取れない記録）に限る。手元で実行できる要件は手元の記録を要する。機械判定するのは整合性（fingerprint・HEAD の範囲・platforms・kind と exit_code・author の有無と分離・重複・取り込み後の台帳の整合）だけで、真正性は自己申告として report と完了レビュー entry に明示し、人間の事後レビューに委ねる。"
+basis = "ユーザー Ask 回答 2026-12-14「手元で取れない要件だけ（推奨）」。fde とモデルは同じ OS ユーザーで動き、ローカルの鍵による署名は偽造を防げない。偽造の余地を、他の方法では取れない記録だけに狭める。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "取り込みの判定は B の現在の批准（epoch）を基準にする。A の ratified_head は imported_from に表示用として残し、判定には B の批准時 HEAD ≤ 記録の head ≤ B の現在の HEAD を使う（ローカル記録と同じ規則）。取り込む記録の fingerprint と ratified_head は B の現在のものを書く。"
+basis = "批准はマシンごとに別に行われ、ratified_head が一致するとは限らない。B での完了判定は B の epoch で行う。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = "import は記録を追加するだけで、B の既存の記録を消したり書き換えたりしない。"
+basis = "台帳は追記のみの性質を保つ。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A8"
+statement = "type: harness"
+basis = "harness 自身（fde）を直す課題。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A9"
+statement = "納品文書（fde deliver）には取り込んだ記録の書き出し元として OS だけを書き、ホスト名は書かない。ホスト名は社内向けの report と完了レビュー entry にだけ出す。"
+basis = "ユーザー Ask 回答 2026-12-14「OS だけ書く（推奨）」。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A10"
+statement = "tdd_task は表示用に書き出し・取り込むが、取り込み時に tdd oracle を再実行しない（書き出し元の tdd 証跡は手元に無い）。"
+basis = "tdd の証跡は書き出し元のマシンにある。"
+reversible = true
+blocking = false

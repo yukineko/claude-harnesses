@@ -1,0 +1,19 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 main session 562eca5f (spec author via specforge draft + revisions)",
+  "verifier": "condukt:condukt-verifier subagent ad8be99 (3 rounds, read-only)",
+  "rationale": "ユーザー裁定 2026-12-22（新規 subagent だけを止める・FIFO queue・PSI>=60・先頭から順に通す・負荷軽減の prompt が通ることが必須条件）を R1-R5 に落とした。敵対的検証 3 ラウンドで blocking（F1 順序、N1 追い越し）を解消し、最終ラウンドの推奨は ratify。仮定 A1-A10 はすべて可逆・non-blocking。",
+  "findings": [
+    {"id": "F1", "claim": "R2 の順番待ちが裁定『先頭から順に通す』と食い違う", "evidence_quote": "main.rs:484-492「Load is fine: order only matters while overloaded. Drop our own ticket and pass」", "status": "CONFIRMED", "resolution": "AskUserQuestion で裁定『先頭から順に通す』を得て R2 を改訂し acceptance を追加"},
+    {"id": "F2", "claim": "R1 は fail-open か", "evidence_quote": "hook.rs:321-324「Any presence counts as a subagent」", "status": "REFUTED", "refutation_evidence": "裁定『Bash・Read・TaskStop など他のツールは負荷に関係なく通す』による判定対象からの除外で、判別不能は subagent 側（制限側）に倒れる（hook.rs:321-324）。docs は R3 で直す"},
+    {"id": "F3", "claim": "--agent 起動の main は subagent と判定される", "evidence_quote": "公式 hooks doc「agent_type ... Present when the session uses --agent or the hook fires inside a subagent.」", "status": "CONFIRMED", "resolution": "A7 に制限側として明記"},
+    {"id": "F4", "claim": "deny による pause で subagent が諦める恐れ", "evidence_quote": "req.md「過負荷のため一時停止中。再試行して」", "status": "UNVERIFIED", "resolution": "R4 に『タスクを放棄せず再試行』の文言を acceptance として追加。副作用は事後確認"},
+    {"id": "F8", "claim": "全ツール deny を固定した既存テストとの衝突", "evidence_quote": "tests/load_tool_gate.rs:4「対象は **全ツール**」", "status": "UNVERIFIED", "resolution": "A8: 振り分けは decide 側、ライブラリ契約と assert は不変、CLI テストを改めるなら裁定を引用"},
+    {"id": "F9", "claim": "description と version lockstep が R3 に無い", "evidence_quote": "Cargo.toml:8 description", "status": "CONFIRMED", "resolution": "R3 の acceptance に追加"},
+    {"id": "N1", "claim": "列にいない session が平常負荷で列を追い越せる", "evidence_quote": "main.rs:494「Ok(queue::Turn::Absent) => false,」", "status": "CONFIRMED", "resolution": "R2 に末尾 enqueue + deny と s3 の acceptance を追加"},
+    {"id": "N3", "claim": "R5 の 2000ms は今のロック待ち 200x10ms と衝突", "evidence_quote": "ledger.rs:58-59 LOCK_ATTEMPTS=200, LOCK_DELAY=10ms", "status": "CONFIRMED", "resolution": "R5 に boundary だけ短い試行の制約を追加、gate の定数は不変"},
+    {"id": "N4", "claim": "R5 は実負荷では測られない", "evidence_quote": "main.rs:29-30 PARALLELGUARD_PROC_ROOT test seam", "status": "UNVERIFIED", "resolution": "A10 に明記、実負荷での prompt 通過は事後確認（overwatch review-queue）"},
+    {"id": "N5", "claim": "A3 と A9 の矛盾", "evidence_quote": "A3 / A9 session_id 欠落", "status": "CONFIRMED", "resolution": "A3 から session_id 欠落を外し A9 参照"},
+    {"id": "N7", "claim": "A10 の最大 90 秒は放置 ticket 1 件あたり", "evidence_quote": "queue.rs:7「last_seen + ttl <= now」", "status": "CONFIRMED", "resolution": "R3 の文書で『放置された ticket 1 件あたり最大 90 秒（k 件なら k×90 秒）』と書く（実装時）"}
+  ]
+}

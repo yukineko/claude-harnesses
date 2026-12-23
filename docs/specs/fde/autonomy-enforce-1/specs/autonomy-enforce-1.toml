@@ -1,0 +1,109 @@
+[spec]
+id = "autonomy-enforce-1"
+title = "fde: Ask の出し方をコードで強制する（推奨は自分で選んで記録・僅差は保留してまとめて聞く・push 許可は委任経路）"
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-22"
+canon = [
+    "ユーザー裁定 2026-12-22（逐語）「仕組みはコードで強制されること」「memory内にのこすのではなくコードになること」",
+    "ユーザー裁定 2026-12-22（逐語）「判断がつかないではなく不可能ならわかる、それは止まる。なにをしてほしいかを要求する、なにがあればできると報告する。」",
+    "ユーザー裁定 2026-12-22（逐語）「Askがあるのはいい、判断によるでもいい、それはまとめてほしい」",
+    "ユーザー裁定 2026-12-22（逐語）「memoryに記載しました、は漏れる」",
+    "ユーザー裁定 2026-12-22（逐語）「あとrecommendがあるなら、それを選択するにしてもいい。僅差ではなく、それがrecommendであるなら」「これらも仕組みとしていれて」",
+    "crates/fde/skills/fde/SKILL.md 「push の権限そのものを問う Ask は出さない。Ask は何を作るかと作業上の不明点だけ。」",
+    "検証 F1（第 1 版）: fde gate の parse() は Bash/Edit 系以外を Request::Other とし、target 登録中は Undetermined→deny する。AskUserQuestion を gate の matcher に足すと全 Ask が deny される",
+    "検証 F3（第 1 版）: gate.rs は harness_core::config::account_home()（pw_dir）を直接読む。テスト注入の seam は push_delegate.rs の FDE_TEST_GRANT_HOME（feature test-grant-dir）だけ",
+]
+
+[[requirement]]
+id = "R1"
+statement = "fde に AskUserQuestion 専用の PreToolUse hook 入口（例 `fde ask-gate`。既存の `fde gate` と別の hooks.json エントリ、matcher は `AskUserQuestion` だけ）を足す。既存の `fde gate` の matcher と判定は変えない。ask-gate は stdin の payload の tool_input.questions[] だけを見て、次の R2・R3 の deny 以外はすべて allow（出力なし exit 0）する。payload が読めない・JSON でない・questions が無いとき、および ask-gate 自身の panic も allow（Ask は人間に聞く経路＝制限側。入口は harness_core の run_guarded ではなく、panic を allow に落とす形にし、その旨を module doc に書く）。fde の人間経路の marker（`[fde-ratify `・`[fde-forget `・`[fde-handover `）を含む質問と、`ratify = \"human\"` の批准の質問は、R2・R3 の対象外で常に allow。"
+acceptance = [
+    "crates/fde/hooks/hooks.json に matcher `AskUserQuestion` の PreToolUse エントリがあり、既存の `Bash|Edit|Write|MultiEdit|NotebookEdit` エントリは変わらない",
+    "登録済み・未批准の target があるテスト用 state dir で、`[fde-ratify <key> <fp> R1]` を含む AskUserQuestion の payload を ask-gate に与えると allow（exit 0・deny 出力なし）",
+    "壊れた JSON・questions 無しの payload で allow",
+    "既存の fde gate と ask-record のテストが通る",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "ask-gate は、選択肢のラベルが `(Recommended)` で終わる質問があり、その質問文に僅差の宣言 `[close-call: <理由>]`（理由は空でない）が無く、戻せない操作の宣言 `[irreversible: <delete|production|payment|external-send|customer-submission>]` も無いとき、deny する。deny の理由は「推奨がはっきりしているなら聞かずに推奨を選んで進め、`fde decide` で記録する。僅差なら `[close-call: 理由]` を付けて `fde pending` に積み、まとめて聞く」と、使うコマンドを示す。"
+acceptance = [
+    "`(Recommended)` 付きの選択肢を持ち宣言の無い質問で deny、理由に `fde decide` と `[close-call:` を含む",
+    "同じ質問に `[close-call: A と B の差が小さい]` があれば allow",
+    "同じ質問に `[irreversible: delete]` があれば allow",
+    "`[close-call: ]`（理由が空）は宣言なしとして deny",
+    "`(Recommended)` が無い質問は R2 では deny しない",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "ask-gate は、質問文に `[push-grant <url> <ref> <sha>]` marker があり、<url> が `<home>/.fde/push.toml` の `remotes`（文字列配列）に完全一致で含まれ、`<home>/.fde/push-human.toml` が存在しないとき、deny する。<home> は pw_dir（テスト時は feature `test-grant-dir` の FDE_TEST_GRANT_HOME。push_delegate.rs の private な grant_home() を pub(crate) にして共用する。この feature のテストは `cargo test -p fde --features test-grant-dir --test <file>` で実行する）。理由は `fde push-grant --delegated --verdict <FILE> <url> <ref> <sha>`（marker の値を埋める）。push.toml が無い・読めない・通常ファイルでない・壊れている・remotes に無い、push-human.toml がある（読めるかを問わない）ときは allow。"
+acceptance = [
+    "FDE_TEST_GRANT_HOME（test-grant-dir feature）の .fde/push.toml に URL があるとき、その URL の marker を持つ Ask は deny、理由に `fde push-grant --delegated`・URL・sha を含む",
+    "push.toml 無し・壊れた TOML・symlink・remotes に別 URL のみ・push-human.toml あり、のそれぞれで allow",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "`fde decide --question <Q> --chosen <C> --alternatives <A>... --why <W>` を足す。推奨を自分で選んだことを、interventions 台帳の D レコード（crates/interventions、MANUAL_KINDS の D）に 1 件記録し、記録先と id を stdout に出す。interventions は harness_core::plugin_bin で解決したバイナリをサブプロセスで呼び（bare 名で spawn しない）、question・chosen・alternatives・why を `--note` に連結する。テストは INTERVENTIONS_DIR で書き先を一時ディレクトリに向け、書けない場合は INTERVENTIONS_DIR を読み取り専用ディレクトリ（root でも書けないよう、通常ファイルをディレクトリの位置に置く）に向けて作る。記録できなければ exit 2 で、何が必要か（記録先が書けない理由と、書けるようにする手段）を stderr に出す。"
+acceptance = [
+    "テスト用の記録先で `fde decide` を実行すると exit 0 で 1 件記録され、その内容に question・chosen・alternatives・why が含まれる",
+    "記録先が書けないテスト環境で exit 2、stderr に原因と必要なものを含む",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = "`fde pending add --question <Q> --need <要求・必要なもの> [--options <O>...]`、`fde pending list`、`fde pending resolve <id> --answer <A>` を足す（state dir に保存、セッション横断で排他ロック）。`--need` は必須で空を拒否（不可能・保留の項目は、何をしてほしいか・何があればできるかを必ず持つ）。Stop hook（既存の stop-gate）に P-pending を足す。P-pending は最も優先度が低く、他の判定（P-report・P-driver・P-branch）が block・undetermined を出した stop では何もしない（既存の理由だけが出る）。他が allow のとき、未解決の pending があり background_tasks が 0 件なら block し、「未解決の pending をまとめて AskUserQuestion（4 問ずつ）で聞け」と一覧（質問と need）を出す。再入の判定は stop_hook_active ではなく、pending 一覧のハッシュをセッションごとの marker（state dir）に記録して行う: 同じセッションで同じハッシュの block を既に出していれば allow（同じ一覧で 2 回 block しない）。一覧が変われば（追加・解決）再び 1 回 block できる。pending または marker が読めない・書けないときは block せず systemMessage で必要なもの（壊れた状態ファイルのパスと `fde pending` で直す手段）を出す。"
+acceptance = [
+    "`fde pending add` で --need が空なら exit 1 で何も書かない",
+    "add → list → resolve の往復で状態が変わる（list に出る・resolve 後は出ない）",
+    "未解決 pending が 2 件ある state で stop-gate に background_tasks 無しの Stop payload を与えると block、理由に 2 件の質問と need を含む",
+    "同じ state・同じセッションで 2 回目の Stop は（stop_hook_active に関わらず）allow",
+    "pending を 1 件追加した後の Stop は再び block",
+    "P-report が block する state では、P-pending の理由は出ない（既存の block 理由だけ）",
+    "background_tasks が 1 件以上なら P-pending は block しない。既存テスト background_tasks_do_not_soften_p_driver_block と stopgate_bg_*_20261222 が通る",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R6"
+statement = "文書を同じ commit で実挙動に合わせる: crates/fde/skills/fde/SKILL.md と README.ja.md に、(a) 推奨がはっきりしていれば聞かずに選び `fde decide` で記録する、(b) 僅差・判断が要るものは `[close-call: 理由]` 付きで `fde pending` に積み区切りでまとめて聞く、(c) 不可能なら何をしてほしいか・何があればできるかを `--need` に書いて止まる、(d) push 許可の Ask は委任経路のとき ask-gate が拒否する、(e) 戻せない操作は `[irreversible: …]` を付けて聞く、を書く。SKILL.md の「判定不能の項目は…人間に聞いて止まらない」「コードは強制しない」の記述を、この仕組みに書き換える。fde の version を 3 ファイル lockstep で上げる。"
+acceptance = [
+    "SKILL.md と README.ja.md に `fde decide`・`fde pending`・`[close-call:`・`[irreversible:`・`ask-gate` がそれぞれ現れる",
+    "SKILL.md の merge・push の判定不能の文脈に「コードは強制しない」が残っていない",
+    "crates/fde の version が 0.1.340 より大きく、Cargo.toml・plugin.json・marketplace.json が一致",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R7"
+statement = "規則を memory に置いて済ませることを止める（ユーザー裁定「memoryに記載しました、は漏れる」）。fde に別の PreToolUse 入口（例 `fde memory-gate`、hooks.json の別エントリ、matcher `Write|Edit|MultiEdit`。既存の fde gate とは別）を足す。書き込み先（tool_input.file_path を絶対化し、親ディレクトリを正規化〈symlink 解決・`..` 除去〉したもの）が `<account home>/.claude/projects/<任意>/memory/` 直下の `.md`（MEMORY.md を除く）のとき、書き込み後の内容（Write は content、Edit/MultiEdit は現在のファイルに編集を適用した結果）の frontmatter を見て、`type: feedback` なら deny する。frontmatter が無い・解析できないときも deny（必要なもの: `type: user|project|reference` の frontmatter）。理由は「振る舞いの規則は memory ではなくコードにする: `fde pending add` か backlog に spec 化の項目を積み、hook / gate / バイナリで強制する」。`type: user` / `project` / `reference` と MEMORY.md の編集、memory ディレクトリ外は allow。panic・payload が読めないときは allow。免責の根拠（CLAUDE.md §1 の下流消費者の列挙）: この deny/allow を入力にする判定は無い（消費者は書き込みを試みたモデルだけ）。allow しても失われるのは誘導 1 回で、安全・main・データは壊れない。Edit/MultiEdit で適用後の内容が決まらない（old_string が無い・複数回あり replace_all でない・ファイルが読めない）ときは、Claude Code 自身がその Edit を失敗させるので allow（ゲートは判定しない）。既存の `type: feedback` ファイルへの Edit も deny（誤字修正でも、規則は memory に置かない）。既存ファイルの移行（feedback の削除・コード化）はこの要件の対象外。2026-12-22 時点で memory ディレクトリの type 無しファイルは MEMORY.md だけ（`grep -rL` で観測）。Bash による memory への書き込みはこの要件の対象外とし、既知の抜けとして R6 の文書に書く。"
+acceptance = [
+    "テスト用の memory ディレクトリ（パス規則は同じ形）へ `type: feedback` の frontmatter を持つ Write の payload を与えると deny、理由に `fde pending add` か backlog を含む",
+    "同じ場所への `type: project` / `type: reference` / `type: user` の Write と、MEMORY.md の Edit は allow",
+    "memory ディレクトリ以外のパスへの `type: feedback` を含む Write は allow",
+    "既存の `type: project` ファイルの frontmatter を `type: feedback` に書き換える Edit は deny",
+    "frontmatter の無い内容の Write（memory ディレクトリ内）は deny",
+    "old_string が対象ファイルに無い Edit の payload は allow（ゲートは判定しない）",
+    "テスト用の account home は FDE_TEST_GRANT_HOME（test-grant-dir feature）で注入し、実ホームの memory を読まない・書かない",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "ask-gate の読めない・判定できないは allow に倒す（Ask を出させる＝人間に聞く経路が制限側）。モデルが宣言（close-call 等）を付ければ通るので、R2 は推奨の自己選択を既定にする誘導であり、宣言の真偽は事後レビュー（pending の一覧と decide の記録）で人間が見る。"
+basis = "CLAUDE.md §3 の制限側は block/ask。§6 のとおり宣言の真偽は機械判定できないので、記録を人間に見える場所へ出す。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "全ゲートの判定不能メッセージに「必要なもの」を付ける作業（洗い出し中）は、この spec に含めず次の spec にする。"
+basis = "洗い出し（3 agent）の結果待ち。この spec は Ask の出し方だけに絞り、完成を優先する（CLAUDE.md §0）。"
+reversible = true
+blocking = false

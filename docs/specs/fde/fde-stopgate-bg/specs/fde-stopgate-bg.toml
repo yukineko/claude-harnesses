@@ -1,0 +1,129 @@
+[spec]
+id = "fde-stopgate-bg"
+title = ""
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-22"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "Stop payload の background_tasks が 1 件以上の配列のとき、session が所有する branch に main へ未 merge の commit があっても、P-branch は stop を block せず systemMessage の通知にする。"
+acceptance = [
+    "所有 branch の HEAD が refs/heads/main の祖先でなく、P-report / P-driver / P-condukt の block が無く、background_tasks が 1 件の配列のとき、`fde stop-gate` は exit 0 で、stdout の JSON は systemMessage を持ち decision キーを持たない",
+    "同じ条件で background_tasks が 2 件以上でも、また stop_hook_active が true でも false でも、同じく decision キーなしになる",
+    "その systemMessage は所有 branch 名を含み、まだ main への merge が要ること（文字列 `merge` を含む。通知は完了ではない）を書いている",
+]
+canon = [
+    "要望内のユーザー裁定 2026-12-22: 「background が 1 件以上なら P-branch も systemMessage の通知にする。作業が終われば従来どおり block。判定不能は今までどおり block」",
+    'crates/fde/src/p_branch.rs: "which has commits not merged into main. The goal is not reached: merge it"',
+    'crates/fde/src/stop_gate.rs: "Outcome::Notice(m) => Some(json!({\"systemMessage\": m})),"',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+kind = "guard"
+statement = "background_tasks が 1 件以上の配列でない場合の P-branch の block と、判定不能・user stop の扱いは変えない。"
+acceptance = [
+    "所有 branch が未 merge で、background_tasks が空配列・キーなし・文字列・数値・null・object のそれぞれのとき、`fde stop-gate` の出力は decision が block で、reason に branch 名を含む",
+    "session の driver record が parse できないとき、background_tasks が 1 件以上でも stop_hook_active=false なら decision が block になる",
+    "同じ状態で stop_hook_active=true なら decision なしで、判定不能を述べる systemMessage が出る（background_tasks の有無で変わらない）",
+    "branch を読めない（detached HEAD）または refs/heads/main を解決できないときも、background_tasks が 1 件以上で stop_hook_active=false なら block になる",
+    "transcript が明示的な停止指示のとき、P-branch は background_tasks の有無にかかわらず何も出力に足さない（現行の AllowSilent のまま）",
+]
+canon = [
+    "要望内のユーザー裁定 2026-12-22: 「作業が終われば従来どおり block。判定不能は今までどおり block」",
+    'crates/fde/src/p_branch.rs: "Undeterminable ownership (record, branch or main unreadable) is fail-closed" / "the first stop BLOCKS; only a `stop_hook_active` re-entry is"',
+    'crates/fde/src/stop_gate.rs: "// fde-t14 R1: only a non-empty array counts; anything else is 0 (block)."',
+    "CLAUDE.md §3: 判定不能は必ず block か ask に解決する",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "P-driver の block は background 中でも block のままにし、P-report と P-branch がともに advisory の場合は 1 つの systemMessage にまとめる。"
+acceptance = [
+    "P-driver が block する状態で background_tasks が 1 件以上のとき、P-branch が未 merge を観測していても、出力の decision は block になる",
+    "owner の target が未完了で所有 branch も未 merge、background_tasks が 1 件以上で他に block が無いとき、stdout は JSON 値 1 つだけで、decision キーを持たない",
+    'その単一の systemMessage は、未完了 target の root と「未完了」または "not done"、および所有 branch 名と `merge` の両方の文面を含む',
+    '未完了 target があり background_tasks が 1 件以上で P-driver または P-condukt が block する stop の出力は decision が block で、その reason に "advisory only" と "this stop is allowed" のどちらも含まない（block なのに許可と書く食い違いを出さない）',
+]
+canon = [
+    "要望: 「P-driver（/fde:loop の backlog 残作業）は対象外（選択肢「P-driver も含めて通知だけ」は選ばれなかった）」",
+    'crates/fde/src/stop_gate.rs: "Running background tasks do NOT" / "soften a P-driver block (fde-t14 R1 `p_driver_block_beats_advisory`)"',
+    "crates/fde/tests/t14_r1_stop_gate_background_tasks.rs: fn p_driver_block_beats_advisory",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "stop-advisory.jsonl への追記は、その stop の最終出力が block でなく advisory として許されたときだけ行い、追記できなければ block する。"
+acceptance = [
+    "未完了 target があり background_tasks が 1 件以上でも、P-driver が block する stop では、stop-advisory.jsonl の行数が実行前後で変わらない",
+    "未完了 target があり background_tasks が 1 件以上でも、P-branch の判定不能（driver record が parse できない、stop_hook_active=false）で block する stop では、行数が変わらない",
+    "未完了 target があり background_tasks が 1 件以上で、P-condukt が block する stop（waiver されない場合）では、行数が変わらない",
+    "未完了 target があり所有 branch が未 merge で background_tasks が 1 件以上、最終出力が block でないとき、未完了 target ごとに 1 行追記される",
+    "同じ条件で stop-advisory.jsonl に追記できない（例: 同名のディレクトリがある）とき、出力の decision は block になる",
+    "未完了 target が無く、所有 branch が未 merge で background_tasks が 1 件以上、最終出力が block でない stop では、その所有 worktree のパスを root とする行が 1 行追記され、その worktree を target とする `fde report` の \"advisory stops while background tasks ran\" の件数に数えられる（P-branch だけの advisory も無音にしない）",
+    "P-branch だけが advisory になる stop で stop-advisory.jsonl に追記できないとき、出力の decision は block になる",
+]
+canon = [
+    "要望 R4: 「最終出力が block の stop では追記しない。ledger に追記できなかった場合は従来どおり block。」",
+    'crates/fde/src/stop_gate.rs: "The downgrade is recorded first; a failed append is a" / "failure to record, which keeps the block below."',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = "実挙動の変更と同じ commit で文書と裁定記録を合わせ、fde の version を 3 ファイル lockstep で上げる。"
+acceptance = [
+    "crates/fde/README.ja.md の stop-gate の advisory 行と所有ブランチ行が、P-branch も background_tasks 1 件以上では advisory になること、P-driver の block が優先のままであること、判定不能は初回 block であることを述べる",
+    "crates/fde/skills/fde/references/a-understand.md の「stop-gate の advisory」と「ゴールまで止まらない仕組み」の節が同じ内容を述べる",
+    "crates/fde/skills/loop/SKILL.md の「止まる理由ではない」と「出口ではない補足」の段落が、background 中の未 merge branch は block でなく advisory であることと矛盾しない",
+    "docs/rulings.md の ruling-20261216-no-autodrive にある元の文「P-branch block (own unmerged committed branch) is unchanged」は残り、background 作業中に限り改めた旨と 2026-12-22 の裁定が追記されている",
+    "crates/fde/src/p_branch.rs と crates/fde/src/stop_gate.rs の module doc が、新しい advisory の挙動と追記の条件に一致する",
+    "crates/fde/Cargo.toml、crates/fde/.claude-plugin/plugin.json、.claude-plugin/marketplace.json の fde の version が同じ値で、0.1.337 より大きい",
+]
+canon = [
+    "要望 R5: 「文書を同じ commit で実挙動に合わせる」「fde の version を 3 ファイル lockstep で micro 以上上げる」",
+    "CLAUDE.md §4: 「実装を変えたら**同じコミットで**記述も直す。」",
+    'docs/rulings.md:707: "P-branch block (own unmerged committed branch) is unchanged: it applies to every session and is bounded (merge clears it)."',
+    "CLAUDE.md プラグイン改修の禁忌ルール: 3 ファイル同時の lockstep",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "P-branch だけが advisory になる stop では、所有 worktree のパスを root として、既存と同じ形式（session・root・background_tasks・ts_unix）の行を 1 行追記する。追記は最終出力が決まった後（render の直前）に 1 か所で行い、追記すべき root の集合は判定の結果として持ち回る。Outcome の内部表現を変えてよい。"
+basis = "敵対的検証 F2（P-branch だけの advisory を ledger に書かないと、今回 31 回を発見した件数が次回は無音になる。CLAUDE.md §1「沈黙は許容される degrade ではない」）と F1（現状は P-report の中で追記しており、後段の block を知らない）。行の形式を変えないので `fde report` の root 絞り込みはそのまま使える。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "P-condukt の block は background_tasks があっても block のままにする。"
+basis = "裁定は P-branch だけを通知に落とすもので、P-condukt には触れていない。緩めない側（現行維持）を選んだ。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "所有関係が判定不能なときは初回 block・再入時は有界 allow を正とする。「block せず systemMessage」と書く古い記述（README.ja.md の所有ブランチ行、a-understand.md、p_branch.rs の module doc の表）は、この変更の中で実挙動に直す。"
+basis = "文書どうしは古い内容だが、evaluate_at のコードと docstring、既存テスト unreadable_record_blocks_first_stop_and_allows_visibly_on_reentry、要望 R2、CLAUDE.md §3 が一致している。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "background_tasks の件数は従来どおり配列の長さで数え、要素の中身（完了済みか、[null] か）は見ない。終わらない background task（dev server 等）が動いている間は P-branch が通知のままになるが、裁定「動いている間は通知だけ」の範囲として受け入れる。Stop payload に完了済みの task が残るかどうかは未確認（未検証）。"
+basis = "敵対的検証 F4（UNVERIFIED）。payload を作るのは Claude Code 本体でモデルではないので偽装は対象外。完了済み task が残る場合は P-branch の block が開いたままになりうるので、未検証として事後確認（overwatch review-queue）に載せる。件数の数え方は既存の P-report の advisory（stop_gate.rs:505-509）と同じにそろえる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "advisory の stop で追記する root は、未完了 target の root と所有 worktree のパスの和集合で、同じパスは 1 行にまとめる（二重に数えない）。所有 worktree が登録 target でない場合も行は追記されるが、`fde report` は root の完全一致で数えるので、その件数はどの report にも出ない。その場合の可視性は、stop ごとにユーザーへ出る systemMessage（branch 名と merge が要る旨）と stop-advisory.jsonl の行で担保し、report の合計行は追加しない。登録 target でない worktree での可視性は未検証として事後確認に載せる。"
+basis = "敵対的検証 第 2 ラウンド F8（CONFIRMED: stop_gate.rs:111-114 の root 完全一致）と F9（UNVERIFIED: 両方 advisory のときの集合が未定）。今回の発端の session は登録 target の worktree だったので report に数えられる。report に root 非依存の合計を足すのは別の変更として範囲外にした（可逆）。"
+reversible = true
+blocking = false

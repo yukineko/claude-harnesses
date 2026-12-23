@@ -1,0 +1,7 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","kind"
+"R1","cargo test -p fde --test t11_r1_smoke","失敗を確認","101","b2b14b4fcb416a4c0026bf6552d52ef66c806382","EV-1",""
+"R1","cargo test -p fde --test t11_r1_smoke","合格","0","1ece87f6aa853646b8856afcaeb4272a6a16bbba","EV-4",""
+"R2","cargo test -p fde --test t11_r2_completion","失敗を確認","101","b2b14b4fcb416a4c0026bf6552d52ef66c806382","EV-2",""
+"R2","cargo test -p fde --test t11_r2_completion","合格","0","1ece87f6aa853646b8856afcaeb4272a6a16bbba","EV-5",""
+"R3","cargo test -p fde --test t11_r3_display_docs","失敗を確認","101","b2b14b4fcb416a4c0026bf6552d52ef66c806382","EV-3",""
+"R3","cargo test -p fde --test t11_r3_display_docs","合格","0","1ece87f6aa853646b8856afcaeb4272a6a16bbba","EV-6",""

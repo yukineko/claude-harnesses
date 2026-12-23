@@ -1,0 +1,7 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","kind"
+"R1","cargo test -p session-master --test relay_outside_repo_r1_20261222","失敗を確認","101","e3244ce8b78d0868314a4c3959f938c024b63a30","EV-1",""
+"R1","cargo test -p session-master --test relay_outside_repo_r1_20261222","合格","0","9eade114818874f153ca12576180045abebe4df7","EV-4",""
+"R2","cargo test -p session-master --test relay_outside_repo_r2_guard_20261222","合格(失敗確認なし)","0","e3244ce8b78d0868314a4c3959f938c024b63a30","EV-2","guard"
+"R2","cargo test -p session-master --test relay_outside_repo_r2_guard_20261222","合格(失敗確認なし)","0","9eade114818874f153ca12576180045abebe4df7","EV-5","guard"
+"R3","cargo test -p session-master --test relay_outside_repo_r3_docs_20261222","失敗を確認","101","e3244ce8b78d0868314a4c3959f938c024b63a30","EV-3",""
+"R3","cargo test -p session-master --test relay_outside_repo_r3_docs_20261222","合格","0","9eade114818874f153ca12576180045abebe4df7","EV-6",""

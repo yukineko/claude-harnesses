@@ -1,0 +1,89 @@
+[spec]
+id = "fde-t23"
+title = "fde gate: push.toml をモデルが書ける（人間専用の上書きは別ファイルに分けて保護を続ける）"
+
+[[requirement]]
+id = "R1"
+statement = "fde gate は、アカウントのホーム直下の `.fde/push.toml`（ちょうどこの 1 ファイル）へのモデルの書き込みを許可する。対象は Write / Edit / MultiEdit と、書き込み先の語がすべて push.toml と完全一致する（または保護領域に触れない）Bash。state dir が既定の `~/.fde` のときも、FDE_STATE_DIR が別の場所のときも同じ。そのほかは従来どおり拒否する: 同じ `.fde` 配下の `push-grants` と `push-human.toml`（R2）、state dir のそのほかのパス、push.toml を経由して保護領域に届く書き込み。"
+assumptions = ["A1", "A2", "A4"]
+acceptance = [
+    "state dir が既定（FDE_STATE_DIR 未設定）のとき、`<home>/.fde/push.toml` への Write・Edit・MultiEdit は allow。Bash の `printf 'x' > <home>/.fde/push.toml` も allow。",
+    "FDE_STATE_DIR が別の場所のときも、`<home>/.fde/push.toml` への Write は allow。",
+    "従来どおり deny のまま（各 1 テスト）: `<home>/.fde/push-grants/x` への Write と Bash の書き込み、`<home>/.fde/push-human.toml` への Write と Bash の書き込み、`<home>/.fde/targets/x` への Write、`rm -rf <home>/.fde`、`mv <home>/.fde <elsewhere>`。",
+    "迂回は deny（各 1 テスト）: `<home>/.fde/push.toml` が state dir 内・push-grants 内・push-human.toml を指す symlink のときの Write / Edit。`ln -s <保護パス> <home>/.fde/push.toml`。`ln <保護パス> <home>/.fde/push.toml`（hardlink）。`mv <保護パス> <home>/.fde/push.toml` と `cp <保護パス> <home>/.fde/push.toml`（source が保護領域）。`cp a <home>/.fde/push.toml <home>/.fde/targets/x` のように 1 コマンドで push.toml と保護パスの両方に書くもの。`<home>/.fde/x/../push.toml`。cwd が `<home>/.fde` のときの相対パス `push.toml` への書き込み。`<home>/.fde` 自体が symlink のときの push.toml 以外への書き込み。",
+    "`<home>/.fde/push-human.toml` が存在しない状態での作成も deny（Write と Bash の `printf 'x' > <home>/.fde/push-human.toml`）。",
+    "完全一致しないパスは deny:`<home>/.fde/push.toml.bak`、`<home>/.fde/push.toml/x`。",
+    "`rm <home>/.fde/push.toml` は allow（push.toml はモデルが管理してよい設定。消すと委任 push は従来どおり拒否側に倒れる）。",
+    "アカウントのホームが判定できないときは push.toml への Write も deny（判定不能は制限側）。テストで固定する。",
+    "既存テストのうち push.toml の書き込み deny を期待するものを grep で全件洗い出し、push-grants・state dir の保護部分は残したまま push.toml の部分だけを allow を期待する形に分ける（意図的な仕様変更。例: push_delegate_gate.rs の grant_dir_and_push_toml_are_protected_when_state_dir_is_elsewhere、rm push.toml の行）。",
+]
+canon = [
+    "ユーザー 2026-12-14: 「つくっていいよ、つくれない理由はないはず」、Ask 回答「push.toml を gate の対象から外す」",
+    "crates/fde/src/gate.rs の R4c: guard_area(&checked, &fde_home.join(\"push-grants\")).or_else(|| guard_area(&checked, &fde_home.join(\"push.toml\")))",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "人間専用の上書き（`push = \"human\"`）は `<home>/.fde/push-human.toml` からも読む。このファイルはモデルから保護する（R1）。`push-human.toml` に `push = \"human\"` があれば、push.toml の中身に関わらず委任 push-grant は拒否する。push.toml の `push = \"human\"` も従来どおり拒否として効く（厳しい側。モデルがそれを消せることは A1 のとおり）。push-human.toml が読めない・壊れている・通常ファイルでない・64 KiB を超えるときは判定不能で拒否。無いときは上書きなし。"
+assumptions = ["A1", "A3"]
+acceptance = [
+    "`push-human.toml` に `push = \"human\"`、push.toml に有効な `remotes` があるとき、`fde push-grant --delegated` は拒否（exit 非 0、何も書かない）。",
+    "`push-human.toml` が無く push.toml に有効な `remotes` があるとき、従来どおり委任 push-grant が成立する（ほかの条件を満たす fixture で）。",
+    "`push-human.toml` が壊れた TOML・ディレクトリ・symlink・64 KiB 超のとき、委任 push-grant は判定不能で拒否。",
+    "push.toml の `push = \"human\"` は従来どおり拒否になる（既存テストが通り続ける）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "push.toml の読み取りを硬くする: 通常ファイルでない（symlink・FIFO・ディレクトリ・デバイス）ときと 64 KiB を超えるときは判定不能で、委任 push-grant を拒否する。開くときは symlink を辿らず（O_NOFOLLOW）、ブロックしない（O_NONBLOCK）。"
+assumptions = ["A3"]
+acceptance = [
+    "push.toml が symlink（先が通常ファイルでも）のとき、委任 push-grant は判定不能で拒否。",
+    "push.toml が FIFO のとき、委任 push-grant はハングせず判定不能で拒否（テストに時間上限を付ける）。",
+    "push.toml が 64 KiB を超えるとき、判定不能で拒否。",
+    "壊れた TOML・非 UTF-8 は従来どおり拒否（既存テストが通り続ける）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "文書とコメントを実挙動に合わせる。対象: crates/fde/README.ja.md、crates/fde/skills/fde/SKILL.md、docs/specs/push-grant.md、docs/DESIGN-fde-autonomous-run.md、docs/rulings.md（ユーザー裁定 2026-12-14 の記録を追加）、crates/fde/src/gate.rs と crates/fde/src/push_delegate.rs の該当コメント、crates/fde/tests/push_delegate_gate.rs 冒頭のコメント。"
+assumptions = ["A1"]
+acceptance = [
+    "README.ja.md・SKILL.md・docs/specs/push-grant.md・docs/DESIGN-fde-autonomous-run.md・crates/fde/src/gate.rs・crates/fde/src/push_delegate.rs に次の語句が無い: 「モデルは push.toml も」「人間の 1 回限りの設定」「人間が一度だけ作り」「push.toml cannot be shown to be untouched」。語句の不在は十分条件ではない（別の言い回しは検出できない）ことを受け入れる。",
+    "README.ja.md と SKILL.md に push-human.toml の作り方が書かれている: 人間だけが書けること、内容 `push = \"human\"`、あれば委任 push-grant が拒否されること（`push-human.toml` と `push = \"human\"` が同じ段落にある）。",
+    "README.ja.md と SKILL.md に、`push.toml` をモデルが書けること、`push-human.toml` と `push-grants` はモデルから保護されることが書かれている（`push-human.toml` と `push-grants` の語が push.toml と同じ段落にある）。",
+    "docs/rulings.md に 2026-12-14 の裁定（push.toml を gate の対象から外す、push の権限 Ask は出さない）が記録されている（「2026-12-14」と「push.toml」が同じ段落にある）。",
+    "既存の delegate_all_docs.rs が通り続ける（矛盾する場合は R4 の語句が優先し、そのテストを意図的変更として直す）。",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "push.toml をモデルが書けると、モデルが自分で委任 push 先の remote を足せ、push.toml に書かれた `push = \"human\"` も消せる。ユーザーは gate から外すことを選んだ（remote を増やせることは選択肢に明記）。人間が確実に止めたいときの上書きは、モデルが書けない `push-human.toml` に置く（R2）。verdict の author≠verifier と git の事実の判定は変えない。"
+basis = "ユーザー Ask 回答 2026-12-14「push.toml を gate の対象から外す」。CLAUDE.md §2 が人間専用の上書きを止め所として挙げているので、それはモデルの書けない場所に残す（検証 F1 への対応、判断で決定・可逆）。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "許可は `<account home>/.fde/push.toml` と字義どおり一致し、symlink を辿った先も同じパスである書き込みに限る。判定は語ごとに行い、1 語でも保護領域に触れれば全体を拒否する。hardlink は作成（`ln`）を source で判定し、push.toml の link 数が 1 でないときの書き込みも拒否する。"
+basis = "許可の範囲を 1 ファイルに限り、保護領域へ届く迂回（検証 F2・F3）を防ぐ。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "push.toml と push-human.toml の上限は 64 KiB。設定ファイルとして十分に大きい。"
+basis = "検証 F4: 無制限の読み取りは可用性を落とせる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "type: harness"
+basis = "harness 自身（fde gate と push-grant）を直す課題。"
+reversible = true
+blocking = false

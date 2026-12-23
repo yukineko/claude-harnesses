@@ -1,0 +1,157 @@
+# specforge normalize agent transcript
+# spec id : wants-order
+# exit    : 0
+# stdout  : 12002 bytes
+# stderr  : 0 bytes
+--- stdout ---
+Stop hook が求める pending の確認は、このセッションでは実行できません。`AskUserQuestion` が使えるツールに無く、回答を記録する `fde pending resolve` は書き込みなので、read-only の指定に反します。3 件は回答も解決もしていないので、書き込みできる対話セッションで聞いてください。
+
+| id | 質問 | 選択肢 |
+|---|---|---|
+| p-4c1a4235 | 「@名前」のメンション表記を使わない規則を、どこで強制するか | Stop hook で検出する / 残さない |
+| p-8dc7271d | C5 の Ask 学習を、B1 下の Deny/Ask 学習に付け替えるか撤去するか | 付け替える / 撤去する |
+| p-4b2d6ffe | DoD-C1 用の模擬顧客案件を、どの repo または題材にするか | 指定が必要 |
+
+これは A2 で挙げた懸念の実例です。read-only のセッションは、自分では解消できない理由で停止を block されます。P-wants も同じ形になります。
+
+以下は正規化の結果の再掲で、内容は変えていません。
+
+**判定: rigor pass。** 読み取りだけで、編集もテストの実行もしていません。順序は `docs/specs/wants-list.md` §8-1 の裁定「p0,p1,want-list,p2にしたい」と同じ向きで、want-list の範囲が `ready` から captured / specified まで広がります。
+
+**実装前の注意 (A1、A2):** 処理できる want が残る間は、read-only の headless を含む全セッションが停止できなくなり、ユーザーの停止指示も通りません。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = '`--id` も `--tag` も無い `backlog next --claim` は、claim できる p0/p1 issue も昇格できる ready の want も無く、範囲内に captured か specified の want があるとき、p2 issue を claim せず、その want を `want_to_advance` として示す。'
+acceptance = [
+  'captured の want 1 件と p2 issue 1 件だけの状態で実行すると、stdout は JSON 1 行 {"want_to_advance": {"id": "<そのid>", "status": "captured"}} で exit 0 になり、tasks.toml と wants.toml は変わらず、claim ledger に lease が増えない',
+  'specified の want でも同じで、status は "specified" になる',
+  '優先度タグの無い issue しか無い場合も、claim できる issue が 1 件も無い場合も、captured の want があれば want_to_advance を返す',
+  '対象の want が複数あるときは優先度 p0→p2、同順位は captured_at 昇順の先頭を返す (古い p2 の want と新しい p0 の want では p0)',
+  'claim できる p0 または p1 の issue があれば、従来どおりそれを claim し、want_to_advance を出さない',
+  '範囲内に ready の want があれば、より高い優先度の captured の want があっても、ready の want を昇格して claim する',
+  'captured / specified / ready の want が無ければ (queued / done / dropped のみを含む)、p2 issue を従来どおり claim する',
+  'project が別 project を指す want は対象にせず、project が空の want は対象にする',
+  'wants.toml が読めないか parse できないときは非 0 で終了し、何も claim せず、want_to_advance も出さない',
+  '回答済み ask の task があるときはそれを先に返す。`--tag` または `--id` を付けた呼び出しは want_to_advance を出さない',
+]
+canon = [
+  'crates/backlog/src/wants.rs:722-747 promote_for_claim (`.filter(|w| w.status == STATUS_READY)`)',
+  'crates/backlog/src/main.rs next の claim 経路 (`below_p1` は `tag.is_none()` のときだけ)',
+  'docs/specs/wants-list.md §8-1 「wants.toml が読めない・昇格の失敗・lock 取得失敗・primary tree で昇格が必要なときは非 0 で、何も claim しない。」',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = 'loop SKILL の 3-1 / 3-1a / 3-5 は、p0 → p1 → wants-list → p2 → 補充の順序と `want_to_advance` の扱いを記述する。'
+acceptance = [
+  '3-1 が取り出し順を p0 → p1 → wants-list (ready は昇格して claim、captured / specified は want_to_advance を返す) → p2 → 補充と書き、旧順序「p0 → p1 → ready の want → p2」が残っていない',
+  '3-1 が、want_to_advance を受けたら返された id の want を 3-1a で進めると書く',
+  '3-1a の着手条件から「issue キューに claim できるものが無く」と「最古の 1 件」が消えている',
+  '3-1a が、人間の判断が要る want や RED を書けず進められない want は、`fde pending add` に積むか理由を残して `backlog want drop` すると書く',
+  '3-5 の停止できる出口の記述が、captured / specified / ready の want が残る間は他の出口に当たっても stop-gate が block することと矛盾しない',
+]
+canon = [
+  'crates/fde/skills/loop/SKILL.md:172 「取り出し順 p0 → p1 → ready の want → p2」',
+  'crates/fde/skills/loop/SKILL.md:189 「issue キューに claim できるものが無く、…最古の 1 件を次の順で進める」',
+  'crates/fde/skills/loop/SKILL.md:205 「停止は LLM の判断ではなく、Stop hook の `fde stop-gate` が決める。」',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = 'loop SKILL の 3-1b は、charter から起こした作業を `backlog want add` で wants-list に積む。'
+acceptance = [
+  '3-1b の手順に `backlog want add` があり、`compass enqueue` が無い',
+  '3-1b の実行条件が、3-1 が task も want_to_advance も返さず、かつ `compass evaluate` が charter は clear と言うとき、になっている',
+  'charter が not-clear または判定不能なら want を積まずに報告して Step 4 へ進む、という記述が残る',
+  '積んだ後は 3-1 に戻り、積んだ件数が 0 なら Step 4 へ進むと書く',
+  'wants.toml の書き込みは linked worktree で行い commit すると書く',
+]
+canon = [
+  '.compass/charter.md:33 「p0/p1 issue → wants-list → p2 issue → どれも無ければ charter を実施して wants-list に作業リストを定める。」',
+  'crates/fde/skills/loop/SKILL.md:224-235 3-1b',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = '`docs/specs/wants-list.md` の順序の記述は、p0/p1 issue → want (ready・captured・specified) → p2 issue → 補充 (charter から wants-list へ) に一致する。'
+acceptance = [
+  '§3 の順序の節が上の順序を書き、「`ready` の want」の後に「p1 / p2 の issue」を置く旧記述と、captured / specified を p2 の後に進める旧記述が残っていない',
+  '§8-1 が、captured / specified の want は p2 より先に want_to_advance として返すと書き、§3 と矛盾しない',
+]
+canon = [
+  'docs/specs/wants-list.md:97-101',
+  'docs/specs/wants-list.md:103 「§2・§3 の該当箇所より優先する」と §8-1',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = '`fde stop-gate` は P-wants を持ち、cwd の属する git repo の `.backlog/wants.toml` に captured / specified / ready の want がある間、また判定不能の間、停止を block する。'
+acceptance = [
+  'captured / specified / ready のそれぞれ 1 件で、driver 登録が無く stop_hook_active が false でも true でも decision は block になる',
+  'block 理由に、残っている全 want の id・status・title と、`backlog want done|drop` および人間の判断が要る場合の `fde pending add` が含まれる',
+  '同じ入力で繰り返し実行しても、回数によって allow に変わらない',
+  'background_tasks が非空、transcript にユーザーの停止指示がある、他の述語が allow / advisory / notice のいずれの場合も block のままになる',
+  'wants.toml が無い repo、または queued / done / dropped しか無い repo では、P-wants は block を足さない',
+  'wants.toml が読めない、parse できない、status が欠落または未知のときは、stop_hook_active が true でも block し、理由に「判定不能」が含まれる',
+  'payload が parse できない、cwd が無い、git の repo 判定に失敗した、のいずれも block し、理由に「判定不能」が含まれる',
+  'cwd が git repo でないと確認できた場合は、P-wants は block を足さない',
+  'linked worktree の cwd では、その worktree の root の `.backlog/wants.toml` を読む (サブディレクトリの cwd でも同じ)',
+]
+canon = [
+  'crates/fde/src/stop_gate.rs:513-524 render (Undetermined は re-entry で allow になるため、判定不能は Block にする)',
+  'docs/specs/wants-list.md §8-3 「明示的に Block する」',
+  'crates/fde/hooks/hooks.json の Stop に `fde stop-gate`',
+  'CLAUDE.md §3 「判定不能（cannot determine）は必ず制限側に解決する」',
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = 'ユーザーの明示的な停止指示があっても、P-wants は block する。'
+basis = '要望は「抜け方は記録が残る明示の操作だけ: want を done / dropped にする」と書く。2026-12-20 の裁定「明示的にとめてもらわない限りとまらなくていい」に基づく既存の P-driver は停止指示を通すが、より新しく具体的な今回の文面を P-wants に適用した。Stop hook の例外は後から足せる。'
+reversible = true
+
+[[assumption]]
+id = "A2"
+statement = 'P-wants は、member、headless、read-only を含むすべてのセッションの Stop に適用する。'
+basis = '要望は「driver 登録の有無…に関係なく block」と書き、除外するセッションを挙げていない。want を操作できないセッションが止まれなくなる可能性は未検証。Claude Code 側に連続 block の上限があるかも確認していない。'
+reversible = true
+
+[[assumption]]
+id = "A3"
+statement = 'P-wants の status 判定は captured / specified / ready を block 対象、queued / done / dropped を対象外とし、それ以外は判定不能とする。queued への昇格も block 対象から外れる経路になる。'
+basis = '要望は対象を 3 status と指定している。「抜け方は done / dropped」とは別に、昇格すれば queued になり対象外になる。定義済みの status は wants.rs:15-20 の 6 つ。'
+reversible = true
+
+[[assumption]]
+id = "A4"
+statement = 'cwd が git repo でないと確認できた場合は、P-wants の対象外とする。git の実行失敗は判定不能として block する。'
+basis = '要望の対象は「cwd が属する git repo」の wants.toml で、repo が無い場合の記述は無い。「wants.toml が無い repo は block しない（空のリスト）」に倣った。'
+reversible = true
+
+[[assumption]]
+id = "A5"
+statement = 'R1 の want_to_advance は何も書かないので、primary tree で実行しても拒否しない。'
+basis = 'docs/specs/wants-list.md §8-1 の primary tree での拒否は「昇格が必要なとき」に限られる。'
+reversible = true
+
+[[assumption]]
+id = "A6"
+statement = '3-1b の want 追加には RED テストを要求せず、1 回で積む件数も固定しない。want 経由の task には tag `compass` が付かないため、compass outcome の自動記録が行われなくなることを受け入れる。'
+basis = 'want は captured の時点で審査なし (wants-list.md §3)。RED は ready にするとき 3-1a で要求される。要望は `compass enqueue` を 3-1b から外すと指定しているが、件数と outcome の書き戻しには触れていない。'
+reversible = true
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: R1〜R5 を仕様化し、仮定 6 件を記録。P-wants は全セッションを停止指示があっても block するため、実装前に影響を確認してほしい。
+
+--- stderr ---
+

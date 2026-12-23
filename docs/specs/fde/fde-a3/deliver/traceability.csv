@@ -1,0 +1,7 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID"
+"R1","cargo test -p fde --test backlog_20261214_baseline_regression r1_","失敗を確認","101","cddde1b8d97d4d0ee6a83a6aacd26b4b232c909f","EV-1"
+"R1","cargo test -p fde --test backlog_20261214_baseline_regression r1_","合格","0","bb37e15a7ffa6485bae39aeb7eddb6d690dc3d9a","EV-4"
+"R2","cargo test -p fde --test backlog_20261214_baseline_regression r2_","失敗を確認","101","cddde1b8d97d4d0ee6a83a6aacd26b4b232c909f","EV-2"
+"R2","cargo test -p fde --test backlog_20261214_baseline_regression r2_","合格","0","bb37e15a7ffa6485bae39aeb7eddb6d690dc3d9a","EV-5"
+"R3","cargo test -p fde --test backlog_20261214_baseline_regression r3_","失敗を確認","101","cddde1b8d97d4d0ee6a83a6aacd26b4b232c909f","EV-3"
+"R3","cargo test -p fde --test backlog_20261214_baseline_regression r3_","合格","0","bb37e15a7ffa6485bae39aeb7eddb6d690dc3d9a","EV-6"

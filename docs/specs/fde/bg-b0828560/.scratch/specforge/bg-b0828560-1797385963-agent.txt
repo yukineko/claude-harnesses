@@ -1,0 +1,76 @@
+# specforge normalize agent transcript
+# spec id : bg-b0828560
+# exit    : 0
+# stdout  : 6386 bytes
+# stderr  : 0 bytes
+--- stdout ---
+要望の R1/R2 は、正典の逐語引用で G1–G4 を満たせると判断しました。
+
+**根拠（正典を実際に開いて確認した箇所）**
+- `docs/specs/blastguard-policy.md:232`: 「`$VAR` / `$(...)`、subshell、… | 展開後の値が §2 に届くと**確定**したときだけ Deny。確定しなければ Allow」。`${NAME}` の値は program text からは決まらないので、この原則に沿います。
+- 同 :232: 「interpreter のプログラム文字列 … **文字列を字面のまま検査**し、§2 のパスと破壊・書き込み・実行の命令が**両方**含まれていれば Deny」。変数前置の無い本物のシステムパスは従来どおり Deny、という R2 の根拠です。
+- `literal_scan.rs:26` は `}` を path char と見ないため `${CLAUDE_PLUGIN_ROOT}` 直後の `/bin/fde` がトークン先頭になります（逐語確認済み）。
+- 再現テスト `plugin_root_bin_in_python_text_is_not_deny`（:39 に `#[ignore]`）と、既存 unit test `finds_system_paths_at_token_boundaries_only`（:228）も確認しました。
+- G2 の注記: policy は「`${VAR}/bin` を literal scan でどう読むか」を明示していません。ただし :232 の「確定したときだけ Deny」が決定点を埋めます。細部（A3 の `${` 判定）は仮定として記録しました。
+- G3（矛盾）は見つかりませんでした。
+- 現状 `tests/` に R2 用の Deny テストは無いため、追加が必要です（R2 の acceptance に含めました）。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "interpreter の program text の literal scan（literal_scan.rs の system_path_in）は、`${NAME}` の閉じ括弧 `}` の直後に続く `/...` を絶対パスのトークン先頭として扱わず、システムパス判定の対象にしない。"
+acceptance = [
+  "`cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored` が exit 0 で終わる。",
+  "テスト `plugin_root_bin_in_python_text_is_not_deny` から `#[ignore = ...]` 属性が削除されており、`cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp` が ignore 無しでこのテストを実行して pass する（Decision が Deny でない）。",
+  "対照テスト `control_same_program_without_bin_string_is_not_deny` が引き続き pass する。",
+]
+canon = [
+  "docs/specs/blastguard-policy.md §3 表（:232）「展開後の値が §2 に届くと**確定**したときだけ Deny。確定しなければ Allow」",
+  "crates/blastguard/src/detect/interpreter/literal_scan.rs:17-19,26（is_path_char / starts_token）",
+  "crates/blastguard/tests/backlog_20261216_plugin_root_bin_not_system_path_fp.rs:38-50",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "変数の前置が無い本物のシステムパス（`/bin/fde`、`\"/bin/fde\"`、`'/usr/bin/x'`、空白・`=`・`(`・引用符の直後の `/bin/...`）を含み、かつ書き込み・削除・実行の verb を含む program text は、従来どおり Deny のままである（回帰ガード）。"
+acceptance = [
+  "同テストファイル `crates/blastguard/tests/backlog_20261216_plugin_root_bin_not_system_path_fp.rs` に、`#[ignore]` 無しのテストが少なくとも 1 つ追加されている。そのテストは、変数前置の無い `/bin/fde`・`\"/bin/fde\"`・`'/usr/bin/x'` と、空白・`=`・`(` の直後の `/bin/...` を、非 stdlib import（例 `import yaml`）付きの `python3 - <<'EOF'` program text に埋め、書き込み verb（例 `open(p, 'w').write`）を含めた入力に対し `matches!(d, Decision::Deny(..))` を assert する。",
+  "`cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored` が exit 0 で終わる。",
+  "既存 unit test `finds_system_paths_at_token_boundaries_only`（literal_scan.rs:228）が変更なしで pass する: `cargo test -q -p blastguard --lib literal_scan` が exit 0。",
+]
+canon = [
+  "docs/specs/blastguard-policy.md §3 表（:232）「**文字列を字面のまま検査**し、§2 のパスと破壊・書き込み・実行の命令が**両方**含まれていれば Deny」",
+  "crates/blastguard/src/detect/interpreter/literal_scan.rs:228-242（finds_system_paths_at_token_boundaries_only）",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "R1 の除外は `}` の直前に対応する `${` が開いている場合に限る。`${` で開いていない `}`（例: Python の dict `{}` の直後の `/bin/x`）は従来どおりトークン先頭としてスキャンする（保守的な側）。"
+basis = "要望の A3 に倣った。policy §3 は `}` 直後の扱いを書いていない（沈黙）。誤って除外すると Deny の取りこぼし（安全側でない誤り）になるため、除外範囲を最小にした。後から範囲を広げても害が小さい可逆な判断。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "`$VAR/bin`（括弧なし）は R が is_path_char のため既にトークン先頭にならない。本修正の範囲外とし、R1 の変更対象は `${...}` の `}` 直後に限る。"
+basis = "literal_scan.rs:17-19,26 の読みからの推論で、テストでは未確認（要望 A2）。R1/R2 の acceptance には含めない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "blastguard は GATE クレートのため、修正に伴う version micro bump（Cargo.toml / plugin.json / marketplace.json の lockstep）と `--canary` 必須の rollout は、本 spec の requirement ではなく実装・納品工程の手順として扱う。"
+basis = "要望 A4 による。bump・rollout 手順を定める文書は今回開いた canon（policy・literal_scan.rs・テスト）に無く、acceptance として逐語接地できない（G1）。そのため requirement にせず仮定に降格した。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: `${NAME}` 直後の `/...` を literal scan のシステムパス起点から外す R1 と、変数前置の無い本物のシステムパス＋verb は Deny のままとする回帰ガード R2 を draft 化（細部の判断は仮定 A1–A3 に記録）
+
+--- stderr ---
+

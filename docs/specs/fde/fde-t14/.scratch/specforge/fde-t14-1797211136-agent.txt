@@ -1,0 +1,74 @@
+# specforge normalize agent transcript
+# spec id : fde-t14
+# exit    : 0
+# stdout  : 5714 bytes
+# stderr  : 0 bytes
+--- stdout ---
+R1 の実現方法に、正典と食い違う箇所が見つかりました。そのため draft は出さず、人間への Ask として返します。
+
+## 判定: rigor fail（R1 が G3 で落ちる。R2・R3 は未確定の決定点が残る）
+
+### R1 — G3 矛盾: 環境変数 `CLAUDE_CODE_CHILD_SESSION` は subagent を判別できない
+- 要望の仮定は「`CLAUDE_CODE_CHILD_SESSION=1` が Agent ツール経由のプロセスを表す。親の環境で未設定かは未観測」です。
+- 正典はこの仮定と逆の観測を持っています。`crates/blastguard/src/interactive.rs` に次の記述があります。
+  - 「`CLAUDE_CODE_CHILD_SESSION`, `AI_AGENT` — likewise present and equal in both measurements.」
+  - 比較対象は interactive terminal REPL と headless `claude -p` です。
+  - つまり、少なくとも headless の親では設定されていて、判別に使えないという記述です。
+- 今回のこの headless オーケストレータの環境でも、`CLAUDE_CODE_CHILD_SESSION` は `1` でした（`echo` で観測）。
+- この変数で `registered_by_subagent: true` を書くと、親が headless（`claude -p` や condukt/fde の worker）の場合、親自身の登録も「subagent 登録」と記録されます。その target は block されず advisory に落ちます。
+- これは CLAUDE.md §3 と §6 が禁じる fail-open（permissive 側に倒れる）です。
+- どちらが正しいかは機械が決められません。
+- 正典には別の判別手段があります。`harness_core::hook::payload_is_subagent`（`crates/harness-core/src/hook.rs:327`）は、payload に `agent_id` / `agent_type` があるかを見ます。
+  - 同ファイルの doc は「The only measured discriminator is the payload: Claude Code adds `agent_id` (and `agent_type`) to a subagent's payload, and the main thread's carries neither.」と述べています。
+  - ただし `fde begin` / `fde intake` は Bash から呼ばれるため、PreToolUse の payload でなく環境変数しか持ちません。登録時に payload を観測する経路が正典に無く、G2（沈黙）にも当たります。
+
+**Ask**
+1. 判別シグナルを何にするか決めてください。候補は次の 3 つです。
+   - (a) 環境変数 `CLAUDE_CODE_CHILD_SESSION` のまま。親の環境で未設定であることを先に観測して、正典（blastguard の記述）を訂正する。
+   - (b) gate（PreToolUse）が payload の `agent_id` を見て、`fde begin` を呼ぶ Bash の時点で印を残す。
+   - (c) stop-gate 側で、実行中の subagent の有無を観測する。
+2. 親登録かどうか判定できない場合は block に倒す、という点を確認してください。
+
+### R1 — G2 沈黙: 同じ session id を共有する前提
+- `stop_gate::evaluate`（`crates/fde/src/stop_gate.rs:107`）は `rec.owner != session` の target を `continue` で除外します。
+- 要望の症状は、subagent の登録が親セッションの stop を block することです。これは subagent の `owner` が親の session id と同一である前提で成り立ちます。
+- その前提はどの正典にも書かれていません（`owner.rs` は `CLAUDE_CODE_SESSION_ID` を使うとだけ述べています）。
+- 実測で session id の一致を確認してください。
+
+### R2 — G2 沈黙（決定点が複数ある）
+- `crates/fde/src/bashwords.rs:28` は、here-doc 本文を「lexed as words like the rest of the command」と限界として明記しています。要望の挙動変更は、この記述の改訂を伴います。
+- 次の点が正典のどこにも決まっていません。
+  - `<<-'EOF'` の tab 除去。
+  - 閉じ区切りが無い場合の扱い。`deliver/text.rs` に類似の heredoc 解析はありますが、gate 用の規則ではありません。
+  - 同一行に複数の heredoc がある場合。
+  - heredoc が `$(...)` や引用の内側にある場合。
+- 閉じ区切りが無い場合や、構文を判定できない場合は、本文を除外せず従来判定に倒すことを仕様に明記してください。
+
+### R3 — G2 沈黙（決定点）
+- `ALLOWED_FDE_SUBCOMMANDS`（`gate.rs:781`）は `status` / `report` / `begin` だけで、`wait` はありません。
+- 要望の既定値（timeout 600 秒、間隔 2 秒）は妥当な値です。次の点は正典に無いので決めてください。
+  - `--timeout 0` や負数、非数値の扱い。
+  - 終了コード 2 の列挙。`fde status` は終了コード 2 の判定不能を `undetermined(why)` で返すので、これに倣うのが自然です。
+- 「単独呼び出し」の判定は `is_allowed_fde_invocation`（`gate.rs:843`）の安全文字集合に載せれば足ります。`--timeout` の値語は安全文字で表せます。
+
+### 追加してほしい文書（雛形）
+`docs/specs/fde-t14.md`（または既存の spec に追記）に、次を書いてください。
+
+```
+## R1 判別シグナル
+signal = <env CLAUDE_CODE_CHILD_SESSION | payload agent_id | その他>
+根拠観測 = <親セッションの env dump（interactive / headless）と subagent の env dump>
+判別不能の扱い = block
+## R2 heredoc
+閉じ区切り無し / 複数 heredoc / <<- / $(...) 内 の各ケースの扱い（除外する or 従来判定）
+## R3 fde wait
+timeout 境界値 (0, 負, 非数) と exit 2 の条件
+```
+
+<<<SPEC_DRAFT>>>
+rigor: fail
+needs_user: yes
+summary: R1 の判別シグナル CLAUDE_CODE_CHILD_SESSION は正典（blastguard interactive.rs）で親にも存在し判別不能と矛盾（G3）。R2・R3 は境界の決定点が未確定。
+
+--- stderr ---
+

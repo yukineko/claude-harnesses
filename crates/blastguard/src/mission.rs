@@ -308,17 +308,26 @@ fn undetermined_recursive_xargs(cmd: &str) -> bool {
 /// `find` whose start paths are all literal.
 fn feed_is_determined(piece: &str) -> bool {
     let w = words(piece);
+    // a brace group's `{` is a reserved word in front of the first command, not an argv word
+    let toks: Vec<&str> = w
+        .iter()
+        .map(String::as_str)
+        .skip_while(|t| *t == "{")
+        .collect();
+    // determined by the command HEAD (normalised, wrappers skipped), never by a word match
+    // anywhere in the piece (backlog d850fef1)
+    let Some((head, at)) = crate::detect::find_xargs::single_command_head(&toks) else {
+        return false;
+    };
     let dynamic = |s: &str| s.contains(['$', '`', '*', '?', '[']);
-    if let Some(i) = w.iter().position(|x| x == "echo" || x == "printf") {
-        return !w[i..].iter().any(|x| dynamic(x));
-    }
-    if let Some(i) = w.iter().position(|x| x == "find") {
-        return w[i + 1..]
+    match head.as_str() {
+        "echo" | "printf" => !toks[at..].iter().any(|x| dynamic(x)),
+        "find" => toks[at + 1..]
             .iter()
-            .take_while(|x| !x.starts_with('-') && *x != "(" && *x != "!")
-            .all(|x| !dynamic(x));
+            .take_while(|x| !x.starts_with('-') && **x != "(" && **x != "!")
+            .all(|x| !dynamic(x)),
+        _ => false,
     }
-    false
 }
 
 /// The words an `echo` / `printf` command writes (`\n` / `\t` escapes of a printf format read as

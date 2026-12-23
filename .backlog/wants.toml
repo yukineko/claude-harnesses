@@ -455,5 +455,6 @@ title = "fde P-wants の帰属（R65-5）: driver record の project パスが�
 notes = "verdict-d813 R65-5 UNVERIFIED low: same_repo が NotFound で Ok(false) を返すので、登録済み driver が neither に分類され wants を残して停止できる余地。R65-6（session id の生文字列比較）はテストで実ペアを確かめる。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798068336
+drop_reason = "完了: RED cb2111527 / fix ad1de0696（fde 0.1.422、自分の driver record の project パスが無いときは判定不能として block）。R65-6 は session-master が id をそのまま保存すると確認（verdict-c51a REFUTED）。R66-1（前後空白つき id）は UUID では起きないので want にしない。pushed c51afa198、rollout 済み"

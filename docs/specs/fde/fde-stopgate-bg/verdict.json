@@ -1,0 +1,17 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 main session 562eca5f (spec author via specforge draft + revisions)",
+  "verifier": "condukt:condukt-verifier subagent a212c99 (2 rounds, read-only)",
+  "rationale": "ユーザー裁定 2026-12-22「動いている間は通知だけ」（background が 1 件以上なら P-branch も systemMessage、作業が終われば block、判定不能は block、P-driver は対象外）を R1-R5 に落とした。敵対的検証 2 ラウンドで F1/F2/F3 を spec に反映、F4/F8/F9 は仮定 A4/A5 に未検証として明記し事後確認へ。第 2 ラウンドで裁定との食い違い・fail-open の穴は見つからなかった。仮定 A1-A5 はすべて可逆・non-blocking。批准後に R2 を kind = \"guard\"（回帰ガード: 既存挙動の維持で、今の実装でも満たすため RED が取れない）と宣言して登録し直した。要件の文面は変えていない。",
+  "findings": [
+    {"id": "F1", "claim": "R4 は追記位置を最終出力の確定後に移す設計がないと実装できない", "evidence_quote": "stop_gate.rs:280-284 「match append_advisory(state_dir, session, &block_roots, background)」（P-driver 評価 stop_gate.rs:539 より前）", "status": "CONFIRMED", "resolution": "A1 を改訂（render 直前に 1 か所で追記、root 集合を持ち回る、Outcome の内部表現は変えてよい）。R4 に P-driver/P-branch 判定不能/P-condukt の block で行数不変の acceptance"},
+    {"id": "F2", "claim": "P-branch だけの advisory を ledger に書かないと件数が無音になる", "evidence_quote": "stop_gate.rs:129 「advisory stops while background tasks ran: {n}」", "status": "CONFIRMED", "resolution": "A1 を改訂し、R4 に所有 worktree を root とする 1 行追記と fde report の件数の acceptance、追記失敗で block の acceptance を追加"},
+    {"id": "F3", "claim": "block の reason に advisory の『this stop is allowed』が混ざる", "evidence_quote": "stop_gate.rs:437-446 「Outcome::Notice(n) => format!(\"{n}\\n{c}\")」", "status": "CONFIRMED", "resolution": "R3 に P-driver/P-condukt の block の reason に \"advisory only\" と \"this stop is allowed\" を含まない acceptance を追加"},
+    {"id": "F4", "claim": "background_tasks の中身を見ない（完了済み task が残ると block が開いたまま）", "evidence_quote": "stop_gate.rs:505-509 「.and_then(Value::as_array).map_or(0, Vec::len)」", "status": "UNVERIFIED", "resolution": "A4 に未検証として明記し事後確認（overwatch review-queue）へ"},
+    {"id": "F5", "claim": "R5 に stop_gate.rs の module doc が無い", "evidence_quote": "spec R5 acceptance 「crates/fde/src/p_branch.rs と crates/fde/src/stop_gate.rs の module doc が…一致する」", "status": "REFUTED", "refutation_evidence": "R5 の acceptance に既に含まれていた（検証者が第 2 ラウンドで確認不足と訂正）", "resolution": "変更なし"},
+    {"id": "F6", "claim": "A2（P-condukt を緩めない）が裁定と矛盾する", "evidence_quote": "stop_gate.rs:446 「Condukt::Block(c)」が prior を問わず block", "status": "REFUTED", "refutation_evidence": "裁定は P-branch に限られ、P-condukt に触れていない（req.md）。緩めない側に倒れている", "resolution": "変更なし"},
+    {"id": "F7", "claim": "P-branch の判定不能経路が advisory に落ちる", "evidence_quote": "p_branch.rs:128-148 bounded クロージャ（stop_hook_active なら Allow、そうでなければ Block）", "status": "REFUTED", "refutation_evidence": "bg 分岐は Ok(false) の未 merge 分岐だけに入れる。R2 の acceptance（record 破損等で bg>=1 でも block）が固定する", "resolution": "R2 の acceptance で固定"},
+    {"id": "F8", "claim": "所有 worktree が登録 target でないと追記した行がどの fde report にも数えられない", "evidence_quote": "stop_gate.rs:111-114 「Ok(v) if v.get(\"root\").and_then(Value::as_str) == Some(want.as_str()) => { n += 1;」", "status": "CONFIRMED", "resolution": "A5 に明記（可視性は stop ごとの systemMessage と jsonl の行で担保、report の合計行は範囲外、登録 target でない worktree の可視性は未検証として事後確認）"},
+    {"id": "F9", "claim": "P-report と P-branch が両方 advisory のときの追記の root 集合が未定", "evidence_quote": "spec A1（改訂前）「P-branch だけが advisory になる stop」", "status": "UNVERIFIED", "resolution": "A5 に和集合・同一パスは 1 行と明記"}
+  ]
+}

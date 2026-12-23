@@ -1,0 +1,120 @@
+# specforge normalize agent transcript
+# spec id : pg-subagent-only
+# exit    : 0
+# stdout  : 9090 bytes
+# stderr  : 0 bytes
+--- stdout ---
+判定は **rigor: pass**（仮定 5 件を記録）です。読み取りだけで確認し、テストは実行していません。
+
+**先に確認してほしい点が 1 つあります。** R2 の「今の挙動を Agent / Task に限って保つ」は、実装と合いません。
+
+- **今の実装:** `crates/parallelguard/src/main.rs:345-346` は `Load is fine: pass regardless of queue position` です。負荷が平常なら順位に関係なく通すので、後から来たセッションが先に入れます。
+- **経緯:** この挙動は 2026-12-10 の `0da77077d` で入りました。不在の先頭セッションが全セッションを止めた不具合の是正です。
+- **要望:** 2026-12-22 の裁定は「負荷が下がったら先頭から順に通す」で、R2 は「後から来たセッションが先に入らない」です。
+- **採った判断:** 新しくて明示的な 2026-12-22 の裁定を優先し、「今の挙動を保つ」という記述のほうは採りません（A1、後から差し替え可能）。
+- **影響:** 再試行しない先頭がいると、他セッションの Agent / Task は ticket の TTL 90 秒まで待たされます。Bash などの他のツールは止まりません。
+- **テスト:** `pg_fifo_red_20261210.rs` と `pg_queuefix_red_20261210.rs` には逆の挙動や、Bash を queue に並べる前提の assert があります。実装時に書き換えが必要で、`check-test-weakening` 向けの正当化も要る見込みです。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "Agent / Task 以外のツールの PreToolUse は、過負荷や負荷の測定不能を理由に待たず deny せず、順番待ちの列にも並べない。"
+acceptance = [
+  "PSI some avg10 (cpu / memory / io のいずれか) が 60.0 以上のとき、tool_name が Bash / Read / Grep / Edit / Write / TaskStop の有効な payload に対する gate は exit 0 で deny を出力しない",
+  "MemAvailable < 1048576 KiB のとき、同じ各ツールの gate は exit 0 で deny を出力しない",
+  "PSI ファイルや meminfo が欠落またはパース不能のとき、同じ各ツールの gate は exit 0 で deny を出力しない",
+  "過負荷で PARALLELGUARD_WAIT_BUDGET_MS を大きく (例 5000) しても、非 Agent / Task の gate は待ち予算を消費せずに返る",
+  "過負荷で非 Agent / Task の gate を実行した後、そのセッションの ticket は列に追加されていない",
+]
+canon = [
+  "要望 2026-12-22 裁定「過負荷で止めるのは Agent / Task の起動だけ。Bash・Read・TaskStop など他のツールは負荷に関係なく通す。」",
+  "crates/parallelguard/src/main.rs:333-343 (現状はツール名に関係なく wait_for_headroom と enqueue)",
+  "crates/parallelguard/src/ledger.rs:208 matches!(tool_name, \"Task\" | \"Agent\")",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "Agent / Task の PreToolUse は、過負荷なら予算内だけ待ってから FIFO の列に並べて deny し、負荷が下がった後も列の先頭から順にだけ通す。"
+acceptance = [
+  "過負荷 (PSI some avg10 >= 60.0 または MemAvailable < 1 GiB) が待ち予算内に解消しないとき、Agent と Task の gate は deny し、理由に「順番待ち」「前に N 人」(N は 0 始まりの位置)「再試行」を含み、session_id の ticket が列に入る",
+  "待ち予算内に負荷が下がり、列が空か自分が先頭なら allow する (台帳 slot に空きがある場合)",
+  "負荷が測れないとき、Agent / Task の gate は deny する",
+  "負荷が平常で列の先頭が別の生きているセッション s1 のとき、後ろの s2 の Agent / Task は deny され、s2 の順位は変わらない",
+  "負荷が平常で列が空でなく、列にいない s3 が Agent / Task を起動すると、s3 は末尾に並んで deny される",
+  "負荷が平常で先頭の s1 が Agent / Task を起動すると allow され、s1 の ticket が消え、次の s2 が先頭になる",
+  "先頭の ticket が TTL 90 秒で失効するか持ち主が死亡すると、次のセッションが通る",
+  "先頭が台帳 slot 満杯で deny されたときは、先頭の位置を保つ",
+  "列ファイルの破損や IO 失敗、session_id や tool_use_id の欠落では、Agent / Task は deny される",
+]
+canon = [
+  "要望 2026-12-22 裁定「セッションをまたぐ FIFO の整理券。予算内だけ待ち、超えたら…拒否。負荷が下がったら先頭から順に通す。」",
+  "crates/parallelguard/src/main.rs:18-19「A load that cannot be measured is overload (fail closed).」",
+  "crates/parallelguard/src/queue.rs:21-22 DEFAULT_TTL_SECS: u64 = 90",
+  "crates/parallelguard/src/main.rs:345-367 (現状は平常負荷なら順位に関係なく通す。本要件で Agent / Task について変更)",
+  "docs/specs/parallelguard.md:37「先頭が台帳満杯で deny されたら `enqueue_front` で先頭に戻す。」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "parallelguard の文書と自己記述を、過負荷で止めるのは Agent / Task だけという実挙動に、実装と同じコミットで合わせる。"
+acceptance = [
+  "docs/GLOSSARY.md の parallelguard 行が、過負荷で deny するのは Task / Agent だけと述べている",
+  "crates/parallelguard/src/main.rs 冒頭の doc comment が同じことを述べ、gate を全ツール一律の負荷 deny と書いていない",
+  "README.md と README.ja.md が同じことを述べ、平常負荷時の列の順序も R2 と一致する",
+  "docs/specs/parallelguard.md の「全ツール deny」(8 行目)、tool_gate の説明、queue の「順位に関係なく即 allow」の記述が R1 / R2 と一致する",
+  "crates/parallelguard/src/protection.rs (--protects の出力)、.claude-plugin/plugin.json の description、src/tool_gate.rs の doc comment に「全ツールを負荷で止める」という記述が残っていない",
+  "上記の文書変更が挙動の変更と同じコミットに含まれる",
+]
+canon = [
+  "要望 R3「…と同じコミットで直す。」",
+  "CLAUDE.md §4「実装を変えたら**同じコミットで**記述も直す。」",
+  "docs/GLOSSARY.md:78",
+  "crates/parallelguard/src/protection.rs:21「every tool call is held back while the machine is overloaded」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "負荷が平常でも、Agent / Task は列が空でなく自分が先頭でなければ、並んで (または順位を保って) deny する。2026-12-10 の「平常負荷なら順位に関係なく即 allow」(0da77077d) は Agent / Task については置き換える。順番が来るのを待たずに deny してよい。"
+basis = "要望の「今の挙動を保つ」は main.rs:345-367 の実挙動と食い違う。後の日付の 2026-12-22 裁定「負荷が下がったら先頭から順に通す」と R2「後から来たセッションが先に入らない」を優先した。待ちは ticket の TTL 90 秒で有界で、非 Agent / Task には及ばない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "非 Agent / Task の呼び出しは、列を読まず、書かず、同じセッションの既存の ticket も削除しない。"
+basis = "要望は「列に並べない」までしか書いていない。今のように平常負荷の呼び出しで自分の ticket を消すと、待っているセッションの Bash 実行で順番が失われる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "列ファイルの破損や IO 失敗は、非 Agent / Task を deny しない。Agent / Task は従来どおり deny する。"
+basis = "列は Agent / Task の順序決めにしか使わなくなるため。現状は全ツールを deny する。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "負荷に関係しない deny は全ツールで現状のまま残す。対象は payload のパース不能、tool_name / session_id の欠落、壊れた config (修復コマンドの例外を含む)、gate の panic と出力失敗。"
+basis = "要望と裁定が対象にしているのは過負荷 (負荷の測定不能を含む) だけで、これらの経路には触れていない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "hooks.json の matcher は \"\" のままにし、ツール名の分岐は binary 側で行う。対象は ledger::consumes_slot と同じ Task / Agent の完全一致。"
+basis = "要望は実装箇所を指定していない。matcher を絞ると A4 の挙動も変わる。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: 過負荷 deny を Agent / Task に限定し厳密な FIFO にする 3 要件と仮定 5 件（A1 は 2026-12-10 の「平常負荷なら順位無視」を Agent / Task について置き換えるので確認推奨）
+
+--- stderr ---
+

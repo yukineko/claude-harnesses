@@ -1,0 +1,18 @@
+{
+ "decision": "push",
+ "author": "main-session-6cb31756 (orchestrator)",
+ "verifier": "condukt:condukt-verifier subagent (adversarial, wants-order 5 rounds)",
+ "rationale": "wants-order は fde report exit 0（R1-R5 RED→GREEN、unresolved/unmeasured 0）、deliver 済み、完了レビュー entry 記録済み。ユーザーが 2026-12-23 に push と rollout を明示的に許可した（「pushとrolloutはすすめていい」）。main は origin/main からの fast-forward。",
+ "findings": [
+  {
+   "id": "P1",
+   "claim": "push 対象は wants-order の完了済み変更と backlog 行のみ",
+   "evidence_quote": "fde report exit 0; fde evidence verify exit 0",
+   "status": "CONFIRMED",
+   "resolution": "ユーザー許可と完了判定に基づき push する"
+  }
+ ],
+ "remote_url": "https://github.com/yukineko/claude-harnesses.git",
+ "ref": "refs/heads/main",
+ "sha": "a86fb2016193db52491538037d8c6595bdbf56a3"
+}

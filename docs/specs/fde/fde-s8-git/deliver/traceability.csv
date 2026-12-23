@@ -1,0 +1,4 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","kind"
+"R1","cargo test -p fde --test backlog_20261216_s8_git_exec_surface --test s8_git_probe_no_external_exec","失敗を確認","101","4ac5da9e19750e75a36095ba0467934cace757ab","EV-1",""
+"R1","cargo test -p fde --test backlog_20261216_s8_git_exec_surface --test s8_git_probe_no_external_exec","合格","0","8a05f0df14c4cc5a8c8040194c45b1740b5907f8","EV-2",""
+"R2","cargo test -p fde --test backlog_20261216_s8_unratified_readonly_read --test gate_scope_n10","合格(失敗確認なし)","0","8a05f0df14c4cc5a8c8040194c45b1740b5907f8","EV-3","guard"

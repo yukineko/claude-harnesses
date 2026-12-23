@@ -1,0 +1,14 @@
+{
+  "decision": "push",
+  "author": "claude-opus-5-5 main session 562eca5f (integrator)",
+  "verifier": "condukt:condukt-verifier subagent aea6579 (spec review) + red-tests-sonnet (independent test author)",
+  "remote_url": "https://github.com/yukineko/claude-harnesses.git",
+  "ref": "refs/heads/main",
+  "sha": "914ba98225457868ff088463daa8d09493331c80",
+  "rationale": "fast-forward 9eade1148..914ba9822 (2 commits: RED tests d47acffb4, GREEN .githooks/pre-push 914ba9822). fde report exit 0 (4/4). Change is guidance text only; the checker call under env -i and exit 1 are unchanged (diff checked).",
+  "findings": [
+    {"id": "P1", "claim": "pre-push block verdict unchanged", "evidence_quote": ".githooks/pre-push: `if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 \"$(dirname \"$0\")/check-push-grant.py\"` unchanged context line in diff; `exit 1` unchanged", "status": "CONFIRMED", "resolution": "R3 guard PASS (59 existing push-grant tests) and R2 asserts exit 1 in every case"},
+    {"id": "P2", "claim": "PREPUSH_HINT_HOME does not reach the checker", "evidence_quote": ".githooks/pre-push diff: `# PREPUSH_HINT_HOME (tests) moves only this probe's home; the checker never sees it (it runs under env -i).`", "status": "CONFIRMED", "resolution": "checker still runs under env -i; N1 of the spec review closed"},
+    {"id": "P3", "claim": "test_gate_bypass reflog test fails", "evidence_quote": "FAILED scripts/test_gate_bypass.py::CertificateBindsTheDiffNotTheOperation::test_non_amend_commit_one_reflog_step_from_the_certified_head_is_recorded", "status": "CONFIRMED", "resolution": "pre-existing: also fails at d47acffb4 (before the change), not caused by this push"}
+  ]
+}

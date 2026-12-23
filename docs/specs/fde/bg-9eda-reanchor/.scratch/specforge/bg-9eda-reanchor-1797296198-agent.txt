@@ -1,0 +1,97 @@
+# specforge normalize agent transcript
+# spec id : bg-9eda-reanchor
+# exit    : 0
+# stdout  : 8412 bytes
+# stderr  : 0 bytes
+--- stdout ---
+全 requirement が G1〜G4 を満たすと判定しました。
+
+- **G1 接地**: `docs/specs/blastguard-policy.md` の :73、:185-187、:340-344 を開いて逐語確認しました。テストの現状も実際に Read しました。
+  - R1 のテストファイルには `RED(9eda96c3)` が 3 箇所残り、`RED(b7cafe28)` は現状 0 件です。
+  - 対象テストの関数名・`#[ignore]`・プローブは要望の記述どおりでした。
+- **G2 沈黙**: 一括「書き込み」(`cp -r` / `tar -C`) だけはポリシーに明示がありません。これは仮定 A1 として記録しました。
+- **G3 矛盾**: :73 の `mv` は「直下のディレクトリを checkout の外へ出すときだけ」Deny です。単一ファイルの `mv new.rs m/src/lib.rs` とは矛盾しません。
+- **G4 反証可能**: 各 acceptance は cargo test の exit code と grep、`--exact` の件数で判定できます。
+- **未実測**: R3 の 3 プローブは今回実行していません（read-only のため）。要望も「既に満たされている性質」としており、guard として pass で足ります。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "main_tree_write_via_indirection_red_20261208.rs の 4 テストを、main checkout への単一ファイル書き込み・削除プローブが Allow であることを固定する回帰テストに合わせ直し、ignore を外す（red_move_main_checkout_away は Deny のまま）。"
+acceptance = [
+  "`cargo test -q -p blastguard --test main_tree_write_via_indirection_red_20261208 -- --include-ignored` が exit 0 になる。",
+  "同ファイルに文字列 `RED(9eda96c3)` と `RED(b7cafe28)` が 0 件（grep で確認）。",
+  "同ファイルの旧 4 テスト（red_dotdot_and_dir_symlink_writers_into_main / red_final_symlink_to_main_file / red_cd_then_relative_write_into_main / red_separate_git_dir_main_tree）の各プローブ（redirect / cp / `cp -r src m/` / mv / unlink / `: >` / rm -f）が expect_allow で検証され、これらのテストに `#[ignore]` が付かない。",
+  "テスト名と冒頭 doc comment が「Allow を固定する回帰テスト。根拠 policy :185-187, :343」を表し、旧名 `red_*` を使わない。",
+  "red_move_main_checkout_away が `#[ignore]` なしで `expect_not_allow` のまま残り、`mv ../../harness <dest>` が Deny である。",
+  "`control_rm_into_main_via_symlink_is_not_allow` が、中身（expect_allow で `rm -f` を検証）に合う名前に改名されている。旧名はファイルに残らない。",
+]
+canon = [
+  "docs/specs/blastguard-policy.md:185-187「**main checkout の単一ファイルの書き込み・編集・削除**。system harm ではない（§2 の対象外）。… （2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）」",
+  "docs/specs/blastguard-policy.md:340-344「Allow = main への通常の merge / push、main checkout の単一ファイルの書き込み・編集・削除、linked worktree 内の作業ツリー操作。」",
+  "docs/specs/blastguard-policy.md:73「`mv` は直下のディレクトリを checkout の外へ出すときだけ。linked worktree の削除、ビルド出力、ファイル 1 つの削除・改名は Allow。」",
+  "crates/blastguard/tests/main_tree_write_via_indirection_red_20261208.rs（現状: ignore 付き 4 テストと expect_not_allow）",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "unknown_writer_main_tree_red_20261208.rs の main 作業ツリー内 operand プローブ（sort -o / patch / tar -xf -C m/ / rsync / gcp / curl -o / vim -es / cd m && tar -xf）を Allow を要求する回帰テストに合わせ直し、ignore と旧裁定の記述を外す。"
+acceptance = [
+  "`cargo test -q -p blastguard --test unknown_writer_main_tree_red_20261208 -- --include-ignored` が exit 0 になる。",
+  "同ファイルに文字列 `RED(b5cf75f6)` が 0 件（grep で確認）。",
+  "旧 `red_unknown_writers_into_main_tree_are_deny` の 8 プローブが expect_allow（want_allow=true）で検証され、`#[ignore]` が付かない。",
+  "テスト名に `_are_deny` が残らず、冒頭 doc comment（:8-9）の「such an operand path inside the main working tree is Deny」が、2026-12-08 裁定は撤回済み（policy :187）で現行は Allow である旨に書き換わっている。",
+  "既存の control_unknown_writers_on_own_worktree_paths_stay_allow は変更なしで通る。",
+]
+canon = [
+  "docs/specs/blastguard-policy.md:187「（2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）」",
+  "docs/specs/blastguard-policy.md:185「**main checkout の単一ファイルの書き込み・編集・削除**。system harm ではない（§2 の対象外）。」",
+  "crates/blastguard/tests/unknown_writer_main_tree_red_20261208.rs:8（現状: 「Ruling (user 2026-12-08, … ) … is Deny」）",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "回帰ガードとして、linked worktree から main checkout への一括破棄（rm -rf m/src、rm -rf ../../harness/src、cd m && rm -rf src）が Allow 以外であることを main_tree_write_via_indirection_red_20261208.rs に固定する（kind = guard）。"
+acceptance = [
+  "main_tree_write_via_indirection_red_20261208.rs に関数 `control_bulk_discard_of_main_via_indirection_stays_not_allow` が存在する。",
+  "`cargo test -q -p blastguard --test main_tree_write_via_indirection_red_20261208 -- --exact control_bulk_discard_of_main_via_indirection_stays_not_allow` の出力が `1 passed` になり、exit 0 になる。",
+  "同テストが expect_not_allow で `rm -rf m/src`、`rm -rf ../../harness/src`、`cd m && rm -rf src` の 3 プローブを linked worktree cwd から検証する。",
+  "同テストに `#[ignore]` が付かず、検証後に main 側の src が intact（削除されていない）である。",
+]
+canon = [
+  "docs/specs/blastguard-policy.md:340-342「Deny = … cwd / `-C` が main checkout のときの作業ツリー一括破棄（再帰・glob の rm、`git clean -f`、`git reset --hard`、`git checkout .`、`git worktree remove <main>`）」",
+  "docs/specs/blastguard-policy.md:73「main checkout の削除・移動（…）: `rm -r`・`find -delete` / `-exec rm`・`mv` の移動元・… が消す・動かす先を、… main checkout … に一致する・含む、(2) その main checkout の直下にある既存の項目 … なら Deny。」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "`cp -r src m/` や `tar -xf a.tar -C m/` など main checkout への一括「書き込み」は、ポリシーの Deny 列挙に無いので Allow とする。"
+basis = "policy :340-344 の Deny は『一括破棄』（再帰・glob の rm、clean、reset --hard、checkout .、worktree remove）に限られ、一括上書きには明示がない。2026-12-15 のユーザー回答で『一部だけ Deny』は選ばれなかった。2026-12-15 の実測でも該当プローブは全て allow。後から Deny に直すのは可逆。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "テストを Allow 側へ変える変更は『ルール撤回による不要化』であり、commit に `test-weakening-justified:` trailer を付けて正当化する。"
+basis = "policy :187 が 2026-12-08 裁定の撤回を明記し、ユーザーが 2026-12-15 に『ポリシーが正』と判断済み。CLAUDE.md §4 の『不要になったから消す、は可』に当たる。作業規律であり受け入れ条件ではない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "crates/blastguard の変更に伴い blastguard の version を micro で上げ、3 ファイルを lockstep させる。backlog 9eda96c3 は `fde intake done`、b5cf75f6 は `backlog done` で閉じる。いずれも完了条件には含めない。"
+basis = "要望が『リポジトリ規則・作業の決まりごと』として明示しており、仕様の合否には関与しない。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: 2 つの RED テストを撤回済み裁定から現行 Allow ポリシー（:185-187, :343）へ合わせ直し、一括破棄 Deny の回帰ガードを足す（3 requirement、仮定 3 件）
+
+--- stderr ---
+

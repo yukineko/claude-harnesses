@@ -1,0 +1,116 @@
+[spec]
+id = "fde-t16"
+title = "fde: dogfood の摩擦 5 件を直す（--version、未批准 target からの cd、deliver --out の作成、PASS の --tdd-task、古い版の案内）"
+
+[[requirement]]
+id = "R1"
+statement = "fde gate は、`fde --version`・`fde -V`・`fde --help`・`fde -h`・`fde help` の単独呼び出しを、未批准 target があっても allow する。コマンドは引数がちょうどこの 1 語だけのもの（厳密一致）に限る。呼び出し名は PATH 解決の `fde`、または既存の `is_installed_fde_bin` が認める plugin bin の絶対パス。連結・リダイレクト・置換・引用符・環境変数の前置は従来どおり deny。"
+assumptions = ["A1", "A6"]
+acceptance = [
+    "未批准 target が登録されている状態で、Bash `fde --version`・`fde -V`・`fde --help`・`fde -h`・`fde help` は allow（各 1 テスト）。plugin bin の絶対パスでの `<installed>/bin/fde --version` も allow。",
+    "deny のまま（各 1 テスト）: `fde --version; rm -rf x`、`fde --version > f`、`fde --version $(id)`、`FOO=1 fde --version`、`fde help ratify`、`fde help ratify --by-ask`、`fde --help ratify`、`fde -V -V`、`fde --version --spec x`、`./fde --version`、`/tmp/x/fde --version`（plugin bin でない絶対パス）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "fde gate は、Bash の cwd が未批准 target の中にあっても、`cd <絶対パス>` の単独呼び出し（引数はちょうど 1 つ、オプションなし、引用符なし、`..` と `.` の要素なし）で、そのパスが既に存在するディレクトリであり、canonicalize した結果が登録済みの各 target の外（target ごとに判定）で、state dir と push-grants の外であるものを allow する。それ以外は従来どおり deny。canonical_lenient は存在しないパスも Known で返すので、存在の確認は別に行う。"
+assumptions = ["A2", "A6"]
+acceptance = [
+    "cwd が未批准 target の中で、Bash `cd /tmp`（存在し、target・state dir の外）は allow。",
+    "cwd が未批准 target の中で deny（各 1 テスト）: target 内の別ディレクトリへの `cd`、state dir への `cd`、`cd ..`、`cd $HOME`、`cd ~other`、`cd /tm*`、`cd /tmp && ls`、`cd /tmp; rm x`、存在しないパス `cd /tmp/no-such-dir-t16`、target 内を指す symlink `/tmp/<link>` への `cd`、絶対パス中の `..` を含む `cd /tmp/../<target>`、`cd -P /tmp`、`cd /tmp /x`、`cd`（引数なし）、`cd -`、`cd \"/tmp\"`。",
+    "target が 2 つ登録され、片方の中の cwd から他方の target 内へ `cd` するのは deny（target ごとの判定）。",
+    "cwd が target の外のときの `cd` の扱いは従来どおり（既存テストが通り続ける）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "`fde deliver --out DIR` は、DIR が無く（symlink でもなく）、その親ディレクトリが存在するとき、DIR を 1 階層だけ作ってから書く。場所の検査（親を canonicalize した位置に名前を連結したものが target の外・state dir の外）は作る前に行い、違反なら何も作らない。DIR の作成は文書の生成が成功したあと、書き込みの直前に行う。作成で EEXIST になった（競合・dangling symlink）ら exit 1 で、その DIR は消さない。作成後に書き込みが失敗した・衝突した場合は、書いたファイルを消したうえで自分が作った DIR を（空なら）消す。親が無いときは exit 1 で何も作らず、stderr に `mkdir -p` と DIR のパスを出す。既存テスト deliver_placement.rs の missing_out_directory_is_refused_and_not_created は、親がある場合は作られる・親が無い場合は作られない、に意図的に分ける。"
+assumptions = ["A3"]
+acceptance = [
+    "親が存在し DIR が無いとき、deliver が exit 0 で DIR を作り、納品文書 3 点を書く。",
+    "親も無いとき、exit 1 で何も作らず、stderr に `mkdir -p` と DIR のパス。",
+    "DIR が target の中・state dir の中（親が target 内を指す symlink の場合を含む）のとき、exit 1 で DIR を作らない。",
+    "DIR が dangling symlink のとき、exit 1 で何も作らず、stderr に DIR のパス。",
+    "DIR を作ったあと書き込みが失敗する状況で、exit 1 かつ自分が作った DIR が残らない。失敗は cargo feature `test-fault`（既定で無効。本番ビルドに入らない）の下でだけ効く失敗注入（環境変数 `FDE_TEST_FAIL_DELIVER_WRITE=1` で、DIR 作成後・最初の文書の書き込みで失敗させる）で決定論的に起こす。同じ注入で DIR が既存のときは DIR が残ることも確かめる（自分が作ったものだけ消す）。実装前にこのテストの RED を観測する。このテストは `cargo test -p fde --features test-fault` で実行し、feature なしのビルドでは `#[cfg_attr(not(feature = \"test-fault\"), ignore = \"needs --features test-fault\")]` で見える形で ignore される（欠落させない）。",
+    "既定ビルド（feature なし）では、`FDE_TEST_FAIL_DELIVER_WRITE=1` を付けても deliver は成功する（注入口が本番に残らない）。",
+    "DIR が既にあるときは従来どおり。",
+    "deliver_placement.rs の missing_out_directory_is_refused_and_not_created を、親あり（作られる）と親なし（作られない）の 2 つに分ける（意図的変更）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "`fde evidence pass` と `fde evidence red` に `--tdd-task`（空文字を含む）を付けたら、CMD を実行する前に、何も記録せず exit 1 で拒否する。stderr に `--tdd-task` と `green` を含める。既存テスト stage3_p11_tdd_task.rs の red への --tdd-task を受け付ける主張は、拒否を期待する形に意図的に変える。"
+assumptions = ["A4"]
+acceptance = [
+    "批准済み target で `fde evidence pass --req R1 --cmd '<ファイルを作る CMD>' --tdd-task T` が exit 1、台帳に記録が増えない、CMD が作るはずのファイルが無い（CMD が走っていない）、stderr に `--tdd-task` と `green`。",
+    "`fde evidence red` も同様（exit 1、記録なし、CMD 未実行）。`--tdd-task \"\"` も pass・red とも拒否。",
+    "`fde evidence green ... --tdd-task T` は従来どおり（既存テストが通り続ける）。",
+    "stage3_p11_tdd_task.rs の red に --tdd-task を付けて受け付ける主張を、拒否の期待に変える（意図的変更）。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+statement = "fde が自分の扱える最大値より大きい schema の台帳・登録・批准・Ask 承認・env 状態・owner に出会ったとき、エラー文に「この fde（版 X）は記録より古い。rollout 後なら `/reload-plugins` を実行する」旨を含める。比較はファイル種別ごとの SCHEMA 定数で行い、旧い schema（最大値未満・0）・壊れた記録・空の owner には案内を付けない。判定不能（exit 2・deny）である点は変えない。"
+assumptions = ["A5"]
+acceptance = [
+    "台帳（evidence.json）・registration.json・ratification.json のそれぞれで schema を最大値 + 1 にしたとき、`fde report` が exit 2、stderr に `/reload-plugins` と fde の版（Cargo の package version）。",
+    "Ask 承認・env 状態・owner.json のそれぞれで schema を最大値 + 1 にしたとき、それを読むコマンドのエラーに `/reload-plugins` が含まれる。各ファイル種別について、そのファイルに確実に到達するコマンドをテストで選ぶ（他のファイルの読み取りが先に別のエラーで終わらないこと）。",
+    "schema が 0（旧い）のとき、`/reload-plugins` を含めない。台帳が壊れている（未知のキー・型違い）とき含めない。owner が空のとき含めない。",
+    "台帳の schema が最大値 + 1 のとき、`fde stop-gate` は初回の stop（stop_hook_active が偽）で block し、理由に `/reload-plugins`。再入時（stop_hook_active が真）の systemMessage にも `/reload-plugins` が含まれる。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R6"
+statement = "文書: SKILL.md と README.ja.md に、R1〜R5 の挙動（読み取りの fde 呼び出し、未批准 target から `cd` で抜ける方法、deliver --out の作成、--tdd-task は green 専用、rollout 後の `/reload-plugins`）と、作業順序「deliver → forget → worktree の削除」（worktree を先に消すと forget に Ask が要る）と、EnterWorktree はセッション全体を隔離するので未批准 target から抜ける手段に使わないことを書く。"
+assumptions = ["A6"]
+acceptance = [
+    "SKILL.md と README.ja.md の両方に `fde --version`、`/reload-plugins` がある。`--tdd-task` と `green` が同じ段落、`deliver` と `forget` と `worktree` が同じ段落、`EnterWorktree` と `cd` が同じ段落にある。",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "`--version` 等は状態を読みも書きもしないので、未批准 target があっても許してよい。引数付きの `fde help X` は許さない。"
+basis = "docs/ANALYSIS-goal-gap-20261214.md §7 未起票の摩擦 1。検証 F2。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "cwd は Bash 呼び出しをまたいで残るので、未批准 target の中から抜ける手段は `cd` である。移動先を絶対パスで字義どおり書く単独の `cd` だけを許す。許可後の cwd は target 外になり、後続の呼び出しは自分の cwd と語で再判定される。EnterWorktree によるセッション隔離は Claude Code の挙動なので対象外（文書で避け方を書く）。"
+basis = "§7 未起票の摩擦 2。検証 F1。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "deliver の出力先は、親があれば 1 階層だけ作る。深い作成（mkdir -p 相当）はしない: 誤ったパスに木を作らないため。"
+basis = "§7 未起票の摩擦 3「作るか、エラーに作り方を出す」の両方を採る。検証 F3。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "pass / red への --tdd-task は拒否（exit 1）。黙って無視するより、誤用を見える形で止める方が安い。"
+basis = "§7 未起票の摩擦 4（fde-t15 検証 F5）。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "古い版の hook が動き続ける問題そのものは Claude Code のプラグイン再読み込みの仕組みで、fde からは直せない。fde ができるのは、出会ったときに原因と直し方を示すことだけ。stop-gate の再入時の bounded allow は既存設計のまま。"
+basis = "§7 未起票の摩擦 5。検証 F6・F7。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "type: harness"
+basis = "harness 自身（fde）を直す課題。"
+reversible = true
+blocking = false

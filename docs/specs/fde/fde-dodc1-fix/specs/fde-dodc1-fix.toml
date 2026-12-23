@@ -1,0 +1,132 @@
+[spec]
+id = "fde-dodc1-fix"
+title = ""
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-16"
+canon = []
+
+[[requirement]]
+id = "R1"
+assumptions = ["A2"]
+statement = "`fde deliver` 済みで完了レビュー entry が記録済みの target について、呼び出し元セッションが owner.json の所有者なら、cwd がどの project であっても gate は `fde forget TARGET` の単独呼び出しを許可し、所有者でない・判定不能なら従来どおり拒否(Ask 経路)する。"
+acceptance = [
+    "owner session (TEST_SESSION_ID)・deliver 済み・レビュー entry 記録済みの fixture で、cwd が別 project (TempRepo) のとき `fde forget <TARGET>` を gate に通すと許可される(exit 0)。backlog_20261216_s7_forget_other_project の ignore を外して GREEN。",
+    "同じ fixture で session_id が owner と異なる (`sess-not-the-owner`)・cwd が別 project のとき gate は exit 2 で拒否する(既存テスト non_owner_session_delivered_forget_from_another_project_cwd_stays_denied が GREEN のまま)。",
+    "owner.json が欠落(legacy の Unowned)の target を、deliver 済み・レビュー記録済みで別 project cwd から forget すると gate は exit 2 で拒否する(Unowned を別 project 許可の根拠にしない)テストを追加し GREEN。",
+    "owner.json が不正(parse 不能・owner が空・ディレクトリ等)の同条件でも gate は exit 2 で拒否するテストを追加し GREEN。",
+    "owner 側 fixture で payload の session_id を省略、または空にして別 project cwd から forget すると gate は exit 2 で拒否するテストを追加し GREEN。",
+    "証跡ゼロの target を owner session が別 project cwd から forget する場合は従来どおり拒否される(既存テスト名を実装時に特定して明記、無ければ追加)。",
+    "証跡があり deliver 前(`fde deliver` 未実施、またはレビュー entry 未記録)の target への `fde forget TARGET` は、owner session でも従来どおり拒否される(既存の forget 系テスト forget2_* が GREEN のまま)。",
+]
+canon = [
+    "crates/fde/src/gate.rs:1112-1121 (ratify::self_forget_allowed の SelfForget::OtherProject / NotConfirmed 分岐。『the call is from another project than the one the registration was made from』)",
+    "/home/hiroyuki_nakayama/.local/share/fde-specs/dodc1/run-log.md (S7: subagent の Bash cwd が親の cwd にリセットされる)",
+    "crates/fde/tests/backlog_20261216_s7_forget_other_project.rs",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+assumptions = ["A1", "A3", "A4"]
+statement = "spec の `[[assumption]]` に statement が `type:` を含むが正規形(statement 全体が `type: <kind>`、前後空白は許容)でないものがある、または正規形が複数・未知の種類のとき、`fde begin` は exit 2 で理由を stderr に出し、何も登録しない(`fde intake` は既に type 無し・未知・複数を exit 1 で拒否しており、その挙動は変えない)。正規形がちょうど 1 つ、または `type:` を含む仮定が無いときは従来どおり。SKILL.md に正規形を明記する。"
+acceptance = [
+    "statement「課題の種類は type: web として扱う。」の仮定を持つ spec で `fde begin --spec` が exit 2、stderr が非空、state dir のファイル集合が実行前後で不変。backlog_20261216_s5_type_prose_begin の ignore を外して GREEN。",
+    "同じ prose 仮定の spec で `fde intake` は従来どおり exit 1 の拒否(stderr 非空、何も登録しない)であることを検証するテストを追加し GREEN(回帰ガード)。",
+    "正規形 `type: web` がちょうど 1 つの spec は `fde begin` が exit 0(既存コントロール single_canonical_type_assumption_begin_succeeds が GREEN のまま)。`type:` を含む仮定が 1 つも無い spec も `fde begin` が exit 0(no_type_assumption_begin_succeeds が GREEN のまま)。",
+    "正規形が 2 つ(例 `type: web` と `type: new`)の spec、および未知の種類(例 `type: foo`)の spec で `fde begin` が exit 2 かつ何も登録しないテストを追加し GREEN。",
+    "正規形が 1 つあり、かつ別の仮定の statement に `type:` を含む prose がある spec は exit 2(正規形が 1 つでも非正規形の混在は拒否)。",
+    "SKILL.md の課題の種類の記述(現 L144-145 付近)に、正規形が『statement 全体が `type: <kind>`』であること、散文に埋め込むと begin/intake が exit 2 になることが書かれている(`rg` で該当記述の存在を確認)。",
+]
+canon = [
+    'crates/fde/src/evidence/smokegate.rs:47-55 (strip_prefix("type:") による statement 先頭一致のみの読み取り)',
+    "crates/fde/src/intake.rs:77 (SPEC_TYPES = [existing, new, legacy, web, harness]) と intake.rs:90-98",
+    "crates/fde/skills/fde/SKILL.md:144-145 (『課題の種類の仮定(statement が `type: existing|new|legacy|web|harness`)をちょうど 1 つ持つこと』)",
+    "/home/hiroyuki_nakayama/.local/share/fde-specs/dodc1/run-log.md (S5)",
+    "crates/fde/tests/backlog_20261216_s5_type_prose_begin.rs",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+assumptions = ["A5"]
+statement = "`fde ratify`(--delegated / --by-ask とも)は成功時に要件ごとの分類(changed / unchanged carried over / dropped)を必ず stdout に出し、全証跡が外れる場合は `fde: warning:` で始まる行で件数と理由を出す。引き継ぎ規則(失敗の記録だけ引き継ぐ)は変えない。"
+acceptance = [
+    "R1・R2 が RED+GREEN(4 records)で批准済みの target に、指紋が変わらない変更(コメント追加)を加えて `fde ratify --by-ask` で再批准すると exit 0 で、stdout が R1 と R2 の両方を分類する(change_support::classify が両 ID を返す)。backlog_20261216_s6_reratify_silent の reratify_prints_a_per_requirement_classification の ignore を外して GREEN。",
+    "同条件で stdout に `fde: warning:` で始まる行があり、その行が脱落件数 `4` と理由を含む。reratify_dropping_all_evidence_prints_a_warning_with_the_count の ignore を外して GREEN。",
+    "`fde ratify --delegated` 経路でも同様に要件ごとの分類が stdout に出ることを検証するテストを追加し GREEN。",
+    "一部の証跡だけが外れる(全部は外れない)再批准では `fde: warning:` 行が出ず、分類行のみが出ることを検証するテストを追加し GREEN。",
+    "引き継ぎ規則が不変であること: 再批准後の証跡の有効/無効判定(changed の要件の GREEN は外れ、失敗の記録のみ引き継ぎ)について、既存の change_support 系テストが変更なしで GREEN のまま。",
+]
+canon = [
+    "/home/hiroyuki_nakayama/.local/share/fde-specs/dodc1/run-log.md (S6: 『ignored: 12 record(s) from an earlier ratification』)",
+    "crates/fde/tests/backlog_20261216_s6_reratify_silent.rs (契約: 分類行と `fde: warning:` 行、carry rule 不変)",
+    "crates/fde/src/ratify.rs (ratify の成功経路。実装箇所の特定は実装時)",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+assumptions = ["A1"]
+statement = 'gate の未批准拒否文は、target の ratify 設定が delegated(既定)のとき `fde ratify --delegated --verdict` を案内し、`ratify = "human"` のときは従来の AskUserQuestion / `--by-ask` を案内する。'
+acceptance = [
+    "target.toml が無い既定の登録済み未批准 target への Edit を gate に通すと exit 2 で、拒否文が `is not ratified`、`--delegated`、`--verdict` を含む。backlog_20261216_deny_text_delegated の default_target_deny_text_points_to_delegated_verdict の ignore を外して GREEN。",
+    'target.toml が `ratify = "human"` のとき、拒否文が `--by-ask` と AskUserQuestion の案内(`[fde-ratify <state_key> <spec sha256>]`)を含む。既存 human_target_deny_text_points_to_by_ask が GREEN のまま。',
+    "delegated 既定の拒否文は `fde ratify --by-ask` alone を案内しない(拒否文に `--by-ask` が含まれないことを assert)。",
+]
+canon = [
+    "crates/fde/src/gate.rs:1793-1796 (現状の拒否文『ask the human with AskUserQuestion … run `fde ratify --by-ask` alone』)",
+    "crates/fde/src/gate.rs:1786-1787 (delegate::mode(state, &t.state_key) == RatifyMode::DelegatedReversible)",
+    "crates/fde/tests/backlog_20261216_deny_text_delegated.rs",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R5"
+assumptions = ["A1"]
+statement = "SKILL.md の ingest check の説明と `fde ingest check --help` の両方に、引用行は質問行の直下かつ行頭であることを明記する。"
+acceptance = [
+    "`fde ingest check --help` の出力(stdout+stderr)に `直下` と `行頭` の両方が含まれる。backlog_20261216_ingest_quote_format の ingest_check_help_states_quote_line_format の ignore を外して GREEN。",
+    "crates/fde/skills/fde/SKILL.md の `ingest check` を含む段落および前後 5 行に `直下` と `行頭` が含まれる。skill_md_ingest_check_paragraph_states_quote_line_format の ignore を外して GREEN。",
+]
+canon = [
+    "crates/fde/skills/fde/SKILL.md:129 (『直下に引用元の `> [src: FILE:N] 逐語` を付ける』) と :131-134 (ingest check の手順)",
+    "/home/hiroyuki_nakayama/.local/share/fde-specs/dodc1/run-log.md (『引用行が「質問行の直下かつ行頭」でなければならないことが SKILL にも `--help` にも書かれていない』)",
+    "crates/fde/tests/backlog_20261216_ingest_quote_format.rs",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "type: harness"
+basis = "要望の「課題の種類」節が指定した値をそのまま採用。正規形(R2)に一致し、SPEC_TYPES に含まれる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "R1 の「所有者本人」判定は、gate の payload の session_id と、対象 target の state dir の owner.json の所有者 session を比較して行う。deliver 済み・レビュー entry 記録済み・所有者一致の 3 条件を全て機械判定できたときだけ許可し、1 つでも判定不能なら拒否(Ask 経路)とする。"
+basis = "要望の仮定『S7 の許可は 3 条件を機械判定したときだけ。判定不能は拒否』に倣う。owner.json の具体的な読み取り関数・フィールド名は canon の抜粋では未確認で、実装時に ratify::self_forget_allowed 周辺で確定する(RED テストが TEST_SESSION_ID と非所有者 ID で振る舞いを固定している)。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "specforge の normalize の指示への正規形の追記は、その指示ファイルがこの worktree に存在する場合のみ行う。存在しない場合は SKILL.md の記述だけで R2 を満たすとみなし、acceptance には含めない。"
+basis = "要望は『specforge の normalize の指示(あれば)にも』と条件付き。crates/specforge はこの worktree に無く(Read で不在を確認)、specforge.toml / specguard の指示ファイルも本検証では未確認。存在しないものを acceptance にすると G1 違反になる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "`fde intake` の課題の種類の拒否は exit 1 のまま変えない(既存の stage4_p8_spec_type が exit 1 を固定しており、intake は既に type 無し・未知・複数・散文を拒否するため fail-open ではない)。親の設計指示は intake も exit 2 だったが、既存テストとの衝突を避けるためオーケストレータが可逆な判断で begin のみ exit 2 にした(測れないので判断であり事実ではない。事後確認の対象)。"
+basis = "要望 R2 は begin と intake の両方について『正規形が複数・未知の種類のとき exit 2』と明記している。一方 intake.rs:100-127 は現状 exit 1。既存テスト側に exit 1 を固定したものは intake 系テストの grep では見つからなかったが、全テストでは未確認。実装時に既存テストが落ちたら要望(exit 2)を優先して更新する。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "R3 の分類出力は stdout の人間可読行とし、機械可読形式(JSON 等)は追加しない。行の書式は change_support::classify が R ごとに分類を読み取れる形に合わせる。"
+basis = "要望の仮定『S6 の分類出力は stdout の人間可読行』と、RED テストが classify() で読む契約に倣う。classify の正確な書式は未確認で、実装時にそのヘルパーを読んで確定する。"
+reversible = true
+blocking = false

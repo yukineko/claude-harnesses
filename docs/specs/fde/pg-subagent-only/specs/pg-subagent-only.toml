@@ -1,0 +1,172 @@
+[spec]
+id = "pg-subagent-only"
+title = ""
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-22"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "main セッション (payload が subagent でない) の Agent / Task 以外のツールの PreToolUse は、過負荷または負荷測定不能でも、待たず、deny せず、順番待ちの列に並べない。"
+acceptance = [
+    "agent_id も agent_type も無い payload で、PSI cpu / memory / io の some avg10 のいずれかを 60 以上にすると、Bash、Read、Grep、Edit、Write、TaskStop の gate は exit 0 で stdout が空になる。",
+    "MemAvailable が 1 GiB 未満の場合も、同じ呼び出しは exit 0 で stdout が空になる。",
+    "PSI ファイル欠落などで負荷が測れない場合も、同じ呼び出しは exit 0 で stdout が空になる。",
+    "PARALLELGUARD_WAIT_BUDGET_MS を 5000 にした過負荷下でも、同じ呼び出しは待機予算を消費せずに返る (所要時間が 2000 ms 未満)。",
+    "同じ呼び出しの前後で queue/queue.json と subagent 台帳の内容は変わらない (存在しなかった場合は ticket も slot も追加されない)。",
+]
+canon = [
+    "要望 2026-12-22 R1 / 裁定「過負荷で止めるのは Agent / Task の起動だけ。Bash・Read・TaskStop など他のツールは負荷に関係なく通す。」",
+    "crates/parallelguard/src/main.rs cmd_gate / decide",
+    "crates/harness-core/src/hook.rs:327 payload_is_subagent",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "Agent / Task の PreToolUse は、過負荷 (測定不能を含む) なら予算内だけ待ち、下がらなければ FIFO の列に並べて deny する。列に ticket がある間は、平常負荷に戻った後も列の先頭の session から順に通し、先頭でない session の Agent / Task は、先頭が通るか先頭の ticket が期限切れで消えるまで deny する（ユーザー裁定 2026-12-22「先頭から順に通す」）。平常負荷でも列が空でなければ、列にいない session の Agent / Task は末尾に並べて「前に N 人」で deny する（追い越さない）。列が空なら平常負荷では通す。台帳 slot の上限は従来どおり適用する。"
+acceptance = [
+    "main の payload で過負荷のとき、Agent と Task の gate はそれぞれ deny になり、理由に「順番待ち」「前に N 人」「再試行」を含み、session_id の ticket が queue.json に追加される。",
+    "過負荷下で session s1、s2 の順に Agent を呼ぶと、理由はそれぞれ「前に 0 人」「前に 1 人」になる。s1 が再度呼んでも位置は変わらない。",
+    "PSI ファイル欠落で負荷が測れないとき、Agent の gate は deny になる。",
+    "待機予算内に負荷が閾値未満へ下がり、台帳に空きがあれば、Agent の gate は allow になる。",
+    "過負荷下で s1、s2 の順に並んだ後に平常負荷へ戻ったとき、s2 の Agent は deny（理由に「前に 1 人」）になり、s1 の Agent は allow になる。s1 が通った後の s2 の Agent は allow になる。",
+    "列の先頭の ticket が期限切れで回収された後は、次の session の Agent が平常負荷で allow になる（先頭が消えたまま列が止まらない）。",
+    "列が空で平常負荷のとき、Agent は台帳に空きがあれば allow になる。",
+    "s1 が列に並んでいる状態で平常負荷のとき、列にいない s3 の Agent は deny（理由に「前に 1 人」）になり、s3 の ticket が列の末尾に追加される。",
+    "台帳の live slot が admission_limit に達している場合、平常負荷でも Agent / Task は deny になる。",
+    "列ファイルが壊れている場合、Agent / Task は平常負荷でも deny になる。",
+]
+canon = [
+    "要望 2026-12-22 R2 / 裁定「セッションをまたぐ FIFO の整理券。予算内だけ待ち、超えたら「queue の N 番目、再試行して」と拒否。」",
+    "crates/parallelguard/src/queue.rs:3「負荷が戻ったあとは先頭のセッションだけが通る」（main.rs:472・:485 の「Load is fine: pass regardless of queue position」コメントは新 R2 と食い違うので R3 で直す対象）",
+    "crates/parallelguard/src/ledger.rs:208 consumes_slot",
+    "docs/specs/parallelguard.md の queue / ledger の節",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "subagent の中から呼ばれたツール (harness_core::hook::payload_is_subagent が真) の PreToolUse は、ツールの種類に関係なく、過負荷 (測定不能を含む) なら予算内だけ待ち、下がらなければ deny する。"
+acceptance = [
+    "agent_id を持つ payload で過負荷のとき、Bash、Read、Edit、Write、TaskStop の gate は deny になり、理由に「過負荷」「一時停止」「再試行」を含む。",
+    "MemAvailable が 1 GiB 未満の場合と、負荷が測れない場合も、同じ呼び出しは deny になる。",
+    "agent_type だけを持つ payload、および agent_id が null または空文字の payload も、過負荷なら deny になる。",
+    "JSON として読めない payload は、過負荷なら deny になる。",
+    "待機予算内に負荷が閾値未満へ下がれば、subagent の呼び出しは allow になる。",
+    "平常負荷では、subagent の Agent / Task 以外のツールは allow になる。",
+    "subagent の Agent / Task 以外のツールの呼び出しは、deny でも allow でも、queue.json と台帳の内容を変えない。",
+    "R4 の deny の理由に「一時停止」と、エラーではなくタスクを放棄せず同じ操作をそのまま再試行する旨が含まれる。",
+]
+canon = [
+    "要望 2026-12-22 R4「subagent の中から呼ばれたツール (payload に agent_id がある) は、ツールの種類に関係なく、過負荷なら予算内だけ待ち、下がらなければ「過負荷のため一時停止中。再試行して」と deny する。」",
+    "crates/harness-core/src/hook.rs:316-335「Claude Code adds `agent_id`」「Any presence counts as a subagent」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "parallelguard の文書を、「負荷で止めるのは Agent / Task の起動と subagent 内のツール呼び出しで、main の他のツールは止めない」という実挙動に、実装と同じコミットで合わせる。"
+acceptance = [
+    "docs/GLOSSARY.md の parallelguard 行、crates/parallelguard/src/main.rs 冒頭の doc comment、crates/parallelguard/README.md と README.ja.md のそれぞれに、main の Agent / Task 以外は負荷で止めないこと、subagent 内は全ツールを過負荷で止めることが書かれている。",
+    "上記の文書に、過負荷で main の全ツールを deny すると読める記述 (「PreToolUse（全ツール）の `gate` が…deny する」「denies ... every tool」相当) が、上の区別なしに残っていない。",
+    "上記の文書の変更が、gate の挙動を変える変更と同じコミットに含まれる。",
+    "docs/specs/parallelguard.md の「全ツール deny」の閾値・不変条件の記述と、crates/parallelguard/Cargo.toml・.claude-plugin/plugin.json・marketplace.json の description が実挙動に合っている。",
+    "parallelguard の version が Cargo.toml / plugin.json / marketplace.json の 3 ファイルで同時に micro 以上上がっている。",
+]
+canon = [
+    "要望 2026-12-22 R3、および同日の追加要望 R4",
+    "CLAUDE.md §4「実装を変えたら**同じコミットで**記述も直す」",
+    "docs/GLOSSARY.md:78",
+    "crates/parallelguard/src/main.rs:1-30",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "Agent / Task 以外のツールは、main か subagent かを問わず、順番待ちの列と台帳を読み書きしない。そのため列や台帳の破損・IO 失敗は、これらのツールを deny する理由にしない。Agent / Task では従来どおり deny する。"
+basis = "要望は「負荷に関係なく通す」「順番待ちの列にも並べない」と定めるが、列や台帳が壊れた場合の扱いは書いていない。現行 spec の deny は列と台帳を使う呼び出しのためのものなので、使わない呼び出しには適用しない。制限を緩める方向だが、コードで戻せる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "subagent の中から呼ばれた Agent / Task は新規起動として R2 に従い、列と台帳を使う。過負荷で deny する理由には、R4 の「一時停止」と R2 の「順番待ち」「前に N 人」「再試行」の両方を含める。"
+basis = "R2 は呼び出し元を限定せず、R4 は「ツールの種類に関係なく」としており、入れ子の起動がどちらに従うかは書かれていない。両方の文言と queue の挙動を満たす形にした。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "負荷以外の判定不能 (壊れた config と既存の修復例外、payload のパース不能、tool_name の欠落（session_id の欠落は A9 に従う）、gate の panic、binary の欠損) は、全ツールで現行の挙動を変えない。"
+basis = "要望が通すと定めたのは負荷による停止だけである。docs/specs/parallelguard.md の fail-closed 不変条件は変更されていない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "過負荷の閾値は、現行の実効値 (config の psi_deny_at など。既定は PSI 60、MemAvailable 1 GiB) を R1、R2、R4 に共通で使う。"
+basis = "要望は「今の指標のまま」とする一方、閾値が config で変更できることには触れていない。現行の実装に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "R3 の対象に docs/specs/parallelguard.md と、tool_gate.rs などの「全ツール」を述べる doc comment も含め、同じコミットで直す。"
+basis = "要望の列挙には無いが、docs/specs/parallelguard.md は「全ツール deny」と明記しており、残すと CLAUDE.md §4 が禁じる実挙動との食い違いになる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "subagent の pause は、既存の PARALLELGUARD_WAIT_BUDGET_MS と hook timeout の上限を使い、新しい状態ファイルを作らない。pause 中の subagent は台帳 slot を保持したままにする。"
+basis = "R4 は「予算内だけ待ち」とするが、予算の値と slot の扱いは書いていない。現行の待機処理と slot の解放条件に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = "main か subagent かの判別は harness_core::hook::payload_is_subagent をそのまま使う。--agent で起動した main セッションや in-process teammate も agent_type / agent_id を持つので subagent 扱い（制限側）になり、過負荷で全ツールが止まる。判別を agent_id だけに変える（fail-open 方向）ことはしない。read_payload による JSON object の検査を判別より先に行う順序を保つ。"
+basis = "検証者 F3・F5。公式 hooks ドキュメント「agent_type ... Present when the session uses --agent or the hook fires inside a subagent.」、hook.rs:321-324。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A8"
+statement = "振り分け（main の非 Agent/Task は素通し・subagent は pause・Agent/Task は queue）は main.rs の decide 側で行い、ライブラリの tool_gate::gate_decision / wait_for_headroom の契約と tests/load_tool_gate.rs・tests/fault_injection.rs の assert は変えない。既存の CLI テストで「main の Bash/Read を過負荷で deny し ticket が増える」ことを固定しているものがあれば、R1 の裁定（2026-12-22「新規 subagent だけ」）を引用して期待値を改め、テストの弱体化と区別できるよう理由を残す。"
+basis = "検証者 F8。tests/load_tool_gate.rs:4 の契約コメントは文書として R3 で直す。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A9"
+statement = "session_id 欠落の deny は Agent/Task と subagent の経路に限り、main の Agent/Task 以外のツールでは session_id を要求しない（列に並ばないので不要）。Agent/Task 以外で subagent を起動する経路（context: fork の Skill 等）は R1 の範囲外で、その subagent の呼び出しは R4 で止まる。subagent 内の TaskStop も R4 で止まる（負荷対策は main から行う）。"
+basis = "検証者 F6・F7・F10。main.rs:450-454、ledger.rs:207-208、tool_gate.rs:50（除外リストを持たない）。"
+reversible = true
+blocking = false
+
+[[requirement]]
+id = "R5"
+statement = "必須条件（ユーザー、2026-12-22 逐語「以前に有効にしたときは負荷軽減のpromptもはいらない状態だったのでそれを避けたいし、それが必須条件」）: 過負荷（PSI some avg10 ≥ 60・MemAvailable < 1 GiB・負荷測定不能のいずれか）でも、人間の prompt とそれに応える main セッションの負荷対策の操作は parallelguard に止められない。"
+acceptance = [
+    "過負荷を再現した状態で、UserPromptSubmit の parallelguard boundary は exit 0 で、stdout に decision block を出さず、2000 ms 未満で返る。",
+    "同じ状態で、台帳ロック（ledger.lock）を別プロセスが握り続けていても、UserPromptSubmit の boundary は exit 0・block なし・2000 ms 未満で返る。",
+    "同じ状態で、main の payload の TaskStop・Bash（例: kill / ps）・Read の gate は exit 0・stdout 空で、2000 ms 未満で返る（R1 と同じ観測を、負荷対策の操作の名前で固定する）。",
+    "同じ状態で、parallelguard の Stop / SessionStart の boundary も exit 0・block なしで返る。",
+    "実装の制約: boundary は台帳ロックを短い上限（1 回、または合計 200 ms 以下）だけ試し、取れなければ回収を見送って events に記録し exit 0 で返る。gate（Agent / Task の台帳判定）のロック待ち LOCK_ATTEMPTS / LOCK_DELAY は変えない。",
+]
+canon = [
+    "ユーザー 2026-12-22「以前に有効にしたときは負荷軽減のpromptもはいらない状態だったのでそれを避けたいし、それが必須条件」",
+    "crates/parallelguard/hooks/hooks.json の UserPromptSubmit / Stop / SessionStart は parallelguard boundary",
+    "crates/parallelguard/src/main.rs:657-704 cmd_observer（判定を返さない observer）",
+    "crates/parallelguard/src/ledger.rs:263-272 lock は try_lock を LOCK_ATTEMPTS 回",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A10"
+statement = "A1 により先頭 ticket が外れるのは先頭 session が Agent / Task を呼んだときか TTL（queue.rs DEFAULT_TTL_SECS = 90 秒）で失効したときだけになる。先頭 session がもう Agent を呼ばなければ、平常負荷でも他 session の Agent / Task は最大 90 秒 deny され得る。上限があるので許容し、R3 の文書に書く。R5 の観測は偽の PSI ファイル（PARALLELGUARD_PROC_ROOT）による判定ロジックの観測であり、実負荷下で prompt が通るかは事後確認（overwatch review-queue）の項目に載せる。"
+basis = "検証者 N2・N4。queue.rs:21-22、main.rs:29-30。"
+reversible = true
+blocking = false

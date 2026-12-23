@@ -1,0 +1,14 @@
+{
+  "decision": "push",
+  "author": "claude-opus-5-5 main session 562eca5f (integrator)",
+  "verifier": "condukt:condukt-verifier subagent a45d5bf (spec review, 2 rounds) + implementer a21c71d mutation checks m1/m2",
+  "remote_url": "https://github.com/yukineko/claude-harnesses.git",
+  "ref": "refs/heads/main",
+  "sha": "84ddf2e329667cfbebe5c6efefa1c264b16cd5a0",
+  "rationale": "fast-forward 914ba9822..84ddf2e32: backlog rows (866a0ba96, 17fc82dc9) and the test-only fix 84ddf2e32 (scripts/test_gate_bypass.py, +8/-1). fde report exit 0 (R1 RED->GREEN, R2 guard PASS 72 passed).",
+  "findings": [
+    {"id": "P1", "claim": "gate implementation unchanged", "evidence_quote": "git diff --stat 17fc82dc9 HEAD: scripts/test_gate_bypass.py | 9 ++++++++-", "status": "CONFIRMED", "resolution": "only the test file changed"},
+    {"id": "P2", "claim": "the fixed test still detects a post-commit that trusts the reflog", "evidence_quote": "m1: 1 failed, 71 deselected / m2: 1 failed, 71 deselected / reverted: 1 passed, 71 deselected", "status": "CONFIRMED", "resolution": "mutation checks recorded in the commit message"},
+    {"id": "P3", "claim": ".githooks/post-merge uses the reflog for a skip decision", "evidence_quote": ".githooks/post-merge:140 reflog_sha=\"$(git reflog -1 --format=%H HEAD 2>/dev/null)\"", "status": "UNVERIFIED", "resolution": "observed not to run in the target test (marker stub); other merge paths not tested here; left for follow-up"}
+  ]
+}

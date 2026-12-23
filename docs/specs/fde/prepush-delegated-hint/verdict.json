@@ -1,0 +1,17 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 main session 562eca5f (spec author)",
+  "verifier": "condukt:condukt-verifier subagent aea6579 (2 rounds, read-only)",
+  "rationale": "ユーザー指示「hookでなおして」: push.toml がある環境で pre-push が Ask だけを案内しモデルが不要な Ask を出した問題を、案内文だけの変更で直す（block 判定は不変）。敵対的検証 2 ラウンド、第 2 ラウンドの推奨は ratify。F3 の複数行・削除行の acceptance は R1 に存在（作成者が確認）、N3 は R4 に acceptance を追加。N1/N2 は実装後レビューと backlog。仮定 A1-A2 は可逆・non-blocking。",
+  "findings": [
+    {"id": "F1", "claim": "$HOME と pw_dir の食い違い", "evidence_quote": "docs/specs/push-grant.md:55 「`pw_dir` は `getpwuid` が返すアカウントのホームであり、`$HOME` 環境変数ではない」", "status": "CONFIRMED", "resolution": "R1 を pw_dir に、テストは案内専用の PREPUSH_HINT_HOME で注入"},
+    {"id": "F2", "claim": "案内に委任の前提が無いと結局 Ask に戻る", "evidence_quote": "docs/specs/push-grant.md:39 「`author` と `verifier` が空でなく互いに異なる文字列、`findings` が空でなく全件 resolved」", "status": "CONFIRMED", "resolution": "R1 の案内に verdict の前提・review entry 先行・main sha 一致を含め、acceptance で author/verifier/review を検査"},
+    {"id": "F3", "claim": "全ゼロ sha の削除行と複数 ref 行の扱いが無い", "evidence_quote": "docs/specs/push-grant.md:43 「sha が 40 桁の小文字 hex で全ゼロでない（委任での main 削除は無い）」", "status": "CONFIRMED", "resolution": "R1 に ref 行ごと・削除行は Ask の acceptance を追加（第 2 ラウンドで読めなかった部分は作成者が存在を確認）"},
+    {"id": "F4", "claim": "案内の追加で block が緩む", "evidence_quote": ".githooks/pre-push:265 「if ! /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/python3 \"$(dirname \"$0\")/check-push-grant.py\"」", "status": "REFUTED", "refutation_evidence": "案内は then ブロック内の stderr 出力だけで、exit 1 は不変。R2 の acceptance「どの場合も exit は 1」が固定する", "resolution": "変更なし"},
+    {"id": "F5", "claim": "push.toml / push-human.toml の読めない時の倒し方が未定", "evidence_quote": "docs/specs/push-grant.md:54 「読めない・壊れている・通常ファイルでない・64 KiB 超は判定不能で拒否」", "status": "UNVERIFIED", "resolution": "R2 に全ケースを Ask 側と明記、push-human.toml は存在だけで Ask（A1）"},
+    {"id": "F6", "claim": "テストで pw_dir を観測できない", "evidence_quote": "scripts/test_pre_push_grant_wiring.py:36 「\"HOME\": \"/nonexistent-home-for-tests\"」", "status": "UNVERIFIED", "resolution": "PREPUSH_HINT_HOME を案内専用の注入として R1/A2 に明記"},
+    {"id": "N1", "claim": "PREPUSH_HINT_HOME で偽の push.toml を見せて委任案内を出させられる", "evidence_quote": "spec A2 「テスト用の `PREPUSH_HINT_HOME` は案内文の分岐だけを変え」", "status": "UNVERIFIED", "resolution": "害は案内の誤りだけ（fde push-grant は pw_dir を直接読む）。実装後レビューで env -i の checker に渡っていないことを確認"},
+    {"id": "N2", "claim": "feature:main のように local ref が main でない push を判定しない", "evidence_quote": "spec R1 「sha はリポジトリの refs/heads/main と一致」", "status": "UNVERIFIED", "resolution": "p2。前提文で伝えるので致命ではない。backlog へ（§0）"},
+    {"id": "N3", "claim": "R4 の statement と acceptance が不一致（判定を変えない旨が未検査）", "evidence_quote": "spec R4 acceptance（push.toml と --delegated のみ）", "status": "CONFIRMED", "resolution": "R4 に判定を変えない旨の acceptance を追加"}
+  ]
+}

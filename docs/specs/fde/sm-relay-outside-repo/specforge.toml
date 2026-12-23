@@ -1,0 +1,18 @@
+[project]
+name = "sm-relay-outside-repo"
+root = "."
+target_root = "/home/hiroyuki_nakayama/src/.harness-worktrees/session-562eca5f"
+
+[agent]
+command = "claude"
+args = [
+  "--print",
+  "--model", "sonnet",
+  "--allowedTools", "Read", "Glob", "Grep",
+  "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git status *)",
+  "--disallowedTools", "Edit", "Write", "NotebookEdit", "WebFetch",
+]
+
+[output]
+spec_dir = "specs"
+sentinel = ".specforge-pending"

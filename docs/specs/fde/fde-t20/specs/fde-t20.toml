@@ -1,0 +1,39 @@
+[spec]
+id = "fde-t20"
+title = "fde evidence の Linux 閉じ込めを入れ子で使えるようにする（新しい procfs を mount する）"
+status = "draft"
+provenance_commit = "b6ac2850f"
+date = "2026-12-14"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "Linux の `fde evidence red|green|pass` は CMD と preflight を実行する bwrap に新しい procfs（`--proc /proc`）を mount する。これにより CMD の中で実行した `fde evidence`（入れ子の bwrap）が uid map を設定でき、preflight を通る。閉じ込め（許可リスト外への書き込みの失敗）は変わらない。"
+acceptance = [
+    "外側の `fde evidence` の CMD の中で別の fixture target に対する `fde evidence red` を実行すると、内側の preflight が `bwrap: setting up uid map: Read-only file system` で失敗せず、内側の RED が記録される（内側 exit 0）。現行実装では内側が exit 2 になることで RED を取る。",
+    "同じ外側 CMD の中で、許可リスト外（外側の私有 TMPDIR の親など、外側で書けないディレクトリ）への書き込みは今どおり失敗する（閉じ込めが緩んでいないことの回帰確認）。",
+    "外側 CMD の中で、`/proc/self/root/<許可リスト外の既存ディレクトリ>/x` への書き込みと `/proc/sys/kernel/hostname` への書き込みが失敗し、同じ CMD の中で許可リスト内（私有 TMPDIR）への書き込みは成功する（`--proc` 固有の経路で閉じ込めが破れないことの検査。対で見る）。",
+    "Linux の bwrap 引数に `--proc /proc` が含まれる（補助。挙動の検査は上の項目）。evidence.rs 冒頭 doc、src/evidence/bwrap.rs の doc、crates/fde/README.ja.md:32 の bwrap 呼び出し形を同じコミットで実際の引数に合わせて直す。fde の version は 3 ファイル lockstep で micro 上げる。",
+    "（非機能・観測できない）procfs を mount できない環境では preflight (a) が非 0 になり、evidence は exit 2（何も記録しない）になる。これは制限側への退行として受け入れ、この環境では再現できないので未検証として報告に残す。",
+    "macOS（sandbox-exec）の経路は変えない。",
+]
+canon = [
+    "crates/fde/src/evidence.rs:97 `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev BINDS /bin/sh -c CMD`",
+    "観測（2026-12-14）: `bwrap --die-with-parent --ro-bind / / --dev /dev --remount-ro /dev bwrap --ro-bind / / true` は `bwrap: setting up uid map: Read-only file system` で rc=1、同じ形に `--proc /proc` を足すと rc=0。",
+    "観測（2026-12-14）: fde-t17 R2 の GREEN が、テスト内の入れ子 `fde evidence red` の preflight 失敗（上と同じ stderr）で取れなかった。",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "type: harness"
+basis = "harness 自身の fde 機能の修正。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "`--proc /proc` は PID 名前空間を分けない（`--unshare-pid` は付けない）。procfs 経由の書き込み（/proc/sys 等）は user namespace の外の root 所有なので CMD から書けず、許可リストを広げない。"
+basis = "bwrap(1) の --proc は指定パスに procfs を mount するだけで、書き込み権限は名前空間の資格で決まる。回帰確認（acceptance 2）と既存の preflight (b) で観測する。"
+reversible = true
+blocking = false

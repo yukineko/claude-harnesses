@@ -1,0 +1,6 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","kind"
+"R1","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact n_same_line_alias_var_value","失敗を確認","101","176839d096a236d72f880a1115219a3019bd2942","EV-1",""
+"R1","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact n_same_line_alias_var_value","合格","0","47939ec88921f3e807356506559da303dce5f97b","EV-4",""
+"R2","cargo test -p blastguard --test verifier_badf720d_r1_plain_20261212 -- --exact n_unreadable_gitconfig","失敗を確認","101","176839d096a236d72f880a1115219a3019bd2942","EV-2",""
+"R2","cargo test -p blastguard --test verifier_badf720d_r1_plain_20261212 -- --exact n_unreadable_gitconfig","合格","0","47939ec88921f3e807356506559da303dce5f97b","EV-5",""
+"R3","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 --test verifier_badf720d_r1_plain_20261212 -- guard_same_line_alias_var_then_builtin_allow guard_unreadable_gitconfig_builtin_allow","合格(失敗確認なし)","0","176839d096a236d72f880a1115219a3019bd2942","EV-3","guard"

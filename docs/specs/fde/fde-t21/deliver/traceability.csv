@@ -1,0 +1,7 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID"
+"R1","cargo test -p fde --test t21_r1_platforms","失敗を確認","101","d8d433e4dd46b5ecadbd417ac02e4456d87aa5d6","EV-1"
+"R1","cargo test -p fde --test t21_r1_platforms","合格","0","c8f2e19eefbefde7df1fbec96f81d03ff7cb5b1e","EV-6"
+"R2","cargo test -p fde --test t21_r2_skill_rule","失敗を確認","101","d8d433e4dd46b5ecadbd417ac02e4456d87aa5d6","EV-2"
+"R2","cargo test -p fde --test t21_r2_skill_rule","合格","0","c8f2e19eefbefde7df1fbec96f81d03ff7cb5b1e","EV-4"
+"R3","bash scripts/fde-t21-r3-check.sh","失敗を確認","1","d8d433e4dd46b5ecadbd417ac02e4456d87aa5d6","EV-3"
+"R3","bash scripts/fde-t21-r3-check.sh","合格","0","c8f2e19eefbefde7df1fbec96f81d03ff7cb5b1e","EV-5"

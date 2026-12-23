@@ -1,0 +1,19 @@
+[[requirement]]
+id = "R4"
+statement = "別マシンの evidence を合算できる: `fde evidence export --out <FILE> [TARGET]` は target の記録（spec fingerprint・各記録の req / kind / cmd / head / dirty / os / 時刻）を書き出し、`fde evidence import --file <FILE> [TARGET]` は検査を通った記録だけを `imported_from`（書き出し元の os とホスト名）つきで取り込む。取り込んだ記録は report の完了判定に、ローカルの記録と同じ規則で数える。"
+acceptance = [
+    "マシン A を模した state dir で RED→GREEN を記録し export、マシン B を模した別 state dir（同じ repo の同じ spec を批准済み）に import すると exit 0 で、B の `fde report` がその要件を RED then GREEN と示し、記録に `imported_from` が出る。",
+    "spec fingerprint が B の登録と違うファイルの import は exit 1 で何も取り込まない。",
+    "記録の head が B の repo に無いコミット、または B の批准時 HEAD の子孫でない・B の現在 HEAD の祖先でない場合（ローカル記録と同じ規則）は exit 1 で何も取り込まない（全件か無しか）。",
+    "記録の os が要件の platforms に含まれない記録を含むファイルは exit 1 で何も取り込まない。",
+    "壊れた JSON・未知の schema・読めないファイルは exit 2 で何も取り込まない。B が未批准なら import は exit 1。",
+    "同じファイルを 2 回 import しても記録は重複しない（2 回目は exit 0 で増加 0）。",
+    "fde gate: `fde evidence import ...` は state dir に書く操作として、批准済み target でだけ単独呼び出しを許可する（未批准では拒否）。`fde evidence export` は `--out` が target 外かつ state dir 外のときだけ許可する。",
+    "SKILL.md と README.ja.md に export / import の手順（別 OS のマシンで記録し、ファイルを運んで取り込む。運搬手段は範囲外）を同じコミットで足す。",
+]
+canon = [
+    "ユーザー 2026-12-14 Ask 回答「別マシンの記録を合算」",
+    "SKILL 不変条件 6: 批准時 HEAD ≤ 各記録の HEAD ≤ 現在の HEAD",
+]
+falsifiable = true
+

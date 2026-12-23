@@ -1,0 +1,9 @@
+{"decision": "ratify", "author": "orchestrator", "verifier": "condukt-verifier",
+ "rationale": "ラウンド2: R1 の acceptance を owner.json 欠落/不正・payload session_id 省略/空・証跡ゼロ別 project の各テストに分割し、判定不能は全て exit 2 の拒否で固定。破壊・セキュリティ・fail-open で ratify を止める問題は残っていない。F4(subagent の session_id 同一性)は DoD-C1 再走で観測、F5(SKILL.md 文言: begin は exit 2、intake は exit 1)は実装時に合わせる。A4 の intake exit 1 維持は親設計からの逸脱で、可逆な判断として事後確認の対象。",
+ "findings": [
+  {"id": "F1", "claim": "owner.json 欠落(Unowned)が別 project 許可に倒れる fail-open が acceptance で検出されない", "evidence_quote": "owner.json が欠落(legacy の Unowned)の target を、deliver 済み・レビュー記録済みで別 project cwd から forget すると gate は exit 2 で拒否する", "status": "CONFIRMED", "resolution": "acceptance に欠落・不正を別テストで追加し解消"},
+  {"id": "F2", "claim": "payload の session_id 省略・空が許可に倒れる fail-open が検出されない", "evidence_quote": "owner 側 fixture で payload の session_id を省略、または空にして別 project cwd から forget すると gate は exit 2 で拒否する", "status": "CONFIRMED", "resolution": "acceptance に追加し解消"},
+  {"id": "F3", "claim": "証跡ゼロ別 project の forget へ許可拡張が波及しても検出されない", "evidence_quote": "証跡ゼロの target を owner session が別 project cwd から forget する場合は従来どおり拒否される", "status": "CONFIRMED", "resolution": "acceptance に追加し解消"},
+  {"id": "F4", "claim": "subagent の session_id が親と同一か未確認(別 ID なら S7 が機能面で解消しないが拒否側に倒れるだけ)", "evidence_quote": "subagent の Bash は呼び出しのたびに cwd が親の cwd（harness）にリセットされる", "status": "UNVERIFIED", "resolution": "ratify を止めない。DoD-C1 再走で観測し必要なら backlog に起票する"},
+  {"id": "F5", "claim": "R2 の SKILL.md 記述の文言と A4(intake は exit 1)が食い違う", "evidence_quote": "`Err((exit, reason))`: 1 = the spec is wrong (refused), 2 = the spec could not be read (undetermined).", "status": "CONFIRMED", "resolution": "後回し(表現)。実装時に SKILL.md を begin は exit 2、intake は exit 1 に合わせる"}
+ ]}

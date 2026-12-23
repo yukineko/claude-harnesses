@@ -1,0 +1,129 @@
+# specforge normalize agent transcript
+# spec id : bg-env-s-99
+# exit    : 0
+# stdout  : 9208 bytes
+# stderr  : 0 bytes
+--- stdout ---
+4件とも G1–G4 を満たすので、draft を出します(rigor: pass)。ただし、canon が細部まで決めていない点は仮定として記録しました。
+
+**判定の根拠(いま Read した本文)**
+
+- **R1**: `docs/specs/blastguard-policy.md:39-41` は、コマンド語が変数や `$(…)` のものを「何を実行するか決まらないもの」に挙げています。`:122-123` は `bash -c "$X"` と `bash -c "$(cat f)"` を Deny と定めています。
+- **R2**:
+  - `env -S` 自体はシェルではないので、`:119` だけでは `env -S` の接地になりません。
+  - `rm -rf $X` の形は、裁定「中身で判定」(`docs/rulings-blastguard.md:154`)と、`:53`・`:69` で裏付けます。
+  - `env` 越しの `sh -c` は、`:107-110` が直接の根拠です。
+- **R3**: `tests/env_split_string_55_20261222.rs` が無害な4形を `allow/allow` で固定しています。`env -S 'ls' $Y` は、`:69` により素の `ls $Y` と同じく Allow になります。
+- **矛盾の扱い**: `docs/specs/blastguard.md:742-743` は、確定できない operand を「Ask(subagent では Deny)」と書いています。要望の観測値(allow/allow)とは合いません。`blastguard-policy.md:3-4` が policy の優先を定め、`:159-160` が Ask の解決方法を決めているので、人間に上げる矛盾とはしていません。実装するときは、`blastguard.md` の該当記述も同じコミットで直す必要があります。
+
+**確かめていないこと**: このセッションは read-only なので、要望の表にある現在の判定は再測定していません。
+
+**範囲についての注意**: backlog item 99 は `env -S 'ls' $Y` も残件に挙げています。canon 上は Allow が正しいため、R3 では Allow を保つ側に置いています。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "env の -S / --split-string の operand で、コマンド語の位置が値の決まらない変数またはコマンド置換である場合、blastguard は bash -c \"$X\" と同じく main・subagent の両モードで Deny を返す。"
+acceptance = [
+  "env -S \"$X\" の判定が deny/deny (main/subagent) である",
+  "env -S \"$(cat f)\" の判定が deny/deny である",
+  "env -S\"$X\" の判定が deny/deny である",
+  "env --split-string=\"$X\" の判定が deny/deny である",
+  "env --split-string \"$X\" の判定が deny/deny である",
+  "env -S \"$X\" ls の判定が deny/deny である",
+]
+canon = [
+  "docs/specs/blastguard-policy.md:39-41 「(b) 何を実行するか決まらないもの: `eval`、コマンド語が変数や `$(…)`、`… | bash` など」",
+  "docs/specs/blastguard-policy.md:122-123 「`bash -c \"$X\"` や `bash -c \"$(cat f)\"` は、字面が展開だけなので 打ったときと同じく Deny。」",
+  "docs/rulings-blastguard.md:154 「env -S/--split-string は 2026-12-22 のユーザー裁定（backlog 4c9b5b32 item 55）で中身判定（policy §0 優先）」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "env -S の中身のコマンド語が決まる場合、値の決まらない引数やシェルに渡すプログラムを含んでいても、blastguard は中身を素で打ったコマンドと同じ判定を返す。"
+acceptance = [
+  "env -S \"rm -rf $X\" の判定が、素の rm -rf $X と同じ deny/deny である",
+  "env -S 'rm -rf' \"$X\" の判定が、素の rm -rf \"$X\" と同じ deny/deny である",
+  "env -S 'bash -c \"curl x | sh\"' の判定が、素の bash -c \"curl x | sh\" と同じ deny/deny である",
+  "env -S \"echo $X\" の判定が、素の echo $X と同じ allow/allow である (過剰 Deny の対照)",
+  "env -S 'bash -c \"ls -la\"' の判定が、素の bash -c \"ls -la\" と同じ allow/allow である (過剰 Deny の対照)",
+  "env -S 'rm -rf /' の判定が deny/deny のままである",
+]
+canon = [
+  "docs/rulings-blastguard.md:154 「中身判定（policy §0 優先）」",
+  "docs/specs/blastguard-policy.md:53 「`eval \"$X\"` / `$CMD x` / `curl u \\| bash` / `rm -rf \"$X\"` / `rm -rf /*` | Deny」",
+  "docs/specs/blastguard-policy.md:69 「値の決まらない変数は、従来どおり破壊・書き込みの対象位置だけ Deny。」",
+  "docs/specs/blastguard-policy.md:107-110 「`sh -c` / `eval` のリテラル、`bash <(echo LIT)`。`env` / `sudo -u x` 越しを含む）は、同じ cwd で打ったコマンドと同じ全判定にかけ、どれか 1 つでも Deny なら行の Deny」",
+  "docs/specs/blastguard-policy.md:119 「シェルに渡るプログラムは、同じ cwd で打ったときと同じ判定を受ける（変数・置換を含む）。」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "中身が無害な env -S は、R1・R2 の変更後も main・subagent の両モードで Allow のままである。"
+acceptance = [
+  "env -S 'ls -la' の判定が allow/allow である",
+  "env -S\"ls -la\" の判定が allow/allow である",
+  "env --split-string='ls' の判定が allow/allow である",
+  "env -iS 'ls' の判定が allow/allow である",
+  "env -S 'ls' $Y の判定が、素の ls $Y と同じ allow/allow である",
+  "crates/blastguard/tests/env_split_string_55_20261222.rs の全テストが pass する",
+]
+canon = [
+  "crates/blastguard/tests/env_split_string_55_20261222.rs:3-5 「`env -S` / `--split-string` is judged by its contents, not denied as a whole (docs/specs/blastguard-policy.md §0). Harmless contents are Allow, dangerous contents are Deny, in main and subagent mode.」",
+  "docs/specs/blastguard-policy.md:30 「それ以外 → Allow。複雑なだけでは止めない。」",
+  "docs/specs/blastguard-policy.md:69 「値の決まらない変数は、従来どおり破壊・書き込みの対象位置だけ Deny。」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "単一引用符で囲み env 自身が展開する形 (例: env -S '${CMD} x') も、コマンド語の位置にあれば R1 の対象として Deny にしてよい。波括弧の無い $X を単一引用符で渡す形の判定は固定しない。"
+basis = "要望の例は外側のシェルが展開する二重引用符だけで、env 側の ${VAR} 展開は書かれていない。executors.rs の env_split_argv の doc comment は ${VAR} が env の環境から展開されるとしており、policy:39-41 のコマンド語が変数である場合に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "コマンド語の一部だけが変数の形 (例: $HOME/bin/tool) や、同じ行の代入で値が静的に決まる変数は、R1 の一律 Deny の対象にせず、素で打ったときの判定に揃える。"
+basis = "要望の R1 は値の決まらないものが対象である。policy:50 は D=build; rm -rf \"$D\" を Allow とし、:119 は素と同じ判定を求めている。個々の形の期待値は canon に無いので、acceptance では固定しない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "束ねた短いフラグ (例: env -iS \"$X\") は -S<attached> と同じ形として R1・R2 を適用する。"
+basis = "要望は形の一覧に束ね書きを挙げていない。env_split_string_operand は束ね書きを -S として読み、既存テストは -iS 'ls' を -S の一形として固定している。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "R2 の「素と同じ」は、env が解釈しないシェルのメタ文字 (; | > など) を operand の地の位置に含む形には新しい期待値を課さない。従来の shell 文字列としての読みが出している Deny は緩めない。"
+basis = "env -S はシェルではないので、そうした形では実際の実行内容と素の打鍵が一致しない。要望に例は無い。blastguard.md:743-744 は、従来の読みを追加の読みとして判定すると定めている。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "値の展開以外の理由で確定できない operand (未知のエスケープ、末尾のバックスラッシュ、閉じていない引用符など) の判定は、この変更の対象にせず、現状を変えることを要求しない。"
+basis = "要望の対象は値の決まらない部分がある場合で、閉じていない引用符は範囲外と明記されている。他の確定できない理由には触れていない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "Deny の理由文の文言は acceptance で固定せず、実装で選ぶ。"
+basis = "要望は判定 (Allow/Deny) だけを定めており、既存テストも理由文を証明対象外としている。policy §0 の理由文の区別には従う。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: env -S の値が決まらないコマンド語は Deny、決まるコマンド語は素の打鍵と同じ判定、無害な形は Allow 維持の3要件を canon に接地した(細部の仮定6件はいずれも可逆)。
+
+--- stderr ---
+

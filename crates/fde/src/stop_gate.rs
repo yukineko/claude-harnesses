@@ -11,6 +11,7 @@
 //! | no owned target, or every owned target reports `Clean` | empty | 0 |
 //! | an owned target is determined not done | `{"decision":"block","reason":...}` naming the root, the incomplete requirement ids and `fde report` | 0 |
 //! | an owned target is determined not done, nothing is undetermined, and the payload's `background_tasks` is an array with >= 1 element (fde-t14 R1) | `{"systemMessage":...}` advisory (no `decision`) naming the root, "not done" and the task count; one line per root (unfinished targets plus the owned worktree, same path once) is appended to `<state dir>/stop-advisory.jsonl` once, after the final output is known and only if it is not a block; if that append fails the stop blocks as above | 0 |
+//! | the `cwd` repo's `.backlog/wants.toml` has a live want (P-wants, `p_wants.rs`) | block naming the wants; visible allow on an explicit user stop or a measured circuit trip; background tasks do not soften it | 0 |
 //! | the session owns a branch (P-branch) not merged into main, no block applies, and `background_tasks` has >= 1 element (fde-stopgate-bg R1, ruling 2026-12-22 「動いている間は通知だけ」) | `{"systemMessage":...}` advisory (no `decision`) naming the branch and that a merge is still needed; P-driver and P-condukt blocks stay blocks and carry no advisory wording (R3) | 0 |
 //! | undeterminable (enumeration / owner / registration / evidence unreadable, missing `session_id`, unparsable stdin) and `stop_hook_active` is false | `{"decision":"block","reason":...}` | 0 |
 //! | undeterminable and `stop_hook_active` is true | `{"systemMessage":reason}` (bounded allow, never silent) | 0 |
@@ -645,6 +646,19 @@ pub fn run() -> ! {
             },
             None => outcome,
         };
+        // wants-order R5: P-wants, after the branch advisory (a live want is a
+        // block even while that advisory applies) and before the ledger.
+        let outcome = crate::p_wants::fold(
+            outcome,
+            crate::p_wants::evaluate(
+                payload
+                    .as_ref()
+                    .and_then(|v| v.get("cwd"))
+                    .and_then(Value::as_str),
+                session.as_deref(),
+                user_stop,
+            ),
+        );
         // gate-block-to-issue C2 / C3: the unfiled-deny predicate, folded in
         // before the ledger so a block it raises writes no advisory row.
         let outcome = if payload.is_none() {

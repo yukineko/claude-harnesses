@@ -169,7 +169,7 @@ backlog next --claim --project "$PWD"
 ```
 
 - pending のピックは常にこの `backlog next --claim` で行う（`backlog list` でピックしない）。
-- wants list（docs/specs/wants-list.md §3 / §8）: `backlog next --claim` 自身が、取り出し順 p0 → p1 → ready の want → p2 になるように ready の want を自動で昇格して claim する（手動の昇格は不要）。昇格した want は `want:<ID>` タグ付きの task になる。昇格は tasks.toml / wants.toml を書くので linked worktree で行い、変わった store は commit する。`--tag` 付きと `--id` 指定の claim では昇格しない。
+- wants list（docs/specs/wants-list.md §3 / §8）: `backlog next --claim` 自身が、取り出し順は p0 → p1 → wants-list → p2 である。ready の want は自動で昇格して claim する（手動の昇格は不要）。昇格した want は `want:<ID>` タグ付きの task になる。昇格できる ready の want が無く captured / specified の want があるときは、p2 を claim せず `{"want_to_advance": {"id": ..., "status": ...}}` を返す。これを受けたら「空」と読まず、3-1a でその want を進める。昇格は tasks.toml / wants.toml を書くので linked worktree で行い、変わった store は commit する。`--tag` 付きと `--id` 指定の claim では昇格しない。
 - wants.toml が読めない・昇格が失敗した・wants の lock が取れない・primary tree で昇格が必要、のときは `backlog next --claim` が非 0 で終了し、何も claim しない。そのサイクルを止めて stderr を報告し、盲目的に claim し直したり `--id` で迂回したりしない。
 - `backlog next --claim` は、人間が回答済みの課題（park した ask に回答が付いたもの）を**先に**返す。answered の課題を claim したら、新規の課題として intake し直さず、ask record（`~/.backlog/asks/<slug>/<id>`）から回答（選択された label）を読み、その回答を前提に中断した箇所から続ける（3-1c）。
 - 素の `backlog next` と stop-gate は park 中の課題を無視する。
@@ -186,12 +186,21 @@ budgetguard check   # stdout は JSON 1 行。exit 0 = 予算内 / exit 1 = 予�
 
 ### 3-1a. wants の消化
 
-issue キューに claim できるものが無く、`backlog want list --project "$PWD"` に captured / specified の want があるときは、最古の 1 件を次の順で進める（1 サイクル 1 件）。
+3-1 の `backlog next --claim` が `want_to_advance` を返したら、示された want を次の順で進める（1 サイクル 1 件）。内容は `backlog want list --project "$PWD"` で読む。
 
 1. done criteria を下書きして `backlog want specify <ID> --criteria FILE`。
 2. **別の** agent（実装者ではない）に RED テストを書かせ、HEAD で FAIL することを観測してから `backlog want ready <ID> --repro-test CMD`。次のサイクルの `backlog next --claim` が昇格して task にする。
-3. テストが書けない要望: 可逆なら `backlog want specify <ID> --untestable <理由>` で根拠を残し、実施し、`interventions record --kind D` で「測れないので判断で決めた」と記録する。不可逆（delete / production / payment / external send / customer submission）または可逆性が判定不能なら `AskUserQuestion` で人間に返す。
+3. テストが書けない要望: 可逆なら `backlog want specify <ID> --untestable <理由>` で根拠を残し、実施し、`interventions record --kind D` で「測れないので判断で決めた」と記録する。不可逆（delete / production / payment / external send / customer submission）または可逆性が判定不能なら、下の 4. で pending に積む。
    - 閉じ方: D 記録を書いたあと `backlog want done <ID> --decision-record <D 記録の参照>` で閉じる（specified かつ `--untestable` の want だけが通る。oracle は人間の事後レビュー）。D 記録が書けなかったら閉じずに報告する。
+4. 人間の判断が要る want（不可逆・可逆性が判定不能・仕様判断）は、pending に積んでから want を閉じる。人間待ちの want を残さない（残る間は `fde stop-gate` が停止を block する）。
+
+```bash
+fde pending add --question "<want の id と title、判断してほしい内容>" --need "<人間に必要な回答>"
+backlog want drop <ID> --reason "pending <pending id> に移した"
+```
+
+   - `fde pending add` が失敗したら drop せず、stderr を逐語で報告する。
+   - 回答が来たら `fde pending resolve <id> --answer <回答>` で記録し、そのあと回答を `--notes` に入れて `backlog want add` で積み直す。
 
 ### 3-1c. 課題固有の人間判断は park する（docs/specs/fde-multiplex.md §4 / §6）
 
@@ -221,19 +230,20 @@ shasum -a 256 <F> | cut -c1-12
 
 即時の `AskUserQuestion` を残すのは、1 つの claim 済み課題に属さない問いだけ（session 全体に関する質問など）。
 
-### 3-1b. compass の補充（D-4 / D-5）
+### 3-1b. compass から wants-list への補充（D-4 / D-5）
 
 3-1 で空だったときだけ、1 サイクルに 1 回行う。再ピック（`backlog next --claim` をもう 1 度）しても backlog がまだ空で、かつ `compass evaluate` が charter は clear と言うときに限る。
 
 ```bash
 compass evaluate
 compass gap
-compass enqueue --opportunity <id> --repro-test "<RED を再現するコマンド>"
+backlog want add --title "<charter から起こした作業>" --notes "<根拠（gap の機会）>" --project "$PWD"
 ```
 
-- `compass gap` の結果から機会（opportunity）を 1 つだけ選び、`compass enqueue` に渡す。`--repro-test` は現状で RED になるテストでなければならない。
-- RED を観測できない（再現するテストが書けない）なら enqueue しない。実行もしない。測れない判断として `--untestable` で記録し（D 記録に残る）、報告に載せる。
-- charter が clear でない（`compass evaluate` が not-clear・判定不能）ときは、charter を彫り直す答えを自答しない。charter が要彫り直しであることを報告し、Step 4 へ進む。ゴールは人間のものである。
+- `compass gap` の結果と charter から作業を起こし、`backlog want add` で wants-list に積む。issue は直接積まない。積んだ want は次のサイクルの `backlog next --claim` が `want_to_advance` として示す。
+- want は captured の時点では審査しないので、追加に RED テストは要らない。RED（`--repro-test`）は ready にするとき 3-1a で要求する。テストが書けず測れない要望の扱い（`--untestable`）も 3-1a に従う。
+- `backlog want add` は wants.toml を書くので linked worktree で行い、変わった store は commit する。
+- charter が clear でない（`compass evaluate` が not-clear・判定不能）ときは、want を積まない。charter を彫り直す答えを自答しない。charter が要彫り直しであることを報告し、Step 4 へ進む。ゴールは人間のものである。
 - 補充が 0 件なら、ループは終わる（Step 4 へ）。
 
 ### 3-2. 仕様を起こして登録する（D-3）
@@ -296,6 +306,8 @@ fde intake done [TARGET]
 - ユーザーによる明示的な停止の指示
 - condukt の circuit の trip
 - 残りがすべて人間の回答待ち（park 済みの open ask）で、stop-gate が open ask を列挙して Allow したとき（docs/specs/fde-multiplex.md §10「終了する」）。ループを終え、Step 4 でその open ask（id と質問）を逐語で報告する。待ち続けず、回答を促さず、再登録もしない
+
+P-wants: cwd の repo（linked worktree ならその root）の `.backlog/wants.toml` に captured / specified / ready の want がある間は、`fde stop-gate` が全セッションの停止を block し、上の出口（`fde report` 0・批准待ち・open ask のみ）では止まれない。抜けるのは、want を done / dropped にする（`backlog want done` / `backlog want drop`。人間の判断が要るものは 3-1a のとおり `fde pending add` してから drop）、ユーザーの明示的な停止の指示、circuit の trip のうち reason が `failure_streak` / `budget_over_cap` / `stall` のもの、だけである。判定不能（wants.toml が読めないなど）は初回 block、再入は可視の allow になる。
 
 止まる理由ではない（2026-12-15）: session-master の queue に pending があること。この session が所有するブランチに main へ未 merge の commit がある間は stop-gate が block し(backlog driver 登録は上の手順で `/fde:loop` が明示的に行う。SessionStart の自動登録は 2026-12-16 に撤去した)、queue 待ちは block の理由にも解除の理由にもならない(なお background 作業が走っている間は、所有ブランチの未 merge も 2026-12-22 以降は block ではなく advisory の systemMessage 通知になる。作業が終われば block に戻る)。merge を積んだら backlog の次の作業へ進む
 

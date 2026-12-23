@@ -108,13 +108,56 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Determination<()> {
             path.display()
         ));
     };
-    let mut tmp_name = std::ffi::OsString::from(".");
-    tmp_name.push(name);
-    tmp_name.push(format!(".tmp.{}", std::process::id()));
-    let tmp = dir.join(tmp_name);
+    // The temp file is created exclusively (O_CREAT|O_EXCL, plus O_NOFOLLOW on
+    // unix) under a name that is not predictable from the pid alone, so a
+    // symlink planted at a guessed name is never followed. A name that already
+    // exists (planted or stale) is skipped; after a bounded number of attempts
+    // the write fails closed (`Undetermined`) rather than falling back to
+    // `File::create`.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut tmp = std::path::PathBuf::new();
+    let mut created = None;
+    let mut last_err = None;
+    for _ in 0..16 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let mut tmp_name = std::ffi::OsString::from(".");
+        tmp_name.push(name);
+        tmp_name.push(format!(".tmp.{}.{seq}.{nanos:08x}", std::process::id()));
+        tmp = dir.join(tmp_name);
+        let mut oo = std::fs::OpenOptions::new();
+        oo.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            oo.custom_flags(libc::O_NOFOLLOW);
+        }
+        match oo.open(&tmp) {
+            Ok(f) => {
+                created = Some(f);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last_err = Some(e),
+            Err(e) => {
+                last_err = Some(e);
+                break;
+            }
+        }
+    }
+    let Some(mut f) = created else {
+        let why = last_err
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "no attempt made".to_string());
+        return Determination::undetermined(format!(
+            "cannot create temp file for state file {}: {why}",
+            path.display()
+        ));
+    };
 
     let written = (|| -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&tmp)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         std::fs::rename(&tmp, path)

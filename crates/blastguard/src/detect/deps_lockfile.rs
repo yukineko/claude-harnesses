@@ -130,7 +130,57 @@ const PIP_VALUE_FLAGS: &[&str] = &[
     "--report",
     "-C",
     "--config-settings",
+    "--cert",
+    "--client-cert",
+    "--exists-action",
+    "--keyring-provider",
 ];
+/// uv global options that take a value (so the word after them is not the subcommand).
+const UV_VALUE_FLAGS: &[&str] = &[
+    "--directory",
+    "--project",
+    "--cache-dir",
+    "--config-file",
+    "--python",
+    "-p",
+    "--color",
+    "--allow-insecure-host",
+    "--python-preference",
+    "--python-fetch",
+    "--index-url",
+    "--default-index",
+    "--index",
+    "--env-file",
+];
+const UV_VERBS: &[&str] = &["add", "lock", "sync", "pip", "tool"];
+/// uv subcommands known not to resolve dependencies on their own.
+const UV_SAFE_SUBS: &[&str] = &[
+    "run",
+    "init",
+    "remove",
+    "build",
+    "venv",
+    "python",
+    "cache",
+    "export",
+    "tree",
+    "publish",
+    "version",
+    "self",
+    "help",
+    "generate-shell-completion",
+];
+
+/// `--upgrade[=..]`, `-U`, `--upgrade-package[=..]`, `-P`, `-P<pkg>` (also inside a short cluster).
+fn uv_upgrades(args: &[String]) -> bool {
+    args.iter().any(|a| {
+        a == "--upgrade"
+            || a.starts_with("--upgrade=")
+            || a == "--upgrade-package"
+            || a.starts_with("--upgrade-package=")
+            || (a.starts_with('-') && !a.starts_with("--") && a.contains(['U', 'P']))
+    })
+}
 const NPM_INSTALL: &[&str] = &[
     "install", "i", "in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall",
 ];
@@ -291,23 +341,26 @@ fn python_m_pip(args: &[String]) -> Option<String> {
 }
 
 fn uv(args: &[String]) -> Option<String> {
-    let pos = positionals(args, &[]);
-    match pos.first().copied() {
+    let pos = positionals(args, UV_VALUE_FLAGS);
+    // The subcommand is the first positional. If it is neither a verb nor a known-safe
+    // subcommand, an unknown value-taking global option may have swallowed the real one
+    // (fail closed): take the first dangerous verb that appears among the positionals.
+    let k = match pos.first().copied() {
+        Some(h) if UV_VERBS.contains(&h) || UV_SAFE_SUBS.contains(&h) => 0,
+        Some(_) => pos.iter().position(|p| UV_VERBS.contains(p)).unwrap_or(0),
+        None => return None,
+    };
+    match pos.get(k).copied() {
         Some("add") => Some("adds a dependency".into()),
-        Some("lock") => has_flag(args, &["--upgrade", "-U"])
-            .then(|| "re-resolves and rewrites the lockfile (--upgrade)".into())
-            .or_else(|| {
-                args.iter()
-                    .any(|a| {
-                        a == "--upgrade-package" || a.starts_with("--upgrade-package=") || a == "-P"
-                    })
-                    .then(|| "upgrades a package in the lockfile (--upgrade-package)".into())
-            }),
+        Some("lock") => uv_upgrades(args)
+            .then(|| "re-resolves and rewrites the lockfile (--upgrade/--upgrade-package)".into()),
+        Some("sync") => uv_upgrades(args)
+            .then(|| "re-resolves past the lockfile on sync (--upgrade/--upgrade-package)".into()),
         Some("pip") => {
             let i = args.iter().position(|a| a == "pip")?;
             pip(&args[i + 1..])
         }
-        Some("tool") => matches!(pos.get(1).copied(), Some("run" | "install" | "upgrade"))
+        Some("tool") => matches!(pos.get(k + 1).copied(), Some("run" | "install" | "upgrade"))
             .then(|| "runs or installs a registry tool outside the lockfile".into()),
         _ => None,
     }
@@ -322,7 +375,18 @@ fn pip(args: &[String]) -> Option<String> {
         let a = args[i].as_str();
         if !seen_install {
             if is_flag(a) {
-                i += 1;
+                // A known value-taking global flag (`--cache-dir d`) consumes its value; an
+                // unknown long flag may too, so the word after it is not trusted as the verb.
+                let known = PIP_VALUE_FLAGS.contains(&a);
+                let unknown_long = a.starts_with("--") && !a.contains('=') && !known;
+                i += if known { 2 } else { 1 };
+                if unknown_long
+                    && args
+                        .get(i)
+                        .is_some_and(|n| !is_flag(n) && n != "install" && n != "download")
+                {
+                    i += 1;
+                }
                 continue;
             }
             if a == "download" {

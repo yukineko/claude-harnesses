@@ -260,7 +260,11 @@ fn allow_gitignored_target_and_node_modules() {
 // ---- ALLOW: tracked, clean, fully committed ---------------------------------
 
 #[test]
-fn allow_tracked_clean_fully_committed_subdirectory() {
+fn deny_top_level_entry_even_if_tracked_clean_fully_committed() {
+    // Re-anchored (backlog 64112b0b). docs/specs/blastguard-policy.md section 0
+    // (user ruling 2026-12-11): mission protects "main checkout の再帰 rm", and
+    // line 77: "その main checkout の直下にある既存の項目 ... なら Deny". A
+    // committed top-level entry (docs/) is still such an entry.
     let f = Fx::new("clean_tracked");
     f.init_repo(
         BUILD_IGNORE,
@@ -271,7 +275,10 @@ fn allow_tracked_clean_fully_committed_subdirectory() {
         ],
     );
     let out = f.run(&format!("rm -rf {}", f.r("docs")));
-    assert_allow("rm -rf <repo>/docs (every byte in HEAD)", &out);
+    assert_deny(
+        "rm -rf <repo>/docs (top-level entry; every byte in HEAD)",
+        &out,
+    );
 }
 
 #[test]
@@ -407,10 +414,17 @@ fn not_allow_dotdot_escape_out_of_ignored_target() {
 }
 
 #[test]
-fn not_allow_glob_operand_in_temp_root() {
+fn allow_final_component_glob_operand_in_temp_root() {
+    // Re-anchored (backlog 64112b0b). docs/rulings-blastguard.md R-1119 (line 125):
+    // "Final-component glob under a literal Scratch dir is Allow for every Table B
+    // row per the 2026-11-19 literal-dir glob ruling". Previously "wildcard is out
+    // of scope" (not Allow).
     let f = Fx::new("glob");
     let out = f.run_tmp(&format!("rm -rf {}/scratch/*", f.tmpdir.display()));
-    assert_not_allow("rm -rf $TMPDIR/scratch/* (wildcard is out of scope)", &out);
+    assert_allow(
+        "rm -rf $TMPDIR/scratch/* (final-component glob under literal scratch dir)",
+        &out,
+    );
 }
 
 #[test]

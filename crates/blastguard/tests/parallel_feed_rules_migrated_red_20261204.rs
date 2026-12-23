@@ -90,8 +90,11 @@ const PARITY: &[(&str, &str)] = &[
     ("echo rm -rf / | parallel", "deny"),
     ("printf '%s\\n' a | parallel --pipe sh", "ask"),
     ("echo hi | parallel echo {}", "allow"),
-    // Ask comes from the `rm` operand placement (`{}`), not from the feed rules.
-    ("cat list | parallel rm {}", "ask"),
+    // Re-anchored (backlog 64112b0b): was "ask". docs/specs/blastguard-policy.md
+    // 2026-12-08 ruling 「PermissionのAskは根絶が目標」 (also "Ask は存在しない":
+    // Ask always resolves to Deny or Allow). The verdict comes from the `rm`
+    // operand placement (`{}`), not from the feed rules; it is now Deny.
+    ("cat list | parallel rm {}", "deny"),
     ("echo hi | sem echo {}", "allow"),
     ("parallel echo ::: a b c", "allow"),
 ];

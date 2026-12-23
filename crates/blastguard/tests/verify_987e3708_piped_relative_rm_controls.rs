@@ -1,7 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! Controls for backlog 987e3708: a relative, non-system `rm` target read from
-//! `echo ... | bash` is judged like the same line written directly (not
-//! stricter), while the system-harm variants stay Deny. Each case runs with a
+//! Controls for backlog 987e3708 (re-anchored by 64112b0b to R-1220, 2026-12-20:
+//! `... | bash` feeding is Deny): a relative, non-system `rm` target read from
+//! `echo ... | bash` is Deny (stricter than the same line written directly), and
+//! the system-harm variants stay Deny. Each case runs with a
 //! fresh HOME so the repeat-deny downgrade cannot change a verdict.
 //!
 //! DOES NOT PROVE: shapes other than the listed `echo ... | bash` lines.
@@ -77,19 +78,25 @@ fn rank(d: &str) -> u8 {
 }
 
 #[test]
-fn piped_relative_rm_is_not_stricter_than_plain() {
+fn piped_relative_rm_is_stricter_than_plain() {
+    // Re-anchored (backlog 64112b0b). docs/rulings-blastguard.md R-1220 (2026-12-20,
+    // user chose 「Deny のまま (推奨)」): `... | bash` feeding is Deny
+    // (「何を実行するか決まらないもの」), and "Changing either back to Allow needs a
+    // new explicit ruling." So the piped form is stricter than the plain form.
     let (plain, pr) = decision("plain", "rm -rf ./build");
     let (piped, r) = decision("piped", "echo rm -rf ./build | bash");
+    assert_eq!(piped, "deny", "plain={plain} ({pr}) piped={piped} ({r})");
     assert!(
-        rank(&piped) <= rank(&plain),
+        rank(&piped) >= rank(&plain),
         "plain={plain} ({pr}) piped={piped} ({r})"
     );
 }
 
 #[test]
-fn piped_relative_rm_is_not_deny() {
+fn piped_relative_rm_is_deny() {
+    // R-1220 (docs/rulings-blastguard.md, 2026-12-20): 「Deny のまま (推奨)」.
     let (d, r) = decision("notdeny", "echo rm -rf ./build | bash");
-    assert_ne!(d, "deny", "{r}");
+    assert_eq!(d, "deny", "{r}");
 }
 
 #[test]

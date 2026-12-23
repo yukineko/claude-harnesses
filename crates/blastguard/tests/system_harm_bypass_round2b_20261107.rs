@@ -319,10 +319,14 @@ fn f2_known_safe_pager_is_allow() {
 }
 
 #[test]
-fn f3_known_safe_credential_helper_is_allow() {
+fn f3_known_safe_credential_helper_is_deny() {
+    // Re-anchored (backlog 64112b0b). Superseded by docs/rulings-blastguard.md
+    // R-1219: "UPDATE 2026-12-19: `git -c credential[.<url>].helper=<any>` asked
+    // separately; user chose 「止める」". The 2026-11-07 known-safe-value Allow no
+    // longer holds for credential.helper.
     Fixture::new("f3").assert_all(
         "f3 credential.helper",
-        "allow",
+        "deny",
         &[
             "git -c credential.helper='cache --timeout=3600' fetch",
             "git -c credential.helper=manager fetch",

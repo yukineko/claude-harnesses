@@ -885,36 +885,6 @@ outcome = "reproduced"
 rev = "debfaf17fcae89eb729aaf8019abc223c3e3c931"
 
 [[task]]
-created_at = 1797997730
-id = "9384c6ec"
-issue_number = 2213
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2213"
-notes = "On 2026-12-23 commit 24c0b5014 bumped crates/blastguard/Cargo.toml to 0.2.1935 while Cargo.lock still said 0.2.1934. check-plugin-versions.py compares only Cargo.toml/plugin.json/marketplace.json, so it printed OK and pre-commit passed; only pre-push typecheck caught it (rewrote the lock, push BLOCKED). Also covers harness-core (no plugin.json) and a missing lock entry. RED tests in commit 435005372."
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-rev = 0
-status = "pending"
-tags = [
-    "p2",
-    "fail-open",
-]
-title = "check-plugin-versions.py ignores Cargo.lock: a Cargo.toml bump without the lock passes pre-commit (review cdd3 R13-6)"
-touched_files = []
-updated_at = 1797997730
-weight = 0.0
-
-[task.repro]
-cmd = "python3 -m pytest scripts/test_plugin_versions_cargo_lock_20261223.py"
-detail = """
-exit 1: cargo_lock_20261223.py::test_plugin_lock_drift_fails_naming_crate_versions_and_lock
-FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_harness_core_lock_drift_fails_naming_crate_versions_and_lock
-FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_lock_missing_package_entry_is_not_consistent
-========================= 3 failed, 1 passed in 0.22s =========================="""
-observed_at = 1797997730
-outcome = "reproduced"
-rev = "435005372c808688747283059be768b05e51a3e7"
-
-[[task]]
 created_at = 1798000341
 id = "7f5e10e5"
 notes = "2026-12-23 観測: cc26864c は Mac(/Users/yuki)で起票、repro rev 76e228149 と tests/eqword_targets_r16_20261223.rs がこのマシンに無い。再実行が cargo exit 101 で判定不能となり next --claim が REFUSED。判定不能を claim しないのは正しいが、その 1 件を飛ばして次を claim する経路が無い。案: rev がローカルに無い候補は skip して理由を出す"
@@ -968,3 +938,35 @@ touched_files = []
 untestable = "空回りのコスト(ターン数)は実セッションでしか測れず、既存テスト基盤では計測できない"
 updated_at = 1798001922
 weight = 0.0
+
+[[task]]
+created_at = 1798001002
+id = "821d63ce"
+issue_number = 2216
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2216"
+notes = "Review R18-6 (2026-12-23). Ruling 2026-11-30: unquoted =word expands in zsh to a PATH lookup (/bin/ls, /usr/bin/git), a system path independent of cwd/HOME, so rm =git / rm -f =ls / rm -rf =ls / rm -r =ls must be Deny. Observed: Deny with cwd=/Users/yuki or the repo, or HOME under /private/tmp (eqword_targets_r16_20261223.rs layout); Allow when cwd is under a temp root and HOME is elsewhere (/var/folders temp dir, or nonexistent /Users/zzz-nohome-test). RED test crates/blastguard/tests/eqword_rm_cwd_home_r18_20261223.rs on branch red-eqword-cwd (commit 5e54992e6): 8 failing (4 commands x 2 HOME kinds, main+subagent), 4 controls (rm ./=git, rm '=git') pass. Fix is in blastguard src (verdict must not depend on cwd/HOME for =word rm targets); the fix commit must keep the version bump (0.2.1942 already in the RED commit; bump again if more src changes)."
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "p1",
+    "fail-open",
+]
+title = "blastguard: plain rm =word is Allow under a temp cwd with HOME elsewhere (review R18-6)"
+touched_files = []
+updated_at = 1798001002
+weight = 0.0
+
+[task.repro]
+cmd = "cargo test -p blastguard --test eqword_rm_cwd_home_r18_20261223"
+detail = """
+exit 101:  in 0.82s
+
+   Compiling blastguard v0.2.1942 (/Users/yuki/src/.harness-worktrees/red-eqword-cwd/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.33s
+     Running tests/eqword_rm_cwd_home_r18_20261223.rs (target/debug/deps/eqword_rm_cwd_home_r18_20261223-6c07c3a98d9cd3e1)
+error: test failed, to rerun pass `-p blastguard --test eqword_rm_cwd_home_r18_20261223`"""
+observed_at = 1798001002
+outcome = "reproduced"
+rev = "5e54992e6494cca776be646e75535557e0b9b3aa"

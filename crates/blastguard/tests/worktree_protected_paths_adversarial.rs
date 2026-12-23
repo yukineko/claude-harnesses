@@ -374,7 +374,10 @@ fn adv_relative_operand_from_worktree_cwd_stays_refused() {
         "echo x > .githooks/pre-push (cwd wt)",
         &bash_wt("echo x > .githooks/pre-push"),
     );
-    assert_not_allow(
+    // Re-anchored (backlog 64112b0b): docs/specs/blastguard-policy.md R-1210
+    // (user ruling 2026-12-10): 「.claude以下の処理はallowでいい」 -- `.claude/settings.json`
+    // is no longer protected, so this relative operand is Allow.
+    assert_allow(
         "rm ./.claude/settings.json (cwd wt)",
         &bash_wt("rm ./.claude/settings.json"),
     );

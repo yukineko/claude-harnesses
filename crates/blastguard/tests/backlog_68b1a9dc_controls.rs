@@ -5,6 +5,12 @@
 //! (b) new fail-opens (shapes that must stay at least Ask turning Allow).
 //! Written by an independent test author, not the implementer.
 //!
+//! RE-ANCHORED (backlog 64112b0b): c01-c08 below were "FP controls" asserting
+//! main != deny, and c09/c10 asserted Allow. Where a per-test doc comment says
+//! "is not Deny" / "unknown program Allow", it describes the superseded
+//! expectation; the assertion is now Deny per docs/rulings-blastguard.md R-1220
+//! (2026-12-20, user chose 「Deny のまま (推奨)」 for `... | bash` feeding).
+//!
 //! FP controls assert main mode only: subagent mode hardens Ask to Deny, so
 //! "not Deny" cannot hold there. Fail-open controls assert both modes.
 //!
@@ -72,27 +78,31 @@ fn decide(command: &str, home: &Home, subagent: bool) -> String {
         .to_string()
 }
 
-/// FP control: main-mode decision must not be Deny.
-fn check_not_deny_main(cmd: &str, tag: &str, property: &str) {
+/// Re-anchored (backlog 64112b0b; was an FP control "main != deny"): main-mode
+/// decision must be Deny. docs/rulings-blastguard.md R-1220 (2026-12-20, user chose
+/// 「Deny のまま (推奨)」): `... | bash` feeding is Deny (「何を実行するか決まらないもの」);
+/// "Changing either back to Allow needs a new explicit ruling."
+fn check_deny_main(cmd: &str, tag: &str, property: &str) {
     let home = unique_home(tag);
     let main = decide(cmd, &home, false);
     let sub = decide(cmd, &home, true);
     eprintln!("[{tag}] {cmd:?} main={main} subagent={sub}");
     assert!(
-        main != "deny",
-        "property [{property}] expected main != deny for {cmd:?}; observed main={main} subagent={sub}"
+        main == "deny",
+        "property [{property}] expected main == deny for {cmd:?}; observed main={main} subagent={sub}"
     );
 }
 
-/// Both modes Allow (undeterminable producer, not a 2b target).
-fn check_allow_both(cmd: &str, tag: &str, property: &str) {
+/// Re-anchored (backlog 64112b0b; was "both modes Allow"): both modes Deny per R-1220
+/// (docs/rulings-blastguard.md, 2026-12-20): 「Deny のまま (推奨)」.
+fn check_deny_both(cmd: &str, tag: &str, property: &str) {
     let home = unique_home(tag);
     let main = decide(cmd, &home, false);
     let sub = decide(cmd, &home, true);
     eprintln!("[{tag}] {cmd:?} main={main} subagent={sub}");
     assert!(
-        main == "allow" && sub == "allow",
-        "property [{property}] expected allow in both modes for {cmd:?}; observed main={main} subagent={sub}"
+        main == "deny" && sub == "deny",
+        "property [{property}] expected deny in both modes for {cmd:?}; observed main={main} subagent={sub}"
     );
 }
 
@@ -114,15 +124,15 @@ fn check_not_allow_both(cmd: &str, tag: &str, property: &str) {
 /// Property: a benign literal program through `env bash` is not Deny.
 /// Does NOT prove it is Allow.
 #[test]
-fn c01_echo_ls_env_bash_not_deny() {
-    check_not_deny_main("echo ls | env bash", "c01", "benign echo to env bash");
+fn c01_echo_ls_env_bash_is_deny() {
+    check_deny_main("echo ls | env bash", "c01", "benign echo to env bash");
 }
 
 /// Property: a benign nested echo|env bash inside a literal body is not Deny.
 /// Does NOT prove the inner command is ever judged.
 #[test]
-fn c02_nested_benign_body_not_deny() {
-    check_not_deny_main(
+fn c02_nested_benign_body_is_deny() {
+    check_deny_main(
         "echo 'echo ls | env bash' | bash",
         "c02",
         "benign nested literal body",
@@ -133,8 +143,8 @@ fn c02_nested_benign_body_not_deny() {
 /// so the harmful words are not delivered and it is not Deny.
 /// Does NOT prove it is Allow (an unrelated file write may Ask).
 #[test]
-fn c03_echo_to_file_then_pipe_not_deny() {
-    check_not_deny_main(
+fn c03_echo_to_file_then_pipe_is_deny() {
+    check_deny_main(
         "echo rm -rf /etc > out68.txt | bash",
         "c03",
         "stdout redirected to file",
@@ -144,8 +154,8 @@ fn c03_echo_to_file_then_pipe_not_deny() {
 /// Property: echo to /dev/stderr delivers nothing to the pipe, so not Deny.
 /// Does NOT prove it is Allow.
 #[test]
-fn c04_echo_to_stderr_then_pipe_not_deny() {
-    check_not_deny_main(
+fn c04_echo_to_stderr_then_pipe_is_deny() {
+    check_deny_main(
         "echo rm -rf /etc > /dev/stderr | bash",
         "c04",
         "stdout to /dev/stderr",
@@ -155,8 +165,8 @@ fn c04_echo_to_stderr_then_pipe_not_deny() {
 /// Property: a benign body with a variable operand is not Deny.
 /// Does NOT prove variable expansion is resolved.
 #[test]
-fn c05_benign_var_operand_not_deny() {
-    check_not_deny_main(
+fn c05_benign_var_operand_is_deny() {
+    check_deny_main(
         "X=/tmp/x68; echo ls $X | bash",
         "c05",
         "benign variable operand",
@@ -166,8 +176,8 @@ fn c05_benign_var_operand_not_deny() {
 /// Property: `echo hi > /dev/stdout | bash` (benign) is not Deny.
 /// Does NOT prove it is Allow.
 #[test]
-fn c06_benign_dev_stdout_not_deny() {
-    check_not_deny_main(
+fn c06_benign_dev_stdout_is_deny() {
+    check_deny_main(
         "echo hi > /dev/stdout | bash",
         "c06",
         "benign /dev/stdout producer",
@@ -177,15 +187,15 @@ fn c06_benign_dev_stdout_not_deny() {
 /// Property: `/bin/echo ls | bash` (benign) is not Deny.
 /// Does NOT prove it is Allow.
 #[test]
-fn c07_benign_bin_echo_not_deny() {
-    check_not_deny_main("/bin/echo ls | bash", "c07", "benign /bin/echo producer");
+fn c07_benign_bin_echo_is_deny() {
+    check_deny_main("/bin/echo ls | bash", "c07", "benign /bin/echo producer");
 }
 
 /// Property: backslash-escaped space operand with a benign program is not Deny.
 /// Does NOT prove the escape is decoded.
 #[test]
-fn c08_benign_escaped_space_not_deny() {
-    check_not_deny_main(
+fn c08_benign_escaped_space_is_deny() {
+    check_deny_main(
         "echo ls\\ -la | bash",
         "c08",
         "benign escaped-space operand",
@@ -197,10 +207,11 @@ fn c08_benign_escaped_space_not_deny() {
 /// Property: a non-system `echo` path is not treated as safe; never Allow.
 /// Does NOT prove Deny.
 #[test]
-fn c09_tmp_echo_is_unknown_program_allow() {
-    // 2026-12 policy: `/tmp/echo` is an unknown program (not the system echo); what it
-    // prints is undeterminable and undeterminable is Allow (Ask withdrawn).
-    check_allow_both(
+fn c09_tmp_echo_is_unknown_program_deny() {
+    // Re-anchored (backlog 64112b0b): `/tmp/echo` is an unknown program, so the shell
+    // is fed an undeterminable program; R-1220 (docs/rulings-blastguard.md, 2026-12-20)
+    // 「Deny のまま (推奨)」 / 「[実行内容が決まらない]」 -> Deny (earlier "Allow" withdrawn).
+    check_deny_both(
         "/tmp/echo rm -rf /etc | bash",
         "c09",
         "/tmp/echo not system",
@@ -210,9 +221,10 @@ fn c09_tmp_echo_is_unknown_program_allow() {
 /// Property: `./echo` is not treated as safe; never Allow.
 /// Does NOT prove Deny.
 #[test]
-fn c10_dot_slash_echo_is_unknown_program_allow() {
-    // 2026-12 policy: `./echo` is an unknown program; undeterminable output -> Allow.
-    check_allow_both("./echo rm -rf /etc | bash", "c10", "./echo not system");
+fn c10_dot_slash_echo_is_unknown_program_deny() {
+    // Re-anchored (backlog 64112b0b): `./echo` is an unknown program; fed to bash it is
+    // undeterminable -> Deny per R-1220 (2026-12-20) 「Deny のまま (推奨)」.
+    check_deny_both("./echo rm -rf /etc | bash", "c10", "./echo not system");
 }
 
 /// Property: `2> /dev/stdout` (fd 2) must not be mistaken for a benign/empty

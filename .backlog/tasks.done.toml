@@ -119438,3 +119438,79 @@ rev = "6d6f38c667508bbb10cac7001b9b42a089be80cb"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d09306e0"
+title = "fde gate: computed IFS names, computed command words and bash -c payloads reach the state dir (pre-existing; review R32-1..3)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = """Verified in real bash 3.2 (printf substitute: split into [a][.fde]); gate verdict Allow for all, at base a92389ef9 and main. R32-1 arithmetic computed IFS name: a[$x$y=0]=1 / : ${a[$x$y=0]} / [[ $x$y=0 -eq 0 ]] / : $[$x$y=0] then recursive delete of $t (t=a0.fde). R32-2 computed command word: ${e}al "$n$m=:", $e"al" ..., $s ./f with s=. and ./f containing IFS=:. R32-3 child shell: t=a:.fde bash -c 'IFS=:; ...', sh -c, BASH_ENV=./ifs.sh bash -c, plain bash -c 'recursive delete .fde' (all Allow). Suggested structural fix: resolve $words only when the command is a chain of simple commands from a small safe set with no arithmetic, no computed command word, no child shell."""
+created_at = 1798014026
+updated_at = 1798015873
+weight = 0.0
+issue_number = 2222
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2222"
+issue_closed_at = 1798015876
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_preexisting_holes_r32_20261223"
+rev = "f18cbe942047b179ec44c722fa29568eca808ba2"
+observed_at = 1798014026
+detail = """
+exit 101: ered out; finished in 0.56s
+
+   Compiling fde v0.1.387 (/Users/yuki/src/.harness-worktrees/red-r32/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.01s
+     Running tests/gate_preexisting_holes_r32_20261223.rs (target/debug/deps/gate_preexisting_holes_r32_20261223-b845502d1f0e2288)
+error: test failed, to rerun pass `-p fde --test gate_preexisting_holes_r32_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_preexisting_holes_r32_20261223"
+exit = 0
+passed = 15
+rev = "8678c47fe6d8905e07ada5caa6a1a6cf0a23a4e1"
+observed_at = 1798015866
+output_digest = "sha256:2e53783ca7e79139896b1b0365efb6e62f57a19270005e8edcde79bde08ccc35"
+excerpt = """
+
+running 15 tests
+test computed_eval_braced_denied ... ok
+test arith_param_expansion_subscript_denied ... ok
+test bash_c_plain_state_dir_denied ... ok
+test bash_c_ifs_payload_denied ... ok
+test arith_dbracket_eq_denied ... ok
+test bash_env_child_denied ... ok
+test arith_dollar_bracket_denied ... ok
+test arith_subscript_assign_denied ... ok
+test computed_source_word_denied ... ok
+test control_arith_expansion_allowed ... ok
+test sh_c_ifs_payload_denied ... ok
+test computed_eval_quoted_tail_denied ... ok
+test control_subst_echo_allowed ... ok
+test control_bash_c_echo_allowed ... ok
+test control_for_cargo_test_allowed ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+
+   Compiling fde v0.1.389 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.19s
+     Running tests/gate_preexisting_holes_r32_20261223.rs (target/debug/deps/gate_preexisting_holes_r32_20261223-0065b0fad047ad4a)
+"""
+
+[task.closure.red]
+rev = "f18cbe942047b179ec44c722fa29568eca808ba2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

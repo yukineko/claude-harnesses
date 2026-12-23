@@ -938,15 +938,30 @@ pub(crate) fn is_recursive_xargs_remover(tokens: &[&str]) -> bool {
     xargs_remover(tokens).is_some() && remover_is_recursive(tokens)
 }
 
-/// The normalised command head of a single-command producer piece and the index of its
-/// token (wrappers such as `timeout 5` / `env` / `nohup` skipped by the shared candidate
-/// walk). `None` when the piece does not have exactly one command, so a word that merely
-/// appears as an argument can never be taken for the head (backlog d850fef1).
+/// The normalised command head of a producer piece and the index of its token, only when
+/// the shared candidate walk finds EXACTLY ONE command candidate AND that head word is
+/// trustworthy: a bare name (no `/`) or an absolute path whose directory is one of
+/// [`super::ast::b5::SYSTEM_BIN_DIRS`]. Wrappers (`timeout 5`, `env`, `nohup`) are NOT
+/// skipped: a wrapped command yields two candidates (the wrapper and the command) and so
+/// `None`. `None` as well for a relative, `~`, `$VAR` or non-system absolute head
+/// (`./echo`, `bin/echo`, `/tmp/x/echo`), which names a file that merely LOOKS like the
+/// builtin (review 7d65 R9X-1). A word that only appears as an argument is never taken for
+/// the head (backlog d850fef1).
 pub(crate) fn single_command_head(tokens: &[&str]) -> Option<(String, usize)> {
-    match command_candidates(tokens).as_slice() {
-        [i] => Some((normalized_command(tokens[*i]), *i)),
-        _ => None,
+    let cands = command_candidates(tokens);
+    let [i] = cands.as_slice() else {
+        return None;
+    };
+    let word = tokens[*i];
+    if word.contains('/') {
+        let dir = word
+            .rsplit_once('/')
+            .map(|(d, _)| if d.is_empty() { "/" } else { d })?;
+        if !super::ast::b5::SYSTEM_BIN_DIRS.contains(&dir) {
+            return None;
+        }
     }
+    Some((normalized_command(word), *i))
 }
 
 fn xargs_remover(tokens: &[&str]) -> Option<String> {

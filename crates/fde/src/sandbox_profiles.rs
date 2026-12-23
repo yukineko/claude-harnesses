@@ -266,7 +266,7 @@ pub fn prepare(
     .map(|r| home.join(r))
     .collect();
 
-    let mut forbidden = vec![real(state_dir)?, home.join(".fde")];
+    let mut forbidden = vec![real(state_dir)?, crate::target::state_root_of(&home)];
     // Under `test-home` the push-grants area of the real account is a different
     // place from the stand-in home; guard it too when it can be found.
     if let Some(real_home) = harness_core::config::account_home() {

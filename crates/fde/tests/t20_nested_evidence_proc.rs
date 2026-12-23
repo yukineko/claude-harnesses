@@ -117,7 +117,7 @@ mod linux {
             let o = run_fde(&b_root, &b_state, &["resolve"]);
             parse_resolved(&o)
         };
-        let ledger = b_state.join("targets").join(key).join("evidence.json");
+        let ledger = crate::common::target_dir_of(&b_state, key).join("evidence.json");
         let v: serde_json::Value = serde_json::from_slice(
             &fs::read(&ledger).unwrap_or_else(|e| panic!("B evidence.json missing: {e}")),
         )

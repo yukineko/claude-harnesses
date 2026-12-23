@@ -664,6 +664,7 @@ where
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return undetermined(why),
     };
+    state::scoped::migrate_reporting(&state);
     f(&resolved, &state)
 }
 

@@ -53,7 +53,14 @@ pub fn state_dir() -> Determination<PathBuf> {
             "{STATE_DIR_ENV} is unset and the home directory cannot be resolved"
         ));
     }
-    Determination::known(home.join(".fde"))
+    Determination::known(state_root_of(&home))
+}
+
+/// The default fde state root under an account/stand-in `home` (the single place
+/// that spells the directory name; `push_delegate` and `sandbox_profiles` resolve
+/// through it instead of hard-coding `.fde`).
+pub fn state_root_of(home: &Path) -> PathBuf {
+    home.join(".fde")
 }
 
 /// The state key of a canonical git top-level: the lowercase hex SHA-256 of
@@ -147,6 +154,9 @@ pub fn resolve_with(
         ));
     }
     let state_key = state_key(&root);
+    // Remember which (user, repo) scope this key belongs to, so `state::target_dir`
+    // (which only receives the key) places its state under the right scoped dir.
+    crate::state::scoped::note_scope(&state_key, &root);
     Determination::known(ResolvedTarget { root, state_key })
 }
 

@@ -109,7 +109,7 @@ fn ev(e: &Engagement, kind: &str, req: &str, cmd: &str) -> Output {
 
 fn key_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 /// Restores a directory's mode on drop (also on a panicking test).

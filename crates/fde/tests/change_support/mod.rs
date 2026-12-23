@@ -379,7 +379,7 @@ impl Ch {
         )
     }
     pub fn target_dir(&self) -> PathBuf {
-        self.state.join("targets").join(&self.key)
+        crate::common::target_dir_of(&self.state, &self.key)
     }
     pub fn ledger_path(&self) -> PathBuf {
         self.target_dir().join("evidence.json")

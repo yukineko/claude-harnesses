@@ -99,7 +99,7 @@ fn unratified_target() -> Engagement {
 
 fn target_toml_path(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key).join("target.toml")
+    crate::common::target_dir_of(&e.state.path, key).join("target.toml")
 }
 
 fn write_target_toml(e: &Engagement, bytes: &[u8]) {

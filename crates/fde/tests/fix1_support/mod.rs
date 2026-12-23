@@ -107,7 +107,7 @@ impl Reg {
         run_fde(cwd, &self.state, args)
     }
     pub fn target_dir(&self) -> PathBuf {
-        self.state.join("targets").join(&self.key)
+        crate::common::target_dir_of(&self.state, &self.key)
     }
     pub fn set_config(&self, text: &str) {
         fs::create_dir_all(self.target_dir()).unwrap();
@@ -141,7 +141,7 @@ impl Reg {
         );
         let (_, key) = parse_resolved(&run_fde(&wt, &self.state, &["resolve"]));
         if human {
-            let dir = self.state.join("targets").join(&key);
+            let dir = crate::common::target_dir_of(&self.state, &key);
             fs::write(dir.join("target.toml"), "ratify = \"human\"\n").unwrap();
         }
         self.keep.borrow_mut().push(Box::new(main));

@@ -130,7 +130,7 @@ fn owner_max() -> u32 {
 
 fn target_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 /// begin + ratify + RED R1 (so evidence.json, registration.json, ratification.json exist).

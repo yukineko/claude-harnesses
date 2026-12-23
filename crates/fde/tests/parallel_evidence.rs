@@ -45,7 +45,7 @@ fn base_command(e: &Engagement, args: &[&str]) -> Command {
 
 fn key_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = common::parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 /// The CMD of requirement `i`: touch marker `i`, poll until all 4 markers

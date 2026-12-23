@@ -23,7 +23,7 @@ use serde_json::Value;
 
 fn owner_of(e: &Engagement) -> String {
     let (_, key) = parse_resolved(&e.fde(&["resolve"]));
-    let p = e.state.path.join("targets").join(key).join("owner.json");
+    let p = crate::common::target_dir_of(&e.state.path, key).join("owner.json");
     let v: Value = serde_json::from_slice(&fs::read(&p).unwrap_or_else(|err| {
         panic!("owner.json must exist after begin ({}): {err}", p.display())
     }))

@@ -1361,8 +1361,9 @@ pub fn evaluate(payload: &str) -> Verdict {
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return why.into_verdict(),
     };
-    // R5: the cross-session barrier is judged first, so its reason (which
-    // names the barrier) is the one shown; every other rule still runs after.
+    crate::state::scoped::migrate_reporting(&state); // legacy -> scoped copy (dbf69054)
+                                                     // R5: the cross-session barrier is judged first, so its reason (which
+                                                     // names the barrier) is the one shown; every other rule still runs after.
     let payload_sid = serde_json::from_str::<Value>(payload)
         .ok()
         .and_then(|v| v["session_id"].as_str().map(str::to_string));

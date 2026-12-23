@@ -143,7 +143,7 @@ fn no_targets_at_all_allows_silently() {
 
 fn corrupt_evidence(e: &Engagement) {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    let p = e.state.path.join("targets").join(key).join("evidence.json");
+    let p = crate::common::target_dir_of(&e.state.path, key).join("evidence.json");
     assert!(
         p.exists(),
         "evidence.json exists after RED: {}",

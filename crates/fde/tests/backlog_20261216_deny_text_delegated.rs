@@ -29,7 +29,7 @@ fn deny_text_with(target: Option<Option<&str>>) -> String {
     let res = e.fde(&["resolve"]);
     let (_root, key) = parse_resolved(&res);
     if let Some(content) = target {
-        let dir = e.state.path.join("targets").join(&key);
+        let dir = crate::common::target_dir_of(&e.state.path, &key);
         std::fs::create_dir_all(&dir).expect("mkdir target state");
         match content {
             Some(text) => std::fs::write(dir.join("target.toml"), text).expect("write target.toml"),

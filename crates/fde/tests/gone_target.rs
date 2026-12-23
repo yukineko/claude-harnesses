@@ -145,7 +145,7 @@ impl Two {
     }
 
     fn key_dir(&self, key: &str) -> PathBuf {
-        self.state().join("targets").join(key)
+        crate::common::target_dir_of(self.state(), key)
     }
 
     /// Delete A's root directory.
@@ -457,7 +457,7 @@ fn corrupt_registration_denies_everything_until_forgotten() {
     let e = Engagement::new(&[("R1", "first")]);
     e.begin();
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    let dir = e.state.path.join("targets").join(&key);
+    let dir = crate::common::target_dir_of(&e.state.path, &key);
     fs::write(dir.join("registration.json"), "{not json").unwrap();
     let elsewhere = TempPlace::new("fde-elsewhere-");
     let payload = edit_payload(&elsewhere.path, &elsewhere.path.join("x.txt"));
@@ -482,8 +482,8 @@ fn forget_that_cannot_remove_is_undetermined() {
     let e = Engagement::new(&[("R1", "first")]);
     e.begin();
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    let targets = e.state.path.join("targets");
-    let dir = targets.join(&key);
+    let dir = crate::common::target_dir_of(&e.state.path, &key);
+    let targets = dir.parent().unwrap().to_path_buf();
     // Neither the per-target dir nor its parent is writable: nothing in it
     // can be unlinked, and it cannot be renamed away.
     let restore_targets = ModeGuard(targets.clone(), 0o755);

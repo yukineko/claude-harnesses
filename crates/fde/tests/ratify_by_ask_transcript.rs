@@ -107,11 +107,7 @@ impl Fx {
     }
 
     fn approval_path(&self) -> PathBuf {
-        self.state
-            .path
-            .join("targets")
-            .join(&self.key)
-            .join("ask-approval.json")
+        crate::common::target_dir_of(&self.state.path, &self.key).join("ask-approval.json")
     }
 
     /// transcript を書いてそのパスを返す。`original_input` = モデルが書いた tool_use の input。

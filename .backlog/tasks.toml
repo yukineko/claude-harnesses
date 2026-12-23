@@ -691,3 +691,22 @@ updated_at = 1797991158
 weight = 0.0
 rev = 0
 untestable = "SKILL.md (f)「push.toml は gate の対象外で、モデルが書いてよい」と gate の挙動の食い違い。2026-12-23 session c80e262a で 'cat ~/.fde/push.toml; ls ~/.fde/push-human.toml' が 'fde: denied: the Bash command names /home/hiroyuki_nakayama/.fde: the fde state directory ... is not writable by the model' で deny。push.toml / push-human.toml の読み取り（と push.toml の書き込み）を例外にするか、SKILL の記載を直す"
+
+[[task]]
+id = "1c955229"
+title = "next --claim の昇格: pinned store で want.project を正規化せず比較し、symlink/linked worktree/'.' の want が対象外になり p2 が claim される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "want",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797991184
+updated_at = 1797991184
+weight = 0.0
+rev = 0
+untestable = "レビュー F1（CONFIRMED, medium, 2026-12-23, commit 82363810f）。main.rs:1163-1165 'None => effective_project.as_deref().is_none_or(|e| store::project_matches(p, e))'、want add は project を正規化せず保存。store_dir 指定時のみ（この環境は未使用）。推奨: in_scope で canonicalize_project_with_marker、解決不能は claim 拒否、テスト追加。再現 probe: /tmp/claude-1000/s/334144410987/scratchpad/probe.py"

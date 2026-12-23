@@ -653,6 +653,8 @@ notes = "Policy docs/specs/blastguard-policy.md:104 says os.system/subprocess/sh
 created_at = 1798012420
 updated_at = 1798012420
 weight = 0.0
+issue_number = 2221
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2221"
 rev = 0
 
 [task.repro]

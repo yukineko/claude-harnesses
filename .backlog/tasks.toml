@@ -634,6 +634,8 @@ notes = "Observed on 0.2.1949 (2026-12-23), main-checkout cwd with tracked src: 
 created_at = 1798009050
 updated_at = 1798009050
 weight = 0.0
+issue_number = 2219
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2219"
 rev = 0
 
 [task.repro]

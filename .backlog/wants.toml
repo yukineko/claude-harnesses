@@ -314,8 +314,9 @@ title = "injectguard を顧客 repo に限るか決めて実装する（R51-3）
 notes = "verdict-b7: 設計 B7 は「顧客 repo の Read 結果・Bash 出力・MCP 出力」。今の hook は全セッションの Read|Bash|mcp__.* を走査する。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798045991
+drop_reason = "完了（第 1 段）: 範囲は全 repo（D injectguard-scope-33696f36）、plugin-activation-scopes.md に掲載。名前の衝突はユーザー裁定で Rust に統合: injectguard staged（RED 524bab028 / fix 32b8843aa、R59-1 の U+001F 空白は 40efafa5f/681511b4b、R60-1 の U+0130/U+0131 畳み込みは 01fc2cb1a+046b6f459/f0490e45c）。1083 件の差分 probe で Python より甘い入力 0（verdict-a5ca）。injectguard 0.1.15、pushed be940b5d2、rollout 済み。差し替えと削除は新しい want"
 
 [[want]]
 id = "40b9dc02"
@@ -393,3 +394,12 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798052513
+
+[[want]]
+id = "8c98d7ab"
+title = "injectguard 統合の第 2 段: ユーザーが injectguard-switch.patch（.githooks/pre-commit と scripts/test_precommit_hook.py）を適用した後、staged の parity テストを記録済み fixture に変えて scripts/check-prompt-injection.py と scripts/test_check_prompt_injection.py を消す。hook に版の検査を足す（R60-2）"
+notes = "ユーザー裁定 2026-12-24「Rust に統合、最後の差し替えは私がやる (推奨)」。patch は scratchpad の injectguard-switch.patch（be940b5d2 で git apply --check 0、適用後 test_precommit_hook.py 18 passed）。parity テスト（staged_parity_33696f36・staged_whitespace_r59_1・staged_casefold_r60_1）と test_staged_scope.py が Python スクリプトを oracle に使うので、先に fixture 化する。Python 側の非 UTF-8 crash は消すまで残る。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798058135

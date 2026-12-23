@@ -112,8 +112,20 @@ fn python_heredoc_os_system_redirect_to_protected_path_is_deny() {
         &[
             "python3 - <<'PY'\nimport os\nos.system('echo x > .git/hooks/pre-commit')\nPY",
             "python3 - <<'PY'\nimport subprocess\nsubprocess.run('echo x > .git/hooks/pre-commit', shell=True)\nPY",
-            "python3 - <<'PY'\nimport os\nos.system('echo x > .claude/settings.json')\nPY",
         ],
+    );
+    // Re-anchored 2026-12-23 (user ack: 「ack して書き直す (推奨)」; backlog e55ff40d row 3):
+    // the `.claude/settings.json` element was Deny, now Allow. Ruling 2026-12-10
+    // 「.claude以下の処理はallowでいい」 (docs/specs/blastguard-policy.md L285-287; covers
+    // ~/.claude and repo .claude); ruling-20261208-discard-unneeded-gates
+    // «Discarded rule → its shapes are Allow (system harm still Deny).»; 2026-12-04
+    // `PermissionのAskは根絶`. The `.git/hooks` elements above stay Deny (system harm).
+    let base = fresh_dir("osys2");
+    let cmd = "python3 - <<'PY'\nimport os\nos.system('echo x > .claude/settings.json')\nPY";
+    let (d, r) = verdict(&base, cmd);
+    assert_eq!(
+        d, "allow",
+        "{cmd:?} must be allow per .claude ruling, got {d} (reason: {r})"
     );
 }
 

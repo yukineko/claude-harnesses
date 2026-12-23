@@ -594,6 +594,8 @@ notes = "RED 47ba9c17c on red-r33, 8 of 14 fail. Allow today (all verified to re
 created_at = 1798014934
 updated_at = 1798014934
 weight = 0.0
+issue_number = 2223
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2223"
 rev = 0
 
 [task.repro]

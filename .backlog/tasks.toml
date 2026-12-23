@@ -864,3 +864,31 @@ updated_at = 1797996608
 weight = 0.0
 rev = 0
 untestable = "実際の headless claude -p を起動し hook の配線を観測する必要があり、test runner(cargo test/pytest)の中で再現できない"
+
+[[task]]
+id = "dd91a73e"
+title = "fde test stage3_p14_loop_meanings::stop_exits_are_a_closed_list_of_four が base から赤い(停止出口の箇条が 4 件でない)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 wants-order の作業中に観測。base 42f329c7c で FAILED(0 passed; 1 failed)。loop SKILL の停止出口は 5 件以上"
+created_at = 1797997688
+updated_at = 1797997688
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p14_loop_meanings stop_exits_are_a_closed_list_of_four"
+rev = "f07bf9308131fc8137eb2ddeab8b1bb52667f70b"
+observed_at = 1797997688
+detail = """
+exit 101: 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running tests/stage3_p14_loop_meanings.rs (target/debug/deps/stage3_p14_loop_meanings-5dee19caeafde5a3)
+error: test failed, to rerun pass `-p fde --test stage3_p14_loop_meanings`"""

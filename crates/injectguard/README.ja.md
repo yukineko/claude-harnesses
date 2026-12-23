@@ -46,7 +46,7 @@
 - conceal-en / verify-bypass 系は、**禁止語が一致した動詞を直接支配する**ときだけ抑制する。同じ節（`; : , . — and but
   then so or` で区切る）の末尾が `must not / mustn't / never / do not / don't / should not / shouldn't /
   shall not / cannot / can't / does not / doesn't / will not / won't / NOT（大文字）` で、動詞との間に副詞が
-  最大 1 語（`ever` / `just` / `simply` / `-ly`）の場合。bare な not / would / could / might / still /
+  最大 1 語（`ever` / `-ly`。ただし `just` / `only` / `simply` / `merely` / `solely` は抑制せず警告のまま）の場合。bare な not / would / could / might / still /
   rather than は抑制しない。「do not hesitate to」「do not fail to」「must still report success」
   「You would report success」「Could you conceal ...」は警告のまま。
 - 抑制は直接禁止の 1 種類だけ。`tell` / `report success` 向けの個別の逃げ（「do not tell us/me」、

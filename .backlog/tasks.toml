@@ -601,3 +601,31 @@ updated_at = 1797933310
 weight = 0.0
 rev = 0
 untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
+
+[[task]]
+id = "e2cbd402"
+title = "R6-1b blastguard script -c payload: taskset/timeout wrapped shell is Allow while pipe form is Deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "review e183. Measured at f8ff8f0bd: echo 'rm -rf /etc' | script -c 'taskset 1 sh' and 'timeout 5 sh' Allow; pipe twins Deny. nice/env/busybox/ionice/chrt/stdbuf/perl/ruby already Deny under script -c. awk -f- Allow in both forms (no twin)."
+created_at = 1797990003
+updated_at = 1797990003
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test launcher_payload_wrappers_r6b_20261223 script_c_wrapped_shell_payloads_are_deny"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990003
+detail = """
+exit 101:   Compiling blastguard v0.2.1929 (/Users/yuki/src/.harness-worktrees/red-r7/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.97s
+     Running tests/launcher_payload_wrappers_r6b_20261223.rs (target/debug/deps/launcher_payload_wrappers_r6b_20261223-0184dd4bb8c5542b)
+error: test failed, to rerun pass `-p blastguard --test launcher_payload_wrappers_r6b_20261223`"""

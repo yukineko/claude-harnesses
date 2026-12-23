@@ -154,37 +154,31 @@ fn allow_fde_run_next() {
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_fde_resolve() {
     check(Cwd::Target, "fde resolve", "allow");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_fde_evidence_verify() {
     check(Cwd::Target, "fde evidence verify", "allow");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_git_status() {
     check(Cwd::Target, "git status --short", "allow");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_git_log() {
     check(Cwd::Target, "git log --oneline -n 3", "allow");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_git_diff() {
     check(Cwd::Target, "git diff --stat HEAD", "allow");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_git_show() {
     check(Cwd::Target, "git show HEAD", "allow");
 }
@@ -215,7 +209,6 @@ fn allow_grep() {
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_rg() {
     check(Cwd::Target, "rg -n fixture README.md", "allow");
 }
@@ -226,7 +219,6 @@ fn allow_wc() {
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 未批准 target 内の読み取り専用呼び出しを gate がまだ deny する"]
 fn allow_pipe_in_target() {
     check(Cwd::Target, "git log --oneline | head -n 3", "allow");
 }
@@ -281,7 +273,6 @@ fn deny_redirect_append() {
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1): 仕様は < も deny だが、現状の gate は入力リダイレクト付きの読み取りを allow する"]
 fn deny_redirect_in() {
     check(Cwd::Target, "wc -l < README.md", "deny");
 }

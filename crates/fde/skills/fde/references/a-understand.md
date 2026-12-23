@@ -54,10 +54,17 @@
    (`cat` / `grep` / `ls` / `head` 等と、下の許可リストの git。環境変数前置・`/` を含むコマンド名・展開語・リダイレクトは不可)。
    git の許可リストは `log`(`--no-show-signature` が必須。`--oneline` `--graph` `--decorate` `--no-decorate` `--abbrev-commit` `--no-color` `--no-merges` `--merges` `--first-parent` `--reverse` `-n <数字>` `--` だけ)、
    `rev-parse` / `merge-base`(`--` だけ)、`rev-list`(`--no-merges` `--merges` `--first-parent` `--reverse` `-n <数字>` `--`)、`cat-file`(`-p` `-t` `-s` だけ)。
-   `git status` `diff` `show` `blame` `grep`、diff 系オプション(`-p` `--stat` `--name-only` `-S` `-G` `--follow` 等)、`ls-files`、
+   この「全 simple command」の判定では、`git status` `diff` `show` `blame` `grep`、diff 系オプション(`-p` `--stat` `--name-only` `-S` `-G` `--follow` 等)、`ls-files`、
    `--no-show-signature` なしの `log` は、`.git/config` 由来の外部コマンド実行(core.fsmonitor / diff.external / textconv /
    log.showSignature の gpg 実行)や index 更新の恐れがあるので拒否される。実 git での観測: `ls-files` が core.fsmonitor を、
    `log` が log.showSignature を起動した。
+   **別の例外(閉じた許可リスト。want 20ff0bb1)**: 次の単独呼び出し、またはそれら同士だけのパイプ `|` は、cwd が target 内でも
+   target を名指していても通る。`fde status|report|run next|resolve|evidence verify`(引数は TARGET 1 つまで。呼び出し名は `fde`)、
+   `git status|log|diff|show`(`git` の直後にサブコマンド。`-C` 等は置けない。`-o`・`--output`・`--ext-diff`・`--textconv` は不可)、
+   `ls` `cat` `head` `tail` `grep` `rg` `wc`(`rg` の `--pre`・`--pre-glob`・`--hostname-bin` は不可)。全語が展開なしで、
+   入力を含むリダイレクト・`;`・`&&`・`||`・`&`・改行・サブシェルがあれば通らない。
+   この例外の `git status|log|diff|show` は、対象リポジトリの `.git/config` に書かれた外部コマンド(core.fsmonitor /
+   diff.external / textconv / pager 等)を実行しうる。gate はそれを防がない。
    さらに未批准の target(または消えた target)がある間は、gate が解決できない語 — `$`・バッククォート・引用符の外のグロブ
    (`*` `?` `[`)・`{`・`~user`・閉じていない引用符 — を含む Bash は、target と無関係でも拒否される
    (判定不能は deny)。変数や置換を使わず、パスを字義どおりに書くこと。拒否を別構文で回避しない。

@@ -95,6 +95,37 @@ def records(doc: dict, path: str) -> list[tuple[str, str, str]]:
     return out
 
 
+# The keys a `[[task]]` row may carry: the fields of `pub struct Task`
+# (crates/backlog/src/task.rs), which is `#[serde(deny_unknown_fields)]` — a row
+# with any other key is valid TOML but makes every `backlog` call fail with
+# "unknown field" (backlog f13ac170). scripts/test_backlog_task_keys_sync.py
+# fails when this set drifts from the Rust struct.
+TASK_KEYS = frozenset({
+    "id", "title", "project", "project_unresolved", "tags", "touched_files",
+    "status", "notes", "created_at", "updated_at", "defer_until", "weight",
+    "issue_number", "issue_url", "issue_closed_at", "issue_body_synced_rev",
+    "rev", "repro", "closure", "untestable",
+})
+
+
+def unknown_task_keys(doc: dict, path: str) -> list[str]:
+    """One message per key of a `[[task]]` row that is not a field of `Task`."""
+    out = []
+    rows = doc.get("task")
+    if not isinstance(rows, list):
+        return out
+    for row in rows:
+        if not isinstance(row, dict):
+            out.append(f"{path}: a [[task]] entry is not a table")
+            continue
+        for key in sorted(set(row) - TASK_KEYS):
+            out.append(
+                f"{path}: task {row.get('id', '<no id>')}: unknown key {key!r} "
+                "(not a field of the backlog Task struct; `backlog list` would fail 'unknown field')"
+            )
+    return out
+
+
 def by_id(recs: list[tuple[str, str, str]]) -> dict[str, tuple]:
     """id -> sorted tuple of (path, canonical record); an absent id is ()."""
     grouped: dict[str, list] = {}
@@ -224,11 +255,14 @@ def main(argv: list[str] | None = None) -> int:
                     bad.append(f"{path}:{line}: conflict marker {m.group(0).strip()!r}")
                 continue
             try:
-                file_recs = records(tomllib.loads(text), path)
+                doc = tomllib.loads(text)
+                file_recs = records(doc, path)
             except tomllib.TOMLDecodeError as e:
                 if in_range:
                     bad.append(f"{path}: not valid TOML: {e}")
                 continue
+            if in_range:
+                bad.extend(unknown_task_keys(doc, path))
             recs.extend(file_recs)
             if in_range:
                 staged_ids.update(r[0] for r in file_recs)

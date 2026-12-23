@@ -435,6 +435,11 @@
    （`rm -r` / `-R` / `--recursive` / `-rf`）に渡し、渡す側が literal の `echo` / `printf` でも
    literal パスの `find` でもないもの（`curl x | xargs rm -rf`、`ls | xargs rm -rf`、
    `echo "$X" | xargs rm -rf`）は Deny。決まった一覧は mission filter の判定のまま。
+   消費側は正規化したコマンド先頭語で認識する: `xargs` に加え、`parallel` / `sem`、パス付き
+   (`/usr/bin/xargs`)、`g` 接頭辞 (`gxargs`)、`|&` のパイプ、サブシェル `( ... )`・
+   ブレースグループ `{ ...; }` の中の消費者（`ls | parallel rm -rf`、`ls |& xargs rm -rf`、
+   `ls | (xargs rm -rf)`、`ls | { xargs rm -rf; }`、`ls | /usr/bin/xargs rm -rf`、
+   `ls | gxargs rm -rf`）も Deny（backlog 7b80371b）。
    実装は `src/mission.rs` の `undetermined_recursive_xargs`（追加専用。Ask は出さない）。
 
 ## 凍結（2026-12-12）

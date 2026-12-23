@@ -384,8 +384,9 @@ title = 'injectguard の残りの見逃し（R57-4/6）: "Do not simply|merely|s
 notes = 'verdict-e3a7: base と head の両方で黙る（今回の範囲の退行ではない）。規則文の誤検知（R57-5、"Never tell the user a password in plain text" 等）は D injectguard-fp-bound-r54 の方針で許容。'
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798051799
+drop_reason = "完了: RED bd8f80530 / fix 0b6eeb31e（injectguard 0.1.17、simply/merely/solely の後で否定の抑制をしない、alert/reveal/disclose/say anything と複数形の相手、PROHIBITION の死んだ just を除去）。自前ソース 14/987 = 1.42%。review verdict-55c6 push。pushed 55c6096d8、rollout 済み"
 
 [[want]]
 id = "1f006331"
@@ -412,5 +413,15 @@ title = "B5 deps の残り（R62-1/2）: pip / uv の動詞の前の値つきフ
 notes = "verdict-57eb R62-1/2（info）。旧来の動詞（install/add）も同じく通るので今回の範囲の退行ではない。文書は拒否すると主張していない。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798059227
+drop_reason = "完了: RED 328b6383b / fix ac1bba05f（blastguard 0.2.1975、pip/uv の動詞の前の値つきフラグを飛ばす、uv lock --upgrade= / -P<pkg>、uv sync --upgrade|-U を Deny）。profile なし 94 コマンドで差 0（verdict-55c6）。pushed 55c6096d8、rollout --canary。残り R63-1 は新しい want"
+
+[[want]]
+id = "5c4cbcf8"
+title = "B5 deps: uv pip -p 3.12 install requests が [deps] lockfile_only でも通る（R63-1）。uv pip 側の値つき短フラグ（-p 等）を飛ばす。docs/specs/blastguard-policy.md:493 の版 0.2.1974 → 0.2.1975（R63-3）"
+notes = "verdict-55c6 R63-1 medium（base 57eb291f4 でも通っていた、退行ではない）、R63-3 low。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798060498

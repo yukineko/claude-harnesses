@@ -601,3 +601,94 @@ updated_at = 1797933310
 weight = 0.0
 rev = 0
 untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
+
+[[task]]
+id = "e2cbd402"
+title = "R6-1b blastguard script -c payload: taskset/timeout wrapped shell is Allow while pipe form is Deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "review e183. Measured at f8ff8f0bd: echo 'rm -rf /etc' | script -c 'taskset 1 sh' and 'timeout 5 sh' Allow; pipe twins Deny. nice/env/busybox/ionice/chrt/stdbuf/perl/ruby already Deny under script -c. awk -f- Allow in both forms (no twin)."
+created_at = 1797990003
+updated_at = 1797990003
+weight = 0.0
+issue_number = 2206
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2206"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test launcher_payload_wrappers_r6b_20261223 script_c_wrapped_shell_payloads_are_deny"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990003
+detail = """
+exit 101:   Compiling blastguard v0.2.1929 (/Users/yuki/src/.harness-worktrees/red-r7/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.97s
+     Running tests/launcher_payload_wrappers_r6b_20261223.rs (target/debug/deps/launcher_payload_wrappers_r6b_20261223-0184dd4bb8c5542b)
+error: test failed, to rerun pass `-p blastguard --test launcher_payload_wrappers_r6b_20261223`"""
+
+[[task]]
+id = "2d715f8b"
+title = "R7-1 check-backlog-store.py ignores unknown keys inside [task.closure] / [task.repro]"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "review e183. Measured at f8ff8f0bd: unknown key inside [task.closure] or [task.repro] passes the gate (rc 0) though backlog list fails (deny_unknown_fields). The claimed task = 5 case is NOT reproduced (already rejected)."
+created_at = 1797990027
+updated_at = 1797990027
+weight = 0.0
+issue_number = 2207
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2207"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_store_nested_schema_20261223.py"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990027
+detail = """
+exit 1: 
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_store_nested_schema_20261223.py::NestedSchema::test_unknown_key_in_task_closure_is_rejected
+FAILED scripts/test_backlog_store_nested_schema_20261223.py::NestedSchema::test_unknown_key_in_task_repro_is_rejected
+========================= 2 failed, 1 passed in 0.61s =========================="""
+
+[[task]]
+id = "d850fef1"
+title = "R7-2 blastguard feed_is_determined() word match: undetermined feed into xargs recursive remover is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "review e183. mission.rs feed_is_determined() treats producer as determined if echo/printf/find appears anywhere. Measured at f8ff8f0bd Allow: grep -rl echo . ; ls | grep echo ; git ls-files | grep find ; ls echo (each piped to xargs with a recursive remove). cat f | grep printf already Deny. Controls echo a / printf / find ./build stay allow."
+created_at = 1797990048
+updated_at = 1797990048
+weight = 0.0
+issue_number = 2208
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2208"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test feed_determined_word_match_r7_20261223 word_in_undetermined_feed_is_still_deny"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990048
+detail = """
+exit 101:   Compiling blastguard v0.2.1929 (/Users/yuki/src/.harness-worktrees/red-r7/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/feed_determined_word_match_r7_20261223.rs (target/debug/deps/feed_determined_word_match_r7_20261223-58ec7da262174677)
+error: test failed, to rerun pass `-p blastguard --test feed_determined_word_match_r7_20261223`"""

@@ -112,11 +112,31 @@ pub enum WordPath {
 /// Lex `command` and turn every word into path candidates (see the module
 /// doc). `home` is the value of `HOME` (`None` when unset).
 pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
+    word_paths_at(command, home, 0)
+}
+
+/// Deepest `bash -c '<payload>'` nesting [`word_paths_at`] judges; beyond it the gate denies.
+const MAX_CHILD_SHELL_DEPTH: usize = 3;
+
+/// [`word_paths`] at child-shell nesting `depth` (backlog d09306e0).
+fn word_paths_at(command: &str, home: Option<&str>, depth: usize) -> Vec<WordPath> {
     // fde-t14 R2: quoted here-document bodies are data, not words.
     let stripped = crate::heredoc::strip_quoted_bodies(command);
     // R6 of the gate false-positive fixes: a same-command `NAME=/literal;` statement lets
     // later `$NAME` uses resolve; see [`substitute_literal_assignments`].
-    let stripped = substitute_literal_assignments(&stripped);
+    // R30-1/R30-2: the substitutions judge `$NAME` by its value as ONE word; an IFS change
+    // makes bash split the value differently (`t=x:.fde; IFS=:; rm -rf $t`). When the command
+    // touches IFS at all, resolve nothing: every `$` word stays unresolved and is denied.
+    // d09306e0: variable resolution is an allowlist of SHAPE, not of names: it runs only when
+    // every simple command's command word is a plain literal and nothing can evaluate a computed
+    // name (subscripts, `$[`, `((`, `[[`, arithmetic-capable builtins); see
+    // [`resolution_shape_ok`]. Otherwise every `$` word stays unresolved (denied).
+    let stripped = if touches_ifs(&stripped) || !resolution_shape_ok(&stripped) {
+        stripped
+    } else {
+        let s = neutralize_safe_expansions(&stripped);
+        substitute_literal_assignments(&s)
+    };
     let words = match lex(&stripped) {
         Ok(w) => w,
         Err(partial) => {
@@ -136,6 +156,7 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
     };
     let writes = segment_writes(&words);
     let mut out = Vec::new();
+    child_shell_words(&words, home, depth, &mut out);
     // `!(..)` / `@(..)` / `+(..)` are extglobs only after `shopt -s extglob`;
     // the lexer splits them at `(` so no word looks like a glob. With any
     // shell-state word present, an extglob opener anywhere is undetermined.
@@ -221,6 +242,185 @@ pub fn word_paths(command: &str, home: Option<&str>) -> Vec<WordPath> {
         }
     }
     out
+}
+
+fn word_text(w: &Word) -> String {
+    w.chars.iter().map(|&(c, _)| c).collect()
+}
+
+/// `NAME=...` (unquoted identifier, then an unquoted `=`); the value may hold expansions.
+fn is_assign_shape(w: &Word) -> bool {
+    w.chars
+        .iter()
+        .position(|&(c, q)| c == '=' && !q)
+        .is_some_and(|k| {
+            k > 0
+                && w.chars[..k]
+                    .iter()
+                    .all(|&(c, q)| !q && (c.is_ascii_alphanumeric() || c == '_'))
+        })
+}
+
+/// No `$`, backtick, brace, glob, quote or backslash anywhere in the word.
+fn is_plain_literal(w: &Word) -> bool {
+    w.expansion.is_none() && !w.glob && w.chars.iter().all(|&(_, q)| !q)
+}
+
+/// The words of each simple command (redirect targets excluded), in order.
+fn segments(words: &[Word]) -> Vec<Vec<&Word>> {
+    let mut m: std::collections::BTreeMap<usize, Vec<&Word>> = Default::default();
+    for w in words.iter().filter(|w| w.redir == Redir::None) {
+        m.entry(w.seg).or_default().push(w);
+    }
+    m.into_values().collect()
+}
+
+/// Index of the command word of a simple command: the first word that is not an env assignment
+/// or a plain shell keyword. `None` when there is none.
+fn command_index(ws: &[&Word]) -> Option<usize> {
+    ws.iter().position(|w| {
+        !(is_assign_shape(w) || (is_plain_literal(w) && KEYWORDS.contains(&word_text(w).as_str())))
+    })
+}
+
+/// d09306e0 (1): whether variable resolution (every rewrite in [`word_paths_at`]) may run at
+/// all. An allowlist of SHAPE: every simple command's command word is a plain literal and is not
+/// an arithmetic-capable builtin, and nothing in the command can evaluate a computed name
+/// (`[`..`]` subscripts in any word, `$[`, `((` / `$((`, `[[`). Otherwise the `$` words stay
+/// unresolved and are denied. Unlexable text is not resolvable either.
+fn resolution_shape_ok(command: &str) -> bool {
+    if command.contains("((") || command.contains("$[") {
+        return false;
+    }
+    let Ok(words) = lex(command) else {
+        return false;
+    };
+    if words.iter().any(|w| {
+        let t = word_text(w);
+        t.contains('[') && t != "["
+    }) {
+        return false;
+    }
+    for ws in segments(&words) {
+        let Some(i) = command_index(&ws) else {
+            continue;
+        };
+        if !is_plain_literal(ws[i]) {
+            return false;
+        }
+        let t = word_text(ws[i]);
+        if IFS_CAPABLE_WORDS.contains(&t.as_str()) || matches!(t.as_str(), "printf" | "test" | "[")
+        {
+            return false;
+        }
+    }
+    true
+}
+
+/// A word the gate can only deny: it stands for code or a path the gate cannot see.
+fn opaque_deny(why: String) -> WordPath {
+    WordPath::Unresolvable {
+        why,
+        kind: Unres::Other,
+        prefixes: vec![String::new()],
+        write: true,
+    }
+}
+
+/// Program names that run a `-c` payload as shell code.
+const CHILD_SHELLS: &[&str] = &["bash", "sh", "zsh", "dash", "ksh", "ash", "mksh", "fish"];
+
+/// d09306e0 (2)+(3): a command word that is itself an expansion is denied (fail closed); a child
+/// shell `-c` payload is judged recursively with the same gate logic (bounded by
+/// [`MAX_CHILD_SHELL_DEPTH`]); a payload that is not one literal word, `BASH_ENV` / `ENV` in a
+/// command that runs a child shell, and nesting beyond the bound are denied. Position-blind
+/// on the shell name within a simple command (so `env`, `command`, `nice`, `exec`, `time`,
+/// `xargs`, `sudo` wrappers need no peeling): a false hit only judges more text.
+fn child_shell_words(words: &[Word], home: Option<&str>, depth: usize, out: &mut Vec<WordPath>) {
+    let mut ran_child_shell = false;
+    for ws in segments(words) {
+        let Some(i) = command_index(&ws) else {
+            continue;
+        };
+        if ws[i].expansion.is_some() {
+            out.push(opaque_deny(format!(
+                "the Bash command word `{}` is computed (an expansion), so the fde gate cannot \
+                 tell what runs",
+                ws[i].spelled
+            )));
+            continue;
+        }
+        for k in i..ws.len() {
+            let t = word_text(ws[k]);
+            if t == "eval" && ws[k].expansion.is_none() {
+                // `eval ARGS` runs the joined arguments as shell code, like a `-c` payload.
+                let args = &ws[k + 1..];
+                if args.iter().any(|w| w.expansion.is_some() || w.glob) {
+                    out.push(opaque_deny(
+                        "the `eval` arguments are not literal words, so the fde gate cannot \
+                         judge what they run"
+                            .to_string(),
+                    ));
+                } else if depth >= MAX_CHILD_SHELL_DEPTH {
+                    out.push(opaque_deny(format!(
+                        "`eval` is nested deeper than {MAX_CHILD_SHELL_DEPTH} levels, so the \
+                         fde gate cannot judge it"
+                    )));
+                } else if !args.is_empty() {
+                    let joined: Vec<String> = args.iter().map(|w| word_text(w)).collect();
+                    out.extend(word_paths_at(&joined.join(" "), home, depth + 1));
+                }
+                continue;
+            }
+            if ws[k].expansion.is_some()
+                || !CHILD_SHELLS.contains(&t.rsplit('/').next().unwrap_or(""))
+            {
+                continue;
+            }
+            let Some(j) = (k + 1..ws.len()).find(|&j| {
+                let f = word_text(ws[j]);
+                ws[j].expansion.is_none()
+                    && f.starts_with('-')
+                    && !f.starts_with("--")
+                    && f[1..].contains('c')
+            }) else {
+                continue;
+            };
+            ran_child_shell = true;
+            let Some(pw) = ws[j + 1..]
+                .iter()
+                .find(|w| !(is_plain_literal(w) && word_text(w).starts_with('-')))
+            else {
+                continue;
+            };
+            if pw.expansion.is_some() || pw.glob {
+                out.push(opaque_deny(format!(
+                    "the child shell payload `{}` is not one literal word, so the fde gate cannot \
+                     judge what it runs",
+                    pw.spelled
+                )));
+            } else if depth >= MAX_CHILD_SHELL_DEPTH {
+                out.push(opaque_deny(format!(
+                    "child shells are nested deeper than {MAX_CHILD_SHELL_DEPTH} levels at `{}`, \
+                     so the fde gate cannot judge them",
+                    pw.spelled
+                )));
+            } else {
+                out.extend(word_paths_at(&word_text(pw), home, depth + 1));
+            }
+        }
+    }
+    if ran_child_shell {
+        for w in words {
+            let t = word_text(w);
+            if t.contains("BASH_ENV") || t == "ENV" || t.starts_with("ENV=") {
+                out.push(opaque_deny(format!(
+                    "the Bash command runs a child shell and sets `{t}`, which makes the shell \
+                     read a startup file the fde gate cannot see"
+                )));
+            }
+        }
+    }
 }
 
 /// A word of the command that changes shell state the gate does not model
@@ -515,6 +715,255 @@ const COMPOUND_KEYWORDS: &[&str] = &[
     "if", "then", "else", "elif", "fi", "while", "until", "for", "do", "done", "case", "esac",
     "select", "function",
 ];
+
+/// Builtins / keywords that can assign `IFS` without spelling it contiguously (the name can
+/// be computed: `declare $x$y=:`, `eval "I""FS=:"`, `source ./f`).
+const IFS_CAPABLE_WORDS: &[&str] = &[
+    "eval",
+    "source",
+    ".",
+    "declare",
+    "typeset",
+    "export",
+    "readonly",
+    "local",
+    "read",
+    "mapfile",
+    "readarray",
+    "getopts",
+    "let",
+    "unset",
+    "set",
+    "shopt",
+    "enable",
+    "builtin",
+    "command",
+    "alias",
+    "trap",
+];
+
+/// True when `command` may assign, unset, or otherwise modify `IFS` (fail-closed: when in
+/// doubt, yes). Two layers. (1) [`scan_ifs_name`] runs on the command with every `'`, `"`
+/// and `\` removed, so `I""FS`, `"I"FS`, `I\FS` and `'I'FS` read as `IFS`. (2) Any token
+/// (split on whitespace and `;|&(){}<>` and backtick) equal to one of [`IFS_CAPABLE_WORDS`],
+/// or `printf` together with a `-v` token, counts regardless of its arguments. Position-blind
+/// by design: a false hit only leaves `$` words unresolved (denied), a miss is a fail-open.
+fn touches_ifs(command: &str) -> bool {
+    let plain: String = command
+        .chars()
+        .filter(|c| !matches!(c, '\'' | '"' | '\\'))
+        .collect();
+    if scan_ifs_name(&plain) {
+        return true;
+    }
+    let toks: Vec<&str> = plain
+        .split(|c: char| c.is_whitespace() || ";|&(){}<>`".contains(c))
+        .filter(|t| !t.is_empty())
+        .collect();
+    toks.iter().any(|t| IFS_CAPABLE_WORDS.contains(t))
+        || (toks.contains(&"printf") && toks.contains(&"-v"))
+}
+
+/// The contiguous-name scan: a bare word `IFS` (`IFS=:`, `export IFS`, `unset IFS`,
+/// `local IFS`, ...) counts, as does `${IFS=..}` / `${IFS:=..}`; a plain read (`$IFS`,
+/// `${IFS}`) does not. Expects quotes and backslashes already removed.
+fn scan_ifs_name(command: &str) -> bool {
+    let b = command.as_bytes();
+    let mut from = 0;
+    while let Some(off) = command[from..].find("IFS") {
+        let i = from + off;
+        from = i + 3;
+        let before = if i == 0 { None } else { Some(b[i - 1] as char) };
+        let after = b.get(i + 3).map(|&c| c as char);
+        if before.is_some_and(is_word_char) || after.is_some_and(is_word_char) {
+            continue; // part of a longer name
+        }
+        let braced = before == Some('{') && i >= 2 && b[i - 2] == b'$';
+        if braced {
+            if matches!(after, Some('=')) || command[i + 3..].starts_with(":=") {
+                return true;
+            }
+            continue;
+        }
+        if before == Some('$') {
+            continue; // `$IFS` read
+        }
+        return true;
+    }
+    false
+}
+
+fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// Backlog fbb24df9: rewrite the two shapes whose `$NAME` uses the gate used to deny only
+/// because the value was unknown, into text [`substitute_literal_assignments`] and the word
+/// check can judge. Anything not matching exactly is returned unchanged (the `$` word then
+/// stays unresolvable, i.e. denied): see [`expand_literal_for_loop`] and
+/// [`neutralize_subst_assignments`].
+fn neutralize_safe_expansions(command: &str) -> String {
+    let expanded = expand_literal_for_loop(command);
+    neutralize_subst_assignments(&expanded)
+}
+
+/// `for NAME in W1 W2..; do BODY; done` as the whole command, every `Wi` a plain literal
+/// word ([`is_plain_value_char`]), BODY free of compound keywords and of any `NAME=`:
+/// rewritten to `BODY[NAME=W1]; BODY[NAME=W2]; ...` so each iteration's words are judged
+/// with the real value. Otherwise unchanged.
+fn expand_literal_for_loop(command: &str) -> String {
+    let unchanged = || command.to_string();
+    let t = command.trim();
+    let Some(rest) = t.strip_prefix("for ") else {
+        return unchanged();
+    };
+    let Some(rest) = rest.strip_suffix("done") else {
+        return unchanged();
+    };
+    let Some(split) = rest.find([';', '\n']) else {
+        return unchanged();
+    };
+    let (head, tail) = rest.split_at(split);
+    let mut hw = head.split_whitespace();
+    let name = hw.next().unwrap_or("");
+    let mut nc = name.chars();
+    if !nc
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        || !nc.all(is_word_char)
+        || hw.next() != Some("in")
+    {
+        return unchanged();
+    }
+    let words: Vec<&str> = hw.collect();
+    if words.is_empty()
+        || words.len() > 32
+        || !words
+            .iter()
+            .all(|w| !w.is_empty() && w.chars().all(is_plain_value_char))
+    {
+        return unchanged();
+    }
+    let tail = tail.trim_start_matches([';', '\n', ' ', '\t']);
+    let Some(body) = tail.strip_prefix("do") else {
+        return unchanged();
+    };
+    if !body.starts_with([' ', '\t', '\n']) {
+        return unchanged();
+    }
+    let body = body.trim().trim_end_matches([';', ' ', '\t', '\n']);
+    if body.is_empty() || body.contains(['`', '\'', '"', '\\', '#']) {
+        return unchanged();
+    }
+    let kw_hit = body
+        .split(|c: char| c.is_whitespace() || ";&|()<>".contains(c))
+        .any(|tok| COMPOUND_KEYWORDS.contains(&tok));
+    let assigns_name = body.contains(&format!("{name}="));
+    if kw_hit || assigns_name {
+        return unchanged();
+    }
+    let mut out: Vec<String> = Vec::new();
+    for w in words {
+        out.push(replace_var_uses(body, name, w));
+    }
+    out.join("; ")
+}
+
+/// `body` with `$NAME` / `${NAME}` (identifier boundary respected) replaced by `value`.
+fn replace_var_uses(body: &str, name: &str, value: &str) -> String {
+    let chars: Vec<char> = body.chars().collect();
+    let n: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        if chars[i] == '$' {
+            if chars.get(i + 1) == Some(&'{')
+                && chars[i + 2..].starts_with(&n)
+                && chars.get(i + 2 + n.len()) == Some(&'}')
+            {
+                out.push_str(value);
+                i += 3 + n.len();
+                continue;
+            }
+            if chars[i + 1..].starts_with(&n)
+                && chars.get(i + 1 + n.len()).is_none_or(|&c| !is_word_char(c))
+            {
+                out.push_str(value);
+                i += 1 + n.len();
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// The value a command-substitution assignment `NAME=$(INNER)` is rewritten to, when INNER
+/// is one of the few commands whose output cannot name a path in the state dir: `echo ARG`
+/// (one [`is_plain_value_char`] ARG: the value is exactly ARG), bare `date`, and
+/// `git rev-parse [--short|--abbrev-ref] HEAD` (a hash / branch name: an opaque plain
+/// token). `None` for everything else (`pwd`, `cat f`, `echo ~`, `echo $X`, pipelines...).
+fn safe_subst_value(inner: &str) -> Option<String> {
+    let toks: Vec<&str> = inner.split_whitespace().collect();
+    match toks.as_slice() {
+        ["echo", arg]
+            if !arg.is_empty() && !arg.starts_with('-') && arg.chars().all(is_plain_value_char) =>
+        {
+            Some((*arg).to_string())
+        }
+        ["date"] => Some("datevalue".to_string()),
+        ["git", "rev-parse", "HEAD"]
+        | ["git", "rev-parse", "--short", "HEAD"]
+        | ["git", "rev-parse", "--abbrev-ref", "HEAD"] => Some("gitvalue".to_string()),
+        _ => None,
+    }
+}
+
+/// Rewrite each `NAME=$(INNER)` whose INNER passes [`safe_subst_value`] (and holds no
+/// `(`, `)`, `$`, backtick, quote, backslash, operator or glob character) to `NAME=VALUE`,
+/// where the NAME starts the command or follows `;`, newline, `&&`, `||` or whitespace.
+fn neutralize_subst_assignments(command: &str) -> String {
+    let chars: Vec<char> = command.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let at_word_start = i == 0 || chars[i - 1].is_whitespace() || ";&|".contains(chars[i - 1]);
+        let len = chars[i..]
+            .iter()
+            .position(|&c| !is_word_char(c))
+            .unwrap_or(0);
+        if at_word_start
+            && (chars[i].is_ascii_alphabetic() || chars[i] == '_')
+            && len > 0
+            && chars.get(i + len) == Some(&'=')
+            && chars.get(i + len + 1) == Some(&'$')
+            && chars.get(i + len + 2) == Some(&'(')
+        {
+            let inner_start = i + len + 3;
+            if let Some(close) = chars[inner_start..].iter().position(|&c| c == ')') {
+                let inner: String = chars[inner_start..inner_start + close].iter().collect();
+                let clean = !inner.contains(|c: char| "($`'\"\\;&|<>*?[]{}~#".contains(c));
+                let value = if clean {
+                    safe_subst_value(&inner)
+                } else {
+                    None
+                };
+                if let Some(v) = value {
+                    let name: String = chars[i..i + len].iter().collect();
+                    out.push_str(&name);
+                    out.push('=');
+                    out.push_str(&v);
+                    i = inner_start + close + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
 
 /// Characters a substitutable assignment value may consist of. No whitespace,
 /// glob character, quote, backslash, `$`, backtick, `~`, `{` or operator, so

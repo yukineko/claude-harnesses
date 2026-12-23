@@ -913,33 +913,3 @@ exit 1: cargo_lock_20261223.py::test_plugin_lock_drift_fails_naming_crate_versio
 FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_harness_core_lock_drift_fails_naming_crate_versions_and_lock
 FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_lock_missing_package_entry_is_not_consistent
 ========================= 3 failed, 1 passed in 0.22s =========================="""
-
-[[task]]
-id = "544c28be"
-title = "blastguard: =rm -rf ~ (zsh =word のコマンド語) が Allow。素の rm -rf ~ は Deny"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p0",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 観測 (main 由来、cc26864c の src を戻しても同じ)。既存テスト 6 件が赤: backlog_20261118_zsh_equals_shell_scope::top_level_equals_rm_is_deny ('=rm -rf ~' => allow want deny, main/subagent 両方)、backlog_20261118_zsh_equals_cmd_fail_open::equals_rm_rf_home_is_deny、zsh_equals_cmd_independent_20261118 の 3 件、quoted_heredoc_backtick_equals_word_fp の 1 件"
-created_at = 1798000988
-updated_at = 1798000988
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_20261118_zsh_equals_shell_scope top_level_equals_rm_is_deny"
-rev = "d009fbe9b27522a7a8e48a4c52436d88a0c9a815"
-observed_at = 1798000988
-detail = """
-exit 101: sult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.21s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
-     Running tests/backlog_20261118_zsh_equals_shell_scope.rs (target/debug/deps/backlog_20261118_zsh_equals_shell_scope-93edaeb9d747a20e)
-error: test failed, to rerun pass `-p blastguard --test backlog_20261118_zsh_equals_shell_scope`"""

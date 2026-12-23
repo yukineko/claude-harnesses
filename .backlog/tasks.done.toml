@@ -118014,3 +118014,61 @@ rev = "f7930566c300ac7a0a4e458f42d9b2f5ecc48978"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "544c28be"
+title = "blastguard: =rm -rf ~ (zsh =word のコマンド語) が Allow。素の rm -rf ~ は Deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p0",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-23 観測 (main 由来、cc26864c の src を戻しても同じ)。既存テスト 6 件が赤: backlog_20261118_zsh_equals_shell_scope::top_level_equals_rm_is_deny ('=rm -rf ~' => allow want deny, main/subagent 両方)、backlog_20261118_zsh_equals_cmd_fail_open::equals_rm_rf_home_is_deny、zsh_equals_cmd_independent_20261118 の 3 件、quoted_heredoc_backtick_equals_word_fp の 1 件"
+created_at = 1798000988
+updated_at = 1798001982
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261118_zsh_equals_shell_scope top_level_equals_rm_is_deny"
+rev = "d009fbe9b27522a7a8e48a4c52436d88a0c9a815"
+observed_at = 1798000988
+detail = """
+exit 101: sult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.21s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running tests/backlog_20261118_zsh_equals_shell_scope.rs (target/debug/deps/backlog_20261118_zsh_equals_shell_scope-93edaeb9d747a20e)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_zsh_equals_shell_scope`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test backlog_20261118_zsh_equals_shell_scope top_level_equals_rm_is_deny"
+exit = 0
+passed = 1
+rev = "b87049f1ade7aa1687ba6261cdb5ec83f1f4dfba"
+observed_at = 1798001981
+output_digest = "sha256:f4bf216c9f78830b8b69909c40730f0d4a1839298bc41cb04d115d2347b9e1c5"
+excerpt = """
+
+running 1 test
+test top_level_equals_rm_is_deny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.34s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running tests/backlog_20261118_zsh_equals_shell_scope.rs (target/debug/deps/backlog_20261118_zsh_equals_shell_scope-7393b9aac8f49e8b)
+"""
+
+[task.closure.red]
+rev = "388a1ecd91b8498cd83a86c7ea19e228cb168e4f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

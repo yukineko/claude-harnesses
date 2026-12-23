@@ -104,7 +104,15 @@ fn proposed_texts(root: &Path, wants: &[Want]) -> Result<Vec<String>, String> {
 
 /// Per spec directory name: (top-level `dod`, requirement id -> statement).
 fn spec_meta(root: &Path, spec: &str) -> Result<(Option<String>, toml::Value), String> {
-    let path = root.join("docs/specs/fde").join(spec).join("spec.toml");
+    let dir = root.join("docs/specs/fde").join(spec);
+    // An empty directory holds no spec (it declares no dod); every other
+    // directory must resolve to a spec in a known layout.
+    let Some(layout) =
+        crate::spec_pending::resolve(&dir, spec).map_err(|e| format!("spec {spec}: {e}"))?
+    else {
+        return Ok((None, toml::Value::Table(toml::map::Map::new())));
+    };
+    let path = layout.spec;
     let text = std::fs::read_to_string(&path)
         .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let doc: toml::Value =

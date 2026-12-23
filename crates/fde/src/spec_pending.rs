@@ -1,11 +1,12 @@
 //! `fde spec pending` (want 50234602): the requirements of the specs tracked in
-//! `ROOT/docs/specs/fde/*/` that the adjacent `traceability.csv` (the format
-//! [`crate::deliver`] writes) does not show as met. Anything that cannot be
+//! `ROOT/docs/specs/fde/*/` that the traceability table (the format
+//! [`crate::deliver`] writes) does not show as met. Both on-disk layouts are
+//! read, see [`resolve`]. Anything that cannot be
 //! read is an error, never an empty list.
 
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -59,14 +60,17 @@ pub(crate) fn pending(root: &Path) -> Result<Vec<Pending>, String> {
             return Err(format!("spec directory {} is not UTF-8", dir.display()));
         };
         let fail = |why: String| format!("spec {spec}: {why}");
-        let ids = requirement_ids(&dir.join("spec.toml")).map_err(fail)?;
-        let (met, reason) = match std::fs::read_to_string(dir.join("traceability.csv")) {
+        let Some(layout) = resolve(&dir, spec).map_err(fail)? else {
+            continue;
+        };
+        let ids = requirement_ids(&layout.spec).map_err(fail)?;
+        let (met, reason) = match std::fs::read_to_string(&layout.trace) {
             Ok(csv) => (
-                met_ids(&csv).map_err(|why| fail(format!("traceability.csv: {why}")))?,
+                met_ids(&csv).map_err(|why| fail(format!("{}: {why}", layout.trace_name)))?,
                 "no_green",
             ),
             Err(e) if e.kind() == ErrorKind::NotFound => (BTreeSet::new(), "no_trace"),
-            Err(e) => return Err(fail(format!("cannot read traceability.csv: {e}"))),
+            Err(e) => return Err(fail(format!("cannot read {}: {e}", layout.trace_name))),
         };
         for req in ids {
             // `csv_cell` prefixes `'` to a cell that looks like a formula.
@@ -82,10 +86,91 @@ pub(crate) fn pending(root: &Path) -> Result<Vec<Pending>, String> {
     Ok(out)
 }
 
+/// Where one spec directory keeps its spec and its traceability table.
+pub(crate) struct Layout {
+    pub(crate) spec: PathBuf,
+    trace: PathBuf,
+    trace_name: &'static str,
+}
+
+/// Locate the spec of `dir` (named `name`). Layouts on disk:
+/// A = `spec.toml` + `traceability.csv`; B (specforge + `fde deliver`) =
+/// `specs/<name>.toml` (specforge also writes `specs/fde-<name>.toml`) +
+/// `deliver/traceability.csv` (one run wrote `delivery/`; both spellings are
+/// read). `Ok(None)` only for a directory with no entries at all. Two spec
+/// files present at once (or both trace spellings) are ambiguous -- they could
+/// disagree -- and, like an unknown layout, are an error: undetermined is never
+/// "nothing pending".
+pub(crate) fn resolve(dir: &Path, name: &str) -> Result<Option<Layout>, String> {
+    let found = |paths: Vec<PathBuf>| -> Result<Vec<PathBuf>, String> {
+        let mut hit = Vec::new();
+        for p in paths {
+            match std::fs::metadata(&p) {
+                Ok(m) if m.is_file() => hit.push(p),
+                Ok(_) => {}
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("cannot read {}: {e}", p.display())),
+            }
+        }
+        Ok(hit)
+    };
+    let specs = found(vec![
+        dir.join("spec.toml"),
+        dir.join("specs").join(format!("{name}.toml")),
+        dir.join("specs").join(format!("fde-{name}.toml")),
+    ])?;
+    let spec = match specs.as_slice() {
+        [one] => one.clone(),
+        [] => {
+            let mut it = std::fs::read_dir(dir)
+                .map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
+            return match it.next() {
+                None => Ok(None),
+                Some(Err(e)) => Err(format!("cannot read {}: {e}", dir.display())),
+                Some(Ok(_)) => Err(format!(
+                    "no spec in a known layout (spec.toml, specs/{name}.toml or specs/fde-{name}.toml)"
+                )),
+            };
+        }
+        _ => {
+            let names: Vec<String> = specs.iter().map(|p| p.display().to_string()).collect();
+            return Err(format!(
+                "more than one spec file ({}); which one is the spec is ambiguous",
+                names.join(", ")
+            ));
+        }
+    };
+    if spec.file_name().and_then(|n| n.to_str()) == Some("spec.toml") {
+        return Ok(Some(Layout {
+            spec,
+            trace: dir.join("traceability.csv"),
+            trace_name: "traceability.csv",
+        }));
+    }
+    let traces = found(vec![
+        dir.join("deliver").join("traceability.csv"),
+        dir.join("delivery").join("traceability.csv"),
+    ])?;
+    match traces.as_slice() {
+        [] => Ok(Some(Layout {
+            spec,
+            trace: dir.join("deliver").join("traceability.csv"),
+            trace_name: "deliver/traceability.csv",
+        })),
+        [one] => Ok(Some(Layout {
+            spec,
+            trace: one.clone(),
+            trace_name: "deliver*/traceability.csv",
+        })),
+        _ => Err("both deliver/traceability.csv and delivery/traceability.csv exist".to_owned()),
+    }
+}
+
 /// The `[[requirement]]` ids in file order; a spec without any is an error,
 /// since an empty list would read as "all met".
 fn requirement_ids(path: &Path) -> Result<Vec<String>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read spec.toml: {e}"))?;
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let doc: toml::Value =
         toml::from_str(&text).map_err(|e| format!("spec.toml is not valid TOML: {e}"))?;
     let list = match doc.get("requirement").and_then(|r| r.as_array()) {

@@ -425,25 +425,6 @@ rev = 0
 untestable = "rev がローカルに存在しない repro を持つ行の再現には別マシンでの commit が要り、既存テスト基盤で未到達 rev の fixture を作れるか確認していない"
 
 [[task]]
-id = "968734ed"
-title = "blastguard: 引用内の =word (sh -c '=git push -f origin main') が Allow"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 544c28be 修正時に観測。=word の展開判定は引用の外だけを見るので、sh -c の中の =git push -f origin main が Allow のまま"
-created_at = 1798001759
-updated_at = 1798001759
-weight = 0.0
-rev = 0
-untestable = "観測は修正担当 agent の報告のみで、RED テストはまだ無い。次に着手する者がテストを書く"
-
-[[task]]
 id = "611a3885"
 title = "P-wants: background agent の完了待ちでも毎回 block し、状況確認だけのターンを空回りさせる"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -594,24 +575,6 @@ rev = 0
 untestable = "実ストアでの promote 失敗の再現は既存の backlog テストの fixture で書ける見込みだが未作成。最初の作業は RED を書くこと"
 
 [[task]]
-id = "44d9f11e"
-title = "fde spec pending が docs/specs/fde/wants-order/ に spec.toml が無いため exit 2 になり、loop 3-1b の補充が毎回止まる"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 refill-spec-first の検証 F3（静的観測・未実行）。wants-order dir には specs/ と verdict.json 等があるが spec.toml が直下に無い。spec_pending.rs:53 が dir/spec.toml を読む。deliver の出力形と spec pending の期待形が食い違っている可能性。"
-created_at = 1798015283
-updated_at = 1798015283
-weight = 0.0
-rev = 0
-untestable = "実 repo の配置の問題。fde spec pending --root を実行して exit 2 を観測するのが最初の作業"
-
-[[task]]
 id = "a354b514"
 title = "fde gate: 未批准 target 内の cwd で、target を名指さない読み取りのみの sleep N; ls <target 外のファイル> が deny される"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -629,3 +592,34 @@ updated_at = 1798015297
 weight = 0.0
 rev = 0
 untestable = "gate テストの fixture で再現できる見込みだが未作成"
+
+[[task]]
+id = "e55ff40d"
+title = "blastguard: 29 tests in 5 test files are red on main, incl. deny-expected cases that now allow (review R40-5)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Review R40-5 (verdict-b420): 29 tests in 5 blastguard test files fail identically at 89ca610b5 and b420648bb (--no-fail-fast): backlog_20261120_shell_c_stdin_redirect_adversarial 2, embedded_shell_and_osascript_failopen_20261107 1, python_embedded_dollar_fp_20261107 7, shell_parser_differential_corpus_20261115 18, zsh_equals_cmd_independent_20261118 1. Several are deny-expected cases now allow (target_os_system_*_is_deny, control_1793_backtick_command_word): possible fail-open regressions, unfiled until now. Triage each: real fail-open -> fix; stale expectation -> fix the test with a reason."
+created_at = 1798022997
+updated_at = 1798022997
+weight = 0.0
+issue_number = 2224
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2224"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test shell_parser_differential_corpus_20261115"
+rev = "b420648bbe2a6e580c24a2d155be2c09bd73f73e"
+observed_at = 1798022997
+detail = """
+exit 101: ard v0.2.1955 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-b8f5d761ec99a18b)
+error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""

@@ -119716,3 +119716,112 @@ rev = "63c23bee5301b11da8d74e98a831b2948807e5b3"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "44d9f11e"
+title = "fde spec pending が docs/specs/fde/wants-order/ に spec.toml が無いため exit 2 になり、loop 3-1b の補充が毎回止まる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-23 refill-spec-first の検証 F3（静的観測・未実行）。wants-order dir には specs/ と verdict.json 等があるが spec.toml が直下に無い。spec_pending.rs:53 が dir/spec.toml を読む。deliver の出力形と spec pending の期待形が食い違っている可能性。"
+created_at = 1798015283
+updated_at = 1798022959
+weight = 0.0
+rev = 1
+untestable = "実 repo の配置の問題。fde spec pending --root を実行して exit 2 を観測するのが最初の作業"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test spec_pending_layout_44d9f11e_20261223"
+exit = 0
+passed = 9
+rev = "b420648bbe2a6e580c24a2d155be2c09bd73f73e"
+observed_at = 1798022952
+output_digest = "sha256:dd5c2a85b8fc964f3ea527ff9d26717238ed515bf7280951c75b267cc0431828"
+excerpt = """
+
+running 9 tests
+test a_dir_with_unknown_content_exits_2 ... ok
+test an_empty_dir_is_skipped ... ok
+test pending_layout_b_without_trace_lists_all_as_no_trace ... ok
+test pending_reads_a_layout_b_spec_and_its_deliver_trace ... ok
+test a_draft_dir_without_a_spec_exits_2 ... ok
+test pending_mixed_layouts_report_both ... ok
+test malformed_layout_b_spec_still_exits_2 ... ok
+test malformed_layout_a_spec_toml_still_exits_2 ... ok
+test refill_proposes_the_unmet_requirement_of_a_layout_b_spec ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+   Compiling fde v0.1.401 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.60s
+     Running tests/spec_pending_layout_44d9f11e_20261223.rs (target/debug/deps/spec_pending_layout_44d9f11e_20261223-7ddb685c5ab33739)
+"""
+
+[task.closure.red]
+rev = "f4dd833238d2ad94abca4393ed789fe4f1930a43"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "968734ed"
+title = "blastguard: 引用内の =word (sh -c '=git push -f origin main') が Allow"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-23 544c28be 修正時に観測。=word の展開判定は引用の外だけを見るので、sh -c の中の =git push -f origin main が Allow のまま"
+created_at = 1798001759
+updated_at = 1798022972
+weight = 0.0
+rev = 1
+untestable = "観測は修正担当 agent の報告のみで、RED テストはまだ無い。次に着手する者がテストを書く"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test quoted_equals_word_968734ed_20261223"
+exit = 0
+passed = 7
+rev = "b420648bbe2a6e580c24a2d155be2c09bd73f73e"
+observed_at = 1798022960
+output_digest = "sha256:d58af2df38137d99473e4972eb3391deb4c325f6b0da81b97cc141bc05b8b2e7"
+excerpt = """
+
+running 7 tests
+test eval_quoted_equals_git_force_push ... ok
+test zsh_c_single_quoted_equals_git_force_push ... ok
+test sh_c_single_quoted_equals_git_force_push ... ok
+test bash_c_double_quoted_equals_git_force_push ... ok
+test control_top_level_equals_git_force_push_is_not_allow ... ok
+test sh_c_after_cd_and_equals_git_force_push ... ok
+test text_containing_equals_word_stays_allow ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.27s
+
+   Compiling blastguard v0.2.1955 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.48s
+     Running tests/quoted_equals_word_968734ed_20261223.rs (target/debug/deps/quoted_equals_word_968734ed_20261223-4997b93ded49e308)
+"""
+
+[task.closure.red]
+rev = "365d8426835db65bff2c701591155f1745d47364"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

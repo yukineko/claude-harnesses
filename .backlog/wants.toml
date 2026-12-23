@@ -85,8 +85,9 @@ title = "B7 prompt injection 走査の置き場を決め直す（fetchguard は 
 notes = "charter goal: DESIGN-client-delivery B7"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992678
+drop_reason = "完了: 置き場はユーザー裁定 2026-12-24「新しい plugin crate にする (推奨)」。RED 1e52923f6 / fix 5d69e12b8（crates/injectguard 0.1.0、PostToolUse Read|Bash|mcp__.*、advisory・exit 0・decision なし、監査ログ gate injectguard outcome warn）。pushed 7f7815369、rollout 済み（enabledPlugins への追加は人間）。誤検知（R51-1）と範囲（R51-3/6）は新しい want に分けた"
 
 [[want]]
 id = "e5db3eb4"
@@ -292,3 +293,21 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798045754
+
+[[want]]
+id = "99cd9196"
+title = "injectguard の誤検知を減らす（R51-1）: このリポジトリの src の約 3%（400 中 11）と scripts の 12/381 で警告が出る。verify-bypass を否定文に強くし、conceal に語境界を付け、コードファイルの扱いを決める"
+notes = 'verdict-b7 R51-1: 例 crates/tracekit/src/main.rs:235・crates/backlog/src/store.rs:5245（「成功と報告しない」規則の文）、"concealment" の散文。docs/*.md 0/54・SKILL.md 0/21・CLAUDE.md は clean。injectguard は rollout 済みだが enabledPlugins に無い（有効化は人間）。'
+priority = "p1"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798045991
+
+[[want]]
+id = "33696f36"
+title = "injectguard を顧客 repo に限るか決めて実装する（R51-3）、docs/plugin-activation-scopes.md に載せる・Python gate の出力接頭辞 injectguard: との名前の衝突を解く（R51-6）"
+notes = "verdict-b7: 設計 B7 は「顧客 repo の Read 結果・Bash 出力・MCP 出力」。今の hook は全セッションの Read|Bash|mcp__.* を走査する。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798045991

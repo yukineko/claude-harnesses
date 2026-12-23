@@ -124,6 +124,7 @@ mod schema_hint;
 mod skew;
 mod smoke;
 mod spec_pending;
+mod spec_refill;
 mod stall;
 mod state;
 mod stop_deny;
@@ -332,6 +333,12 @@ enum Cmd {
 enum SpecSub {
     /// Print one JSON line per requirement that traceability.csv does not show as met (exit 2 when undetermined).
     Pending {
+        /// Repository directory (default: the git top-level of the cwd).
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Read-only loop step 3-1b: print one JSON line per proposal -- a want for each unmet, not-yet-proposed requirement, else a spec for each charter DoD no spec names, else {"action":"none"}; exit 2 when undetermined.
+    Refill {
         /// Repository directory (default: the git top-level of the cwd).
         #[arg(long)]
         root: Option<PathBuf>,
@@ -659,19 +666,23 @@ where
     f(&resolved, &state)
 }
 
+/// `--root`, or the git top-level of the cwd; `Err` is the exit code.
+fn spec_root(root: Option<PathBuf>) -> Result<PathBuf, i32> {
+    if let Some(r) = root {
+        return Ok(r);
+    }
+    let cwd = std::env::current_dir()
+        .map_err(|e| undetermined(format!("cannot read the current directory: {e}")))?;
+    match target::resolve(None, &cwd) {
+        Determination::Known(r) => Ok(r.root),
+        Determination::Undetermined(why) => Err(undetermined(why)),
+    }
+}
+
 fn run_spec_pending(root: Option<PathBuf>) -> i32 {
-    let root = match root {
-        Some(r) => r,
-        None => {
-            let cwd = match std::env::current_dir() {
-                Ok(c) => c,
-                Err(e) => return undetermined(format!("cannot read the current directory: {e}")),
-            };
-            match target::resolve(None, &cwd) {
-                Determination::Known(r) => r.root,
-                Determination::Undetermined(why) => return undetermined(why),
-            }
-        }
+    let root = match spec_root(root) {
+        Ok(r) => r,
+        Err(code) => return code,
     };
     let items = match spec_pending::pending(&root) {
         Ok(items) => items,
@@ -682,6 +693,24 @@ fn run_spec_pending(root: Option<PathBuf>) -> i32 {
             Ok(json) => emit(&json),
             Err(e) => undetermined(format!("cannot serialize a pending requirement: {e}")),
         };
+        if code != 0 {
+            return code;
+        }
+    }
+    0
+}
+
+fn run_spec_refill(root: Option<PathBuf>) -> i32 {
+    let root = match spec_root(root) {
+        Ok(r) => r,
+        Err(code) => return code,
+    };
+    let items = match spec_refill::refill(&root) {
+        Ok(items) => items,
+        Err(why) => return undetermined(why),
+    };
+    for item in items {
+        let code = emit(&item.to_string());
         if code != 0 {
             return code;
         }
@@ -707,6 +736,9 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::Spec {
             sub: SpecSub::Pending { root },
         } => run_spec_pending(root),
+        Cmd::Spec {
+            sub: SpecSub::Refill { root },
+        } => run_spec_refill(root),
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
             // fde-t17 R1: a primary work tree shared with linked worktrees is

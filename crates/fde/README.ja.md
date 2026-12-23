@@ -468,6 +468,19 @@ deliver は `--out` の 3 点に加え、target root の `docs/specs/fde/<spec-i
 
 `fde spec pending [--root DIR]`(DIR を省くと cwd の git top-level)は、`DIR/docs/specs/fde/*/` の `spec.toml` の要件のうち、同じディレクトリの `traceability.csv` に「結果」が `合格` の行が無いものを、1 行 1 JSON `{"spec","req","reason":"no_green"}` で出す。回帰ガード(`kind` 列が `guard`)は `合格(失敗確認なし)` の行でも消化済み。`traceability.csv` が無い spec は全要件が `no_trace`。`docs/specs/fde` が無ければ何も出さず exit 0。`spec.toml` が読めない・parse できない・要件が 1 つも無い・id が無いか重複する場合と、csv が壊れている場合は、何も出さず exit 2 で、stderr に spec ディレクトリ名を含む理由を出す。記録された試験の再実行はしない。
 
+## wants の補充提案(`fde spec refill`、backlog e2b034b4)
+
+`fde spec refill [--root DIR]` は loop の step 3-1b が `compass gap` の前に呼ぶ読み取り専用コマンド(何も書かない)。1 行 1 JSON を出す。判定の順:
+
+1. `.backlog/wants.toml`(無ければ空)に status が `captured` / `specified` / `ready` の want がある → `{"action":"none","reason":"wants_nonempty"}`。`queued` / `done` / `dropped` 以外の status は判定不能(exit 2)。
+2. 未消化の要件(`fde spec pending` と同じ判定)があり、まだ提案されていないもの → 要件ごとに `{"action":"want","spec":S,"req":R,"dod":D|null,"title":"S/R: <statement>"}`。`dod` は spec.toml の任意の先頭キー `dod = "<id>"`(無ければ null)。**重複抑止**: `queued` の want、または `want:<ID>` タグを持つ done / failed / cancelled でない `.backlog/tasks.toml` の task の title + notes に、トークン `S/R`(前後が `[A-Za-z0-9_.-]` でない)があれば、その要件は提案しない。全部が抑止されたら `{"action":"none","reason":"already_proposed"}`。
+3. 未消化の要件が 0 のときだけ `.compass/goal.toml` を読み、どの spec の `dod` にも名指されていない `[[dod]]` ごとに `{"action":"spec","dod":D,"text":TEXT}`。goal.toml が無ければ `{"action":"none","reason":"no_goal_toml"}`。
+4. どれも無ければ `{"action":"none","reason":"nothing_to_refill"}`。
+
+決定できたら exit 0。wants.toml・tasks.toml・goal.toml・spec.toml・traceability.csv が読めない・parse できない場合(spec の `dod` が空・文字列でない場合も)は、何も出さず exit 2。
+
+spec.toml の任意の先頭キー `dod = "<goal.toml の [[dod]] の id>"` は、その spec が満たす charter の完成定義項目を表す。`fde begin` / 批准・判定には影響せず、`fde spec refill` だけが読む。
+
 ## 版ずれの検出(`fde skew`、N11)
 
 実行中のセッションの gate は起動時の版のままなので、途中で rollout しても新機能は効かない。`fde gate` は評価のたびに自分の版を `<state_dir>/gate-seen.json`(`{"version","seen_at"}`)へ書く(書けなくても判定は変えない。stderr に出すだけ)。

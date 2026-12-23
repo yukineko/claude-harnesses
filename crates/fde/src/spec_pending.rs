@@ -20,6 +20,15 @@ pub(crate) struct Pending {
     reason: &'static str,
 }
 
+impl Pending {
+    pub(crate) fn spec(&self) -> &str {
+        &self.spec
+    }
+    pub(crate) fn req(&self) -> &str {
+        &self.req
+    }
+}
+
 /// Every unmet requirement, by spec directory name. `Err` names the spec
 /// directory (or path) that could not be judged; no partial list is returned.
 pub(crate) fn pending(root: &Path) -> Result<Vec<Pending>, String> {

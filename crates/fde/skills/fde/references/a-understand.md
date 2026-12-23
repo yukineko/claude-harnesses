@@ -60,11 +60,10 @@
    `log` が log.showSignature を起動した。
    **別の例外(閉じた許可リスト。want 20ff0bb1)**: 次の単独呼び出し、またはそれら同士だけのパイプ `|` は、cwd が target 内でも
    target を名指していても通る。`fde status|report|run next|resolve|evidence verify`(引数は TARGET 1 つまで。呼び出し名は `fde`)、
-   `git status|log|diff|show`(`git` の直後にサブコマンド。`-C` 等は置けない。`-o`・`--output`・`--ext-diff`・`--textconv` は不可)、
    `ls` `cat` `head` `tail` `grep` `rg` `wc`(`rg` の `--pre`・`--pre-glob`・`--hostname-bin` は不可)。全語が展開なしで、
    入力を含むリダイレクト・`;`・`&&`・`||`・`&`・改行・サブシェルがあれば通らない。
-   この例外の `git status|log|diff|show` は、対象リポジトリの `.git/config` に書かれた外部コマンド(core.fsmonitor /
-   diff.external / textconv / pager 等)を実行しうる。gate はそれを防がない。
+   この許可リストに `git` は無い。`git status|log|diff|show` は対象リポジトリの `.git/config` に書かれた外部コマンド
+   (core.fsmonitor / diff.external / textconv / pager 等)を実行しうるため(2026-12-23 決定)。通る git は上の狭い形だけ。
    さらに未批准の target(または消えた target)がある間は、gate が解決できない語 — `$`・バッククォート・引用符の外のグロブ
    (`*` `?` `[`)・`{`・`~user`・閉じていない引用符 — を含む Bash は、target と無関係でも拒否される
    (判定不能は deny)。変数や置換を使わず、パスを字義どおりに書くこと。拒否を別構文で回避しない。

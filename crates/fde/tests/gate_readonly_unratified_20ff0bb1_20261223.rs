@@ -168,25 +168,21 @@ fn allow_fde_evidence_verify() {
 
 // git は target の .git/config の外部コマンドを実行しうるので deny(2026-12-23 仕様変更)。
 #[test]
-#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
 fn deny_git_status() {
     check(Cwd::Target, "git status --short", "deny");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
 fn deny_git_log() {
     check(Cwd::Target, "git log --oneline -n 3", "deny");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
 fn deny_git_diff() {
     check(Cwd::Target, "git diff --stat HEAD", "deny");
 }
 
 #[test]
-#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
 fn deny_git_show() {
     check(Cwd::Target, "git show HEAD", "deny");
 }
@@ -228,7 +224,6 @@ fn allow_wc() {
 
 // パイプの一段でも git なら全体を deny(理由は上の git と同じ)。
 #[test]
-#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
 fn deny_git_pipe_in_target() {
     check(Cwd::Target, "git log --oneline | head -n 3", "deny");
 }

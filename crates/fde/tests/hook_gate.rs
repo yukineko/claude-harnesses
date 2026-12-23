@@ -942,7 +942,6 @@ fn fde_resolve_and_evidence_verify_in_unratified_target_are_allowed() {
 /// `non_allowlisted_bash_in_unratified_target_is_denied` so that the other
 /// deny expectations there stay enforced while this one is RED.
 #[test]
-#[ignore = "RED(20ff0bb1-git): gate がまだ git の読み取りを allow する"]
 fn git_log_in_unratified_target_is_denied() {
     let e = unratified();
     let cmds = ["git log".to_string()];

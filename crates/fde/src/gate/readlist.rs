@@ -6,17 +6,17 @@
 //! - [`closed_readonly`] (want 20ff0bb1): the whole command is one allowlisted
 //!   call, or allowlisted calls joined only by single `|`. The list is
 //!   `fde status|report|run next|resolve|evidence verify` (at most one TARGET),
-//!   `git status|log|diff|show` and `ls cat head tail grep rg wc`.
+//!   `ls cat head tail grep rg wc`.
 //!
 //! [`closed_readonly`] lexes strictly: anything it does not know (redirect of
 //! either direction, `;`, `&`, `||`, `|&`, newline, subshell, `$`, backtick,
 //! backslash, glob, brace, leading `~` or `#`, a quoted command name,
 //! unterminated quote) is `false`; so is an `fde` TARGET spelled `ratify`.
 //!
-//! Not guaranteed: that `git` runs no external program. `git status|diff|show|log`
-//! can run programs named in the repository's `.git/config` (`core.fsmonitor`,
-//! `diff.external`, textconv drivers, pager) and refresh `.git/index`; only
-//! the command-line options that ask for that or write a file are refused.
+//! `git` is not on the list (security ruling 2026-12-23): `git status|log|diff|show`
+//! can run programs named in the target's `.git/config` (`core.fsmonitor`,
+//! `diff.external`, textconv drivers, pager). Only the narrower `git` forms of
+//! the S8 judgment pass.
 
 use super::Checked;
 
@@ -103,9 +103,6 @@ fn allowed_call(words: &[String]) -> bool {
             let name = a.split('=').next().unwrap_or(a);
             matches!(name, "--pre" | "--pre-glob" | "--hostname-bin")
         }),
-        ["git", "status" | "log" | "diff" | "show", args @ ..] => {
-            !args.iter().any(|a| git_writes_or_execs(a))
-        }
         ["fde", "status" | "report" | "resolve", rest @ ..]
         | ["fde", "run", "next", rest @ ..]
         | ["fde", "evidence", "verify", rest @ ..] => {
@@ -114,17 +111,4 @@ fn allowed_call(words: &[String]) -> bool {
         }
         _ => false,
     }
-}
-
-/// `-o...`, or a long option that is (or abbreviates, as git accepts) one of
-/// `--output`, `--ext-diff`, `--textconv`.
-fn git_writes_or_execs(arg: &str) -> bool {
-    if let Some(long) = arg.strip_prefix("--") {
-        let name = long.split('=').next().unwrap_or(long);
-        return !name.is_empty()
-            && ["output", "ext-diff", "textconv"]
-                .iter()
-                .any(|full| full.starts_with(name));
-    }
-    arg.starts_with("-o")
 }

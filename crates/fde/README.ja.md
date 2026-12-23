@@ -336,9 +336,10 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
   人間が AskUserQuestion で承認したら `fde ratify --by-ask [TARGET]` で批准する(`! fde ratify` を打たせない。2026-12-11 裁定)。状態が判定不能な target、Edit 系ツールにはこの例外は適用されない。
   例外(want 20ff0bb1): 同じく「未批准」の target では、閉じた許可リストの単独呼び出しと、それら同士だけのパイプ `|` も
   allow する(cwd が target 内でも、target を名指しても)。`fde status|report|run next|resolve|evidence verify`(TARGET は 1 つまで)、
-  `git status|log|diff|show`(`-o`・`--output`・`--ext-diff`・`--textconv` は不可)、`ls cat head tail grep rg wc`
+  `ls cat head tail grep rg wc`
   (`rg` の `--pre`・`--pre-glob`・`--hostname-bin` は不可)。展開・入力を含むリダイレクト・`;`・`&&`・`||`・`&`・改行・サブシェルは不可。
-  限界: ここで通す `git` は、`.git/config` の外部コマンド(core.fsmonitor / diff.external / textconv / pager 等)を実行しうる。
+  この許可リストに `git` は無い(2026-12-23 決定)。`git status|log|diff|show` は `.git/config` の外部コマンド
+  (core.fsmonitor / diff.external / textconv / pager 等)を実行しうる。
 - **state dir はモデルから書けない**(委任設定 `target.toml` の保護。`target` が登録されているかを問わず先に判定する):
   Edit / Write / MultiEdit / NotebookEdit の正規化パスが state dir の中、または Bash の cwd・語が state dir の中を指す・
   state dir のパスを含む、を deny する(Bash は読み書きを区別できないので読み取りも deny)。限界: `$VAR` や置換など

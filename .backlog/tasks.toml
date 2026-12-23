@@ -892,3 +892,21 @@ exit 101: 数 1・scope なし）: systemd-run で scope を作れない: probe 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
      Running tests/stage3_p14_loop_meanings.rs (target/debug/deps/stage3_p14_loop_meanings-5dee19caeafde5a3)
 error: test failed, to rerun pass `-p fde --test stage3_p14_loop_meanings`"""
+
+[[task]]
+id = "871b0662"
+title = "fde stop-gate: 正しい deny を正しい形で解消済みでも『起票されないまま残っている』で block する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 に 2 回観測: (1) 未批准 target を複合コマンドで名指し→単独 fde status で解消 (2) fde forget を ; echo と連結→単独 fde forget で解消。どちらも gate は正しく、誤用はモデル側。解消済み deny と未解消 deny を区別せず起票を要求するので、誤った課題(gate の不具合ではない)を起票させる圧力になる"
+created_at = 1797997767
+updated_at = 1797997767
+weight = 0.0
+rev = 0
+untestable = "Stop payload の transcript 上で deny の後に同じ意図のコマンドが成功したかの判定は、実セッションの transcript の形に依存し、既存テスト基盤で同等の transcript を組む手段を確認していない"

@@ -36,7 +36,7 @@ impl Drop for Home {
 fn unique_home(tag: &str) -> Home {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static N: AtomicUsize = AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
+    let dir = fixed_tmp::canonical_fixed_temp_root().join(format!(
         "bg-zsh-equals-indep-{tag}-{}-{}",
         std::process::id(),
         N.fetch_add(1, Ordering::SeqCst)

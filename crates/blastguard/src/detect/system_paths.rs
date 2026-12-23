@@ -155,6 +155,8 @@ fn is_mutator(cmd: &str) -> bool {
                 | "rsync"
                 | "sort"
                 | "adb"
+                | "shred"
+                | "tee"
         )
 }
 
@@ -362,6 +364,28 @@ guess"
 fn mutated_files<'a>(cmd: &str, words: &[&'a str]) -> Option<(&'static str, Vec<&'a str>)> {
     match cmd {
         "unlink" => Some(("removes", positional_operands(words, &[]))),
+        // zsh equals expansion (ruling 2026-11-30): only an unquoted `=word`
+        // operand is judged here (its stand-in is a system path); every other
+        // shred / tee target keeps the verdict its own module gives it.
+        "shred" | "tee" => {
+            let value_flags: &[&str] = if cmd == "shred" {
+                &["-n", "--iterations", "-s", "--size", "--random-source"]
+            } else {
+                &[]
+            };
+            let eq: Vec<&str> = positional_operands(words, value_flags)
+                .into_iter()
+                .filter(|w| w.len() > 1 && w.starts_with('='))
+                .collect();
+            Some((
+                if cmd == "shred" {
+                    "destroys"
+                } else {
+                    "overwrites"
+                },
+                eq,
+            ))
+        }
         "rmdir" => Some(("removes the directory", positional_operands(words, &[]))),
         "mv" => {
             // The shared getopt split: `-t` inside a cluster (`mv -ft DIR a`)

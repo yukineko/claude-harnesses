@@ -171,3 +171,12 @@ project = ""
 status = "dropped"
 captured_at = 1797995930
 drop_reason = "2026-12-23 ユーザー指示「まった、tactioでやるというのは削除して」"
+
+[[want]]
+id = "fdb505bf"
+title = "DoD-C1: 模擬案件は指定せず、実施済みの fde run (deliver 済み) で A1→A4 が通ったかを検証する"
+notes = "2026-12-23 ユーザー指示「なにも指定しない、やったやつで検証するだけ」。tactio 案(28518c7a)は取り下げ"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797995965

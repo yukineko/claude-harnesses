@@ -433,38 +433,6 @@ FAILED scripts/test_backlog_readme_ignore_form_20261222.py::ReadmeIgnoreForm::te
 1 failed, 1 passed in 0.26s"""
 
 [[task]]
-id = "a5cdfa4b"
-title = "blastguard: hook prints nothing (= allow) for xargs-feed Ask (silent-Ask, review 43c6 N2)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "RED fd607b0d4 (branch red-silentask). Fix not committed yet; implementer handoff interrupted by compaction. Then merge, review, push via master queue, canary rollout."
-created_at = 1797975674
-updated_at = 1797975674
-weight = 0.0
-issue_number = 2200
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2200"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test silent_ask_xargs_feed_n2_20261223"
-rev = "fd607b0d46eaff49800186e04c0efc4e0fb969c6"
-observed_at = 1797975674
-detail = """
-exit 101: ch)
-   Compiling blastguard v0.2.1920 (/Users/yuki/src/.harness-worktrees/distill-handoff/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.47s
-     Running tests/silent_ask_xargs_feed_n2_20261223.rs (target/debug/deps/silent_ask_xargs_feed_n2_20261223-52a0da7ac778de01)
-error: test failed, to rerun pass `-p blastguard --test silent_ask_xargs_feed_n2_20261223`"""
-
-[[task]]
 id = "3dd31016"
 title = "fde: g1_ test failed once during I8 fix run, passed on all reruns"
 project = "/Users/yuki/src/harness"

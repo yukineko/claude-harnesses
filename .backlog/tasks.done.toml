@@ -117371,3 +117371,69 @@ rev = "8ac36882bfca1491a9bb596afb990598b21cd585"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a5cdfa4b"
+title = "blastguard: hook prints nothing (= allow) for xargs-feed Ask (silent-Ask, review 43c6 N2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "RED fd607b0d4 (branch red-silentask). Fix not committed yet; implementer handoff interrupted by compaction. Then merge, review, push via master queue, canary rollout."
+created_at = 1797975674
+updated_at = 1797984664
+weight = 0.0
+issue_number = 2200
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2200"
+issue_closed_at = 1797984667
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test silent_ask_xargs_feed_n2_20261223"
+rev = "fd607b0d46eaff49800186e04c0efc4e0fb969c6"
+observed_at = 1797975674
+detail = """
+exit 101: ch)
+   Compiling blastguard v0.2.1920 (/Users/yuki/src/.harness-worktrees/distill-handoff/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.47s
+     Running tests/silent_ask_xargs_feed_n2_20261223.rs (target/debug/deps/silent_ask_xargs_feed_n2_20261223-52a0da7ac778de01)
+error: test failed, to rerun pass `-p blastguard --test silent_ask_xargs_feed_n2_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test silent_ask_xargs_feed_n2_20261223"
+exit = 0
+passed = 3
+rev = "5d1beacbcb506d4a4787fad85627a943046a615a"
+observed_at = 1797984635
+output_digest = "sha256:f4fef38a0cfa5366e548920003e24dbf858c86d0707c6ee33078078bb2502914"
+excerpt = """
+
+running 3 tests
+test n2_controls_stay_allow ... ok
+test n2_xargs_feed_undetermined_is_never_silent_allow ... ok
+test n2_general_ask_deny_verdicts_are_never_dropped_to_empty ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.84s
+
+   Compiling harness-core v0.2.199 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/harness-core)
+   Compiling overwatch v0.2.147 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/overwatch)
+   Compiling blastguard v0.2.1923 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.77s
+     Running tests/silent_ask_xargs_feed_n2_20261223.rs (target/debug/deps/silent_ask_xargs_feed_n2_20261223-404cedde228f96d0)
+"""
+
+[task.closure.red]
+rev = "fd607b0d46eaff49800186e04c0efc4e0fb969c6"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -312,7 +312,7 @@ fn the_documents_without_the_markers_are_the_documents_of_the_base_commit() {
             .collect::<Vec<_>>()
             .join("\n");
         assert_eq!(
-            norm_sha(&strip_markers(&s.docs.spec_md), &ps),
+            norm_sha(&without_req_fp(&strip_markers(&s.docs.spec_md)), &ps),
             want_spec,
             "[{mode:?}] test-spec.md minus markers"
         );
@@ -351,7 +351,7 @@ fn old_shape_a_target_that_never_re_ratified_gets_documents_without_any_marker()
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(
-        norm_sha(&d.spec_md, &ps),
+        norm_sha(&without_req_fp(&d.spec_md), &ps),
         OLD_SHAPE_SPEC_SHA,
         "test-spec.md is byte-equal to the base commit's"
     );
@@ -360,6 +360,15 @@ fn old_shape_a_target_that_never_re_ratified_gets_documents_without_any_marker()
         OLD_SHAPE_REPORT_SHA,
         "test-report.md is byte-equal to the base commit's (section-4 volume line excepted)"
     );
+}
+
+/// The pinned test-spec.md shas are of the shape before the per-requirement
+/// fingerprint line (DoD-C1 A2, want a4aec83a) existed; drop exactly those
+/// lines (their presence is asserted in dodc1_a2_req_fingerprint.rs).
+fn without_req_fp(t: &str) -> String {
+    t.split_inclusive('\n')
+        .filter(|l| !l.starts_with("- 要件 fingerprint ("))
+        .collect()
 }
 
 /// The pinned shas are of the shape before the regression-baseline section

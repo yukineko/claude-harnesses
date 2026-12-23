@@ -90,7 +90,7 @@ backlog への起票は RED テストを伴って行う（`backlog add --repro-t
 ### 波 3 — fde 拡充（納品ワークフロー化）
 
 - **A1** 顧客テキストからの要件取り込み: チケット・議事録・メールを入力に、受け入れ基準候補を**顧客文書の逐語引用付き**で生成。曖昧点は推測で埋めず質問リストとして出力（顧客に送れる形式）。
-- **A2** 変更要求・反復: spec の版管理。要件ごとの fingerprint を持ち、変更のない要件の evidence は再批准後も有効。差分要件だけ RED→GREEN をやり直す。
+- **A2** 変更要求・反復: spec の版管理。要件ごとの fingerprint を持ち、変更のない要件の evidence は再批准後も有効。差分要件だけ RED→GREEN をやり直す。 **実装(DoD-C1)**: `fde deliver` は ratification.json に記録済みの要件別 fingerprint（64 桁）をそのまま、traceability.csv の `要件fingerprint` 列（全行）と test-spec.md の各 `### <要件ID>` 節に出す（再計算しない）。読めない要件があれば deliver は何も書かず拒否（exit 2）。
 - **A3** 回帰ベースライン: 批准時に既存テストスイートの結果を記録し、GREEN 後に比較。既存挙動の退行は report を非 0 にする。 **実装(DoD-C1)**: `fde deliver` の test-report.md は「回帰ベースライン」節に、記録があり退行なしなら `退行なし`・ベースライン CMD・批准時コミット・spec fingerprint を、記録が無ければ `未設定` を書く。退行・stale・判定不能は `fde report` が非 0 / deliver が拒否で、書かない。
 - **A4** 納品物生成 `fde deliver`: テスト仕様書・試験成績書・トレーサビリティ表（要件↔テスト↔commit↔結果）を Markdown/CSV で出力。全記載を evidence id に紐づけ、紐づかない記述は出さない（§4）。 **実装(DoD-C1)**: 試験成績書の回帰ベースライン結果も記録された事実（baseline.json と `fde report` と同じ比較）だけから書く。
 - **A5** sandbox プロファイル: node / python / java 等のキャッシュ・ツールチェーンを evidence CMD の閉じ込めで使えるようにする。

@@ -223,7 +223,7 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
    埋める)。report の要件ごとの記録に `GREEN at ... (dirty)` が無いかも確かめる(RED を記録した CMD の**最後**の GREEN が dirty なら
    `fde deliver` が拒否する)。あれば先にコミットして、同じ CMD の GREEN を clean な tree で取り直す。
 2. `fde deliver [TARGET] --out DIR`(DIR は target と fde の state dir の外の既存のディレクトリ)を実行する。`test-spec.md`・
-   `test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。`fde report` が 0 になった最初の時点(または委任 push-grant の時点)
+   `test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。要件ごとの fingerprint(ratification.json の記録値、全 64 桁)は traceability.csv の `要件fingerprint` 列と test-spec.md の各要件節に載る(読めなければ deliver は拒否)。`fde report` が 0 になった最初の時点(または委任 push-grant の時点)
    で、**完了レビュー entry**(`overwatch record-finding`、source `fde-deliver`、finding-id = spec fingerprint。仮定・検証者の指摘・
    未解決/判定不能の項目・根拠を載せる)が 1 つだけ記録される。記録に失敗すると deliver / push-grant は exit 2 で何も書かない。
    exit 1(dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に人が読む**

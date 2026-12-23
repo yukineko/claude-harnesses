@@ -101,12 +101,12 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
     assert_eq!(
         rows[0],
         CSV_HEADER.to_vec(),
-        "fixed 7-column header (kind appended last, fde-t15 R3/A3)"
+        "fixed 8-column header (要件fingerprint before kind, DoD-C1 A2; kind last, fde-t15 R3/A3)"
     );
-    assert!(rows.iter().all(|r| r.len() == 7), "7 columns everywhere");
+    assert!(rows.iter().all(|r| r.len() == 8), "8 columns everywhere");
     assert!(
-        rows.iter().all(|r| r[..6].iter().all(|c| !c.is_empty())),
-        "no empty cell in the first six columns (kind is empty for a normal requirement)"
+        rows.iter().all(|r| r[..7].iter().all(|c| !c.is_empty())),
+        "no empty cell in the first seven columns (kind is empty for a normal requirement)"
     );
     let want: Vec<Vec<&str>> = vec![
         vec![
@@ -164,9 +164,24 @@ fn csv_has_bom_crlf_quoted_cells_the_fixed_header_and_the_expected_rows() {
             "",
         ],
     ];
+    // The `要件fingerprint` column (DoD-C1 A2, index 6) is asserted as a full
+    // 64-hex value here; its recorded-value check lives in
+    // dodc1_a2_req_fingerprint.rs. `want` keeps the seven original columns.
+    assert!(
+        rows[1..].iter().all(|r| {
+            r[6].len() == 64 && r[6].bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        }),
+        "every row carries a full 64-hex requirement fingerprint"
+    );
     let got: Vec<Vec<&str>> = rows[1..]
         .iter()
-        .map(|r| r.iter().map(|c| c.as_str()).collect())
+        .map(|r| {
+            r.iter()
+                .enumerate()
+                .filter(|(i, _)| *i != 6)
+                .map(|(_, c)| c.as_str())
+                .collect()
+        })
         .collect();
     assert_eq!(
         got, want,

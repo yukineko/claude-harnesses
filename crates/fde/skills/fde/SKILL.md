@@ -250,9 +250,11 @@ target が顧客の repo(自分の repo の main に merge して終わりでは
 1. `fde report [TARGET]` が exit 0、`fde deliver [TARGET] --out DIR` が成功していること(上の 1.・2. と同じ。判定不能が 1 つでも残る間は納品しない)。
 2. target の repo で、批准時の base commit から**納品ブランチ** `fde/deliver/<spec-id>` を切り、RED→GREEN の commit と
    `docs/specs/fde/<spec-id>/` の納品記録をそのブランチに載せる。顧客の default branch(main 等)には直接 commit も merge もしない。
-3. 納品ブランチの push は、その remote が `<pw_dir>/.fde/push.toml` の `remotes` にあるときだけ `fde push-grant --delegated` で取って行う
-   (無ければ external send として人間に Ask する。push.toml へ顧客 remote を足すのは人間の判断であり、案件ごとに確かめる)。
-   B3 の egress allow を案件の profile に書いているときは、顧客 remote のホストがそこに含まれている必要がある(含まれなければ blastguard が Deny する)。
+3. **納品ブランチの push は external send(外部送信)なので、人間に Ask する**。`fde push-grant --delegated` は使えない
+   (委任 grant が許すのは `refs/heads/main` だけで、`crates/fde/src/push_delegate.rs` の `REQUIRED_REF` がそれ以外の ref を拒否する)。
+   Ask には push 先の remote・ブランチ名・sha を載せる。
+   B3 の egress allow を案件の profile に書いているときは、顧客 remote のホストをそこに含めておく。blastguard が Deny するのは
+   URL を明示した push(`git push https://host/...`)だけで、名前付き remote(`git push origin`)は URL を読まないので allow の外でも通る。
 4. **PR の作成は customer submission(顧客への提出)なので、必ず人間に Ask する**(上の「人間に聞いて止まってよいのは次の 3 つだけ」の 3.)。
    Ask には PR の宛先 repo・base branch・納品ブランチ・PR 本文の案を載せる。PR 本文は `fde deliver` の出力(`test-spec.md`・試験成績・
    traceability)から作り、evidence id に紐づかない記述は書かない(A4 と同じ。§4)。未解決・判定不能・未計測の項目は逐語で本文に残す。

@@ -407,8 +407,9 @@ append-only なレジストリである。同じ種類の失敗は、発生し�
 - **誤検知候補**: (gate, rule) の block / deny / ask の verdict の後に、同じ gate・同じ session の `skip_consumed` があるもの。**見逃し候補**: allow の verdict の後に、同じ session の churn（fix / revert）があるもの。
 - **出力**: `status`（`ok` / `no_data` / `undetermined`）、`undetermined_lines`、`undetermined_sources`、`verdicts_seen`、`false_positive_candidates` / `missed_detection_candidates`（`{gate, rule_id, count}` を (gate, rule_id) 昇順。同じ入力なら byte 単位で同じ）、`unordered_overrides`、`unattributed_verdicts`。
 - **終了コード**: 0 = ok、1 = no_data（verdict を 1 行も読めなかった。成功に見える 0 件にはしない）、2 = undetermined（読めないファイル・壊れた行・必須フィールドの欠け・未知の outcome・読めないディレクトリ。候補はそれでも出す）。
+- **usage 行の選別**: `kind` が `gate` の行だけを verdict として読む。`kind` が別の値の行(gate 以外の usage 記録)は数えずに飛ばし、`kind` の無い行は判定不能として数える。`rule` の無い verdict は rule id `(no-rule)` に帰属させる。
 - **session の突き合わせ**: usage 行は `usage_log::session_hash` を通した値、gate state のログは生の id を持つので、両方の形で照合する。
 - **限界（この出力は判定ではなく advisory。gate・script の消費者は無い）**:
-  - 実際の `skip_consumed` の書き手（`harness-core/src/gate/run.rs`）は `ts` を書かない。`ts` の無い上書きは順序を決められないので「後」とみなし、`unordered_overrides` に数える。したがって**本番のログでは誤検知候補の数は上限値**であり、status は `ok` のままになる（review R46-1）。
+  - 実際の `skip_consumed` の書き手（`harness-core/src/gate/run.rs`）は `ts` を書かない。`ts` の無い上書きは順序を決められないので「後」とみなす。`unordered_overrides` は上書きの件数ではなく、同じ gate・session の verdict と `ts` の無い上書きが組になった回数を数える(その gate・session の verdict が無い上書きは数えない)。したがって**本番のログでは誤検知候補の数は上限値**であり、status は `ok` のままになる（review R46-1）。
   - session を持たない verdict は `verdicts_seen` と `unattributed_verdicts` に数えるが、status は `ok` のままになる。**すべての verdict が session を持たないときは `ok` で候補 0 件**になり、何も突き合わせられなかったことは `unattributed_verdicts` でしか分からない（review R46-2）。候補 0 件を「問題なし」と読まないこと。
   - `churn.jsonl` を書き出す仕組みはまだ無い（fugu-router の harvest の episode は session も gate も持たない）。書き出しは後続の作業である。

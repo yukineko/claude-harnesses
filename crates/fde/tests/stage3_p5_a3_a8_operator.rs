@@ -180,7 +180,8 @@ fn a3_an_askuserquestion_answer_that_ends_the_session_allows() {
         {"type":"tool_use","id":"toolu_ask","name":"AskUserQuestion","input":{"questions":[]}}]}})
     .to_string();
     let ans = json!({"type":"user","message":{"role":"user","content":[
-        {"type":"tool_result","tool_use_id":"toolu_ask","content":"終了する"}]}})
+        {"type":"tool_result","tool_use_id":"toolu_ask","content":"終了する"}]},
+        "toolUseResult":{"answers":{"q":"終了する"}}})
     .to_string();
     env.write_transcript(&[ask, ans]);
     env.run(false).assert_allow();

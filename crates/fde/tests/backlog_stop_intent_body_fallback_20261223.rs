@@ -129,7 +129,6 @@ fn gate_on_answer_without_structured(question: &str, answer: &str) -> Output {
 }
 
 #[test]
-#[ignore = "backlog: stop_intent body fallback reads the question text as the user's stop"]
 fn body_fallback_does_not_read_the_question_as_a_stop() {
     let out = gate_on_answer_without_structured(
         "いったん止めて。それとも残りを進めますか?",

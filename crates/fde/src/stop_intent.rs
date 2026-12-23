@@ -36,10 +36,10 @@
 //!    labeled "終了する"/"Stop").
 //!    The answer is read from the line's structured `toolUseResult.answers`
 //!    (what the user chose), not from the `tool_result` body, which wraps it
-//!    in the question text. The body is the fallback when that field is
-//!    absent, not an object, or holds no string value; on that fallback the
-//!    assistant-written question text is matched too (the pre-5cbe5a79
-//!    behaviour, a known fail-open, kept until a fix lands).
+//!    in the question text. When that field is absent, not an object, or
+//!    holds no string value, the answer is unusable: it is NOT a stop intent
+//!    and the body (the assistant's own question text) is never read as the
+//!    user's words (backlog 3ac49ff9); the latest signal becomes none.
 //! 2. The user's most recent freely-typed chat message (a `text` content
 //!    block on a `role: "user"` turn — never a `tool_result` block — or the
 //!    `prompt` of a `type: "attachment"` line with `attachment.type ==
@@ -190,7 +190,7 @@ fn queued_human_prompt(obj: &Value) -> Option<String> {
 /// from the request-ending test and lets the question's own words (written
 /// by the assistant) read as the user's stop. `None` when the structured
 /// field is absent, is not an object, or has no string value; the caller
-/// then falls back to the body text.
+/// treats that as no signal (never the body text).
 fn ask_answers(obj: &Value) -> Option<String> {
     let answers = obj.pointer("/toolUseResult/answers")?.as_object()?;
     let chosen: Vec<&str> = answers.values().filter_map(Value::as_str).collect();
@@ -335,10 +335,11 @@ fn last_user_signal(text: &str) -> Option<String> {
                         .and_then(Value::as_str)
                         .is_some_and(|id| ask_ids.contains(id));
                     if answered_an_ask {
-                        let joined = ask_answers(&obj).unwrap_or_else(|| tool_result_text(block));
-                        if !joined.trim().is_empty() {
-                            last_signal = Some(joined);
-                        }
+                        // Only the user's structured answers count. Without them
+                        // the body is the assistant's own question text, which is
+                        // not evidence of what the user chose: the latest signal
+                        // becomes "none" (the gate keeps blocking), never the body.
+                        last_signal = ask_answers(&obj).filter(|j| !j.trim().is_empty());
                     }
                 }
                 Some("text") if role == "user" && typed_text_ok => {
@@ -431,7 +432,8 @@ mod tests {
                         "content": answer_text
                     }
                 ]
-            }
+            },
+            "toolUseResult": { "answers": { "q": answer_text } }
         })
         .to_string()
     }

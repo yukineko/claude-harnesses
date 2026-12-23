@@ -675,6 +675,36 @@ pub(super) fn git_exec_config_verdict(rest: &[&str], depth: usize, ctx: &Ctx<'_>
     judge(&facts)
 }
 
+/// The first Deny among the argument words of `line` (unquoted) and the
+/// single- / double-quoted pieces inside them, each judged as a shell payload.
+fn embedded_payload_deny(line: &str, depth: usize, ctx: &Ctx<'_>) -> Option<Decision> {
+    if depth + 1 >= MAX_SHELL_DEPTH {
+        return None;
+    }
+    for word in quote_aware_words(line).iter().skip(1) {
+        let text = first_shell_word(word).unwrap_or_else(|| word.clone());
+        let mut pieces = vec![text.clone()];
+        let mut open: Option<(char, usize)> = None;
+        for (i, c) in text.char_indices() {
+            match open {
+                Some((q, start)) if c == q => {
+                    pieces.push(text[start..i].to_string());
+                    open = None;
+                }
+                None if c == '"' || c == '\'' => open = Some((c, i + 1)),
+                _ => {}
+            }
+        }
+        for p in pieces.iter().filter(|p| !p.trim().is_empty()) {
+            let d = analyze_shell_payload(p, depth + 1, ctx);
+            if d.is_deny() {
+                return Some(d);
+            }
+        }
+    }
+    None
+}
+
 fn judge_git_config(assignment: &str, from_env: bool, depth: usize, ctx: &Ctx<'_>) -> Found {
     // `-c key` with no `=` sets the boolean `true`: nothing to run.
     let Some((key, value)) = assignment.split_once('=') else {
@@ -699,7 +729,17 @@ fn judge_git_config(assignment: &str, from_env: bool, depth: usize, ctx: &Ctx<'_
             // `credential.helper=!cmd` is a shell line after the `!`; a bare
             // name is `git credential-<name>`, a path is that program.
             let line = value.strip_prefix('!').unwrap_or(value);
-            analyze_shell_payload(line, depth, ctx)
+            let whole = analyze_shell_payload(line, depth, ctx);
+            if whole.is_deny() {
+                whole
+            } else {
+                // An editor / pager that takes a program as an argument
+                // (`emacs --eval "(shell-command \"rm -rf ~\")"`) runs the
+                // text it is given: judge each argument, and each quoted
+                // piece inside it, as a shell payload too. Only a Deny from
+                // such a piece changes the verdict (D git-exec-config-value).
+                embedded_payload_deny(line, depth, ctx).unwrap_or(whole)
+            }
         }
         GitKeyKind::BangOnly => match value.trim_start().strip_prefix('!') {
             Some(line) => analyze_shell_payload(line, depth, ctx),

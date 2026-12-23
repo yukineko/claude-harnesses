@@ -33,6 +33,30 @@ class TaskKeysSync(unittest.TestCase):
         self.assertEqual(set(mod.TASK_KEYS), struct_fields())
 
 
+def nested_struct_fields(name):
+    text = SRC.read_text(encoding="utf-8")
+    m = re.search(
+        r"#\[serde\(deny_unknown_fields\)\]\npub struct " + name + r" \{\n(.*?)\n\}", text, re.S)
+    assert m, f"pub struct {name} with deny_unknown_fields not found"
+    body = m.group(1)
+    assert "rename" not in body, f"serde rename in {name}: this test must learn it"
+    return set(re.findall(r"^    pub (\w+):", body, re.M))
+
+
+class NestedKeysSync(unittest.TestCase):
+    """NESTED_KEYS (closure / repro) must equal the fields of the Closure / Repro
+    structs, each `#[serde(deny_unknown_fields)]` (asserted by the regex)."""
+
+    def test_nested_constants_match_structs(self):
+        spec = importlib.util.spec_from_file_location("cbs2", SCRIPTS / "check-backlog-store.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(set(mod.NESTED_KEYS["closure"]), nested_struct_fields("Closure"))
+        self.assertEqual(set(mod.NESTED_KEYS["repro"]), nested_struct_fields("Repro"))
+        self.assertEqual(set(mod.NESTED_KEYS["closure.green"]), nested_struct_fields("GreenRun"))
+        self.assertEqual(set(mod.NESTED_KEYS["closure.red"]), nested_struct_fields("RedRun"))
+
+
 class RealUnknownKey(unittest.TestCase):
     """`untestable` is a real Task field (task.rs), so the unknown key here is
     a made-up one; the gate names file, task id and key and exits non-zero, and

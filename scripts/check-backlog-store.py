@@ -108,6 +108,42 @@ TASK_KEYS = frozenset({
 })
 
 
+# Keys of the nested `[task.closure]` / `[task.repro]` tables: the fields of
+# `pub struct Closure` / `pub struct Repro` (crates/backlog/src/task.rs), both
+# `#[serde(deny_unknown_fields)]` (review e183 R7-1, backlog 2d715f8b).
+# scripts/test_backlog_task_keys_sync.py fails when these drift from the structs.
+# The dotted entries `closure.green` / `closure.red` are the tables one level deeper:
+# `pub struct GreenRun` / `pub struct RedRun`, also `deny_unknown_fields` (backlog d899d9ef).
+NESTED_KEYS = {
+    "closure.green": frozenset({
+        "runner", "cmd", "exit", "passed", "rev", "observed_at", "output_digest", "excerpt",
+    }),
+    "closure.red": frozenset({"rev", "exit", "kind", "overlay", "executed", "note"}),
+    "closure": frozenset({
+        "reason", "duplicate_of", "doc_only_commit", "green", "red", "discard_reason",
+    }),
+    "repro": frozenset({"outcome", "cmd", "rev", "observed_at", "detail"}),
+}
+
+
+def unknown_nested_keys(row: dict, path: str) -> list[str]:
+    """One message per unknown key inside a row's `closure` / `repro` table."""
+    out = []
+    for name, allowed in NESTED_KEYS.items():
+        sub = row
+        for part in name.split("."):
+            sub = sub.get(part) if isinstance(sub, dict) else None
+        if not isinstance(sub, dict):
+            continue
+        for key in sorted(set(sub) - allowed):
+            out.append(
+                f"{path}: task {row.get('id', '<no id>')}: unknown key {key!r} in [task.{name}] "
+                f"(not a field of the backlog struct behind [task.{name}]; "
+                "`backlog list` would fail 'unknown field')"
+            )
+    return out
+
+
 def unknown_task_keys(doc: dict, path: str) -> list[str]:
     """One message per key of a `[[task]]` row that is not a field of `Task`."""
     out = []
@@ -123,6 +159,7 @@ def unknown_task_keys(doc: dict, path: str) -> list[str]:
                 f"{path}: task {row.get('id', '<no id>')}: unknown key {key!r} "
                 "(not a field of the backlog Task struct; `backlog list` would fail 'unknown field')"
             )
+        out.extend(unknown_nested_keys(row, path))
     return out
 
 

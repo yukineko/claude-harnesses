@@ -1189,6 +1189,11 @@ fn judge(cmd: &str, raw: &str, ctx: &Ctx<'_>) -> Judged {
 /// the session's home. `None` when any other expansion remains, or a home
 /// prefix is present and the home is unknown.
 fn expand_home(raw: &str, ctx: &Ctx<'_>) -> Option<String> {
+    // zsh equals expansion (ruling 2026-11-30): an unquoted leading `=word` is
+    // the PATH program `word`; judge the stand-in `/usr/bin/word` (system dir).
+    if let Some(rest) = raw.strip_prefix('=').filter(|r| !r.is_empty()) {
+        return Some(format!("/usr/bin/{rest}"));
+    }
     for prefix in ["${HOME}", "$HOME", "\"${HOME}\"", "\"$HOME\"", "~"] {
         if let Some(rest) = raw.strip_prefix(prefix) {
             if rest.is_empty() || rest.starts_with('/') || rest.starts_with("\"/") {

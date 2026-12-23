@@ -92,7 +92,7 @@ fn green_cmd_that_resets_head_back_is_refused() {
     assert_refused_records_nothing(&e, "GREEN moving HEAD back", || ev(&e, "green", &cmd));
     // The GREEN was not recorded: the ledger still holds exactly the RED.
     let (_root, key) = common::parse_resolved(&e.fde(&["resolve"]));
-    let ledger = e.state.path.join("targets").join(key).join("evidence.json");
+    let ledger = crate::common::target_dir_of(&e.state.path, key).join("evidence.json");
     let v: serde_json::Value = serde_json::from_slice(&fs::read(&ledger).unwrap()).unwrap();
     let kinds: Vec<&str> = v["records"]
         .as_array()

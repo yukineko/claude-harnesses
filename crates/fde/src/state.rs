@@ -1,7 +1,7 @@
 //! Low-level access to the fde state directory: per-target directories,
 //! three-valued JSON reads and atomic JSON writes.
 //!
-//! Layout: `<state_dir>/targets/<state_key>/<file>.json`. Nothing here ever
+//! Layout: `<state_dir>/<uid>/<repo-key>/targets/<state_key>/<file>.json` (legacy: `<state_dir>/targets/<state_key>/`). Nothing here ever
 //! writes inside a target; callers pass the state directory resolved by
 //! [`crate::target::state_dir`].
 //!
@@ -29,9 +29,13 @@ use harness_core::verdict::Determination;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-/// Directory holding all fde state for the target with `state_key`.
+pub mod scoped;
+
+/// Directory holding all fde state for the target with `state_key`:
+/// `<state>/<uid>/<repo-key>/targets/<key>` (see [`scoped`]), or the legacy
+/// `<state>/targets/<key>` while the target is unmigrated.
 pub fn target_dir(state_dir: &Path, state_key: &str) -> PathBuf {
-    state_dir.join("targets").join(state_key)
+    scoped::resolve_dir(state_dir, state_key)
 }
 
 /// Read and parse the JSON file `path`.

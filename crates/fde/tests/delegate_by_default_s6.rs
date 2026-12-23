@@ -217,7 +217,7 @@ impl Fx {
     }
 
     fn target_state(&self) -> PathBuf {
-        self.state.path.join("targets").join(&self.state_key)
+        crate::common::target_dir_of(&self.state.path, &self.state_key)
     }
 
     fn config_path(&self) -> PathBuf {

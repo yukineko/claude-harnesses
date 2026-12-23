@@ -243,7 +243,7 @@ fn r3_ac0_roundtrip_from_machine_a_counts_as_red_then_green_with_origin() {
     assert_eq!(code(&o), Some(0), "premise: A ratify: {}", show(&o));
     let (_, akey) = parse_resolved(&run_fde(&m.fx.root, &a.path, &["resolve"]));
     let arat: Value = serde_json::from_slice(
-        &fs::read(a.path.join("targets").join(akey).join("ratification.json")).unwrap(),
+        &fs::read(crate::common::target_dir_of(&a.path, akey).join("ratification.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(

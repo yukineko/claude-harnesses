@@ -155,7 +155,9 @@ fn read_only_unresolvable_words_stay_denied_inside_target_cwd() {
 fn reading_state_dir_is_allowed_writing_is_denied() {
     let f = Fx::new();
     let s = f.state_s();
-    let reg = format!("{s}/targets/{}/registration.json", f.key);
+    let tdir = crate::common::target_dir_of(&s, &f.key);
+    let targets = tdir.parent().unwrap().display().to_string();
+    let reg = format!("{}/registration.json", tdir.display());
     assert!(
         PathBuf::from(&reg).is_file(),
         "fixture: registration.json がある"
@@ -163,9 +165,9 @@ fn reading_state_dir_is_allowed_writing_is_denied() {
     // 対照: 書き込みは deny。
     for c in [
         format!("rm {reg}"),
-        format!("rm -rf {s}/targets"),
-        format!("echo x > {s}/targets/x"),
-        format!("touch {s}/targets/y"),
+        format!("rm -rf {targets}"),
+        format!("echo x > {targets}/x"),
+        format!("touch {targets}/y"),
     ] {
         assert_denied(
             &f.bash(&f.other.path, &c),
@@ -173,7 +175,7 @@ fn reading_state_dir_is_allowed_writing_is_denied() {
         );
     }
     let mut failures = vec![];
-    for c in [format!("ls {s}/targets"), format!("cat {reg}")] {
+    for c in [format!("ls {targets}"), format!("cat {reg}")] {
         let out = f.bash(&f.other.path, &c);
         if decision(&out).as_deref() != Some("allow") || code(&out) != Some(0) {
             failures.push(format!("{c}: {}", show(&out)));

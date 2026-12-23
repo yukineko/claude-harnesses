@@ -106,10 +106,16 @@ allow!(
     unknown_cd_python_script_allowed,
     "cd $WT && python3 scripts/check.py"
 );
-allow!(unknown_cd_bash_script_allowed, "cd $WT && bash scripts/x.sh");
+allow!(
+    unknown_cd_bash_script_allowed,
+    "cd $WT && bash scripts/x.sh"
+);
 allow!(unknown_cd_npm_test_allowed, "cd $WT && npm test");
 allow!(cd_dash_cargo_test_allowed, "cd -; cargo test -p fde");
-allow!(pushd_unknown_cargo_build_allowed, "pushd $WT; cargo build; popd");
+allow!(
+    pushd_unknown_cargo_build_allowed,
+    "pushd $WT; cargo build; popd"
+);
 
 // ---- R35-2: PATH entries that are absolute at runtime (RED at main) ---------------
 
@@ -126,7 +132,10 @@ allow!(
 
 deny!(guard_unknown_cd_rm_state_denied, "cd $WT && rm -rf .fde");
 deny!(guard_cd_dash_rm_state_denied, "cd -; rm -rf .fde");
-deny!(guard_unknown_cd_redirect_state_denied, "cd $x; echo y > .fde/z");
+deny!(
+    guard_unknown_cd_redirect_state_denied,
+    "cd $x; echo y > .fde/z"
+);
 deny!(guard_unknown_cd_touch_state_denied, "cd $x; touch .fde/t");
 deny!(guard_unknown_cd_mv_state_denied, "cd $x; mv a .fde");
 deny!(

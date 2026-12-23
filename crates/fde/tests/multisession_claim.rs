@@ -78,7 +78,7 @@ fn ratified(reqs: &[(&str, &str)]) -> Fx {
 
 fn target_dir(fx: &Fx) -> PathBuf {
     let (_root, key) = parse_resolved(&fde(fx, Sess::Id("sess-a"), &["resolve"]));
-    fx.e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&fx.e.state.path, key)
 }
 
 fn claim(fx: &Fx, s: Sess, req: &str) -> Output {

@@ -276,7 +276,9 @@ fn read_registration_file(path: &Path) -> Determination<Option<Registration>> {
 
 /// Every target registered (by [`begin`]) under `state_dir`, sorted by root.
 ///
-/// Enumerates `<state_dir>/targets/*/registration.json`.
+/// Enumerates `registration.json` of every scope
+/// (`<state_dir>/<uid>/<repo-key>/targets/*`) plus the unmigrated legacy
+/// `<state_dir>/targets/*` (see [`crate::state::scoped`]).
 ///
 /// * `Known(vec![])` — the `targets` directory does not exist (`NotFound`),
 ///   i.e. nothing was ever registered; or it holds no registration.
@@ -297,8 +299,34 @@ fn read_registration_file(path: &Path) -> Determination<Option<Registration>> {
 /// with [`crate::target::presence`]).
 #[track_caller]
 pub fn registered_targets(state_dir: &Path) -> Determination<Vec<ResolvedTarget>> {
-    let dir = state_dir.join("targets");
-    let listing = match std::fs::read_dir(&dir) {
+    // Fail-closed (dbf69054): the protection set is EVERY scope of the state dir plus the
+    // unmigrated legacy dir, not the cwd's scope (see `state::scoped`). A key present in
+    // both is one target (the scoped copy is listed first and wins).
+    let roots = match state::scoped::target_roots(state_dir) {
+        Determination::Known(r) => r,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    let mut targets: Vec<ResolvedTarget> = Vec::new();
+    for dir in roots {
+        match targets_in(&dir) {
+            Determination::Known(found) => {
+                for t in found {
+                    if !targets.iter().any(|x| x.state_key == t.state_key) {
+                        targets.push(t);
+                    }
+                }
+            }
+            Determination::Undetermined(why) => return Determination::Undetermined(why),
+        }
+    }
+    targets.sort_by(|a, b| a.root.cmp(&b.root));
+    Determination::known(targets)
+}
+
+/// Registrations directly under one `targets` directory (see [`registered_targets`]).
+#[track_caller]
+fn targets_in(dir: &Path) -> Determination<Vec<ResolvedTarget>> {
+    let listing = match std::fs::read_dir(dir) {
         Ok(rd) => rd,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Determination::known(vec![]),
         Err(e) => {
@@ -427,6 +455,19 @@ pub fn registered_at(state_dir: &Path, candidate: &Path) -> Determination<Option
 #[track_caller]
 pub fn forget(state_dir: &Path, root: &Path, state_key: &str) -> Verdict {
     let dir = state::target_dir(state_dir, state_key);
+    let first = forget_at(&dir, root);
+    // A migrated target leaves its original in the legacy `<state>/targets/<key>` (dbf69054);
+    // forgetting must remove that too, or the legacy copy would register the target again.
+    let legacy = state_dir.join("targets").join(state_key);
+    if legacy != dir && std::fs::symlink_metadata(&legacy).is_ok() && !first.blocks() {
+        return forget_at(&legacy, root);
+    }
+    first
+}
+
+#[track_caller]
+fn forget_at(dir: &Path, root: &Path) -> Verdict {
+    let dir = dir.to_path_buf();
     match std::fs::symlink_metadata(&dir) {
         Ok(m) if m.is_dir() => {}
         Ok(_) => {

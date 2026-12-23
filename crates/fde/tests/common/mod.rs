@@ -433,3 +433,38 @@ pub fn root_store_seam(cmd: &mut Command, acct: &Path) {
         .env("HARNESS_TEST_TRUST_ANCHOR", acct)
         .env("HARNESS_TEST_TRUST_OWNER_UID", uid.to_string());
 }
+
+/// Where the per-target state dir for `key` lives under `state` (want dbf69054): the scoped
+/// `<state>/<uid>/<repo>/targets/<key>` when one exists, else the legacy `<state>/targets/<key>`.
+#[allow(dead_code)]
+pub fn target_dir_of(state: impl AsRef<Path>, key: impl AsRef<Path>) -> PathBuf {
+    let (state, key) = (state.as_ref(), key.as_ref());
+    for u in fs::read_dir(state).into_iter().flatten().flatten() {
+        if u.file_name() == "targets" || !u.path().is_dir() {
+            continue;
+        }
+        for r in fs::read_dir(u.path()).into_iter().flatten().flatten() {
+            let c = r.path().join("targets").join(key);
+            if c.is_dir() {
+                return c;
+            }
+        }
+    }
+    state.join("targets").join(key)
+}
+
+/// The first `<state>/<uid>/<repo>/targets` directory (want dbf69054); panics when none exists.
+#[allow(dead_code)]
+pub fn scoped_targets_dir(state: &Path) -> PathBuf {
+    for u in fs::read_dir(state).unwrap().flatten() {
+        if u.file_name() == "targets" || !u.path().is_dir() {
+            continue;
+        }
+        for r in fs::read_dir(u.path()).unwrap().flatten() {
+            if r.path().join("targets").is_dir() {
+                return r.path().join("targets");
+            }
+        }
+    }
+    panic!("no scoped targets dir under {}", state.display());
+}

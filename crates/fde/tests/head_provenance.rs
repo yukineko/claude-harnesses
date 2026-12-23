@@ -95,7 +95,7 @@ fn red_then_green(e: &Engagement, req: &str) {
 /// `<state>/targets/<state_key>` of the engagement's target.
 fn target_state_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 fn ratification_path(e: &Engagement) -> PathBuf {
@@ -267,11 +267,7 @@ fn ratify_in_repo_without_commits_exits_2_and_writes_nothing() {
     assert_code(&b, 0, "begin in an unborn repo registers");
 
     let (_r, key) = parse_resolved(&run_fde(&root, &state.path, &["resolve"]));
-    let rat = state
-        .path
-        .join("targets")
-        .join(&key)
-        .join("ratification.json");
+    let rat = crate::common::target_dir_of(&state.path, &key).join("ratification.json");
     let before = snapshot_files(&state.path);
 
     let r = run_fde(&root, &state.path, &["ratify", "--spec", spec]);

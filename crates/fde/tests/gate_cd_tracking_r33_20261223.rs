@@ -118,10 +118,7 @@ fn subshell_cd_rm_denied() {
 #[test]
 fn cd_into_state_dir_rm_star_denied() {
     let f = Fx::new();
-    f.assert_denied_in(
-        &f.other.path,
-        &format!("cd {}/.fde; rm -rf *", f.ps()),
-    );
+    f.assert_denied_in(&f.other.path, &format!("cd {}/.fde; rm -rf *", f.ps()));
 }
 
 #[test]

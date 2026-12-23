@@ -46,7 +46,7 @@ fn both(out: &Output) -> String {
 
 fn target_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 fn ledger(e: &Engagement) -> Value {

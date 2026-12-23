@@ -91,7 +91,10 @@ macro_rules! deny {
 
 // ---- R36-1: fd-dup / null sinks / fd close are not file writes (RED at main) ------
 
-allow!(unknown_cd_cargo_test_2to1_allowed, "cd $WT && cargo test 2>&1");
+allow!(
+    unknown_cd_cargo_test_2to1_allowed,
+    "cd $WT && cargo test 2>&1"
+);
 allow!(
     unknown_cd_cargo_test_2to1_pipe_tail_allowed,
     "cd $WT && cargo test 2>&1 | tail -20"
@@ -100,7 +103,10 @@ allow!(
     unknown_cd_cargo_test_devnull_2to1_allowed,
     "cd $WT && cargo test >/dev/null 2>&1"
 );
-allow!(unknown_cd_git_status_2to1_allowed, "cd $WT && git status 2>&1");
+allow!(
+    unknown_cd_git_status_2to1_allowed,
+    "cd $WT && git status 2>&1"
+);
 allow!(unknown_cd_echo_1to2_allowed, "cd $WT && echo hi 1>&2");
 allow!(
     unknown_cd_cargo_test_amp_devnull_allowed,
@@ -118,7 +124,10 @@ allow!(
     unknown_cd_env_assign_cargo_test_allowed,
     "cd $WT && env VAR=1 cargo test"
 );
-allow!(unknown_cd_env_cargo_test_allowed, "cd $WT && env cargo test");
+allow!(
+    unknown_cd_env_cargo_test_allowed,
+    "cd $WT && env cargo test"
+);
 allow!(
     unknown_cd_bash_c_cargo_test_allowed,
     "cd $WT && bash -c 'cargo test'"
@@ -147,7 +156,10 @@ allow!(
 
 // ---- guards: must stay deny (GREEN at main) ---------------------------------------
 
-deny!(guard_unknown_cd_echo_redirect_state_denied, "cd $WT && echo y > .fde/z");
+deny!(
+    guard_unknown_cd_echo_redirect_state_denied,
+    "cd $WT && echo y > .fde/z"
+);
 deny!(
     guard_unknown_cd_cargo_redirect_stdout_state_denied,
     "cd $WT && cargo test > .fde/log"
@@ -160,7 +172,10 @@ deny!(
     guard_unknown_cd_cargo_redirect_both_state_denied,
     "cd $WT && cargo test &> .fde/log"
 );
-deny!(guard_unknown_cd_env_rm_state_denied, "cd $WT && env rm -rf .fde");
+deny!(
+    guard_unknown_cd_env_rm_state_denied,
+    "cd $WT && env rm -rf .fde"
+);
 deny!(
     guard_unknown_cd_bash_c_rm_state_denied,
     "cd $WT && bash -c 'rm -rf .fde'"
@@ -169,7 +184,10 @@ deny!(
     guard_unknown_cd_for_rm_state_denied,
     "cd $WT && for c in .fde; do rm -rf $c; done"
 );
-deny!(guard_unknown_cd_git_clean_fdx_denied, "cd $WT && git clean -fdx");
+deny!(
+    guard_unknown_cd_git_clean_fdx_denied,
+    "cd $WT && git clean -fdx"
+);
 deny!(
     guard_unknown_cd_git_checkout_dot_denied,
     "cd $WT && git checkout -- ."

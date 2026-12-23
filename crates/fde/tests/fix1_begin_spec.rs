@@ -252,7 +252,7 @@ fn common_assert(problems: Vec<String>) {
 fn rejected_specs_leave_a_registered_and_ratified_target_untouched() {
     let e = Engagement::ratified(&[("R1", "first")]);
     let (_, k) = parse_resolved(&e.fde(&["resolve"]));
-    let key = e.state.path.join("targets").join(k);
+    let key = crate::common::target_dir_of(&e.state.path, k);
     let reg = fs::read(key.join("registration.json")).unwrap();
     let rat = fs::read(key.join("ratification.json")).unwrap();
     let before = snapshot_files(&e.state.path);

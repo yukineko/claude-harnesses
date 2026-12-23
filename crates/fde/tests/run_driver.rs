@@ -81,7 +81,7 @@ fn assert_code(out: &Output, want: i32, what: &str) {
 
 fn key_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = common::parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 /// stdout followed by stderr of an evidence run, as the "captured file".

@@ -371,11 +371,7 @@ fn fde_allowance_whitespace_variants() {
 
 fn ratification_path(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state
-        .path
-        .join("targets")
-        .join(key)
-        .join("ratification.json")
+    crate::common::target_dir_of(&e.state.path, key).join("ratification.json")
 }
 
 /// C4-7: a target whose status is Undetermined (ratification.json corrupt)

@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """Review 2b40/1859 (CLAUDE.md section 3, fail-open): check-backlog-store.py
 --staged validates only TOML syntax / conflict markers / unique ids / merge
-survival, not the task schema. A row with an unknown key (`untestable = "x"`)
+survival, not the task schema. A row with an unknown key (`bogus_unknown_key = "x"`)
 is valid TOML, passes the gate, and is committed; afterwards `backlog list`
 fails with "unknown field". The gate must reject an unknown task key.
+
+CORRECTION: the earlier example key `untestable` was WRONG. `untestable` is a
+real Task field (crates/backlog/src/task.rs, `is_untestable`; backlog 0.3.239
+lists such rows as `[untestable]`). The original "unknown field `untestable`"
+error came from a stale 0.3.191 binary on the session PATH. The example key is
+now `bogus_unknown_key`, which is not a Task field.
 
 Control: a schema-valid store is accepted.
 
@@ -74,11 +80,11 @@ class StoreSchema(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             repo = staged_repo(
                 Path(t).resolve(),
-                task("aaaa0001") + "\n" + task("bbbb0002", 'untestable = "x"\n'))
+                task("aaaa0001") + "\n" + task("bbbb0002", 'bogus_unknown_key = "x"\n'))
             r = run_gate(repo)
             self.assertNotEqual(
                 r.returncode, 0,
-                "the store gate accepted a task row with unknown key `untestable`; "
+                "the store gate accepted a task row with unknown key `bogus_unknown_key`; "
                 f"`backlog list` would fail 'unknown field'.\nstdout={r.stdout}\nstderr={r.stderr}")
 
 

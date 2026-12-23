@@ -119514,3 +119514,205 @@ rev = "f18cbe942047b179ec44c722fa29568eca808ba2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "738d2e91"
+title = "fde gate: a cd (or pushd/subshell cd) before a recursive delete reaches the state dir; PATH=. runs planted commands (pre-existing, README 制限; review R33-1/R33-2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "RED 47ba9c17c on red-r33, 8 of 14 fail. Allow today (all verified to reach state dir in real bash with ls): cd PS; recursive delete BS | cd PS && ... | cd .. from child cwd | pushd PS; ... | (cd PS; ...) | t=$(echo PS); cd $t; ... | for t in BS; do cd PS; ... $t; done | R33-2 PATH=.:$PATH; t=$(date) with planted ./date (borderline scope). Already deny: cd STATE; recursive delete * and . . Controls allow: cd /tmp; ls | cd PS; ls BS | cd src; cargo test | cd sub; delete build."
+created_at = 1798014934
+updated_at = 1798020142
+weight = 0.0
+issue_number = 2223
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2223"
+issue_closed_at = 1798020145
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_cd_tracking_r33_20261223"
+rev = "47ba9c17cf23db7e44527ba16c0ee059d38c61cb"
+observed_at = 1798014934
+detail = """
+exit 101: 0 measured; 0 filtered out; finished in 0.59s
+
+   Compiling fde v0.1.388 (/Users/yuki/src/.harness-worktrees/red-r33/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.11s
+     Running tests/gate_cd_tracking_r33_20261223.rs (target/debug/deps/gate_cd_tracking_r33_20261223-0348e6520b8d5be3)
+error: test failed, to rerun pass `-p fde --test gate_cd_tracking_r33_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_cd_tracking_r33_20261223"
+exit = 0
+passed = 14
+rev = "620d1dbf86eff69096c009f530c0f8c4f9285702"
+observed_at = 1798020135
+output_digest = "sha256:05110bb858e102d1f00ffb5f0d7110b3e3bcdd9c05fc4be12976ec983f733058"
+excerpt = """
+
+running 14 tests
+test cd_into_state_dir_rm_star_denied ... ok
+test cd_semicolon_rm_denied ... ok
+test cd_and_rm_denied ... ok
+test cd_into_state_dir_rm_dot_denied ... ok
+test control_cd_parent_ls_state_read_allowed ... ok
+test cd_dotdot_from_child_rm_denied ... ok
+test cd_via_substituted_var_denied ... ok
+test control_cd_src_cargo_test_allowed ... ok
+test path_dot_planted_command_subst_denied ... ok
+test subshell_cd_rm_denied ... ok
+test for_loop_cd_then_rm_var_denied ... ok
+test control_cd_tmp_ls_allowed ... ok
+test pushd_rm_denied ... ok
+test control_cd_sub_rm_unrelated_allowed ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
+   Compiling fde v0.1.397 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.49s
+     Running tests/gate_cd_tracking_r33_20261223.rs (target/debug/deps/gate_cd_tracking_r33_20261223-60e8ffaeac940af2)
+"""
+
+[task.closure.red]
+rev = "47ba9c17cf23db7e44527ba16c0ee059d38c61cb"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "3ac49ff9"
+title = "fde stop_intent: toolUseResult が無い AskUserQuestion 回答で質問文を停止と読む（fail-open）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "5cbe5a79 push 前検証 F2。answers が無い/非オブジェクト/文字列値なしだと tool_result 本文に戻り、assistant が書いた質問文の『止めて。』で停止を許す。修正前からある挙動。"
+created_at = 1798009774
+updated_at = 1798020148
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_stop_intent_body_fallback_20261223 -- --ignored"
+rev = "b383cdfc3172d4d5fdc317fd156e8fb523120170"
+observed_at = 1798009774
+detail = """
+exit 101: lt: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/backlog_stop_intent_body_fallback_20261223.rs (target/debug/deps/backlog_stop_intent_body_fallback_20261223-d73b1c510537e24b)
+error: test failed, to rerun pass `-p fde --test backlog_stop_intent_body_fallback_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_stop_intent_body_fallback_20261223"
+exit = 0
+passed = 1
+rev = "620d1dbf86eff69096c009f530c0f8c4f9285702"
+observed_at = 1798020146
+output_digest = "sha256:548d2a531d0b039159fd2e1955eeda733c119d07a3b587485605bc985baf99bc"
+excerpt = """
+
+running 1 test
+test body_fallback_does_not_read_the_question_as_a_stop ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+
+   Compiling fde v0.1.397 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/backlog_stop_intent_body_fallback_20261223.rs (target/debug/deps/backlog_stop_intent_body_fallback_20261223-50b427f0f256ac25)
+"""
+
+[task.closure.red]
+rev = "b383cdfc3172d4d5fdc317fd156e8fb523120170"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e2b034b4"
+title = "wants-list が空なら未消化 spec 要件から want を起こし、それも無ければ charter gap から spec を起こす(loop 3-1b)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "want:3b75c67d",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = """
+b947c94d の後段。spec は独立のまま、spec→wants、spec が尽きたら charter→spec。spec は効く DoD 項目を 1 行で持つ
+(promoted from want 3b75c67d)"""
+created_at = 1798014859
+updated_at = 1798020150
+weight = 1.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test refill_spec_first_3b75c67d_20261223"
+rev = "736e27dbbba6551337a7e44723b31b6cac5df6ed"
+observed_at = 1798014859
+detail = """
+exit 101: run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/refill_spec_first_3b75c67d_20261223.rs (target/debug/deps/refill_spec_first_3b75c67d_20261223-ccada9f6f8d1cfca)
+error: test failed, to rerun pass `-p fde --test refill_spec_first_3b75c67d_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test refill_spec_first_3b75c67d_20261223"
+exit = 0
+passed = 10
+rev = "620d1dbf86eff69096c009f530c0f8c4f9285702"
+observed_at = 1798020148
+output_digest = "sha256:73a06b56b6c978bed57f8440b3a84d6cfaa3547d486c7dc4b9d4d525569ee0ff"
+excerpt = """
+
+running 10 tests
+test loop_skill_3_1b_calls_spec_refill_before_compass_gap ... ok
+test a_malformed_wants_toml_is_undetermined ... ok
+test a_spec_without_a_dod_line_yields_a_want_with_null_dod ... ok
+test a_missing_wants_toml_counts_as_empty_wants ... ok
+test nothing_to_refill_is_reported_explicitly ... ok
+test a_malformed_goal_toml_is_undetermined_when_a_gap_must_be_read ... ok
+test empty_wants_and_unmet_requirements_yield_one_want_each ... ok
+test no_unmet_requirement_and_a_charter_dod_gap_yields_a_spec ... ok
+test spec_pending_ignores_wants_state ... ok
+test open_wants_mean_no_refill_in_any_open_status ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+   Compiling fde v0.1.397 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running tests/refill_spec_first_3b75c67d_20261223.rs (target/debug/deps/refill_spec_first_3b75c67d_20261223-84c9ca5405f4a605)
+"""
+
+[task.closure.red]
+rev = "63c23bee5301b11da8d74e98a831b2948807e5b3"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

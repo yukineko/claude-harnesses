@@ -915,33 +915,31 @@ FAILED scripts/test_plugin_versions_cargo_lock_20261223.py::test_lock_missing_pa
 ========================= 3 failed, 1 passed in 0.22s =========================="""
 
 [[task]]
-id = "cc26864c"
-title = "blastguard: =word delete/write target still Allow for plain rm / rm -f / shred / tee (review R16-1)"
-project = "/Users/yuki/src/harness"
+id = "544c28be"
+title = "blastguard: =rm -rf ~ (zsh =word のコマンド語) が Allow。素の rm -rf ~ は Deny"
+project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
 tags = [
-    "p1",
+    "blastguard",
     "fail-open",
+    "p0",
 ]
 touched_files = []
 status = "pending"
-notes = "Ruling 2026-11-30 (zsh-dangerous => Deny). Unquoted =word expands to PATH lookup (=ls -> /bin/ls). RED observed at 76e228149: shred =ls, shred -u =ls, tee =ls, echo x | tee -a =ls are Allow (main and subagent). rm =git / rm -f / rm -r / rm -rf =ls were Deny in the test fixture (cwd = scratch work dir), so the rm part of R16-1 did not reproduce there; may depend on cwd/cd form - verify when fixing. Controls (ls =git, cp =git ./x, chmod =rw ./x, rm '=git', rm ./=git, echo =hello) stay non-Deny."
-created_at = 1797999202
-updated_at = 1797999202
+notes = "2026-12-23 観測 (main 由来、cc26864c の src を戻しても同じ)。既存テスト 6 件が赤: backlog_20261118_zsh_equals_shell_scope::top_level_equals_rm_is_deny ('=rm -rf ~' => allow want deny, main/subagent 両方)、backlog_20261118_zsh_equals_cmd_fail_open::equals_rm_rf_home_is_deny、zsh_equals_cmd_independent_20261118 の 3 件、quoted_heredoc_backtick_equals_word_fp の 1 件"
+created_at = 1798000988
+updated_at = 1798000988
 weight = 0.0
-issue_number = 2214
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2214"
 rev = 0
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test eqword_targets_r16_20261223"
-rev = "76e22814922133e0bde9e985dfe89dce5273d832"
-observed_at = 1797999202
+cmd = "cargo test -p blastguard --test backlog_20261118_zsh_equals_shell_scope top_level_equals_rm_is_deny"
+rev = "d009fbe9b27522a7a8e48a4c52436d88a0c9a815"
+observed_at = 1798000988
 detail = """
-exit 101: ed out; finished in 1.02s
+exit 101: sult: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.21s
 
-   Compiling blastguard v0.2.1939 (/Users/yuki/src/.harness-worktrees/red-eqword/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.16s
-     Running tests/eqword_targets_r16_20261223.rs (target/debug/deps/eqword_targets_r16_20261223-427affe9ac36f62d)
-error: test failed, to rerun pass `-p blastguard --test eqword_targets_r16_20261223`"""
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running tests/backlog_20261118_zsh_equals_shell_scope.rs (target/debug/deps/backlog_20261118_zsh_equals_shell_scope-93edaeb9d747a20e)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261118_zsh_equals_shell_scope`"""

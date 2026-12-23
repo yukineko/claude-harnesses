@@ -117946,3 +117946,71 @@ rev = "3b5fcf777a0469c7b0673ea021dc0ce3a8ee843a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "cc26864c"
+title = "blastguard: =word delete/write target still Allow for plain rm / rm -f / shred / tee (review R16-1)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p1",
+    "fail-open",
+]
+touched_files = []
+status = "done"
+notes = "Ruling 2026-11-30 (zsh-dangerous => Deny). Unquoted =word expands to PATH lookup (=ls -> /bin/ls). RED observed at 76e228149: shred =ls, shred -u =ls, tee =ls, echo x | tee -a =ls are Allow (main and subagent). rm =git / rm -f / rm -r / rm -rf =ls were Deny in the test fixture (cwd = scratch work dir), so the rm part of R16-1 did not reproduce there; may depend on cwd/cd form - verify when fixing. Controls (ls =git, cp =git ./x, chmod =rw ./x, rm '=git', rm ./=git, echo =hello) stay non-Deny."
+created_at = 1797999202
+updated_at = 1798000978
+weight = 0.0
+issue_number = 2214
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2214"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test eqword_targets_r16_20261223"
+rev = "76e22814922133e0bde9e985dfe89dce5273d832"
+observed_at = 1797999202
+detail = """
+exit 101: ed out; finished in 1.02s
+
+   Compiling blastguard v0.2.1939 (/Users/yuki/src/.harness-worktrees/red-eqword/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.16s
+     Running tests/eqword_targets_r16_20261223.rs (target/debug/deps/eqword_targets_r16_20261223-427affe9ac36f62d)
+error: test failed, to rerun pass `-p blastguard --test eqword_targets_r16_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test eqword_targets_r16_20261223"
+exit = 0
+passed = 9
+rev = "d009fbe9b27522a7a8e48a4c52436d88a0c9a815"
+observed_at = 1798000967
+output_digest = "sha256:7642d582d6588489964e068f67a98e403163a8025ee3067aa3eb386e28975d15"
+excerpt = """
+
+running 9 tests
+test shred_eqword_is_not_allow ... ok
+test shred_u_eqword_is_not_allow ... ok
+test rm_eqword_is_not_allow ... ok
+test tee_eqword_is_not_allow ... ok
+test rm_rf_eqword_is_not_allow ... ok
+test rm_f_eqword_is_not_allow ... ok
+test rm_r_eqword_is_not_allow ... ok
+test piped_tee_append_eqword_is_not_allow ... ok
+test eqword_non_write_and_literal_forms_stay_allow ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.18s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/eqword_targets_r16_20261223.rs (target/debug/deps/eqword_targets_r16_20261223-7c29c4ab196812b7)
+"""
+
+[task.closure.red]
+rev = "f7930566c300ac7a0a4e458f42d9b2f5ecc48978"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -583,5 +583,7 @@ notes = "deny の要旨: grant コマンドは「--delegated --verdict PATH URL 
 created_at = 1798049080
 updated_at = 1798049080
 weight = 0.0
+issue_number = 2226
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2226"
 rev = 0
 untestable = "gate は正しく拒否しており再現テストで直す欠陥が無い。master の手順違反（grant は必ず単独の Bash 呼び出し）を可視化するための記録。"

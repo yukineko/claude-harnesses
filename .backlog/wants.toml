@@ -374,8 +374,9 @@ title = "B5 deps の残りの穴（R57-1）: npm exec|x|create|init、pnpm exec|
 notes = "verdict-e3a7 R57-1。base でも同じく通っていた（今回の範囲の退行ではない）。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798051799
+drop_reason = "完了: RED da3f68f23 / fix a0ed37b23（blastguard 0.2.1973、[deps] lockfile_only で npm exec|x|create|init|innit|install-test|it、pnpm exec|create、yarn/bun create、pip download、uv lock --upgrade|-U|--upgrade-package|-P を Deny）。profile なしの 70 コマンドで挙動差 0（verdict-57eb）。pushed 57eb291f4、rollout --canary。残りは新しい want"
 
 [[want]]
 id = "5c8fe9dd"
@@ -392,8 +393,9 @@ title = "fde の残りの一時ファイル書き込みを排他作成にする�
 notes = "verdict-4d0d。write_bytes_atomic は 06fa0caff で create_new + O_NOFOLLOW に直した。同じ方法で揃える。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798052513
+drop_reason = "完了: RED 58e5741a2 / fix 9f1a0750e（fde 0.1.418、condukt save_run と scoped-state 移行の copy を write_bytes_atomic / copy_file_nofollow に寄せた、deliver.rs のコメント four）。失敗は fail closed のまま（verdict-57eb R62-5）。mode は保持しなくなった（R62-4 info、state ファイルは元々 mode を設定しない）。pushed 57eb291f4、rollout 済み"
 
 [[want]]
 id = "8c98d7ab"
@@ -403,3 +405,12 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798058135
+
+[[want]]
+id = "4b95b53e"
+title = "B5 deps の残り（R62-1/2）: pip / uv の動詞の前の値つきフラグ（pip --cache-dir d download、pip --proxy p install、uv --directory d lock -U）を飛ばせず [deps] lockfile_only でも通る。uv lock --upgrade=true・-Prequests、uv sync --upgrade も通る"
+notes = "verdict-57eb R62-1/2（info）。旧来の動詞（install/add）も同じく通るので今回の範囲の退行ではない。文書は拒否すると主張していない。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798059227

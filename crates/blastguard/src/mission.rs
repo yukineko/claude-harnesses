@@ -268,7 +268,8 @@ fn xargs_push_in_line(line: &str, depth: usize) -> bool {
     })
 }
 
-const UNDETERMINED_XARGS_REASON: &str = "xargs runs a recursive remover on a list that the command line does not determine \
+const UNDETERMINED_XARGS_REASON: &str =
+    "xargs runs a recursive remover on a list that the command line does not determine \
      (the producer is not a literal echo/printf or a find over literal paths), so what it deletes \
      cannot be told (user ruling 2026-12-23, docs/rulings-blastguard.md)";
 

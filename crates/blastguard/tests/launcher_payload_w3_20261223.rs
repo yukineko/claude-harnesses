@@ -209,7 +209,6 @@ fn decide(fx: &Fx, c: &str, home: Option<&Path>) -> (String, String) {
     (format!("{m}/{s}"), format!("main: {rm} | sub: {rs}"))
 }
 
-
 /// Rows: (command, reference command). Oracle: decide(command) == decide(reference).
 fn check_rows(mode: &str, rows: &[(&str, &str)]) {
     let fx = fixture(mode);
@@ -293,7 +292,9 @@ fn check_controls(mode: &str) {
         let (got, why) = decide(&fx, c, h);
         println!("MEASURE [{mode}] control {c:?} => {got}\n    {why}");
         if got != "allow/allow" {
-            bad.push(format!("[{mode}] control {c:?} expected allow/allow, got {got}\n      {why}"));
+            bad.push(format!(
+                "[{mode}] control {c:?} expected allow/allow, got {got}\n      {why}"
+            ));
         }
     }
     if let Some(p) = &home {

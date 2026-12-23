@@ -25,6 +25,17 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 - 最初に `fde resolve [TARGET]` を実行し、出力 JSON の `root` と `state_key` を控える。exit 2 なら止めて人間に聞く。
 - 状態と証跡は解決済み root で key 付けされる(同じ repo のどの下位ディレクトリから呼んでも同じ key)。
   置き場は state dir = 環境変数 `FDE_STATE_DIR`(未設定・空なら `~/.fde`)。target の中には書かない。
+- ただし引数が 1 つも無い `/fde` は、この単一 target のフローではなく、下の「引数なしの `/fde`」の節に従う。
+
+## 引数なしの `/fde` — loop と同じ順番で処理する
+
+引数が 1 つも無い `/fde`(`status` も target-dir も無い)では、課題を `AskUserQuestion` で聞かない。
+会話で課題を述べた後でも同じ(単一の課題は `/fde:loop <課題文>` か `/fde <target-dir>` で扱う)。
+`crates/fde/skills/loop/SKILL.md` を最後まで Read し、その「引数が無い」場合と同じく Step 1 以降の通常ループを行う
+(前提と許可・Step 0.5 も同じ)。課題の取り出しは `backlog next --claim` で、順番は p0 → p1 → wants-list → p2。
+引数なしの `/fde` は loop の明示的な起動に当たる(`fde prompt-submit` も `/fde:loop` と同じく bypassPermissions を要求する)。
+停止はユーザーの「止めて」(明示的な停止の指示)で行い、指示を受けたら新しい課題を claim せず loop SKILL の Step 4 を行う
+(`fde stop-gate` もこの指示で停止を許す)。
 
 ## `/fde status` — 状態確認と、未登録なら許諾を得て登録へ
 
@@ -277,20 +288,8 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 - `forget`(`target.toml` は人間の設定なので**消えずに残る**〈stderr に出る〉。残った `target.toml` だけのエントリは「未登録」。削除は `target.toml` 以外の状態ファイルを先に消し `registration.json` を最後に消すので、途中で失敗すると exit 2 で登録は残る〈状態ファイルの一部だけが消えていることはある。もう一度 `forget` する〉。同一プロジェクトで証跡ゼロ、または `fde deliver` の後で完了レビュー entry が記録済みのときだけ単独で可。それ以外は Ask `削除する` のあと `fde forget --by-ask`): 0 削除 / 1 未登録・承認なし(`--by-ask`)/ 2 判定不能。
 - `gate`: 0 allow / 2 deny。引数エラー(clap)も 2。どれも 2 は pass ではない。
 
-## 復旧: 登録済み target が消えた(gone)とき
-
-- 登録済み target のディレクトリが削除されると、`fde status <root>` は exit 1 で stderr に `gone` と出し、
-  gate はその元の場所(パス・cwd・root を含む Bash)を `gone` / `fde forget` を理由に拒否する。全語を解決できる
-  無関係な作業は止めないが、gate が解決できない語(`$`・バッククォート・グロブ・`{`・`~user`・閉じていない引用符)
-  を含む Bash は、元の場所を避けていると示せないので拒否し、理由に Ask 承認経路(`fde forget --by-ask`)を出す(2026-11-04 の
-  ユーザー裁定)。
-- そのときは、同一プロジェクトで証跡ゼロなら `fde forget <root>` を直接実行する。それ以外(証跡あり・別プロジェクト。root が消えていると deliver 済みかを判定できず gate は拒否する)なら
-  AskUserQuestion で聞く(質問文に `[fde-forget <state_key>]` を含め、選択肢は `削除する` / `残す`)。回答が
-  `削除する` なら `fde forget --by-ask <root>` を実行する(別経路で state dir を消すのは禁止)。
-  人間に `!` コマンドを打たせるのは非常事態だけ。
-- 壊れた登録で gate がすべてを拒否している場合も同じく、Ask のあと `fde forget --by-ask [TARGET]` を実行する。
-- 登録 root が git repo でなくなった(`.git` が消えた)場合も、同じ手順で `fde forget <root>` / `--by-ask` で消せる
-  (git が解決できないときは root の正規化パスで key を引く)。
+<!-- fde-skill-ref: references/recover-gone.md -->
+**復旧: 登録済み target が消えた(gone)とき** の本文は `references/recover-gone.md` に移した(逐語・無改変。見出しもそのファイル内)。target が gone になった・壊れた登録で gate がすべてを拒否する・root が git repo でなくなったときは、先にそのファイルを最後まで Read してから進めること(要約で済ませない)。
 
 ## backlog タスクから始める(`fde intake` / `fde intake done`)
 

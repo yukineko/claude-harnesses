@@ -12,6 +12,7 @@ target ごとの細部（把握・批准・RED・fix・報告・完了後・複�
 設計の根拠は `docs/DESIGN-fde-stage3-flow-integration.md`（D-3 / D-4 / D-5 / D-6 / D-7）。
 
 この skill は**ユーザーが明示的に起動したときだけ**走る。こちらから自分で提案しない。
+引数なしの `/fde` も明示的な起動に当たり、引数が無い場合の `/fde:loop` と同じく Step 1 以降の通常ループを行う（`crates/fde/skills/fde/SKILL.md` の「引数なしの `/fde`」）。
 
 ## 前提と許可（D-4）
 

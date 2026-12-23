@@ -631,3 +631,32 @@ exit 101:   Compiling blastguard v0.2.1929 (/Users/yuki/src/.harness-worktrees/r
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.97s
      Running tests/launcher_payload_wrappers_r6b_20261223.rs (target/debug/deps/launcher_payload_wrappers_r6b_20261223-0184dd4bb8c5542b)
 error: test failed, to rerun pass `-p blastguard --test launcher_payload_wrappers_r6b_20261223`"""
+
+[[task]]
+id = "2d715f8b"
+title = "R7-1 check-backlog-store.py ignores unknown keys inside [task.closure] / [task.repro]"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "review e183. Measured at f8ff8f0bd: unknown key inside [task.closure] or [task.repro] passes the gate (rc 0) though backlog list fails (deny_unknown_fields). The claimed task = 5 case is NOT reproduced (already rejected)."
+created_at = 1797990027
+updated_at = 1797990027
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "python3 -m pytest scripts/test_backlog_store_nested_schema_20261223.py"
+rev = "8d92c4d2e0b8792654650494d5260c27d1843786"
+observed_at = 1797990027
+detail = """
+exit 1: 
+=========================== short test summary info ============================
+FAILED scripts/test_backlog_store_nested_schema_20261223.py::NestedSchema::test_unknown_key_in_task_closure_is_rejected
+FAILED scripts/test_backlog_store_nested_schema_20261223.py::NestedSchema::test_unknown_key_in_task_repro_is_rejected
+========================= 2 failed, 1 passed in 0.61s =========================="""

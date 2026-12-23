@@ -548,6 +548,8 @@ notes = 'review 2b40/1859. Staged row with untestable = "x" exits 0 ("2 indexed 
 created_at = 1797987015
 updated_at = 1797987015
 weight = 0.0
+issue_number = 2205
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2205"
 rev = 0
 
 [task.repro]

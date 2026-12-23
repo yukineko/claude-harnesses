@@ -566,5 +566,7 @@ notes = "member 78d9e3bc (not a registered driver; distill-only) is blocked ever
 created_at = 1798044791
 updated_at = 1798044791
 weight = 0.0
+issue_number = 2225
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2225"
 rev = 0
 untestable = "repro needs two live sessions + session-master group; not yet modelled in a test harness"

@@ -13,6 +13,7 @@
 //! The documents are built by pure functions from one [`Facts`] value, then
 //! written by [`write_all`]. Untrusted text goes through `text.rs` (R5).
 
+mod questions;
 mod record;
 mod reqfp;
 mod text;
@@ -28,6 +29,7 @@ use crate::evidence::{self, ViewRecord};
 use crate::git;
 use crate::sandbox_cfg::Confinement;
 use crate::target;
+pub use questions::run as questions_run;
 use text::{csv_cell, md_cell, md_id, md_span, Redactor};
 
 /// Secret masking only, for `fde evidence export` (see [`text::secrets_only`]).
@@ -38,7 +40,12 @@ pub(crate) fn redact_secrets(s: &str) -> (String, bool) {
 /// Fixed prefix of every stderr line (exit 1 and exit 2).
 const PREFIX: &str = "fde deliver:";
 /// The three files, in the order they are written and printed.
-const NAMES: [&str; 3] = ["test-spec.md", "test-report.md", "traceability.csv"];
+const NAMES: [&str; 4] = [
+    "test-spec.md",
+    "test-report.md",
+    "traceability.csv",
+    "questions.md",
+];
 
 /// Why nothing was written.
 enum Stop {
@@ -328,6 +335,8 @@ struct Facts {
     red: Redactor,
     /// What goes into the target (raw bytes, not redacted).
     record: record::Record,
+    /// `questions.md` (DoD-C1 A1): the assumptions taken, in `fde questions` format.
+    questions: String,
 }
 
 fn id_ok(id: &str) -> bool {
@@ -416,6 +425,10 @@ fn facts(
     )?;
     let req_fps = reqfp::recorded(state, &t.state_key, &view.spec.fingerprint)?;
     let red = Redactor::new(&t.root, state);
+    let questions = match questions::render(&view.spec.bytes, &red) {
+        Ok((md, _)) => md,
+        Err(why) => return undet(format!("questions.md: {why}")),
+    };
     let mut reqs = Vec::new();
     for (id, recs) in &view.reqs {
         if !id_ok(id) {
@@ -466,16 +479,18 @@ fn facts(
         reqs,
         red,
         record,
+        questions,
     })
 }
 
 // ---------------------------------------------------------------- documents
 
-fn documents(f: &Facts) -> Res<[(&'static str, Vec<u8>); 3]> {
+fn documents(f: &Facts) -> Res<[(&'static str, Vec<u8>); 4]> {
     Ok([
         (NAMES[0], test_spec(f)?.into_bytes()),
         (NAMES[1], test_report(f)?.into_bytes()),
         (NAMES[2], traceability(f)?),
+        (NAMES[3], f.questions.clone().into_bytes()),
     ])
 }
 
@@ -916,7 +931,7 @@ fn write_all(
     out: &Path,
     root: &Path,
     record: &record::Record,
-    docs: &[(&'static str, Vec<u8>); 3],
+    docs: &[(&'static str, Vec<u8>); 4],
 ) -> Res<(Vec<PathBuf>, Vec<PathBuf>)> {
     let (dir, missing) = record.place(root)?;
     let mut dest: Vec<(PathBuf, &[u8])> = record

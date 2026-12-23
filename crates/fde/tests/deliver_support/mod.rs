@@ -35,7 +35,13 @@ pub const OLD_DONE: &str = "最終確認: 済";
 pub const REVIEW: &str = "事後レビュー: 人間のレビュー待ち (ブロックしない)";
 /// Re-anchored (R10): the delegated "complete" line is now the review line.
 pub const DONE: &str = REVIEW;
-pub const NAMES: [&str; 3] = ["test-spec.md", "test-report.md", "traceability.csv"];
+pub const NAMES: [&str; 4] = [
+    "test-spec.md",
+    "test-report.md",
+    "traceability.csv",
+    // DoD-C1 A1 (want a3c3f110): the assumptions taken.
+    "questions.md",
+];
 pub const PREFIX: &str = "fde deliver:";
 
 pub fn sha256_hex(b: &[u8]) -> String {

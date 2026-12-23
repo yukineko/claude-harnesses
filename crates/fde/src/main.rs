@@ -39,7 +39,8 @@
 //! | `fde evidence verify [TARGET]` | — | 0 complete: every requirement GREEN after RED / 1 incomplete (a requirement unresolved, unmeasured or PASS-only — user ruling 2026-11-04: PASS-only is not complete; each named on stderr) / 2 undetermined (not ratified, zero requirements, ledger unreadable/corrupt/inconsistent, or the history rule fails: legacy ratification without HEAD, a current-fingerprint record without `ratified_head`, a counted record without HEAD, current HEAD C unobservable, or not ratification HEAD R <= C and R <= H <= C for every counted record head H, or any comparison failed) |
 //! | (fde-t21 R1) requirement key `platforms` | optional `platforms = ["linux" \| "macos", ...]` per requirement; read by `begin`, `evidence`, `report` and `verify` through one function. An empty / unknown / non-array value makes `begin` exit 2. For an OS not declared, `fde evidence red\|green\|pass` runs no CMD, records nothing, exit 2, stderr starting `fde: env-mismatch:` (`fde run classify`: class `env-mismatch`, action `run-elsewhere`); `report` (stdout) and `verify` (stderr) name a requirement without RED then GREEN that cannot run here in a `not runnable here (environment)` section (not under unmeasured; PASS-only keeps its treatment) and it is not complete; an OS that is neither linux nor macos makes every requirement with `platforms` not runnable. `evidence.json` schema unchanged | — |
 //! | `fde report [TARGET]` | the report text (ratification HEAD with clean/dirty, current HEAD, per-requirement state with each record's kind, HEAD and clean/dirty, unresolved and unmeasured sections; for an unratified target, `ratification: UNRATIFIED`) | **0 done: ratified and every requirement RED then GREEN / 1 not done (unratified incl. not registered and spec changed since ratification, or a requirement unresolved, unmeasured or PASS-only; named on stderr) / 2 undetermined (store, spec or ledger unreadable/corrupt/inconsistent, zero requirements, the history rule of `verify` fails, stdout write failed)** |
-//! | `fde deliver [TARGET] --out DIR` | writes `test-spec.md`, `test-report.md` and `traceability.csv` into the existing directory DIR (outside the target and the state dir) and prints the three paths, only when `fde report` is 0, the completion review entry is recorded (no final confirmation), the last GREEN of every RED command is clean and the target work tree is clean; otherwise nothing is written and stdout is empty (spec `docs/specs/fde-deliver.toml`) | 0 written / 1 refused (not finished, final confirmation pending, dirty GREEN or tree, bad DIR, a different file in the way; stderr starts `fde deliver:`) / 2 undetermined (an unreadable record, git cannot answer, no `--out`) |
+//! | `fde questions [TARGET] --out DIR` | writes `questions.md` into the existing directory DIR (same place rules as `fde deliver`; atomic temp+rename) from the REGISTERED spec (works before `fde ratify`): each blocking `[[assumption]]` is a numbered customer question (statement, the requirement ids that depend on it, its optional `evidence_quote`, `回答: ＿＿＿`), the non-blocking ones are listed as confirm-only with their `basis`; stdout is `questions.md: <n blocking>` (no path) | 0 nothing to ask / 1 blocking questions exist (the file is still written) / 2 undetermined (unreadable spec, not registered, bad DIR; nothing written; stderr starts `fde questions:`) |
+//! | `fde deliver [TARGET] --out DIR` | writes `test-spec.md`, `test-report.md`, `traceability.csv` and `questions.md` (the assumptions taken, same format as `fde questions`) into the existing directory DIR (outside the target and the state dir) and prints the four paths, only when `fde report` is 0, the completion review entry is recorded (no final confirmation), the last GREEN of every RED command is clean and the target work tree is clean; otherwise nothing is written and stdout is empty (spec `docs/specs/fde-deliver.toml`) | 0 written / 1 refused (not finished, final confirmation pending, dirty GREEN or tree, bad DIR, a different file in the way; stderr starts `fde deliver:`) / 2 undetermined (an unreadable record, git cannot answer, no `--out`) |
 //!
 //! A dirty work tree is recorded and shown but does not by itself change any
 //! answer above; only HEAD ancestry does (see `evidence.rs`, "History").
@@ -319,6 +320,14 @@ enum Cmd {
     Report {
         /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
         target: Option<PathBuf>,
+    },
+    /// Write questions.md (blocking assumptions as customer questions; confirm-only ones listed apart) into the existing directory DIR. Reads the registered spec, so it works before ratification. Exit 0 nothing to ask, 1 blocking questions exist (file written), 2 undetermined.
+    Questions {
+        /// Target path (default: the git top-level of the cwd; relative paths resolve against the cwd).
+        target: Option<PathBuf>,
+        /// Existing directory outside the target and the fde state directory. Required.
+        #[arg(long)]
+        out: Option<PathBuf>,
     },
     /// Write the client documents test-spec.md, test-report.md and traceability.csv into DIR. Exit 0 only when `fde report` is 0 (no final confirmation any more: the review entry is recorded instead), the last GREEN of every RED command is clean and the target work tree is clean; 1 refused, 2 undetermined; nothing is written otherwise.
     Deliver {
@@ -1005,6 +1014,7 @@ fn run(cmd: Cmd) -> i32 {
                 verdict_exit(evidence::import(t, state, &file))
             }),
         },
+        Cmd::Questions { target, out } => deliver::questions_run(target.as_deref(), out.as_deref()),
         Cmd::Deliver { target, out } => deliver::run(target.as_deref(), out.as_deref()),
         Cmd::Baseline { cmd, target } => with_target(target.as_deref(), |t, state| {
             verdict_exit(evidence::record_baseline(&cmd, t, state))

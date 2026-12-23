@@ -160,6 +160,11 @@ pub struct Assumption {
     pub reversible: Option<bool>,
     /// Whether it blocks a delegated ratification.
     pub blocking: bool,
+    /// The customer-document quote the assumption rests on (optional; shown
+    /// in `fde questions`). Like the other optional fields it is not required
+    /// and unknown keys stay accepted (this table never denied them).
+    #[serde(default)]
+    pub evidence_quote: Option<String>,
 }
 
 #[derive(Deserialize)]

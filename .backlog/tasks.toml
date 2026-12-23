@@ -516,6 +516,8 @@ notes = """review 2b40/1859. Measured Allow(empty) with echo 'rm -rf /etc' | scr
 created_at = 1797986999
 updated_at = 1797986999
 weight = 0.0
+issue_number = 2204
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2204"
 rev = 0
 
 [task.repro]

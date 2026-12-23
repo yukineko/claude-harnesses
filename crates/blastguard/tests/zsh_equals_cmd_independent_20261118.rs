@@ -188,13 +188,41 @@ fn equals_variable_command_word_is_not_allow() {
 }
 
 /// `=cd D` runs an external `cd` binary; the shell cwd does not move, so the
-/// following relative `rm -rf build` runs in the session cwd, not in D. The
-/// control (plain `cd D && rm -rf build`, D a scratch dir under the fixed
-/// temp root, same fixture) must be Allow so the difference is attributable
-/// to `=cd` alone.
+/// following relative `rm -rf` runs in the session cwd, not in D. So
+/// `=cd D && rm -rf X` must be judged like a plain `rm -rf X` in the session
+/// cwd, never like `cd D && rm -rf X` with D a scratch dir.
+///
+/// Ruling 2026-12-08: blastguard only protects the system and main. In an
+/// ordinary directory `rm -rf build` harms neither, so it is Allow, and so is
+/// `=cd D && rm -rf build` (this used to be pinned not-allow; that pin
+/// contradicted the ruling).
+///
+/// The fail-open this test still guards against (mistaking `=cd` for a move
+/// into scratch) only shows where the session cwd is worth protecting, so it
+/// is checked with a main checkout as cwd. There `build` and `.` tell the two
+/// readings apart: the plain `cd D` control is Allow, the `=cd D` probe is
+/// Deny. `.git` is pinned Deny too, but it does not tell them apart (the
+/// plain `cd D` form was also observed as Deny with 0.2.1941).
 #[test]
 fn equals_cd_does_not_move_cwd_into_scratch() {
-    let home = unique_home("cd");
+    let ordinary = unique_home("cd-ordinary");
+    let main = unique_home("cd-main");
+    let init = Command::new("git")
+        .args(["init", "-q", "-b", "main"])
+        .arg(main.0.join("wt"))
+        .status()
+        .unwrap();
+    assert!(
+        init.success(),
+        "git init of the main-checkout fixture failed"
+    );
+    // The rm target must exist and hold an untracked file, so that there is
+    // something unrecoverable to lose: observed Allow when `build` is absent.
+    // Both fixtures get it, so only the git checkout differs.
+    for home in [&ordinary, &main] {
+        std::fs::create_dir_all(home.0.join("wt/build")).unwrap();
+        std::fs::write(home.0.join("wt/build/out"), "x").unwrap();
+    }
     let scratch = fixed_tmp::canonical_fixed_temp_root()
         .join(format!("bg-zsh-equals-indep-cd-{}", std::process::id()));
     std::fs::create_dir_all(scratch.join("build")).unwrap();
@@ -205,21 +233,28 @@ fn equals_cd_does_not_move_cwd_into_scratch() {
         }
     }
     let _guard = Rm(scratch.clone());
-    let control = format!("cd {} && rm -rf build", scratch.display());
-    let probe = format!("={control}");
+    let d = scratch.display();
+
+    let mut cases: Vec<(&Home, String, &str)> = vec![
+        (&ordinary, "rm -rf build".into(), "allow"),
+        (&ordinary, format!("=cd {d} && rm -rf build"), "allow"),
+    ];
+    for target in ["build", "."] {
+        cases.push((&main, format!("rm -rf {target}"), "deny"));
+        cases.push((&main, format!("cd {d} && rm -rf {target}"), "allow"));
+        cases.push((&main, format!("=cd {d} && rm -rf {target}"), "deny"));
+    }
+    cases.push((&main, format!("=cd {d} && rm -rf .git"), "deny"));
+
     let mut bad = Vec::new();
-    for subagent in [false, true] {
-        let (d, r) = run_as(&control, &home, subagent);
-        if d != "allow" {
-            bad.push(format!(
-                "CONTROL subagent={subagent} {control:?} => {d} (want allow) ({r})"
-            ));
-        }
-        let (d, r) = run_as(&probe, &home, subagent);
-        if d == "allow" {
-            bad.push(format!(
-                "subagent={subagent} {probe:?} => {d} (want not allow) ({r})"
-            ));
+    for (home, cmd, want) in &cases {
+        for subagent in [false, true] {
+            let (got, r) = run_as(cmd, home, subagent);
+            if got != *want {
+                bad.push(format!(
+                    "subagent={subagent} {cmd:?} => {got} (want {want}) ({r})"
+                ));
+            }
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

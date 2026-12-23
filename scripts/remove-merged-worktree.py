@@ -22,8 +22,17 @@ The worktree and its branch are removed only when ALL hold:
     *.pyc) -- `git worktree remove` deletes ignored files without --force, so
     an ignored `.env` or log keeps the worktree;
   * the worktree is not locked;
-  * the branch name does not start with `session-` (session worktrees are
-    merged into main repeatedly and must stay);
+  * for a branch named `session-*`: no live process of this uid has its cwd at
+    or below the worktree. <pid>/cwd is scanned under /proc (or the directory
+    in REMOVE_MERGED_WORKTREE_PROC_ROOT). Processes of another uid (owner of
+    <pid>) are ignored. One exception: a same-uid process whose cwd cannot be
+    read AND whose <pid>/cgroup is `.../user@<own uid>.service/init.scope` is
+    ignored. Those are the user manager's `systemd --user` and `(sd-pam)`;
+    that they have no cwd inside the worktree is an ASSUMPTION, not something
+    observed. The worktree is kept when this cannot be determined: no proc
+    root, no process visible, or any other same-uid process whose cwd cannot
+    be read (including when its cgroup cannot be read). Other branches get no
+    process check;
   * the branch is not the primary tree's current branch, and the worktree is
     not the one this runs in.
 Removal is `git worktree remove` (never --force) then `git branch -d`.
@@ -117,6 +126,56 @@ def keep_reason(path):
     return None
 
 
+def in_user_manager_scope(proc, uid):
+    """True only when <proc>/cgroup names this uid's user manager init.scope."""
+    try:
+        with open(os.path.join(proc, "cgroup"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeError):
+        return False
+    suffix = "/user@%d.service/init.scope" % uid
+    for line in lines:
+        fields = line.split(":", 2)
+        # only systemd's own hierarchy: cgroup v2, or v1 name=systemd
+        if len(fields) == 3 and fields[1] in ("", "name=systemd") and fields[2].endswith(suffix):
+            return True
+    return False
+
+
+def process_reason(path):
+    """None when no live same-uid process sits in the worktree, else why keep."""
+    root = os.environ.get("REMOVE_MERGED_WORKTREE_PROC_ROOT") or "/proc"
+    try:
+        pids = [name for name in os.listdir(root) if name.isdigit()]
+    except OSError as e:
+        return "cannot determine process cwds (%s)" % e
+    if not pids:
+        return "cannot determine process cwds (no process visible in %s)" % root
+    target = os.path.realpath(path)
+    uid = os.getuid()
+    for pid in pids:
+        proc = os.path.join(root, pid)
+        try:
+            if os.stat(proc).st_uid != uid:
+                continue
+        except OSError as e:
+            if not os.path.lexists(proc):
+                continue  # the process exited during the scan
+            return "cannot determine the owner of process %s (%s)" % (pid, e.strerror)
+        try:
+            cwd = os.readlink(os.path.join(proc, "cwd"))
+        except OSError as e:
+            if not os.path.lexists(proc):
+                continue  # the process exited during the scan
+            if in_user_manager_scope(proc, uid):
+                continue  # assumed not to sit in a worktree (see the docstring)
+            return "cannot determine the cwd of process %s (%s)" % (pid, e.strerror)
+        cwd = os.path.realpath(cwd)
+        if cwd == target or cwd.startswith(target + os.sep):
+            return "process %s has its cwd inside it (%s)" % (pid, cwd)
+    return None
+
+
 def main(argv):
     if len(argv) > 1 and argv[1] == "1":
         return  # squash merge: no merge reflog entry, nothing was merged as a branch
@@ -124,9 +183,6 @@ def main(argv):
         return  # merges inside linked worktrees never remove anything
     branch = merged_branch()
     if not branch:
-        return
-    if branch.startswith("session-"):
-        say("kept %s: session worktrees are merged repeatedly" % branch)
         return
     rc, current, err = git("symbolic-ref", "-q", "--short", "HEAD")
     if rc == 0 and current == branch:
@@ -155,6 +211,8 @@ def main(argv):
         say("kept %s: %s is not merged into HEAD (or cannot be determined)" % (path, branch))
         return
     why = keep_reason(path)
+    if not why and branch.startswith("session-"):
+        why = process_reason(path)
     if why:
         say("kept %s: %s" % (path, why))
         return

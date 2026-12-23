@@ -760,3 +760,22 @@ updated_at = 1798015283
 weight = 0.0
 rev = 0
 untestable = "実 repo の配置の問題。fde spec pending --root を実行して exit 2 を観測するのが最初の作業"
+
+[[task]]
+id = "a354b514"
+title = "fde gate: 未批准 target 内の cwd で、target を名指さない読み取りのみの sleep N; ls <target 外のファイル> が deny される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-23 観測。sleep と ls は書き込みをしない。cd /tmp で抜ければ通る。待機のたびに deny が出て stop-gate の未起票 deny になる。"
+created_at = 1798015297
+updated_at = 1798015297
+weight = 0.0
+rev = 0
+untestable = "gate テストの fixture で再現できる見込みだが未作成"

@@ -812,3 +812,22 @@ issue_number = 2210
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2210"
 rev = 0
 untestable = "manual host operations needing sudo / VPS access / deletion; only the user can perform them"
+
+[[task]]
+id = "74af2ff8"
+title = "blastguard: user ruling needed - find . | xargs rm -rf is Allow (literal . counts as determined); /opt/homebrew/bin user-writable yet treated as system dir"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797996035
+updated_at = 1797996035
+weight = 0.0
+rev = 0
+untestable = "spec decision for the user: whether a literal . target should be undetermined, and whether user-writable /opt/homebrew/bin may count as a system dir"

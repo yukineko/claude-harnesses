@@ -245,7 +245,6 @@ fn mv_of_claude_dir_is_denied() {
 }
 
 #[test]
-#[ignore = "backlog RED: rm -rf inside a python -c string literal is denied in main checkout"]
 fn python_string_literal_mentioning_rm_is_allowed_in_main_checkout() {
     let fx = fixture("pylit");
     // Control: a real recursive rm from the main checkout stays denied.

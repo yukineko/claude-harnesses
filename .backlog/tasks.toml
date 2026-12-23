@@ -562,38 +562,6 @@ updated_at = 1797933310
 weight = 0.0
 
 [[task]]
-created_at = 1797975674
-id = "a5cdfa4b"
-issue_number = 2200
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2200"
-notes = "RED fd607b0d4 (branch red-silentask). Fix not committed yet; implementer handoff interrupted by compaction. Then merge, review, push via master queue, canary rollout."
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-rev = 0
-status = "pending"
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-title = "blastguard: hook prints nothing (= allow) for xargs-feed Ask (silent-Ask, review 43c6 N2)"
-touched_files = []
-updated_at = 1797975674
-weight = 0.0
-
-[task.repro]
-cmd = "cargo test -p blastguard --test silent_ask_xargs_feed_n2_20261223"
-detail = """
-exit 101: ch)
-   Compiling blastguard v0.2.1920 (/Users/yuki/src/.harness-worktrees/distill-handoff/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 24.47s
-     Running tests/silent_ask_xargs_feed_n2_20261223.rs (target/debug/deps/silent_ask_xargs_feed_n2_20261223-52a0da7ac778de01)
-error: test failed, to rerun pass `-p blastguard --test silent_ask_xargs_feed_n2_20261223`"""
-observed_at = 1797975674
-outcome = "reproduced"
-rev = "fd607b0d46eaff49800186e04c0efc4e0fb969c6"
-
-[[task]]
 created_at = 1797975724
 id = "3dd31016"
 issue_number = 2201

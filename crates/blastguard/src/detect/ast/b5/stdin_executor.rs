@@ -586,6 +586,9 @@ fn unknown_wrapper_interpreter(base: &str, args: &[Word]) -> Option<(Family, Str
         return None;
     }
     let words: Words = args.iter().map(|w| lit(w).map(str::to_string)).collect();
+    if implicit_shell_launcher(base, &words) {
+        return Some((Family::Shell, "sh".to_string()));
+    }
     (0..words.len()).find_map(|j| {
         let t = words[j].as_deref()?;
         let after_opt = j > 0
@@ -596,7 +599,142 @@ fn unknown_wrapper_interpreter(base: &str, args: &[Word]) -> Option<(Family, Str
             return None;
         }
         let b = basename(t);
+        // A launcher behind another wrapper (`setsid script`, `unshare su`,
+        // `runuser -u U -- script`) starts the shell it implies.
+        if implicit_shell_launcher(b, &words[j + 1..]) {
+            return Some((Family::Shell, "sh".to_string()));
+        }
         let fam = family(b)?;
         reads_stdin(fam, &words[j + 1..]).then(|| (fam, b.to_string()))
     })
+}
+
+/// Words that only prefix the command they run (skipped when reading a
+/// `-c` payload's simple command).
+const PAYLOAD_PREFIXES: &[&str] = &[
+    "env", "nohup", "exec", "setsid", "command", "builtin", "time", "nice", "unshare",
+];
+
+/// True when one simple command (`parts`) is a shell reading stdin as its
+/// program, or a launcher that implies one.
+fn simple_reads_stdin_shell(parts: &[Option<String>]) -> bool {
+    let mut i = 0;
+    while let Some(w) = parts.get(i) {
+        let Some(t) = w.as_deref() else { return true };
+        let b = basename(t);
+        if PAYLOAD_PREFIXES.contains(&b) || is_opt(t) || t.contains('=') {
+            i += 1;
+            continue;
+        }
+        let rest = parts.get(i + 1..).unwrap_or(&[]);
+        if implicit_shell_launcher(b, rest) {
+            return true;
+        }
+        return family(b).is_some_and(|f| matches!(f, Family::Shell) && reads_stdin(f, rest));
+    }
+    false
+}
+
+/// A `-c` payload (a command list) that holds any simple command which is a
+/// stdin-reading shell. A payload with no command word at all is not
+/// determinable and counts as one (restrictive side).
+fn payload_reads_stdin_shell(c: &str) -> bool {
+    let mut any = false;
+    for piece in c.split([';', '&', '|', '\n', '(', ')', '{', '}', '`']) {
+        let parts: Words = piece
+            .split_whitespace()
+            .map(|p| Some(p.to_string()))
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        any = true;
+        if simple_reads_stdin_shell(&parts) {
+            return true;
+        }
+    }
+    !any
+}
+
+/// The `-c` command string of a launcher option list: `Some(Some(s))` literal,
+/// `Some(None)` present but not literal, `None` no `-c` / `--command`.
+fn launcher_dash_c(words: &[Option<String>]) -> Option<Option<String>> {
+    for (i, w) in words.iter().enumerate() {
+        let Some(t) = w.as_deref() else { continue };
+        if t == "--" {
+            return None;
+        }
+        if let Some(long) = t.strip_prefix("--") {
+            if long == "command" {
+                return Some(words.get(i + 1).cloned().flatten());
+            }
+            if let Some(v) = long.strip_prefix("command=") {
+                return Some(Some(v.to_string()));
+            }
+            continue;
+        }
+        if !is_opt(t) {
+            continue;
+        }
+        let letters = &t[1..];
+        if let Some(p) = letters.find('c') {
+            let rest = &letters[p + 1..];
+            if rest.is_empty() {
+                return Some(words.get(i + 1).cloned().flatten());
+            }
+            return Some(Some(rest.to_string()));
+        }
+    }
+    None
+}
+
+/// Launchers whose implicit command is the user's shell (review 43c6 N1):
+/// `script` with no command (`script`, `script -q FILE`, `script -c sh FILE`),
+/// `runuser`/`su` with no command (`runuser -u U`, `runuser -l U`, `su U`) or
+/// `-c <shell>`. That shell reads the piped stdin like a bare `sh` does.
+fn implicit_shell_launcher(base: &str, words: &[Option<String>]) -> bool {
+    if !matches!(base, "script" | "runuser" | "su") {
+        return false;
+    }
+    if let Some(cmd) = launcher_dash_c(words) {
+        // A command string that is a stdin-reading shell; a non-literal one
+        // is undetermined, so the restrictive side.
+        let Some(c) = cmd else { return true };
+        return payload_reads_stdin_shell(&c);
+    }
+    // No command string: count positional operands (value options skipped).
+    let val: &str = match base {
+        "script" => "IOBEmT",
+        "runuser" => "ugGsw",
+        _ => "gsw",
+    };
+    let mut pos = 0usize;
+    let mut i = 0;
+    let mut dd = false;
+    while let Some(w) = words.get(i) {
+        i += 1;
+        let Some(t) = w.as_deref() else {
+            pos += 1;
+            continue;
+        };
+        if dd || !is_opt(t) {
+            pos += 1;
+        } else if t == "--" {
+            dd = true;
+        } else if !t.starts_with("--") {
+            let letters: Vec<char> = t.chars().skip(1).collect();
+            if let Some(n) = letters.iter().position(|c| val.contains(*c)) {
+                if n + 1 == letters.len() {
+                    i += 1;
+                }
+            }
+        }
+    }
+    match base {
+        // util-linux: one operand is the typescript file; BSD: file then command.
+        "script" => pos <= 1,
+        // `runuser -u USER cmd…` runs cmd; `-l USER` / `USER` start a login shell.
+        "runuser" if words.iter().flatten().any(|t| t == "-u" || t == "--user") => pos == 0,
+        _ => pos <= 1,
+    }
 }

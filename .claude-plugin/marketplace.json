@@ -1188,6 +1188,29 @@
         "path": "crates/askroute",
         "ref": "main"
       }
+    },
+    {
+      "name": "injectguard",
+      "description": "PostToolUse hook that scans Read, Bash and MCP tool output for prompt-injection phrasing, warns the model through additionalContext and logs to the audit log. Advisory only, never blocks.",
+      "version": "0.1.0",
+      "category": "security",
+      "keywords": [
+        "security",
+        "hooks",
+        "prompt-injection",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/injectguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/injectguard",
+        "ref": "main"
+      }
     }
   ]
 }

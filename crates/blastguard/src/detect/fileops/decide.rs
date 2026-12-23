@@ -122,6 +122,14 @@ fn decide(cmd: &str, rest: &[&str], stage: Stage) -> Decision {
     evaluate(&facts)
 }
 
+/// A never-deleted-top Deny (`protected_top_deny`) raised by a verb outside the
+/// fileops arm (`find -delete`), routed through the same `fileops-home-asset`
+/// rule as `mv`'s so the mission filter keeps its reason (backlog 5f613825).
+pub(in crate::detect) fn home_asset_decision(tool: &str, deny: Decision) -> Decision {
+    let stage = Stage::tagged(class::HOME_ASSET_DENY, class::HOME_ASSET_ASK, deny);
+    decide(tool, &[], stage)
+}
+
 /// One git write target the code could not judge by a path classifier, as a
 /// fact: the class word (`class::GIT_WRITE_*`) plus the names the rule's own
 /// sentence mentions. The weight and the reason text are `rules/fileops.toml`'s.
@@ -252,6 +260,25 @@ cannot tell which path it writes (or, for mv, removes) and refuses to guess"
             );
         }
     };
+    // Backlog 5f613825: a move takes its sources away like `rm` does, so a source
+    // that is a never-deleted top (`~/.claude`, `~/.claude/projects`,
+    // `/mnt/<d>/Users[/<name>]`) is refused with the same `protected_top`
+    // judgement. Its own class: the reason is kept by the mission filter.
+    if cmd == "mv" {
+        let sources: &[&str] = if args.target_dir.is_some() {
+            &args.operands
+        } else {
+            args.operands.split_last().map_or(&[], |(_, init)| init)
+        };
+        // A `find -exec` placeholder is not a path: `copy_move_verdict` Asks on it.
+        if let Some(d) = sources
+            .iter()
+            .filter(|s| !s.contains("{}"))
+            .find_map(|s| protected_top_deny(ctx, "mv source", s))
+        {
+            return Stage::tagged(class::HOME_ASSET_DENY, class::HOME_ASSET_ASK, d);
+        }
+    }
     let verdict = copy_move_verdict(cmd, rest, ctx, &args);
     // Backlog ef7c9fbe: a recursive `cp` creates a whole tree; outside the
     // managed places an otherwise-clean one is questioned (the landing check

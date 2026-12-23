@@ -73,6 +73,13 @@ pub fn expand_brace_line(cmd: &str) -> Option<String> {
     brace_words::expand_plain_words(cmd)
 }
 
+mod equals_line;
+
+/// See [`equals_line::expand`].
+pub fn expand_equals_line(cmd: &str) -> Option<String> {
+    equals_line::expand(cmd)
+}
+
 mod budget;
 mod complex;
 pub use complex::{complex_form, has_mixed_script_word, program_has_verb};

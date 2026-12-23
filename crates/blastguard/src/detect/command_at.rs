@@ -294,9 +294,11 @@ pub(super) fn analyze_command_at(
         // (`truncate` itself is the fileops arm above.)
         // `shred` (C10): the targets are read and placed in `device_call`;
         // `rules/destructive_device.toml` decides Deny vs the confined Ask.
-        "shred" => device_call::shred(ctx, rest),
+        "shred" => fileops::decide::equals_write_target_deny("shred", rest)
+            .unwrap_or_else(|| device_call::shred(ctx, rest)),
         // CA-blastguard-009 (`tee FILE` truncates like `>`): see `tee.rs`.
-        "tee" => tee::tee_decision(rest, ctx),
+        "tee" => fileops::decide::equals_write_target_deny("tee", rest)
+            .unwrap_or_else(|| tee::tee_decision(rest, ctx)),
         // CA-blastguard-006: a bare top-level command-interpreter invocation
         // (`python3 -c "…"`, no `find` wrapper) can run an arbitrary
         // destructive command, just like the same payload wrapped in

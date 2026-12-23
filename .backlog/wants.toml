@@ -284,8 +284,9 @@ title = "B6 監査ログの運用: ローテーション／サイズ上限（R49
 notes = "verdict-9780: 監査ログに上限が無く verify は全読み込み。追記失敗は stderr と audit-failures にだけ残り、verify は intact と言う。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798044496
+drop_reason = "完了: RED 79b547fb7 / fix cefd2456e（harness-core 0.2.204 rotation で audit.<n>.jsonl に鎖を継ぐ、overwatch 0.2.153 verify --dir が全 segment を 1 本の鎖として検査、append failures: N で exit 3、export は exit 3 で書かない）。pushed b88b3fff1、rollout --canary drift 0"
 
 [[want]]
 id = "c005c9b3"
@@ -330,8 +331,9 @@ title = "fde gate: 批准前の target でもモデルが `fde questions` を実
 notes = "A1 (a3c3f110, 182effabe) の実装者報告: 質問リストは批准前に顧客へ送るのが目的なのに、gate の未批准 target 許可リストに questions が無い。questions は state を書かず DIR に questions.md を書くだけ（--out の置き場規則は deliver と同じ）。"
 priority = "p1"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798047644
+drop_reason = "完了: RED 5e7057f64 / fix 271ee7fdb（fde 0.1.413、gate/questions_out.rs: 未批准 target で fde questions を --out が全 target・state dir・~/.fde の外に解決されるときだけ許可、解決不能は不許可）。review verdict-b88b で bypass なし。pushed b88b3fff1、rollout --canary drift 0"
 
 [[want]]
 id = "8a7de5cb"
@@ -350,3 +352,12 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798048974
+
+[[want]]
+id = "e66629fa"
+title = "fde write_bytes_atomic の一時ファイルを排他作成にする（R56-2）: 予測できる名前 .<name>.tmp.<pid> を File::create で作るので、置かれた symlink を辿って target の中へ書ける余地がある"
+notes = "verdict-b88b R56-2 UNVERIFIED low: questions.md・deliver の文書で使う共有ヘルパ。O_EXCL + O_NOFOLLOW 相当（create_new）にし、symlink を置いた場合に書かないことをテストで示す。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798050401

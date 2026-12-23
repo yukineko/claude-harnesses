@@ -108,6 +108,13 @@ commit 時モードの `PY_*` と `PY_HEADING` は `[\s\x1c-\x1f]`（否定ク�
 （`tests/staged_whitespace_r59_1_20261224.rs` が Python を oracle に突き合わせる）。U+001C..1E は行分割
 （`str.splitlines` 互換の `py_splitlines`）で先に分割されるので正規表現には届かず、U+001F だけが効く。
 tool-output モードのパターンは意図的に変更していない。
+(4) 大文字小文字の畳み込み（0.1.14、実測）: Python `re.IGNORECASE` は U+0130 (İ) と U+0131 (ı) を ASCII `i`/`I` に
+一致させるが Rust `(?i)` は一致させない。commit 時モードは各行を U+0130/U+0131 → `i`（1 文字 → 1 文字なので `.{0,N}` の
+長さは不変）に畳んだコピーで照合し、表示する finding 本文は元の行のまま（`tests/staged_casefold_r60_1_20261224.rs`）。
+実測した範囲: Python で `re.match(<a-zA-Z>, ch, re.I)` が真になる U+0080..U+10FFFF の非 ASCII 文字は U+0130, U+0131 (i),
+U+017F (s), U+212A (k) の 4 つだけ。同じ範囲を Rust regex の `^(?i)<letter>$` で総当たりすると一致するのは U+017F と U+212A
+だけ（差分は U+0130/U+0131 のみ）。この「ASCII 1 文字パターンに対する大文字小文字一致」の測定範囲を超えた
+（複数文字の畳み込み等の）完全一致は主張しない。
 切替状況: `.githooks/pre-commit` の差し替えと Python スクリプトの削除はユーザーが適用する（保留中。パッチ準備済み）。
 
 ## 既知の制限

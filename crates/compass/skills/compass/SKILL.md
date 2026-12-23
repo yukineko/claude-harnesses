@@ -66,7 +66,12 @@ compass apply --answer '{"gate":"C3","reference":"definition_of_done[0]","value"
 - apply 後の JSON を読み、C3–C5 は**あなたが再判定**する。問いが尽きるか `status` が `resolved`/`sentinel` になったら抜ける。
 
 ### Step 4 — 鋭くした charter を保存
-合意した内容で charter を組み立て、**観測可能な DoD** にして保存する:
+**`.compass/goal.toml` がある repo では goal.toml が正本で、charter.md は生成物。** charter.md を手で直さず、
+`charter --write` / `gap --write` も使わない（拒否される。exit 1）。goal.toml を編集してから
+`compass goal render --write` を実行し、両方を一緒に commit する（`compass goal check` が一致を確認する）。
+Step 5 の gap も goal.toml の `[[current_gap]]` に書く。
+
+goal.toml が無い repo では、合意した内容で charter を組み立て、**観測可能な DoD** にして保存する:
 ```
 compass charter --write '{"north_star":"...","definition_of_done":["観測可能な条件A","条件B"],"measuring_stick":"擁護可能性 × ゴールへの接近距離 ÷ コスト","current_gap":"","next_action":"","parked":[]}'
 ```

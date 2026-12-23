@@ -130,7 +130,6 @@ fn section<'a>(md: &'a str, name: &str) -> &'a str {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal render` does not exist"]
 fn render_carries_every_field_into_its_section() {
     let f = Fx::with_goal(GOAL);
     let md = f.render();
@@ -179,7 +178,6 @@ fn render_carries_every_field_into_its_section() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal render` does not exist"]
 fn render_is_deterministic_and_does_not_write() {
     let f = Fx::with_goal(GOAL);
     std::fs::write(f.charter(), "hand written\n").unwrap();
@@ -194,7 +192,6 @@ fn render_is_deterministic_and_does_not_write() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal render` does not exist"]
 fn optional_sections_may_be_omitted() {
     let f = Fx::with_goal(MINIMAL);
     let md = f.render();
@@ -203,7 +200,6 @@ fn optional_sections_may_be_omitted() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal render` does not exist"]
 fn render_defaults_root_to_the_current_directory() {
     let f = Fx::with_goal(GOAL);
     let (code, out, err) = f.run_in(&f.root(), &["goal", "render"]);
@@ -212,7 +208,6 @@ fn render_defaults_root_to_the_current_directory() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal render --write` does not exist"]
 fn render_write_writes_exactly_the_rendered_bytes() {
     let f = Fx::with_goal(GOAL);
     let expected = f.render();
@@ -223,7 +218,6 @@ fn render_write_writes_exactly_the_rendered_bytes() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal render` does not exist"]
 fn render_without_goal_toml_exits_1() {
     let f = Fx::empty();
     std::fs::write(f.charter(), "keep\n").unwrap();
@@ -249,13 +243,11 @@ fn assert_broken(goal: &str, names: &str) {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal` does not exist"]
 fn unparseable_goal_toml_exits_2() {
     assert_broken("north_star = \"unterminated\n[[dod]\n", "goal.toml");
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal` does not exist"]
 fn missing_required_keys_exit_2() {
     for goal in [
         "[[dod]]\nid = \"DoD-1\"\ntext = \"t\"\n",
@@ -267,7 +259,6 @@ fn missing_required_keys_exit_2() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal` does not exist"]
 fn duplicate_dod_id_exits_2() {
     assert_broken(
         "north_star = \"N\"\n\n[[dod]]\nid = \"DoD-C1\"\ntext = \"a\"\n\n[[dod]]\nid = \"DoD-C1\"\ntext = \"b\"\n",
@@ -276,7 +267,6 @@ fn duplicate_dod_id_exits_2() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): an unreadable goal.toml must not read as absent"]
 fn goal_toml_that_cannot_be_read_is_not_absent() {
     let f = Fx::empty();
     std::fs::create_dir(f.goal()).unwrap();
@@ -288,7 +278,6 @@ fn goal_toml_that_cannot_be_read_is_not_absent() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal check` does not exist"]
 fn check_matching_charter_exits_0() {
     let f = Fx::with_goal(GOAL);
     std::fs::write(f.charter(), f.render()).unwrap();
@@ -297,7 +286,6 @@ fn check_matching_charter_exits_0() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal check` does not exist"]
 fn check_any_byte_difference_exits_1() {
     let f = Fx::with_goal(GOAL);
     let good = f.render();
@@ -319,7 +307,6 @@ fn check_any_byte_difference_exits_1() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal check` does not exist"]
 fn check_missing_charter_exits_1() {
     let f = Fx::with_goal(GOAL);
     let (code, _out, err) = f.goal_cmd(&["check"]);
@@ -328,7 +315,6 @@ fn check_missing_charter_exits_1() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal check` does not exist"]
 fn check_without_goal_toml_exits_0() {
     let f = Fx::empty();
     std::fs::write(f.charter(), "hand written\n").unwrap();
@@ -337,7 +323,6 @@ fn check_without_goal_toml_exits_0() {
 }
 
 #[test]
-#[ignore = "RED(23f5cf38): `compass goal check` does not exist"]
 fn check_unreadable_charter_exits_2() {
     let f = Fx::with_goal(GOAL);
     std::fs::create_dir(f.charter()).unwrap();

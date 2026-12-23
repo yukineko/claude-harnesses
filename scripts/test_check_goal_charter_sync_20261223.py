@@ -15,8 +15,6 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="RED(23f5cf38)")
-
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT = REPO / "scripts" / "check-goal-charter-sync.py"
 GOAL = 'north_star = "N"\n\n[[dod]]\nid = "DoD-C1"\ntext = ": first"\n'

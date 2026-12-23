@@ -683,6 +683,8 @@ notes = """Verified in real bash 3.2 (printf substitute: split into [a][.fde]); 
 created_at = 1798014026
 updated_at = 1798014026
 weight = 0.0
+issue_number = 2222
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2222"
 rev = 0
 
 [task.repro]

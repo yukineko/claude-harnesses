@@ -94,8 +94,9 @@ title = "C5: Ask 学習をプロファイル層下へ付け替えるか撤去す
 notes = "charter goal: DESIGN-client-delivery C5"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992678
+drop_reason = "人間の判断待ち: fde pending p-8dc7271d へ移した"
 
 [[want]]
 id = "a9a33434"
@@ -103,8 +104,9 @@ title = "模擬顧客案件の候補を 1 件選ぶ（DoD-C1 用、要ユーザ�
 notes = "旧 charter next_action から引き継ぎ"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797992678
+drop_reason = "人間の判断待ち: fde pending p-4b2d6ffe へ移した"
 
 [[want]]
 id = "fc44fb24"

@@ -617,5 +617,7 @@ notes = "verdict-a5ca R59-3 / R60-2: hook は版を検査しないので rollout
 created_at = 1798061317
 updated_at = 1798061317
 weight = 0.0
+issue_number = 2228
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2228"
 rev = 0
 untestable = "ユーザー裁定 2026-12-24「Rust に統合、最後の差し替えは私がやる (推奨)」。.githooks/pre-commit と scripts/check-*.py は blastguard Q4 で model が書き換えられない。patch は /private/tmp/claude-502/-Users-yuki-src-harness/efe84509-4456-48d0-98da-2662f1521e38/scratchpad/injectguard-switch.patch（6148396df で git apply --check 0、適用後 test_precommit_hook.py 18 passed、injectguard 0.1.17 を rollout 済み）。適用後に parity テストを fixture 化して Python スクリプトを消す"

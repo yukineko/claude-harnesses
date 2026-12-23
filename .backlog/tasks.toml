@@ -792,3 +792,21 @@ exit 1: or
 FAILED scripts/test_backlog_store_closure_runs_20261223.py::ClosureRuns::test_unknown_key_in_closure_green_is_rejected
 FAILED scripts/test_backlog_store_closure_runs_20261223.py::ClosureRuns::test_unknown_key_in_closure_red_is_rejected
 ========================= 2 failed, 1 passed in 0.60s =========================="""
+
+[[task]]
+id = "fee619cd"
+title = "ops (human only): delete stale test push grant under ~/.fde/push-grants; set up /private/etc/harness/remote with sudo per machine; deploy relay 0.1.2 to the VPS"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ops",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797996015
+updated_at = 1797996015
+weight = 0.0
+rev = 0
+untestable = "manual host operations needing sudo / VPS access / deletion; only the user can perform them"

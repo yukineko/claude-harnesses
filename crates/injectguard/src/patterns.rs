@@ -376,6 +376,23 @@ pub fn py_strip(s: &str) -> &str {
     s.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
 }
 
+/// R60-1: Python `re.IGNORECASE` (Unicode) matches U+0130 and U+0131 against
+/// ASCII `i`/`I`; Rust `(?i)` does not. Map both to `i` (one char each) before
+/// matching. Measured (probe, Python 3 `re.match(letter, ch, re.I)` over
+/// U+0080..U+FFFF): the only non-ASCII chars matching an ASCII letter are
+/// U+0130, U+0131 (i), U+017F (s) and U+212A (k); Rust already folds the last two.
+fn py_fold_i(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if matches!(c, '\u{130}' | '\u{131}') {
+                'i'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 /// Commit-time defense rule, ported from Python `line_is_defended`: the nearest
 /// heading at or above wins; without a usable diff nothing else is trusted; a
 /// marker within `DEFENSE_WINDOW` lines counts, except that for a hit on an
@@ -424,15 +441,19 @@ pub fn scan_lines_commit(
     diff_available: bool,
 ) -> Result<Vec<(usize, String, &'static str)>, String> {
     let c = py_compiled()?;
+    // R60-1: match against fold-normalized copies (1 char -> 1 char, so `.{0,N}`
+    // counts are unchanged); the printed finding stays the ORIGINAL line.
+    let folded: Vec<String> = lines.iter().map(|l| py_fold_i(l)).collect();
+    let folded_refs: Vec<&str> = folded.iter().map(String::as_str).collect();
     let mut hits = Vec::new();
     for (idx, raw) in lines.iter().enumerate() {
         let name = c
             .malicious
             .iter()
-            .find(|(_, re)| re.is_match(raw))
+            .find(|(_, re)| re.is_match(folded_refs[idx]))
             .map(|(n, _)| *n);
         if let Some(category) = name {
-            if !line_is_defended_commit(c, lines, idx, added, diff_available) {
+            if !line_is_defended_commit(c, &folded_refs, idx, added, diff_available) {
                 hits.push((idx + 1, (*raw).to_string(), category));
             }
         }

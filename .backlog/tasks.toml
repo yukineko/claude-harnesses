@@ -621,6 +621,8 @@ notes = "R30-1 (high, from 947f66f42) + R30-2 (medium, pre-existing). State dir 
 created_at = 1798012231
 updated_at = 1798012231
 weight = 0.0
+issue_number = 2220
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2220"
 rev = 0
 
 [task.repro]

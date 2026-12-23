@@ -673,3 +673,21 @@ updated_at = 1797990978
 weight = 0.0
 rev = 0
 untestable = "設計判断（spec next-claim-promote A6、2026-12-23）。停滞は制限側として受け入れ済み。want を blocked にして後続の want / p2 を進めるかは人間の裁定が要る"
+
+[[task]]
+id = "b6cb9d4d"
+title = "fde gate: ~/.fde/push.toml を読むだけの Bash（cat）も state dir 名指しとして deny される（SKILL は push.toml を gate 対象外と記載）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1797991158
+updated_at = 1797991158
+weight = 0.0
+rev = 0
+untestable = "SKILL.md (f)「push.toml は gate の対象外で、モデルが書いてよい」と gate の挙動の食い違い。2026-12-23 session c80e262a で 'cat ~/.fde/push.toml; ls ~/.fde/push-human.toml' が 'fde: denied: the Bash command names /home/hiroyuki_nakayama/.fde: the fde state directory ... is not writable by the model' で deny。push.toml / push-human.toml の読み取り（と push.toml の書き込み）を例外にするか、SKILL の記載を直す"

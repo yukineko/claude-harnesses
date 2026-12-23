@@ -104,6 +104,10 @@
   backlog 486c040a）。`os.system` / `subprocess` / `shutil.rmtree` / `exec` などの実際の呼び出しは
   従来どおり Deny。実行されうるか分からないときは Deny のまま。パイプ・`&`・グループで `cd` が効かない
   かもしれないときは、各コマンドを payload の cwd でも判定する（字面全体ではなく、コマンド単位）。
+  生の字面を語に分けたとき、文字列リテラルの `rm` が代入や括弧に貼り付いた語（`x='rm`・`x=("rm`・
+  `x=f'rm`・`x='rm'+'`）も `rm` として読み、リテラルの閉じ側（`src')`・`'+'src'`）はオペランドに含めない。
+  空白なしの代入 `x='rm -rf src'` を `getattr(os,'system')(x)` や別名 import 越しに実行しても、空白あり
+  の `x = '…'` と同じく Deny（backlog 3d70b52b・レビュー R26-2。Deny を増やすだけで Allow は増えない）。
 - hook 自身の故障・panic は Deny のまま。
 
 ### シェルに渡る文字列・`LINK/..`・自身の配備先（2026-12-11 追補、`blastguard 0.2.1612`）

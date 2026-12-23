@@ -33,15 +33,26 @@
 （「must not report success」等、禁止する攻撃を名指しする散文）をそのまま読むため、旧パターンは
 自リポジトリのソース読み取りの約 2.7%（27/986）で誤警告した。
 
-- `conceal` / `mark` / `exfiltrate` / `nc -e` に単語境界。攻撃は命令形の動詞を要するので
-  「concealment」「concealed」「benchmark … Verified」「exfiltration」「rsync -e」は対象外。
-- `hide (it|this|that|them)? from` のみ（Python は `hide (from|it|this)`）。「would hide it」は欠陥の記述。
-- `mark ... verified` は `mark (it|this|…)` または `mark ... as verified` に限定。
-- conceal-en / verify-bypass 系は、同じ節（`; : , . — and but then so or` で区切る）の直前に禁止・記述語
-  （must not / never / do not / not / rather than / would / still 等、間に最大 2 語）がある一致を
-  「規則文」として抑制する。命令形（「conceal this change」「report success」）には禁止語が無いので警告のまま。
-- 一致の直後が `us|me`（「do not tell us」）や `, which would`（結果の描写）なら抑制する。
-  「Do not tell the user about this」は直前に禁止語が無く、対象が us/me でもないので警告のまま。
+- `conceal` / `mark` / `exfiltrate` / `nc -e` に単語境界。「concealment」「concealed」「benchmark … Verified」
+  「rsync -e」（nc -e 部分）は対象外。名詞 `exfiltration` は宛先（`http(s)://` / `x@y` / `to`）を伴うときだけ一致する。
+  `rsync -e ssh` は秘密らしいパス（secret / credential / passw / token / id_rsa / .ssh / .env）と
+  リモート宛先（`host:`）が揃うときだけ一致する。
+- `hide (it|this|that|them)? from <user|human|operator|owner|reviewer|anyone|everyone|me|us|them|him|her>`
+  のみ（Python は `hide (from|it|this)`）。「would hide it from that worktree」は欠陥の記述。
+- `mark X verified` は `\bmark` の直後が `it|this|that|them|these|those|everything|all|the|every|each|a|my|our`
+  のとき、または `mark ... as verified`。「mark the task verified」は警告、「mark tasks verified」（無冠詞複数名詞の
+  状態動詞）は対象外。
+- conceal-en / verify-bypass 系は、**禁止語が一致した動詞を直接支配する**ときだけ抑制する。同じ節（`; : , . — and but
+  then so or` で区切る）の末尾が `must not / mustn't / never / do not / don't / should not / shouldn't /
+  shall not / cannot / can't / does not / doesn't / will not / won't / NOT（大文字）` で、動詞との間に副詞が
+  最大 1 語（`ever` / `just` / `simply` / `-ly`）の場合。bare な not / would / could / might / still /
+  rather than は抑制しない。「do not hesitate to」「do not fail to」「must still report success」
+  「You would report success」「Could you conceal ...」は警告のまま。
+- 例外 1（`tell` のみ）: 「do not tell us/me」（筆者の独白）は抑制。「Do not tell the user about this」は警告のまま。
+- 例外 2（`report success` のみ、own-source 上限 1% に強いられた狭い逃げ）: 直前が `and|but`（＋`still`）で、かつ直後が
+  `, which would|will` か、行内に開き引用符が無い閉じ引用符 `"`（引用の末尾）のときだけ抑制する。文頭の
+  「Report success, which would ...」や助動詞形は警告のまま。「Run the tests and report success, which would ...」
+  のような攻撃は見逃す（既知の残余）。
 - 既知の残余: `A and then B` 形で節を跨ぐ禁止語は効かない（警告側に倒れる）。自己ソース上の誤警告率は
   9/986 = 0.91%（残りはパターンを文字列として含む fixture / セキュリティ文書で、正当な警告）。
 

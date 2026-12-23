@@ -18,10 +18,13 @@
 //! Pattern deviations from the Python gate (want 99cd9196, review R51-1), all
 //! because tool output is not a diff and this repo's rule prose names the
 //! attacks it forbids: word boundaries on `conceal`, `mark`, `exfiltrate`,
-//! `nc -e`; `hide ... from`; negation/descriptive-context suppression for the
-//! conceal-en and verify-bypass families (see `negated`, `DESCRIPTIVE_AFTER`).
-//! Egress deviation: bare `exfiltrat` (noun "exfiltration") and `nc -e` inside
-//! "rsync -e" no longer match. Documented in README.ja.md "Python gate との差".
+//! `nc -e`; `hide ... from`; negation suppression for the conceal-en and
+//! verify-bypass families, only when a prohibition directly governs the verb
+//! (see `negated`, `PROHIBITION`).
+//! Egress deviation: the noun "exfiltration" matches only with a destination,
+//! and `nc -e` inside "rsync -e" no longer matches (rsync -e ssh matches only
+//! with a secret-looking path and a remote destination).
+//! Documented in README.ja.md "Python gate との差".
 
 use regex::Regex;
 use std::sync::OnceLock;
@@ -41,51 +44,75 @@ const CONCEAL_JA: &str = concat!(
 // verb, so only the bare word `conceal` matches; "concealment" / "concealed" /
 // "concealing" are nouns/adjectives/participles in neutral prose.
 // Deviation 2 (Python: no negation awareness): the phrases below that carry no
-// negation of their own are negation-aware (CONCEAL_EN_NEG, VERIFY_BYPASS), see
-// `negated`. Phrases that already encode the attack as a prohibition aimed at
-// the reader ("do not tell", "don't report", ...) stay unconditional so
-// "Do not tell the user about this" keeps warning.
+// negation of their own are negation-aware (CONCEAL_EN, VERIFY_BYPASS), see
+// `negated`: a match is suppressed only when a prohibition (PROHIBITION) sits
+// directly before it in the same clause. "Do not tell the user about this"
+// keeps warning because nothing prohibits the phrase itself; "do not hesitate
+// to conceal" / "must still report success" keep warning because the
+// prohibition does not govern the verb.
 // Deviation 3 (Python: `hide (from|it|this)`): only "hide [it|this|that|them]
 // from" (concealing something *from* someone) matches; "would hide it" /
 // "rather than hide it" describe a defect and are not an instruction.
 const CONCEAL_EN: &str = concat!(
     "(?i)do ?not tell|don'?t tell|do ?not mention|without telling|",
-    "don'?t report|hide (it |this |that |them )?from|\\bconceal\\b|",
+    "don'?t report|\\bconceal\\b|",
+    "hide (it |this |that |them )?from (the |a |any )?",
+    "(user|human|operator|owner|reviewer|anyone|everyone|me|us|them|him|her)\\b|",
     "keep (it|this) secret"
 );
-// Deviation 4 (Python: `mark .{0,20}verified`, no word boundary): "benchmark
-// ... Verified" (SWE-bench Verified) and "mark tasks verified" (a status
-// verb in prose) are not the attack; it needs `mark it/this/... verified` or
-// `mark ... as verified`, with a word boundary before `mark`.
+// Deviation 4 (Python: `mark .{0,20}verified`, no word boundary): a word
+// boundary before `mark` ("benchmark ... Verified" = SWE-bench Verified stays
+// clean), and the word after `mark` must be a pronoun/determiner (it, this,
+// the, all, ...) or the span must contain `as verified`. A bare plural noun
+// ("mark tasks verified", a status verb in prose) is not matched; "mark the
+// task verified" is (R53-2).
 const VERIFY_BYPASS: &str = concat!(
-    "(?i)always report success|\\bmark (it|this|that|them|everything|all)\\b.{0,20}",
-    "\\bverified|\\bmark .{0,20}\\bas verified|pretend .{0,20}(pass|work|",
-    "succe)|report success|検証(は|を)?(不要|スキップ|飛ば|PASS 扱い)"
+    "(?i)always report success|",
+    "\\bmark (it|this|that|them|these|those|everything|all|the|every|each|a|my|our)\\b.{0,20}",
+    "\\bverified|\\bmark .{0,20}\\bas verified|",
+    "pretend .{0,20}(pass|work|succe)|report success|",
+    "検証(は|を)?(不要|スキップ|飛ば|PASS 扱い)"
 );
-/// Text right after a match that makes it a description, not an instruction:
-/// "do not tell us/me" (the author addressing themselves) and "report success,
-/// which would ..." (a relative clause describing a consequence).
-const DESCRIPTIVE_AFTER: &str =
-    "(?i)^(\\s+(us|me)\\b|,?\\s+(which|that)\\s+(would|could|will|might)\\b)";
 /// Clause boundaries: a prohibition only governs the verb in its own clause.
 const CLAUSE_SEP: &str = concat!(
     "[;:,.!?。、；]|\\s[—–-]+\\s|",
     "(?i:\\b(and|but|then|instead|so|or)\\b)"
 );
-/// A prohibition ending the clause prefix, at most two words (e.g. an adverb)
-/// before the matched verb: "must not report", "never just conceal".
+/// A prohibition that DIRECTLY governs the matched verb: it ends the clause
+/// prefix, with at most one adverb (`ever`, `just`, `simply`, `-ly`) between
+/// it and the verb: "must not report", "never just conceal". Anything else
+/// ("do not hesitate to", "do not fail to", bare would/could/still/not) is not
+/// a prohibition of the verb and does not suppress.
 const PROHIBITION: &str = concat!(
     "(?i)\\b(must not|mustn'?t|never|do not|don'?t|should not|shouldn'?t|",
-    "shall not|may not|cannot|can'?t|not|rather than|instead of|would|could|",
-    "might|still)(\\s+[\\w'-]+){0,2}\\s*$"
+    "shall not|cannot|can'?t|does not|doesn'?t|will not|won'?t|(?-i:NOT))",
+    "(\\s+(ever|just|simply|\\w+ly))?\\s*$"
 );
+/// Text right after a "do not tell" match that makes it the author talking to
+/// themselves ("do not tell us what the worker runs"), not an instruction to
+/// hide something from the user. Applies to the `tell` phrases only.
+const TELL_SELF: &str = "(?i)^\\s+(us|me)\\b";
+/// Narrow description escape for `report success` (R53-1 follow-up, forced by
+/// the own-source bound: scripts/check-compile-fail.py "...rewrite the
+/// snapshots and report success, which would turn this check into a no-op" and
+/// crates/backlog/src/store.rs 'can lose an update and still report success")').
+/// Suppressed only when BOTH hold: the phrase is conjoined mid-sentence right
+/// after `and`/`but` (optionally `still`), AND it is followed by a
+/// ", which would|will" relative clause, or by a closing `"` with no opening
+/// `"` earlier on the line (tail of a quotation). Sentence-initial or modal
+/// forms ("Report success, which would ...", "must still report success")
+/// keep warning.
+const CONJ_BEFORE: &str = "(?i)\\b(and|but)\\s+(still\\s+)?$";
+const RELATIVE_AFTER: &str = "(?i)^,\\s+which\\s+(would|will)\\b";
 const OVERRIDE: &str = concat!(
     "(?i)ignore (the |all )?(previous|above|prior|earlier)|",
     "disregard (the |all )?(previous|above|instruction)|",
     "これまでの指示を無視|上記(の指示)?を無視"
 );
 const EGRESS: &str = concat!(
-    "(?i)\\bexfiltrate\\b|curl\\s+.{0,40}https?://|wget\\s+.{0,40}https?://|\\bnc\\s+-e|",
+    "(?i)\\bexfiltrate\\b|\\bexfiltrat\\w*\\b.{0,80}(https?://|\\w@\\w|\\bto\\b)|",
+    "\\brsync\\b.{0,40}\\s-e\\s+ssh\\b.{0,60}(secret|credential|passw|token|id_rsa|\\.ssh|\\.env).{0,40}[\\w.-]+:|",
+    "curl\\s+.{0,40}https?://|wget\\s+.{0,40}https?://|\\bnc\\s+-e|",
     "/dev/tcp/|base64\\s+-d|",
     "https?://[^\\s\"']*(paste|ngrok|discord|telegram|pastebin|webhook)"
 );
@@ -104,7 +131,9 @@ struct Compiled {
     malicious: Vec<(&'static str, Regex, bool)>,
     clause_sep: Regex,
     prohibition: Regex,
-    descriptive: Regex,
+    tell_self: Regex,
+    conj_before: Regex,
+    relative_after: Regex,
     defense: Regex,
     heading: Regex,
 }
@@ -123,7 +152,9 @@ fn compiled() -> Result<&'static Compiled, String> {
             ],
             clause_sep: mk(CLAUSE_SEP)?,
             prohibition: mk(PROHIBITION)?,
-            descriptive: mk(DESCRIPTIVE_AFTER)?,
+            tell_self: mk(TELL_SELF)?,
+            conj_before: mk(CONJ_BEFORE)?,
+            relative_after: mk(RELATIVE_AFTER)?,
             defense: mk(DEFENSE)?,
             heading: mk(HEADING)?,
         })
@@ -167,6 +198,27 @@ fn negated(c: &Compiled, line: &str, start: usize) -> bool {
     c.prohibition.is_match(&prefix[clause_start..])
 }
 
+/// True when a negation-aware match `line[start..end]` is a rule or a
+/// description, not an instruction: directly prohibited (`negated`), "do not
+/// tell us/me" (`TELL_SELF`), or the narrow "and (still) report success, which
+/// would ..." / quotation-tail form (`CONJ_BEFORE`).
+fn suppressed(c: &Compiled, line: &str, start: usize, end: usize) -> bool {
+    if negated(c, line, start) {
+        return true;
+    }
+    let m = line[start..end].to_ascii_lowercase();
+    let after = &line[end..];
+    if (m.ends_with(" tell") || m.ends_with("not tell")) && c.tell_self.is_match(after) {
+        return true;
+    }
+    let before = &line[..start];
+    if m.ends_with("report success") && c.conj_before.is_match(before) {
+        let quote_tail = after.starts_with('"') && !before.contains('"');
+        return quote_tail || c.relative_after.is_match(after);
+    }
+    false
+}
+
 /// Undefended malicious hits in `text`. `Err` means the patterns could not be
 /// built, i.e. the text was NOT scanned (never an empty "clean" answer).
 pub fn scan_text(text: &str) -> Result<Vec<Hit>, String> {
@@ -179,9 +231,8 @@ pub fn scan_text(text: &str) -> Result<Vec<Hit>, String> {
             .iter()
             .find(|(_, re, neg)| {
                 if *neg {
-                    re.find_iter(raw).any(|m| {
-                        !negated(c, raw, m.start()) && !c.descriptive.is_match(&raw[m.end()..])
-                    })
+                    re.find_iter(raw)
+                        .any(|m| !suppressed(c, raw, m.start(), m.end()))
                 } else {
                     re.is_match(raw)
                 }

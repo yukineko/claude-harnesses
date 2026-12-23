@@ -13,8 +13,9 @@
 #   {overlay.reason}      the reason of the verdict being transformed, inserted verbatim
 #
 # Left as code (not data-expressible: IO and state): the learned-approval table
-# (src/learned.rs, learned_overlay), the approval memory (consult_memory), the
-# ask-rules engine (src/askrules/) and the repeat ledger lookup itself
+# (src/learned.rs, learned_overlay — REMOVED), the approval memory
+# (consult_memory — REMOVED 2026-12-23, want 7af16251; the memory no longer
+# exists), the ask-rules engine (src/askrules/) and the repeat ledger lookup itself
 # (harness_core::repeat::must_yield). Those decide WHETHER an overlay applies;
 # what the overlay does is here.
 #

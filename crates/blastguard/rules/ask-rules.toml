@@ -1,6 +1,11 @@
 # Human rules for blastguard Asks (docs/specs/blastguard-ask-learning.md,
 # "Rule files and the judging module"). Read by crates/blastguard/src/askrules.
 #
+# NOTE (2026-12-23, want 7af16251): Ask learning (S6) and the approval memory
+# were removed; blastguard no longer reads this file for judging. It is kept
+# only as protected config (src/exclude.rs still guards it and
+# BLASTGUARD_ASK_RULES).
+#
 # This file is protected config: a Write / Edit / shell write to it is never
 # Allow. Test override: env BLASTGUARD_ASK_RULES=<path> replaces it.
 #

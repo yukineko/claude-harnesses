@@ -184,12 +184,7 @@ rm -rf /        -> deny: recursive rm (-r) can delete an entire directory tree
   ここでは止まらない — 下の「既知の未修正事項」）／`find . -delete` のように絞り込み述語を
   持たない全走査。
 - **`ask` は人間がいる場合のみ**。headless / condukt worker / cron では
-  `Decision::hardened` が `deny` へ戻す。**ただし 0.2.53 でこの一文は条件付きになった** —
-  承認の記憶（下記）は `hardened` より**手前**で走るので、対話セッションで人間が
-  この効果そのものを承認していれば headless 実行でも `allow` になりうる。それが
-  この機能の目的（答えられない ask で溺れているのは自律セッションの側）であり、
-  その承認は「このパラメータ・この実パス・この内容」に対する人間の判断の記録であって、
-  そのどれかが動いた瞬間に失効する。**記憶が空のとき（初回）の脅威モデルは 0.2.50 と同一**。
+  `Decision::hardened` が `deny` へ戻す。（0.2.53 で入った承認の記憶による例外は 2026-12-23 に撤去した。）
 - ライブラリ利用（`detect::detect`）は**位置モデルなし**のまま。実パス解決は
   フック本体が注入する resolver（`scope::RealPathResolver`）だけが行うので、
   `detect` は従来どおり純粋関数であり、condukt / specguard / daily の
@@ -456,101 +451,26 @@ Windows ホームの直下より深い場所はこの節の判定のまま
 - 存在しないパスは 4./5. の `allow` にならない（probe が観測できない）— 何も消えない
   にもかかわらず従来の判定になる。
 
-## 一度承認した効果は二度聞かない（承認の記憶）— 0.2.53
+## 承認の記憶と Ask 学習は撤去した（ユーザー裁定 2026-12-23、want 7af16251）
 
-`ask` は正しいが**繰り返す**。5 分前に人間が承認したコマンドを、次の実行でも、その次でも
-聞き直す。これは体裁の問題ではない: 2026-08-24 に姉妹クレート `taintguard` が
-**ユーザー裁定で撤去された**のがまさにこの失敗形で、日常作業について聞くゲートは
-操作者に「質問を読まない」ことを教える。0.2.53 は**質問を消さずに繰り返しだけを消す**。
+承認の記憶（PostToolUse の `record-approval`・`consult_memory`・`src/approve.rs`）と Ask 学習(S6)の
+残りは撤去した。過去に人間が答えた内容で `Ask` が `Allow` に降格されることはもう無い（保存された承認も
+学習済みルールも、判定を一切変えない）。`blastguard record-approval` は未知のサブコマンド（exit 2・何も書かない）。
+backlog b940b593（使命フィルタの Allow が `approved/` に昇格しうる）もこれで解消する（`approved/` 自体が無い）。
 
-### 記憶するのは「スクリプト」ではなく「効果」
+残すもの: `.blastguard/learned` と `BLASTGUARD_ASK_RULES` の保護（`src/exclude.rs`）、blocklog の `Learned` 種別。
 
-承認の鍵（fingerprint）は次の 3 つを含む。どれが変わっても**別の鍵**になる。
+### 旧データの退避（削除しない）
 
-| 鍵の成分 | 変わると何が起きるか | なぜ必要か |
-|---|---|---|
-| 空白正規化したコマンド本文 | `chmod -R 755 sub` の承認は `chmod -R 777 sub` に**効かない** | 効果はパラメータに宿る |
-| 各トークンの**解決済み実パス** | 承認後に symlink を張り替えると鍵が**移動する**（継承しない） | `exclude.rs` は意図的に canonicalize しないので、記憶と組み合わせると「一度承認してから張り替える」が成立してしまう |
-| 各対象の**内容ハッシュ** | 承認済みの対象が書き換わったら**再判定**される | 「過去に実行されても変更があったときは再度判断すべきである」 |
+blastguard は `~/.blastguard/learned` と `~/.blastguard/approvals` をもう読まない。データは削除せず、
+人間が脇へ退避する。例:
 
-さらに**着地点で囲われている**: fingerprint が計算できるのは、全トークンが安全な root の
-**厳密な内側**（`scope::Placement::Inside`。`scope` が「唯一 verdict を緩めてよい」と
-明記している variant）に解決したときだけ。**project 外に及ぶ効果は「条件付きで承認済み」
-ではなく、そもそもこのストアに表現できない。**
+```sh
+mv ~/.blastguard/learned ~/.blastguard/learned.retired-20261223
+mv ~/.blastguard/approvals ~/.blastguard/approvals.retired-20261223
+```
 
-### 方向は `Ask` → `Allow` の一方向だけ
-
-降格は `Decision::Ask` の**唯一の arm** の中にあり、`Deny` は構造的に届かない
-（「今は降格していない」ではなく「この関数の変更 arm から到達できない」）。blast radius を
-上げることも、承認を自分で作り出すこともない。
-
-### 記録は PostToolUse で行う — 人間の「はい」を観測できる唯一の場所
-
-PreToolUse フックは**人間が何と答えたかを知れない**。だから 2 段構えにする:
-
-1. **PreToolUse**: 承認が無ければ `ask` を返し、そのとき人間が見ている世界の状態を
-   fingerprint にして `pending/` に置く。
-2. **PostToolUse** (`blastguard record-approval`): pending を `approved/` へ昇格する。
-   **ツールが実際に走ったこと自体が「はい」の証拠**である — `deny` は PostToolUse に
-   到達せず、拒否された `ask` は走らないので、`approved/` に入るのは実行されたものだけ。
-
-pending は**決して承認ではない**。もし pending を承認扱いにしたら、blastguard は
-「聞いただけ」の全コマンド（人間が拒否したものを含む）を承認することになる。
-昇格は pending を**消費する** — 1 回の ask に対して 1 回の承認。
-
-fingerprint そのものを PostToolUse で計算し直せない理由も同じところにある: その時点では
-コマンドが既に対象を変えてしまっている（`rm -rf x` の後で `x` は存在しない）ので、
-再計算した鍵は**将来の PreToolUse が二度と観測しない状態**を指す。だから鍵の探索は
-コマンド同一性（`command_key`）だけで行い、昇格するのは PreToolUse が計算した
-fingerprint — **人間が実際に見た状態** — である。
-
-### 判定不能はすべて「承認なし」＝ ask のまま（CLAUDE.md §3）
-
-`Lookup` は三値（`Approved` / `NotRecorded` / `Undetermined`）で、bool ではない。
-以下はすべて `Approved` にならない:
-
-- **展開・置換・引用**（`$VAR` / `` `cmd` `` / `'` / `"` / `\`）— 実行時にしか値が
-  存在しないので、同じ**本文**は同じ**効果**ではない。引用は空白トークナイザが
-  忠実に分割できないので、**不完全なトークナイズは ask へ縮退する**（`detect` の
-  パーサを二重に持たない）。
-- 安全な root の内側に解決しないトークン（`Outside` も `IsRoot` も不可）。
-- 存在するが内容を読めない・64 MiB を超える対象。
-- ストアの IO 失敗、パースできないエントリ、**自分が置かれている fingerprint 名を
-  名乗らないエントリ**（切り詰め・手編集がファイル名だけで承認を得るのを防ぐ）。
-- 空のストア → `NotRecorded` = 初回 = ask。
-
-**読めなかったものを根拠に `Approved` を返す経路は 1 本も無い。**
-
-### アンチ空虚の対照実験（`tests/approval_memory.rs`）
-
-「聞かなくなった」だけを測ると、**何も聞いていなくても通る**。だから両方向を測る。
-実装前に RED を観測してから GREEN にした（4 件が「記憶が効く」側の assertion で
-ちょうど落ちた）:
-
-| # | 対照 | 期待 |
-|---|---|---|
-| 0 | 記憶なしの baseline | **ask する**（これが無いと以下の「聞かない」が空虚になる） |
-| i | 同一コマンド・同一パラメータ・対象不変の 2 回目 | 聞かない |
-| ii | パラメータを変える（`755`→`777`、オペランド追加） | **また聞く** |
-| iii | 対象の内容を書き換える | **また聞く** |
-| iv | project 外に及ぶ効果 | **何回走らせても聞く**。しかも `approved/` に**エントリが作られない** |
-| v-a | 同じ手順を**別のストア**に向ける | **また聞く**（= (i) が本当にストアを読んでいる証拠） |
-| v-b | PostToolUse を**省く** | **また聞く**（= pending は承認ではない） |
-| — | `Deny` は何回走らせても `Deny` | 降格されない |
-| — | 展開を含むコマンドは記録されない | `approved/` は空のまま |
-
-`TempDir` を使っていないのは意図的である: **`/tmp` は blastguard の安全 root** なので、
-その下に作った project には「外側」が存在せず、対照 (iv) が書けない。`CARGO_TARGET_TMPDIR`
-（`target/` の下）は root ではないので内外の区別が生き残る。
-
-### 置き場所
-
-`~/.blastguard/approvals/{pending,approved}/`。`BLASTGUARD_APPROVALS_DIR` で上書きできる。
-この環境変数は利便のためではなく、**対照 (v-a) を書くために必要**である。
-エントリは 1 承認 1 ファイル（index ファイルにしないのは、並行セッションが同じストアを
-共有する前提だと lock が必要になり、その lock の失敗が全 read を `Undetermined` に
-落とすため）。書き込みは temp + rename なので、読み手が半端なエントリを見ることはない。
-
+`BLASTGUARD_APPROVALS_DIR` はもう無視される。
 
 ## どうして必要か
 
@@ -906,20 +826,12 @@ specguard の forge は LLM が生成した `test_cmd` を `sh -c` に渡す前�
           { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/blastguard", "timeout": 10 }
         ]
       }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/bin/blastguard record-approval", "timeout": 10 }
-        ]
-      }
     ]
   }
 }
 ```
 
-PostToolUse 側の `record-approval` は承認の記憶（上記）を昇格する recorder である。
+PostToolUse 側の `record-approval` は撤去した（2026-12-23）。
 ### subagent の Ask
 
 subagent の中では誰も permission prompt に答えられないので、`Ask` は `Deny` に硬化される
@@ -938,8 +850,8 @@ stderr に警告を出したうえで「評価していない」旨の PreToolUs
 
 CLI 表面は最小限で、stdin を触る前に `--version` / `-V`、`--help` / `-h`、
 `--protects`（`src/protection.rs` の PROTECTS / AGAINST / GROUNDS を表示）が短絡する。
-サブコマンドは `retro`（事後検証、下記）と `record-approval`（PostToolUse の承認記録）。
-環境変数: `BLASTGUARD_ASK`（ask の可否）、`BLASTGUARD_APPROVALS_DIR`（承認ストア）、
+サブコマンドは `retro`（事後検証、下記）。
+環境変数: `BLASTGUARD_ASK`（ask の可否）、
 `BLASTGUARD_BLOCK_LOG_DIR`（block log）、
 `CLAUDE_PROJECT_DIR`・`TMPDIR`・`HOME`（安全ルートの構築）、`CLAUDE_CODE_SESSION_ID`
 （2 度目の deny の台帳）。

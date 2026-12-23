@@ -255,8 +255,9 @@ title = "DoD-C1 残 A2: 納品物（test-spec.md / traceability.csv）に要件�
 notes = "fdb505bf の検証（scratchpad dodc1-report.md）: 26 run の納品物にあるのは仕様全体の fingerprint だけ（test-spec.md「仕様 fingerprint (sha256 の全 64 桁)」）。要件 id は SPEC-<仕様fp12>-R1。"
 priority = "p1"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798044496
+drop_reason = "完了: RED d55f1f97d / fix 9e0a84e92（fde 0.1.409、deliver/reqfp.rs が ratification.json に記録された要件ごとの fingerprint を traceability.csv の 要件fingerprint 列と test-spec.md に出す。読めない・不一致は exit 2）。再批准の引き継ぎ表示は既存の carry 機構で guard テスト済み。pushed 6eeaa7618、rollout 済み"
 
 [[want]]
 id = "a3c3f110"
@@ -311,3 +312,12 @@ priority = "p2"
 project = "/Users/yuki/src/harness"
 status = "captured"
 captured_at = 1798045991
+
+[[want]]
+id = "40b9dc02"
+title = "docs/specs/fde-deliver.toml:77 の traceability.csv「fixed 6」列の記述を実装（8 列: 要件ID〜証跡ID・要件fingerprint・引き継ぎ・kind）に合わせる（R52-4）"
+notes = "verdict-6eea R52-4: この範囲より前から kind 列が抜けて古かった。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798046703

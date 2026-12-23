@@ -6,6 +6,10 @@ For every plugin under crates/<name>/ the version MUST agree across:
   - crates/<name>/.claude-plugin/plugin.json   .version
   - .claude-plugin/marketplace.json    the entry whose .name matches plugin.json .name
 
+Additionally every crates/*/Cargo.toml [package].version (plugin or not, e.g.
+harness-core) MUST equal its workspace-member [[package]] entry in the root
+Cargo.lock; a missing entry or unreadable lock is a failure.
+
 Canonical direction: Cargo.toml == plugin.json is the source of truth; marketplace.json
 must never lag. This is a repo bug when it drifts — a stale marketplace entry makes
 sync-plugin-assets.sh resolve the wrong cache dir and ships an old version to users.
@@ -49,6 +53,46 @@ def _staged_scope():
     return staged_scope
 
 
+def lock_problems(crate_names):
+    """Every crates/*/Cargo.toml [package].version must equal its Cargo.lock
+    [[package]] entry (name match, no `source` = workspace member). A missing
+    entry or an unreadable/unparseable lock is a problem, never a pass
+    (backlog 9384c6ec, review cdd3 R13-6). Reads the working tree, like the
+    rest of this script."""
+    import tomllib
+
+    lock_path = os.path.join(REPO, "Cargo.lock")
+    try:
+        with open(lock_path, "rb") as f:
+            lock = tomllib.load(f)
+        pkgs = lock["package"]
+        if not isinstance(pkgs, list):
+            raise ValueError("`package` is not an array")
+    except (OSError, ValueError, KeyError) as e:  # TOMLDecodeError is a ValueError
+        return [f"Cargo.lock unreadable/unparseable ({e!r}); cannot verify crate versions"]
+    local = {}
+    for p in pkgs:
+        if isinstance(p, dict) and "source" not in p and "name" in p:
+            local.setdefault(p["name"], []).append(p.get("version"))
+    out = []
+    for name in crate_names:
+        cargo = os.path.join(CRATES, name, "Cargo.toml")
+        if not os.path.isfile(cargo):
+            continue
+        try:
+            txt = tomllib.load(open(cargo, "rb"))
+            pname = txt["package"]["name"]
+        except (OSError, ValueError, KeyError, TypeError):
+            pname = name
+        cv = cargo_package_version(cargo)
+        lv = local.get(pname)
+        if not lv:
+            out.append(f"{name}: no [[package]] entry named {pname} in Cargo.lock (Cargo.toml={cv})")
+        elif cv not in lv:
+            out.append(f"{name}: Cargo.toml={cv} != Cargo.lock={'/'.join(map(str, lv))}")
+    return out
+
+
 def main():
     # `--staged` (pre-commit, user ruling 2026-11-08): lockstep is a cross-file
     # property, so it runs in full only when the staged diff touches one of the
@@ -61,6 +105,7 @@ def main():
             sys.argv,
             [
                 "crates/*/Cargo.toml",
+                "Cargo.lock",
                 "crates/*/.claude-plugin/plugin.json",
                 ".claude-plugin/marketplace.json",
                 "scripts/check-plugin-versions.py",
@@ -104,6 +149,8 @@ def main():
             if cv != pjv:
                 problems.append(f"{name}: Cargo.toml={cv} != plugin.json={pjv}")
 
+    problems.extend(f"Cargo.lock: {p}" for p in lock_problems(crate_names))
+
     if checked == 0:
         # Nothing was compared. "0 plugins consistent" is vacuous, and reading it
         # as a pass would let a wrong cwd, a moved crates/ layout, or a lost
@@ -125,7 +172,7 @@ def main():
             file=sys.stderr,
         )
         return 1
-    print(f"OK: {checked} plugins version-consistent across Cargo.toml / plugin.json / marketplace.json")
+    print(f"OK: {checked} plugins version-consistent across Cargo.toml / plugin.json / marketplace.json, and every crate matches Cargo.lock")
     return 0
 
 

@@ -872,6 +872,11 @@ fn redirect_target_candidates_one(
     seg_cwds: &[CwdState],
     raw: String,
 ) -> Vec<String> {
+    // zsh equals expansion (ruling 2026-11-30): `> =word` writes the PATH
+    // program `word`; judge the stand-in `/usr/bin/word` (a system directory).
+    if let Some(name) = raw.strip_prefix('=').filter(|n| !n.is_empty()) {
+        return vec![format!("/usr/bin/{name}")];
+    }
     let resolved = seg_idx
         .and_then(|seg_idx| resolve_redirect_target_at(cmd, seg_idx, &raw))
         .unwrap_or_else(|| raw.clone());

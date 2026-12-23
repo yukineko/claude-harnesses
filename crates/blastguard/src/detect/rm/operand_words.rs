@@ -191,6 +191,13 @@ pub(super) fn expand_operand_with(
     };
     let mut out = Vec::new();
     for w in words {
+        // zsh equals expansion (ruling 2026-11-30): an unquoted leading `=word`
+        // is the PATH program `word`, a system path, whatever the cwd is. The
+        // exact directory is unknowable, so judge the stand-in `/usr/bin/word`
+        // (a system directory) as well as the literal spelling.
+        if w.len() > 1 && w[0] == '=' {
+            out.push(format!("/usr/bin/{}", w[1..].iter().collect::<String>()));
+        }
         match unquote(&w, home, vars) {
             Ok((path, home_rest)) => {
                 if let Some(rooted) = home_rest.as_deref().and_then(climb_rooted_at_slash) {

@@ -117437,3 +117437,61 @@ rev = "fd607b0d46eaff49800186e04c0efc4e0fb969c6"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "7b80371b"
+title = "blastguard G1: undetermined feed into recursive remover via parallel / |& / subshell / group / abs path / gxargs is Allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "review 2b40/1859; ruling 2026-12-23. Measured Allow(empty): ls | parallel rm -rf; ls |& xargs rm -rf; ls | (xargs rm -rf); ls | { xargs rm -rf; }; ls | /usr/bin/xargs rm -rf; ls | gxargs rm -rf. Twin ls | xargs rm -rf is deny. Controls allow."
+created_at = 1797986975
+updated_at = 1797992345
+weight = 0.0
+issue_number = 2203
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2203"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test undetermined_xargs_consumers_g1_20261223 g1_undetermined_feed_into_recursive_remover_is_deny"
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+observed_at = 1797986975
+detail = """
+exit 101: ng blastguard v0.2.1926 (/Users/yuki/src/.harness-worktrees/red-gaps3/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.98s
+     Running tests/undetermined_xargs_consumers_g1_20261223.rs (target/debug/deps/undetermined_xargs_consumers_g1_20261223-c2043eb177dbbe93)
+error: test failed, to rerun pass `-p blastguard --test undetermined_xargs_consumers_g1_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test undetermined_xargs_consumers_g1_20261223 g1_undetermined_feed_into_recursive_remover_is_deny"
+exit = 0
+passed = 1
+rev = "a3dc5aab3d1cf777a57231177b8889ad8e5f7cd2"
+observed_at = 1797992333
+output_digest = "sha256:74b1248b4ad5865e52b958a4ddc38ea9d1b064d6e6acc04cc6d97d10184c98d3"
+excerpt = """
+
+running 1 test
+test g1_undetermined_feed_into_recursive_remover_is_deny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.31s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/undetermined_xargs_consumers_g1_20261223.rs (target/debug/deps/undetermined_xargs_consumers_g1_20261223-315d874bbd8359a2)
+"""
+
+[task.closure.red]
+rev = "8202f3242ef7de72801bffc8c22582e24da86739"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

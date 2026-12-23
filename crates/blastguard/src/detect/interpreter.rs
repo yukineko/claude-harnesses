@@ -855,6 +855,13 @@ pub(super) fn quoted_string_literals(payload: &str) -> Vec<String> {
     out
 }
 
+/// The string literals an `exec(` / `eval(` / `compile(` call in the python
+/// program `src` runs, decoded: each is python code to be judged as a program
+/// of its own ([`python_semantics::wrapped_program_texts`]).
+pub(super) fn wrapped_program_texts(src: &str) -> Vec<String> {
+    python_semantics::wrapped_program_texts(src)
+}
+
 /// Which reader runs the program [`interpreter_code_verdict`] judges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PythonReader {

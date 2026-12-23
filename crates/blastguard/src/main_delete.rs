@@ -9,7 +9,9 @@
 //! `mv` sources, `rsync --delete` destinations, `xargs rm` fed by `echo` / `printf`). The
 //! programs of interpreters (`python3 -c`, `node -e`, a heredoc body) are read for the calls the
 //! table lists (`shutil.rmtree`, `rmSync`, `FileUtils.rm_rf`, `os.system('rm -r ...')` ...), and
-//! the path they are given is judged the same way. Each operand that is determined is resolved
+//! the path they are given is judged the same way. The string literal an `exec(...)` /
+//! `eval(...)` / `compile(...)` runs is program text too and is scanned as a program of its own
+//! (`run_literal`; a first argument that is not purely literal is not decoded). Each operand that is determined is resolved
 //! (`..` collapsed, symlinks followed, `~` / `~user` / a home-joined path expanded) and is Deny
 //! when it
 //!   * equals or contains a protected root: the home directory, or a main checkout found from the
@@ -1099,6 +1101,72 @@ fn value(pieces: &[Piece], roots: &Roots) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
+/// The decoded value of the string literal that is the first argument of the call whose name ends
+/// just before `at` (`exec(` ... `)`), when that argument is only literals (adjacent literals join,
+/// `\\` `\'` `\"` `\n` `\t` decode, triple quotes work). `None` for anything else — an
+/// f-string, a name, `a + b`, a call: that is not decoded here, and is not guessed at.
+fn run_literal(b: &[u8], at: usize) -> Option<String> {
+    let skip_ws = |mut i: usize| {
+        while i < b.len() && matches!(b[i], b' ' | b'\t' | b'\r' | b'\n') {
+            i += 1;
+        }
+        i
+    };
+    let mut i = skip_ws(at);
+    if b.get(i) != Some(&b'(') {
+        return None;
+    }
+    i = skip_ws(i + 1);
+    let mut out: Vec<u8> = Vec::new();
+    let mut any = false;
+    loop {
+        let mut raw = false;
+        let mut j = i;
+        while j < b.len() && j - i < 2 && matches!(b[j], b'r' | b'R' | b'u' | b'U') {
+            raw |= matches!(b[j], b'r' | b'R');
+            j += 1;
+        }
+        let q = *b.get(j)?;
+        if !matches!(q, b'\'' | b'"') {
+            break;
+        }
+        let triple = b.get(j + 1) == Some(&q) && b.get(j + 2) == Some(&q);
+        let qn = if triple { 3 } else { 1 };
+        let mut k = j + qn;
+        loop {
+            let ch = *b.get(k)?;
+            if ch == q && (!triple || (b.get(k + 1) == Some(&q) && b.get(k + 2) == Some(&q))) {
+                k += qn;
+                break;
+            }
+            if ch == b'\\' && !raw {
+                let n = *b.get(k + 1)?;
+                match n {
+                    b'n' => out.push(b'\n'),
+                    b't' => out.push(b'\t'),
+                    b'\\' | b'\'' | b'"' => out.push(n),
+                    b'\n' => {}
+                    // an escape not decoded here: the literal is not read
+                    _ => return None,
+                }
+                k += 2;
+                continue;
+            }
+            if ch == b'\n' && !triple {
+                return None;
+            }
+            out.push(ch);
+            k += 1;
+        }
+        any = true;
+        i = skip_ws(k);
+    }
+    if !any || !matches!(b.get(i), Some(b',' | b')')) {
+        return None;
+    }
+    String::from_utf8(out).ok()
+}
+
 /// Variables the program assigns exactly once (`ROOT = "x"`, `const p = 'x'`), to a value made of
 /// literals and the home directory.
 fn assigned_once(b: &[u8], mask: &[bool], c: &Calls) -> Vars {
@@ -1178,6 +1246,16 @@ fn scan_program(
             i += 1;
         }
         let tok = &program[start..i];
+        // The string literal an `exec(...)` / `eval(...)` / `compile(...)` runs is
+        // program text, not data: the masked scan above never sees a call spelled
+        // inside it, so it is scanned as a program of its own (policy section 3).
+        if matches!(tok, "exec" | "eval" | "compile") && depth < MAX_SHELL_C_DEPTH {
+            if let Some(inner) = run_literal(b, i) {
+                if let Some(r) = scan_program(&inner, cur.as_deref(), t, roots, depth + 1) {
+                    return Some(r);
+                }
+            }
+        }
         if let Some(m) = c.receiver_moves.iter().find(|m| tok.ends_with(m.as_str())) {
             let dot = start + tok.len() - m.len();
             let name = tok.strip_suffix(m.as_str()).filter(|n| !n.is_empty());

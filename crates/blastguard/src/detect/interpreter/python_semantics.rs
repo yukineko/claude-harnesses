@@ -1368,6 +1368,41 @@ pub(super) fn path_mutation_verdict(src: &str, depth: usize, ctx: &Ctx<'_>) -> D
     }
 }
 
+/// The decoded string literals passed as FIRST argument to `exec` / `eval` /
+/// `compile` in `src`: each is python code the program runs. Adjacent
+/// literals (`'a' 'b'`) are one value; the lexer has already decoded simple
+/// escapes. A first argument that is not purely literal (an f-string,
+/// `a + b`, a name, a call such as `b64decode(..)`) is not decoded and
+/// yields nothing: per docs/specs/blastguard-policy.md section 3 and
+/// docs/rulings-blastguard.md that is Allow unless some other reading
+/// confirms a protected target. The caller judges each returned text as a
+/// python program of its own, with the same rules as the outer one.
+pub(super) fn wrapped_program_texts(src: &str) -> Vec<String> {
+    let toks = lex(src);
+    let mut out = Vec::new();
+    for (i, tok) in toks.iter().enumerate() {
+        let is_runner = matches!(
+            tok,
+            Tok::Name { text, .. } if matches!(text.as_str(), "exec" | "eval" | "compile")
+        );
+        if !is_runner || !matches!(toks.get(i + 1), Some(Tok::Punct('('))) {
+            continue;
+        }
+        let mut j = i + 2;
+        let mut text = String::new();
+        let mut plain = true;
+        while let Some(Tok::Str { text: t, fstring }) = toks.get(j) {
+            plain &= !*fstring;
+            text.push_str(t);
+            j += 1;
+        }
+        if j > i + 2 && plain && matches!(toks.get(j), Some(Tok::Punct(',' | ')'))) {
+            out.push(text);
+        }
+    }
+    out
+}
+
 /// Judge every value in `path` (the resolved target of the call `n`) as the
 /// shell command with `effect` on it. A Deny is returned at once; an Ask is
 /// recorded in `pending` (the first one stands). `None` — a target that

@@ -208,5 +208,6 @@ title = "merge したら worktree を削除する(remove-merged-worktree が ses
 notes = "2026-12-23 ユーザー指示「不要なworktreeがあれば削除、mergeしたら削除」。現状出力逐語「kept session-6cb31756: session worktrees are merged repeatedly」"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797996618
+drop_reason = "完了: 5d2cd784c (session worktree も merge 済み・clean・使用中プロセスなしなら削除) と 81e2f604a (テスト)。状態遷移を通さず直接実施したため drop で閉じる"

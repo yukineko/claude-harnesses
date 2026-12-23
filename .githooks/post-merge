@@ -77,8 +77,10 @@ if [ "${1:-0}" != "1" ]; then
 fi
 
 # Remove the just-merged branch's worktree when it is merged, clean (ignored
-# files only if regenerable build output), unlocked and not a session-* branch
-# (backlog 20d57764; user ruling 2026-12-19). It must sit BEFORE the
+# files only if regenerable build output) and unlocked. A session-* branch is
+# also kept while a live process of this uid has its cwd inside the worktree, or
+# when that cannot be determined (details and the one exception: the script's
+# docstring). (backlog 20d57764; user ruling 2026-12-19). It must sit BEFORE the
 # "fewer than 2 parents" exit below, or a fast-forward merge never reaches it
 # (observed 2026-12-19: `git merge red-wtclean2` fast-forwarded and removed
 # nothing). It acts only for merges made in the primary worktree and ignores

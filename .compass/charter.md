@@ -133,7 +133,22 @@ C locale 順の先頭 `CLAUDE.md` を返し、直後の `cp -f "$src" "$repofile
 その答えが破壊的な書き込み先として使われた。
 
 ## next_action
-DESIGN-client-delivery の波 0 B0（fetchguard: WebSearch の tool_response 形状を走査対象に含める）を、独立 agent の RED テストから着手する。並行して模擬顧客案件の候補を 1 件選ぶ（DoD-C1 用、要ユーザー判断）。
+やりたいことリスト（wants-list はここに統合した。2026-12-23 ユーザー裁定「wants-listはcharterにまとめて」）。上から順に処理する。
+状況は 2026-12-23 にコードを実測して確認した（施策 22 件: done 11 / partial 5 / not-started 5 / undetermined 1）。
+旧 next_action の B0 は 24be122a9 で実装済み。その後 770a3cb41 で fetchguard ごと撤去した。
+
+- [p1] backlog の `want` store（`.backlog/wants.toml`）を撤去し、driver（`backlog next --claim` の want 昇格）がこの一覧を読むようにする。
+- [p1] F1 残り: fde の state・evidence・ログを `scoped_dir` で (user, repo) ごとに分ける（fde は `<state>/targets/<key>/` で scope を使っていない。crates/fde/src/evidence/baseline.rs:8）。
+- [p1] B2/B4 を自環境で有効化し、誤停止率を実測する（`~/.config/harness` に層ファイルが無い。ANALYSIS-goal-gap-20261214 G2/G6。仮説 7f75be1e）。
+- [p1] A6 残り: 未批准 target 内の読み取り専用コマンドを止めない（backlog 4e1e0dec と同じ事象）。
+- [p2] B3 egress allowlist: 案件ごとの許可ドメイン以外への送信を Deny（`Category::Egress` はあるが判定が無い）。
+- [p2] B5 依存導入: lockfile 準拠以外の install を Deny（`Category::DependencyInstall` はあるが判定が無い）。
+- [p2] B6 監査ログ: 案件単位の append-only hash chain 操作ログと export。
+- [p2] A7 納品経路: 顧客 repo への納品ブランチ／PR 作成手順を SKILL に定義する。
+- [p2] B7 prompt injection 走査の置き場を決め直す（拡張先の fetchguard は撤去済み）。
+- [p2] C2 採掘器: verdict ログ（C1 は done）から誤検知・見逃し候補をゲート・ルール単位に帰属して抽出する。C3/C4/C6 はこの後。
+- [要ユーザー判断] C5: Ask 学習をプロファイル層の下へ付け替えるか、撤去するか。
+- [要ユーザー判断] 模擬顧客案件の候補を 1 件選ぶ（DoD-C1 用。旧 next_action から引き継ぎ）。
 
 ## parked
 - 【2026-08-21 追加】DoD13 の実装 — shell 層の erasure を検出する pre-commit 字句ゲート。今サイクルで north_star の射程に入れた（人間裁定）が、ONE は liveness 側を維持したため parked。着手時の第一歩は shell スクリプト 19 本の 3 分類（2026-10-27 再測、測定点 58f612ec。旧版の 65 本は py を含む stale な数）。アンチ空虚の対照として f9bba02a の逐語形（nullglob で消えた glob → 引数 0 個の `ls`）が RED として落ちることを先に観測する。

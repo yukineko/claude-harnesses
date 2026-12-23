@@ -587,3 +587,37 @@ issue_number = 2226
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2226"
 rev = 0
 untestable = "gate は正しく拒否しており再現テストで直す欠陥が無い。master の手順違反（grant は必ず単独の Bash 呼び出し）を可視化するための記録。"
+
+[[task]]
+id = "128bb295"
+title = "DoD-C1 再測定（want 289815dc）は新しいセッションが要る: 隔離した FDE_STATE_DIR では gate-seen.json が書かれず fde ratify --delegated が gate-version-skew で止まる"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "verbatim: fde: gate-version-skew: gate=unknown required=0.1.418: no readable gate marker .../dodc1/state/gate-seen.json: No such file or directory (os error 2). ... run this in a NEW session (新しいセッションで実行すること) after the plugin rollout."
+created_at = 1798061303
+updated_at = 1798061303
+weight = 0.0
+issue_number = 2227
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2227"
+rev = 0
+untestable = "セッションの fde gate hook は実 state dir（~/.fde）に gate-seen.json を書くので、隔離 state dir の CLI からは観測できない。模擬案件は scratchpad/dodc1/ に用意済み（toy repo・顧客テキスト・spec・questions.md）。新しいセッションを FDE_STATE_DIR を隔離先にして起動し、ratify --delegated → RED/GREEN → baseline → deliver を通して A1〜A4 を測る。A1 は部分的に PASS（questions.md の前提節は出る、ブロッキング質問の形式は未計測、evidence_quote が出ない）"
+
+[[task]]
+id = "c56a1965"
+title = "injectguard 統合の第 2 段（want 8c98d7ab）はユーザーの patch 適用待ち: .githooks/pre-commit の差し替え patch を当てたあと Python ゲートを消す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "verdict-a5ca R59-3 / R60-2: hook は版を検査しないので rollout（0.1.14 以上）を先に済ませること。"
+created_at = 1798061317
+updated_at = 1798061317
+weight = 0.0
+issue_number = 2228
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2228"
+rev = 0
+untestable = "ユーザー裁定 2026-12-24「Rust に統合、最後の差し替えは私がやる (推奨)」。.githooks/pre-commit と scripts/check-*.py は blastguard Q4 で model が書き換えられない。patch は /private/tmp/claude-502/-Users-yuki-src-harness/efe84509-4456-48d0-98da-2662f1521e38/scratchpad/injectguard-switch.patch（6148396df で git apply --check 0、適用後 test_precommit_hook.py 18 passed、injectguard 0.1.17 を rollout 済み）。適用後に parity テストを fixture 化して Python スクリプトを消す"

@@ -423,5 +423,6 @@ title = "B5 deps: uv pip -p 3.12 install requests が [deps] lockfile_only で�
 notes = "verdict-55c6 R63-1 medium（base 57eb291f4 でも通っていた、退行ではない）、R63-3 low。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798060498
+drop_reason = "完了: RED b7778046d / fix 8c6f14795（blastguard 0.2.1977、pip() で動詞の前の未知フラグは次の 1 語を飛ばす、ただし install/download は動詞として読む。uv pip -p 3.12 install 等を Deny。policy 文書の版を 0.2.1975 に訂正）。profile なし 88 コマンドで差 0（verdict-6148）。pushed 6148396df、rollout --canary。R64-1（pip -q 3 4 install x）は pip として無効な呼び出しなので want にしない"

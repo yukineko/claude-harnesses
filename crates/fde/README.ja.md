@@ -287,7 +287,8 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
 
 - 使い分け: 推奨がはっきりしていれば聞かずに `fde decide`。僅差は `[close-call: 理由]` 付きで `fde pending` に積んでまとめて聞く。
   不可能なら `--need` に必要なものを書いて止まる。戻せない操作は `[irreversible: …]` を付けて聞く。
-- `ask-gate` と `memory-gate` は `fde gate` と違い **fail-open**: 読めない payload・panic は allow。`[fde-ratify ` 等の人間経路の
+- `ask-gate` と `memory-gate` は `fde gate` と同じく **fail-closed**: 読めない・形が違う payload（JSON でない・`tool_name` / `tool_input.questions` が無い等）と panic は、
+  パース失敗を理由に述べた deny（CLAUDE.md §3: 判定不能は allow ではない）。`[fde-ratify ` 等の人間経路の
   質問は対象外。宣言の真偽は検査しない。
 - 既知の抜け: Bash 経由の memory への書き込みは判定しない。
 

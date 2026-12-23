@@ -33,7 +33,7 @@ id = "bb0d60de"
 notes = "crates/fde/README.ja.md 290 行と hint_gate.rs は意図的な fail-open と記述（ask は人間への経路、memory-gate は他判定に使われない）。ただし hint_gate.rs が言う『判定不能の原因を stderr に出す』も壊れた JSON では出ない（ask_gate.rs の .ok()? が握りつぶす）。設計を維持するなら少なくとも stderr 出力の欠落は直す。"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
+rev = 1
 status = "pending"
 tags = [
     "fde",
@@ -42,19 +42,21 @@ tags = [
 ]
 title = "fde: ask-gate / memory-gate が壊れた JSON payload を無出力で allow（CLAUDE.md §3 と食い違い）"
 touched_files = []
-updated_at = 1797925170
+updated_at = 1798006094
 weight = 0.0
 
 [task.repro]
-cmd = "cargo test -p fde --test gate_failopen_red_20261222 -- --ignored"
+cmd = "cargo test -p fde --test gates_broken_payload_bb0d60de_20261223"
 detail = """
-exit 101: scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.25s
-     Running tests/gate_failopen_red_20261222.rs (target/debug/deps/gate_failopen_red_20261222-160f90076386a6ab)
-error: test failed, to rerun pass `-p fde --test gate_failopen_red_20261222`"""
-observed_at = 1797925170
+exit 101: shed in 0.52s
+
+   Compiling fde v0.1.368 (/Users/yuki/src/.harness-worktrees/red-bb0d60de/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.16s
+     Running tests/gates_broken_payload_bb0d60de_20261223.rs (target/debug/deps/gates_broken_payload_bb0d60de_20261223-d86e28ff980bd44d)
+error: test failed, to rerun pass `-p fde --test gates_broken_payload_bb0d60de_20261223`"""
+observed_at = 1798006089
 outcome = "reproduced"
-rev = "e63bc64eebb99d212546c70de63554d9714083c6"
+rev = "a0ae9e98c4af361ae6f93007ceebf966075d32ef"
 
 [[task]]
 created_at = 1797925209

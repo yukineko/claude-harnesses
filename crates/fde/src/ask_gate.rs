@@ -16,8 +16,8 @@
 //! `[fde-handover `; a `ratify = "human"` ratification is asked with
 //! `[fde-ratify `) is exempt from both.
 //!
-//! Everything that cannot be judged, including a panic, is an allow: see
-//! [`crate::hint_gate`] for why this entry fails open. The declarations are
+//! A payload that cannot be judged (not JSON, no `tool_input.questions`
+//! array) or a panic is a deny: see [`crate::hint_gate`]. The declarations are
 //! self-declared and not verified.
 
 use serde_json::Value;
@@ -33,11 +33,17 @@ const IRREVERSIBLE: [&str; 5] = [
     "customer-submission",
 ];
 
-/// The deny reason for the payload, or `None` (allow).
-pub fn decide(payload: &str) -> Option<String> {
-    let v: Value = serde_json::from_str(payload).ok()?;
-    let questions = v.get("tool_input")?.get("questions")?.as_array()?;
-    questions.iter().find_map(judge)
+/// The deny reason for the payload (`Ok(Some)`), allow (`Ok(None)`), or `Err`
+/// when the payload cannot be judged (not JSON / no `tool_input.questions`
+/// array): the caller denies that (CLAUDE.md 3).
+pub fn decide(payload: &str) -> Result<Option<String>, String> {
+    let v: Value = serde_json::from_str(payload).map_err(|e| format!("not valid JSON: {e}"))?;
+    let questions = v
+        .get("tool_input")
+        .and_then(|t| t.get("questions"))
+        .and_then(Value::as_array)
+        .ok_or_else(|| "no tool_input.questions array in the payload".to_string())?;
+    Ok(questions.iter().find_map(judge))
 }
 
 fn judge(q: &Value) -> Option<String> {

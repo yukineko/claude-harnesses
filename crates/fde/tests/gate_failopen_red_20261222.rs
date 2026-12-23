@@ -66,13 +66,11 @@ fn check(sub: &str) {
 }
 
 #[test]
-#[ignore = "backlog RED: fde memory-gate allows an unparseable payload (fail-open)"]
 fn memory_gate_does_not_allow_broken_json() {
     check("memory-gate");
 }
 
 #[test]
-#[ignore = "backlog RED: fde ask-gate allows an unparseable payload (fail-open)"]
 fn ask_gate_does_not_allow_broken_json() {
     check("ask-gate");
 }

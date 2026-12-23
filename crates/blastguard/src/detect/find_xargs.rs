@@ -702,6 +702,16 @@ fn xargs_feed_scan(tokens: &[&str], line: &str, seg_idx: usize, ctx: &Ctx<'_>) -
         if heads.is_empty() {
             return feed_undetermined(&remover, &format!("`{stage}` (a stage with no command)"));
         }
+        // `cat LIST | xargs rm -rf`: the item list is a file's content, the same undetermined
+        // target list as `rm -rf "$(cat LIST)"`.
+        if remover_is_recursive(tokens)
+            && heads.iter().any(|&h| {
+                matches!(normalized_command(words[h]).as_str(), "cat" | "tac")
+                    && words[h + 1..].iter().any(|w| !w.starts_with('-'))
+            })
+        {
+            return file_list_feed(&remover, &format!("`{stage}`"));
+        }
         let outputs: Vec<Option<StageOutput>> =
             heads.iter().map(|&h| stage_output(&words, h)).collect();
         if outputs.iter().all(Option::is_none) {
@@ -795,6 +805,16 @@ pub(super) fn xargs_feed_decision(
     seg_idx: usize,
     ctx: &Ctx<'_>,
 ) -> Decision {
+    if let Some(remover) = file_fed_remover(tokens) {
+        if remover_is_recursive(tokens) {
+            if let Feed::System(marked) = file_list_feed(&remover, "a list file") {
+                let mut facts = FindXargsFacts::new("xargs", "feed");
+                facts.feed_classes.push("system".to_string());
+                facts.detail = marked;
+                return judge(&facts);
+            }
+        }
+    }
     // Not an `xargs rm|unlink` segment: outside this call site's scope, nothing to decide.
     if xargs_remover(tokens).is_none() {
         return Decision::Allow;
@@ -843,6 +863,20 @@ xargs runs the remover on everything below it"
                 )) {
                     return Feed::System(marked);
                 }
+            }
+            // `~` with no determinable home (HOME unset) is not shown to be outside
+            // the home: `rm -rf ~` is refused there, so the fed path is too.
+            if p.starts_with('~') && ctx.scope.home_real().is_none() {
+                if recursive {
+                    return file_list_feed(
+                        remover,
+                        &format!("`{stage}` (`{p}` with no determinable HOME)"),
+                    );
+                }
+                return feed_undetermined(
+                    remover,
+                    &format!("`{stage}` feeds `xargs {remover}` the path `{p}`, and the home directory is undetermined"),
+                );
             }
             placed.push(p.clone());
             continue;
@@ -897,6 +931,13 @@ fn remover_is_recursive(tokens: &[&str]) -> bool {
     })
 }
 
+/// True when `tokens` is an `xargs` / `parallel` run of a RECURSIVE `rm` / `unlink`
+/// (the same two predicates `xargs_feed_decision` uses). For the mission filter's
+/// undetermined-feed Deny (user ruling 2026-12-23).
+pub(crate) fn is_recursive_xargs_remover(tokens: &[&str]) -> bool {
+    xargs_remover(tokens).is_some() && remover_is_recursive(tokens)
+}
+
 fn xargs_remover(tokens: &[&str]) -> Option<String> {
     for idx in command_candidates(tokens) {
         if matches!(normalized_command(tokens[idx]).as_str(), "parallel" | "sem") {
@@ -925,6 +966,54 @@ fn xargs_remover(tokens: &[&str]) -> Option<String> {
         }
     }
     None
+}
+
+/// True when `w` is a stdin redirect from a file (`<`, `<list`, `0<list`), not a heredoc,
+/// here-string or process substitution.
+fn is_stdin_file_redirect(w: &str) -> bool {
+    let w = w.trim_start_matches(|c: char| c.is_ascii_digit());
+    w.starts_with('<') && !w.starts_with("<<") && !w.starts_with("<(")
+}
+
+/// The remover (`rm`/`unlink`) of an `xargs` whose item list is read from a FILE the command line
+/// does not show (`xargs -a list rm`, `xargs rm < list`). [`xargs_remover`] reads only the piped
+/// form; a recursive remover here deletes whatever the file names, the same undetermined target
+/// list as `rm -rf "$(cat list)"` (review 1315 W3).
+fn file_fed_remover(tokens: &[&str]) -> Option<String> {
+    let redirected = tokens.iter().any(|t| is_stdin_file_redirect(t));
+    for idx in command_candidates(tokens) {
+        if normalized_command(tokens[idx]) != "xargs" {
+            continue;
+        }
+        let rest = &tokens[idx + 1..];
+        let Some(start) = xargs_command_start(rest) else {
+            continue;
+        };
+        if !redirected && !xargs_reads_arg_file(&rest[..start]) {
+            continue;
+        }
+        let inner = &rest[start..];
+        for j in command_candidates(inner) {
+            let word = normalized_command(inner[j]);
+            if matches!(word.as_str(), "rm" | "unlink") {
+                return Some(word);
+            }
+        }
+    }
+    None
+}
+
+/// The refusal for a recursive `xargs <remover>` whose item list is the content of a file
+/// (`what`), judged like `rm -rf "$(cat list)"`: system harm, not a question.
+fn file_list_feed(remover: &str, what: &str) -> Feed {
+    match Decision::deny_system_harm(format!(
+        "xargs runs recursive `{remover}` on the items {what} supplies, and blastguard cannot \
+tell from the command line what they are (the same undetermined target list as \
+`rm -rf \"$(cat list)\"`), so it refuses to guess"
+    )) {
+        Decision::Deny(marked) => Feed::System(marked),
+        other => Feed::Undetermined(format!("{other:?}")),
+    }
 }
 
 fn xargs_feed_reason(remover: &str, what: &str) -> String {

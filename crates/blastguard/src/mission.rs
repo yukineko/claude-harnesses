@@ -268,6 +268,50 @@ fn xargs_push_in_line(line: &str, depth: usize) -> bool {
     })
 }
 
+const UNDETERMINED_XARGS_REASON: &str = "xargs runs a recursive remover on a list that the command line does not determine \
+     (the producer is not a literal echo/printf or a find over literal paths), so what it deletes \
+     cannot be told (user ruling 2026-12-23, docs/rulings-blastguard.md)";
+
+/// User ruling 2026-12-23 (AskUserQuestion, choice verbatim 「対象が決まらない再帰削除だけ Deny
+/// (推奨)」): an `xargs` that runs a recursive remover (`rm -r` / `-R` / `--recursive` / `-rf`)
+/// on a piped feed whose targets are undetermined is a Deny, overriding the 2026-12-08 mission
+/// Allow for this case only. A determined feed (a literal `echo` / `printf`, or a `find` over
+/// literal start paths) stays as the filter decides. Add-only, like the xargs push-to-main Deny.
+fn undetermined_recursive_xargs(cmd: &str) -> bool {
+    let pieces = pipe_pieces(cmd);
+    pieces.iter().enumerate().any(|(i, (text, piped_in))| {
+        let w = words(text);
+        if !w.iter().any(|x| x == "xargs") {
+            return false;
+        }
+        let toks: Vec<&str> = w.iter().map(String::as_str).collect();
+        if !*piped_in || !crate::detect::find_xargs::is_recursive_xargs_remover(&toks) {
+            return false;
+        }
+        match i.checked_sub(1).and_then(|j| pieces.get(j)) {
+            Some((prev, _)) => !feed_is_determined(prev),
+            None => true, // a pipe with no producer piece: cannot be told
+        }
+    })
+}
+
+/// A producer piece whose output is fixed by the command line: a literal `echo` / `printf`, or a
+/// `find` whose start paths are all literal.
+fn feed_is_determined(piece: &str) -> bool {
+    let w = words(piece);
+    let dynamic = |s: &str| s.contains(['$', '`', '*', '?', '[']);
+    if let Some(i) = w.iter().position(|x| x == "echo" || x == "printf") {
+        return !w[i..].iter().any(|x| dynamic(x));
+    }
+    if let Some(i) = w.iter().position(|x| x == "find") {
+        return w[i + 1..]
+            .iter()
+            .take_while(|x| !x.starts_with('-') && *x != "(" && *x != "!")
+            .all(|x| !dynamic(x));
+    }
+    false
+}
+
 /// The words an `echo` / `printf` command writes (`\n` / `\t` escapes of a printf format read as
 /// spaces); empty for any other command.
 fn literal_feed(piece: &str) -> String {
@@ -1194,6 +1238,9 @@ fn apply_in(
                      rewrites main's history, which cannot be restored"
                         .to_string(),
                 );
+            }
+            if !piece && undetermined_recursive_xargs(c) {
+                return Decision::Deny(UNDETERMINED_XARGS_REASON.to_string());
             }
             if let Some(reason) = crate::project_policy::extra_deny(c, cwd.unwrap_or("")) {
                 return Decision::Deny(reason);

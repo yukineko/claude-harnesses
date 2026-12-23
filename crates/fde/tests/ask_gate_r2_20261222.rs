@@ -226,7 +226,10 @@ fn declaration_in_one_question_does_not_cover_another_question() {
         show(&out)
     );
     // 対照: 両方宣言済みなら allow。
-    let both = fx.run(json!([declared.clone(), q("Q2 [irreversible: delete]", &REC)]));
+    let both = fx.run(json!([
+        declared.clone(),
+        q("Q2 [irreversible: delete]", &REC)
+    ]));
     assert_eq!(code(&both), Some(0), "{}", show(&both));
     assert_ne!(decision(&both).as_deref(), Some("deny"), "{}", show(&both));
 }

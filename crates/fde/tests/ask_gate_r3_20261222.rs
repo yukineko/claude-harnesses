@@ -241,7 +241,10 @@ fn remotes_of_wrong_type_is_allowed() {
     let fx = Fx::new();
     control_denies(&fx);
     fx.write_push_toml(&format!("remotes = \"{URL}\"\n"));
-    assert_allow(&fx.run(&fx.marker_question(URL)), "remotes が文字列配列でない");
+    assert_allow(
+        &fx.run(&fx.marker_question(URL)),
+        "remotes が文字列配列でない",
+    );
 }
 
 #[test]
@@ -259,7 +262,10 @@ fn push_toml_that_is_a_directory_is_allowed() {
     let fx = Fx::new();
     control_denies(&fx);
     fs::create_dir_all(fx.push_toml()).unwrap();
-    assert_allow(&fx.run(&fx.marker_question(URL)), "push.toml が通常ファイルでない");
+    assert_allow(
+        &fx.run(&fx.marker_question(URL)),
+        "push.toml が通常ファイルでない",
+    );
 }
 
 #[test]
@@ -296,8 +302,14 @@ fn push_human_toml_present_but_unreadable_kind_is_allowed() {
     fx.write_valid();
     // 読めるかを問わず「存在」で allow: ディレクトリ・壊れた内容。
     fs::create_dir_all(fx.human_toml()).unwrap();
-    assert_allow(&fx.run(&fx.marker_question(URL)), "push-human.toml がディレクトリ");
+    assert_allow(
+        &fx.run(&fx.marker_question(URL)),
+        "push-human.toml がディレクトリ",
+    );
     fs::remove_dir_all(fx.human_toml()).unwrap();
     fs::write(fx.human_toml(), "[[[ broken").unwrap();
-    assert_allow(&fx.run(&fx.marker_question(URL)), "push-human.toml が壊れている");
+    assert_allow(
+        &fx.run(&fx.marker_question(URL)),
+        "push-human.toml が壊れている",
+    );
 }

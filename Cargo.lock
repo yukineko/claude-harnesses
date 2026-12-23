@@ -139,7 +139,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "backlog"
-version = "0.3.227"
+version = "0.3.239"
 dependencies = [
  "anyhow",
  "clap",
@@ -204,7 +204,7 @@ checksum = "b4388bee8683e3d04af747c73422af53102d2bd24d9eadb6cbc100baef4b43f8"
 
 [[package]]
 name = "blastguard"
-version = "0.2.1901"
+version = "0.2.1921"
 dependencies = [
  "brush-parser",
  "globset",
@@ -734,7 +734,7 @@ checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 
 [[package]]
 name = "fde"
-version = "0.1.347"
+version = "0.1.363"
 dependencies = [
  "clap",
  "harness-core",
@@ -898,7 +898,7 @@ dependencies = [
 
 [[package]]
 name = "harness-core"
-version = "0.2.193"
+version = "0.2.199"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1694,8 +1694,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "relay"
-version = "0.1.0"
+version = "0.1.2"
 dependencies = [
+ "harness-core",
  "serde_json",
  "sha2",
  "tempfile",

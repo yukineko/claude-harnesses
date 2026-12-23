@@ -11,7 +11,14 @@ use std::fs;
 use std::path::PathBuf;
 
 /// 所有ブランチ系の記述を指す語。
-const BRANCH_TERMS: &[&str] = &["所有ブランチ", "P-branch", "unmerged", "未 merge", "未merge", "own branch"];
+const BRANCH_TERMS: &[&str] = &[
+    "所有ブランチ",
+    "P-branch",
+    "unmerged",
+    "未 merge",
+    "未merge",
+    "own branch",
+];
 /// background を指す語。
 const BG_TERMS: &[&str] = &["background", "バックグラウンド", "背景"];
 /// 通知（advisory）を指す語。
@@ -50,7 +57,10 @@ fn windows(text: &str, anchors: &[&str], radius: usize) -> Vec<String> {
 /// 分岐語の近傍に background 語と通知語が同居する窓が 1 つ以上あること。
 fn assert_branch_bg_notice(label: &str, text: &str) {
     let ws = windows(text, BRANCH_TERMS, 300);
-    assert!(!ws.is_empty(), "{label}: {BRANCH_TERMS:?} のいずれの記述も無い");
+    assert!(
+        !ws.is_empty(),
+        "{label}: {BRANCH_TERMS:?} のいずれの記述も無い"
+    );
     assert!(
         ws.iter().any(|w| has_any(w, BG_TERMS) && has_any(w, NOTICE_TERMS)),
         "{label}: 所有ブランチ/P-branch/unmerged の記述の近く(前後300字)に、background 中は通知になる旨 \
@@ -85,7 +95,10 @@ fn readme_stopgate_advisory_row_covers_p_branch_and_first_block() {
         .lines()
         .filter(|l| l.contains("stop-gate") && l.contains("advisory"))
         .collect();
-    assert!(!adv.is_empty(), "README.ja.md: stop-gate の advisory 行が無い");
+    assert!(
+        !adv.is_empty(),
+        "README.ja.md: stop-gate の advisory 行が無い"
+    );
     assert!(
         adv.iter().any(|l| has_any(l, BRANCH_TERMS)),
         "README.ja.md: stop-gate の advisory 行が P-branch/所有ブランチも advisory になる旨に触れていない"
@@ -128,8 +141,14 @@ fn a_understand_states_same_in_both_sections() {
 #[test]
 fn loop_skill_paragraph_mentions_branch_advisory_in_background() {
     let t = read("crates/fde/skills/loop/SKILL.md");
-    assert!(t.contains("止まる理由ではない"), "SKILL.md に「止まる理由ではない」が無い");
-    assert!(t.contains("出口ではない"), "SKILL.md に「出口ではない」が無い");
+    assert!(
+        t.contains("止まる理由ではない"),
+        "SKILL.md に「止まる理由ではない」が無い"
+    );
+    assert!(
+        t.contains("出口ではない"),
+        "SKILL.md に「出口ではない」が無い"
+    );
     assert_branch_bg_notice("loop/SKILL.md", &t);
 }
 
@@ -141,7 +160,10 @@ fn ruling_keeps_original_sentence_and_records_2026_12_22_amendment() {
         sec.contains("P-branch block (own unmerged committed branch) is unchanged"),
         "rulings.md: 元の文「P-branch block (own unmerged committed branch) is unchanged」が消えている(残すこと)"
     );
-    assert!(sec.contains("2026-12-22"), "rulings.md: no-autodrive に 2026-12-22 の追記が無い");
+    assert!(
+        sec.contains("2026-12-22"),
+        "rulings.md: no-autodrive に 2026-12-22 の追記が無い"
+    );
     assert!(
         has_any(sec, BG_TERMS) && has_any(sec, NOTICE_TERMS),
         "rulings.md: background 作業中に限り通知(advisory/systemMessage/通知)に改めた旨が無い"
@@ -196,7 +218,9 @@ fn fde_version_is_lockstep_and_above_0_1_337() {
     let plugin = read("crates/fde/.claude-plugin/plugin.json");
     let plugin_v = first_version_after(&plugin, 0);
     let market = read(".claude-plugin/marketplace.json");
-    let at = market.find("\"name\": \"fde\"").expect("marketplace に fde が無い");
+    let at = market
+        .find("\"name\": \"fde\"")
+        .expect("marketplace に fde が無い");
     let market_v = first_version_after(&market, at);
     assert!(
         cargo_v == plugin_v && plugin_v == market_v,

@@ -245,6 +245,246 @@ fn lit(w: &ast::Word) -> Option<&str> {
     }
 }
 
+/// Is `w` an `NAME=value` assignment (the value may be any expansion)?
+fn is_assignment_word(w: &ast::Word) -> bool {
+    w.raw.split_once('=').is_some_and(|(n, _)| {
+        !n.is_empty()
+            && !n.starts_with(|c: char| c.is_ascii_digit())
+            && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    })
+}
+
+/// The command word reached through `env` / `command` / `nice` / `exec` (after their options,
+/// option values and assignments) is not a literal: what runs is not determined, so it is
+/// refused like the bare `"$X"` (item 105). `command -v` / `-V` only look a name up, so they
+/// are not looked through; `env -S` is judged by its own reader.
+fn wrapped_command_word_undetermined(argv: &[ast::Word]) -> bool {
+    let mut i = 0;
+    loop {
+        let Some(name) = argv.get(i).and_then(lit).map(base) else {
+            return false; // a non-literal head is judged by judge_command
+        };
+        i += 1;
+        match name {
+            "env" => {
+                while let Some(w) = argv.get(i) {
+                    let Some(s) = lit(w) else {
+                        if is_assignment_word(w) {
+                            i += 1;
+                            continue;
+                        }
+                        return true;
+                    };
+                    if s == "--" || is_assignment_word(w) {
+                        i += 1;
+                    } else if s == "-S" || s.starts_with("--split-string") {
+                        return false;
+                    } else if matches!(s, "-u" | "-C" | "--unset" | "--chdir") {
+                        i += 2;
+                    } else if s.starts_with('-') && s.len() > 1 {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "command" => {
+                while let Some(s) = argv.get(i).and_then(lit) {
+                    if s == "--" || s == "-p" {
+                        i += 1;
+                    } else if s.starts_with('-') && s.len() > 1 {
+                        return false; // -v / -V (or an unknown option): lookup, not run
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "nice" => {
+                while let Some(s) = argv.get(i).and_then(lit) {
+                    if s == "-n" || s == "--adjustment" {
+                        i += 2;
+                    } else if s == "--" || (s.starts_with('-') && s.len() > 1) {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "exec" => {
+                while let Some(s) = argv.get(i).and_then(lit) {
+                    if s == "-a" {
+                        i += 2;
+                    } else if s == "--" || (s.starts_with('-') && s.len() > 1) {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            // Wrappers that start their command word after their own options and (for some) a
+            // fixed operand (c8b4-2). A non-literal where an option is expected stops
+            // option skipping, so the word there is judged as the command word (refused).
+            "builtin" | "setsid" | "nohup" | "unbuffer" => {
+                let Some(at) = skip_wrapper_options(argv, i, &[]) else {
+                    return true;
+                };
+                i = at;
+            }
+            "timeout" => {
+                let Some(at) =
+                    skip_wrapper_options(argv, i, &["-k", "-s", "--kill-after", "--signal"])
+                else {
+                    return true;
+                };
+                i = at + 1;
+            }
+            "stdbuf" => {
+                let Some(at) = skip_wrapper_options(
+                    argv,
+                    i,
+                    &["-i", "-o", "-e", "--input", "--output", "--error"],
+                ) else {
+                    return true;
+                };
+                i = at;
+            }
+            "ionice" => {
+                let Some(at) = skip_wrapper_options(
+                    argv,
+                    i,
+                    &[
+                        "-c",
+                        "-n",
+                        "-p",
+                        "-P",
+                        "-u",
+                        "--class",
+                        "--classdata",
+                        "--pid",
+                    ],
+                ) else {
+                    return true;
+                };
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| matches!(s, "-p" | "-P" | "-u" | "--pid" | "--pgid" | "--uid"))
+                {
+                    return false; // adjusts running processes, starts nothing
+                }
+                i = at;
+            }
+            "chrt" => {
+                let Some(at) = skip_wrapper_options(
+                    argv,
+                    i,
+                    &[
+                        "-T",
+                        "-P",
+                        "-D",
+                        "--sched-runtime",
+                        "--sched-deadline",
+                        "--sched-period",
+                    ],
+                ) else {
+                    return true;
+                };
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| s == "-p" || s == "--pid")
+                {
+                    return false; // adjusts a running process, starts nothing
+                }
+                i = at + 1; // PRIO
+            }
+            "taskset" => {
+                let Some(at) = skip_wrapper_options(argv, i, &[]) else {
+                    return true;
+                };
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| s == "-p" || s == "--pid")
+                {
+                    return false;
+                }
+                i = at + 1; // MASK (or -c LIST)
+            }
+            "caffeinate" => {
+                let Some(at) = skip_wrapper_options(argv, i, &["-t", "-w"]) else {
+                    return true;
+                };
+                i = at;
+            }
+            "watch" => {
+                let Some(at) = skip_wrapper_options(argv, i, &["-n", "--interval"]) else {
+                    return true;
+                };
+                i = at;
+            }
+            "flock" => {
+                let Some(at) = skip_wrapper_options(
+                    argv,
+                    i,
+                    &["-w", "--timeout", "-E", "--conflict-exit-code"],
+                ) else {
+                    return true;
+                };
+                if argv[i..at]
+                    .iter()
+                    .filter_map(lit)
+                    .any(|s| s.starts_with("-c") || s.starts_with("--command"))
+                {
+                    // `-c STRING` is handed to `sh -c`: the payload is read by
+                    // `embedded_shell::flock_dash_c_operand` and judged there like any
+                    // `sh -c` program (an undetermined one is refused by that reader,
+                    // not here), so this arm starts no command word of its own.
+                    return false;
+                }
+                i = at + 1; // FILE
+            }
+            _ => return false,
+        }
+        // `timeout 5 -- CMD`, `taskset -c 0 -- CMD`: the wrapper's operands (DURATION, MASK,
+        // PRIO) come before the `--` that ends its options, so the option skipper stopped
+        // short of it; the next word is the command word (review a586 N2).
+        if argv.get(i).and_then(lit) == Some("--") {
+            i += 1;
+        }
+        match argv.get(i) {
+            None => return false,
+            Some(w) if lit(w).is_none() => return true,
+            Some(_) => {}
+        }
+    }
+}
+
+/// Index of the first word after a wrapper's own options. `with_value` lists options whose value
+/// is the NEXT word (attached forms like `-oL` / `--signal=KILL` are one word). A non-literal
+/// word that is not option-shaped ends the options (it is then judged as the command word /
+/// operand). A non-literal word that IS option-shaped (`-k"$K"`, `--signal="$S"`) cannot be
+/// classified (value-taking or not), so the operands after it cannot be aligned: `None`,
+/// which callers resolve to refusal.
+fn skip_wrapper_options(argv: &[ast::Word], mut i: usize, with_value: &[&str]) -> Option<usize> {
+    while let Some(w) = argv.get(i) {
+        let Some(s) = lit(w) else {
+            if w.raw.starts_with('-') {
+                return None;
+            }
+            break;
+        };
+        if s == "--" {
+            return Some(i + 1);
+        }
+        if !(s.starts_with('-') && s.len() > 1) {
+            break;
+        }
+        i += if with_value.contains(&s) { 2 } else { 1 };
+    }
+    Some(i.min(argv.len()))
+}
+
 /// The first word an `xargs` invocation starts (after its own options).
 fn xargs_start(argv: &[ast::Word]) -> Option<&ast::Word> {
     let mut i = 1;
@@ -595,6 +835,15 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         // `sh -c 'literal'`: the script is a line of its own
         if depth < 3 {
             if let Some(inner) = shell_c_literal(c) {
+                // A program the parser cannot even read (unterminated quote, backtick or
+                // `$(`) is content blastguard cannot determine: refused like `env -S`
+                // with an open quote (item 104).
+                if matches!(
+                    ast::analyze_with_function_definitions(inner),
+                    Analysis::Undetermined(ast::Cause::Parse(_))
+                ) {
+                    return refuse("実行内容が決まらない");
+                }
                 if let Some(r) = complex_form_at(inner, depth + 1, fns) {
                     return Some(r);
                 }
@@ -633,6 +882,9 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
                     }
                 }
             }
+        }
+        if wrapped_command_word_undetermined(&c.argv) {
+            return refuse("実行内容が決まらない");
         }
         match judge_command(t, c, fns) {
             Some(true) => return refuse("実行内容が決まらない"),

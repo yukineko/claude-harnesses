@@ -850,6 +850,26 @@ pub fn is_registered_key(state_dir: &Path, state_key: &str) -> bool {
         .is_file()
 }
 
+/// SHA-256 of the registered spec's CURRENT bytes for `state_key` (the
+/// fingerprint a `[fde-ratify <key> <fp> <item>]` ask must still name).
+/// `Err` when the key is not registered or anything is unreadable.
+pub fn registered_spec_fingerprint(state_dir: &Path, state_key: &str) -> Result<String, String> {
+    let path = state::target_dir(state_dir, state_key).join(REGISTRATION_FILE);
+    match read_registration_file(&path) {
+        Determination::Known(Some(reg)) => match std::fs::read(&reg.spec) {
+            Ok(b) => Ok(fingerprint(&b)),
+            Err(e) => Err(format!(
+                "cannot read the registered spec {}: {e}",
+                reg.spec.display()
+            )),
+        },
+        Determination::Known(None) => {
+            Err(format!("no registered target has state key {state_key}"))
+        }
+        Determination::Undetermined(why) => Err(why.as_str().to_string()),
+    }
+}
+
 /// SHA-256 of the registration file's bytes under `state_key`: identifies one
 /// `fde begin` (its `nonce` differs on every begin). `None` when unreadable.
 pub fn registration_fingerprint(state_dir: &Path, state_key: &str) -> Option<String> {

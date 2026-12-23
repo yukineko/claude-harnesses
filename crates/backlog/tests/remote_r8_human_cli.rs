@@ -1,3 +1,4 @@
+#![cfg(feature = "test-grant-dir")]
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! docs/specs/remote-coordination.md R8 (§4.3 answer-v1, §4.4 fp, §5 steps 2-4,

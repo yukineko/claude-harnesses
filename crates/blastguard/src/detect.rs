@@ -98,7 +98,7 @@ pub mod embedded_shell;
 mod executors;
 mod file_tool_call;
 pub(crate) mod fileops;
-mod find_xargs;
+pub(crate) mod find_xargs;
 mod function_calls;
 mod gh_call;
 mod git;
@@ -336,11 +336,12 @@ use segment::{
     split_segments_paren_aware, split_segments_with_separators, SegmentSep, SeparatedSegment,
 };
 
+pub(crate) use words::wrapped_command_heads;
 use words::{
     basename, command_candidates, first_shell_word, foreign_shell_runs_code, has_operand,
     has_short, is_assignment, is_bare_redirect_op, is_exec_wrapper, is_foreign_shell,
-    is_redirect_token, is_shell, is_short_flag, normalized_command, takes_shell_command_flag,
-    unclosed_quote_char, wrapped_command_heads, xargs_shell,
+    is_long_command_flag, is_redirect_token, is_shell, is_short_flag, normalized_command,
+    takes_shell_command_flag, unclosed_quote_char, xargs_shell,
 };
 
 use vars::{
@@ -1758,10 +1759,7 @@ fn analyze_segment_with(
                 // Both spellings of flock's command flag: the short `-c` (via
                 // `dash_c_payloads`) and the long `--command`/`--command=…`.
                 let mut payloads = dash_c_payloads(rest, Some(seg));
-                if let Some(pos) = rest
-                    .iter()
-                    .position(|t| *t == "--command" || t.starts_with("--command="))
-                {
+                if let Some(pos) = rest.iter().position(|t| is_long_command_flag(t)) {
                     // Detached long form `--command <payload>`: payload is the
                     // token(s) AFTER the flag.
                     payloads.extend(payloads_after(rest, pos, Some(seg)));
@@ -1856,7 +1854,7 @@ fn analyze_segment_with(
         return deny;
     }
     // D3: every candidate command word; deny if ANY is destructive (`command_candidates`).
-    for idx in command_candidates(&tokens) {
+    for idx in words::destructive_candidates(&tokens) {
         if let Some(ask) = readonly::ack_exported_ask(&tokens, idx, line, seg_idx) {
             if let Some(deny) = acc.record(ask) {
                 return deny; // a700901f: an earlier segment set ACK_PAGER

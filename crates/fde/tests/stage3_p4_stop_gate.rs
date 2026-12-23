@@ -334,14 +334,42 @@ fn pending_work_but_circuit_tripped_allows_with_system_message() {
     );
 }
 
-// ---- 8: stale registration ---------------------------------------------------
+// ---- 8: stale self-registration ----------------------------------------------
+//
+// Ruling 2026-12-20 (user: 「明示的にとめてもらわない限りとまらなくていい」; commit
+// 767017a27): a STALE registration of the stopping session is judged exactly like a
+// live one -- the stopping session is alive, staleness reaps dead sessions. Before
+// that ruling a stale registration allowed (test `stale_registration_allows`, whose
+// premise the ruling overturned). With work remaining it blocks; with none it allows.
 
 #[test]
-fn stale_registration_allows() {
+fn stale_registration_with_pending_task_blocks() {
     let f = Fixture::new();
     f.register(SESSION);
     f.status_stale(SESSION);
     f.next_task();
+    f.claims_empty();
+    f.is_claimed_unclaimed();
+    f.circuit_continue();
+    let o = f.run(false);
+    o.assert_block();
+    let reason = o.reason();
+    assert!(
+        reason.contains(TASK_ID) && reason.contains(TASK_TITLE),
+        "block reason must name the pending task; got: {reason}"
+    );
+    assert!(
+        !reason.contains("could not be determined"),
+        "block must be for the pending task, not an undetermined claim; got: {reason}"
+    );
+}
+
+#[test]
+fn stale_registration_without_remaining_work_allows() {
+    let f = Fixture::new();
+    f.register(SESSION);
+    f.status_stale(SESSION);
+    f.next_none();
     f.claims_empty();
     f.circuit_continue();
     f.run(false).assert_allow();

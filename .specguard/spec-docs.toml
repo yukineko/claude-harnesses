@@ -938,6 +938,11 @@ doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/ast` (task migrate-path): the index the path-resolution detectors read — resolve(spelling, role) returns the evaluated literal paths only at depth 0, not suspended (diverging bash 3.2 pass / comment candidate), when every textual occurrence of the spelling is exactly one evaluated argv or redirect-target word and every word in the detector's role is a plain Literal; otherwise None and the old verdict stands."
 
 [[spec]]
+path = "crates/blastguard/src/detect/ast/shell_forms.rs"
+doc = "docs/specs/blastguard.md"
+reason = "'module 責務' bullet `detect/ast`, paragraph 'parse 再試行（shell_forms.rs、a86f F1、2026-12-23）': same-length rewrite (select -> for, blank before a bare case pattern -> '(') tried once after brush-parser rejects the text; unmodelled shapes return None so the original Parse error stands (fail-closed)."
+
+[[spec]]
 path = "crates/blastguard/src/detect/ast/parse.rs"
 doc = "docs/specs/blastguard.md"
 reason = "'module 責務' bullet `detect/ast`: brush-parser front end with MAX_PARSE_BYTES = 8 KiB / bracket depth MAX_PARSE_DEPTH = 16 caps (user ruling 2026-11-16) checked before brush, restrictive-only Scan pre-filter, catch_unwind; unparsable / over-cap -> Undetermined."

@@ -61,11 +61,19 @@ impl Home {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        child.stdin.take().unwrap().write_all(payload.as_bytes()).unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(payload.as_bytes())
+            .unwrap();
         child.wait_with_output().unwrap()
     }
     fn write(&self, path: &Path, content: &str) -> Output {
-        self.run("Write", json!({"file_path": path.to_str().unwrap(), "content": content}))
+        self.run(
+            "Write",
+            json!({"file_path": path.to_str().unwrap(), "content": content}),
+        )
     }
     fn edit(&self, path: &Path, old: &str, new: &str) -> Output {
         self.run(
@@ -114,7 +122,11 @@ fn reason(out: &Output) -> String {
 fn write_feedback_note_in_memory_is_denied_with_pointer_to_code() {
     let h = Home::new();
     let out = h.write(&h.mem("feedback_x.md"), &note("feedback"));
-    assert!(denied(&out), "feedback Write must be denied: {}", show(&out));
+    assert!(
+        denied(&out),
+        "feedback Write must be denied: {}",
+        show(&out)
+    );
     let r = reason(&out);
     assert!(
         r.contains("fde pending add") || r.contains("backlog"),
@@ -126,14 +138,22 @@ fn write_feedback_note_in_memory_is_denied_with_pointer_to_code() {
 fn write_without_frontmatter_in_memory_is_denied() {
     let h = Home::new();
     let out = h.write(&h.mem("plain.md"), "just text, no frontmatter\n");
-    assert!(denied(&out), "frontmatter-less Write must be denied: {}", show(&out));
+    assert!(
+        denied(&out),
+        "frontmatter-less Write must be denied: {}",
+        show(&out)
+    );
 }
 
 #[test]
 fn write_with_unparseable_frontmatter_in_memory_is_denied() {
     let h = Home::new();
     let out = h.write(&h.mem("broken.md"), "---\nname: n\nno closing fence\n");
-    assert!(denied(&out), "unparseable frontmatter must be denied: {}", show(&out));
+    assert!(
+        denied(&out),
+        "unparseable frontmatter must be denied: {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -142,7 +162,11 @@ fn edit_rewriting_project_type_to_feedback_is_denied() {
     let f = h.mem("proj.md");
     fs::write(&f, note("project")).unwrap();
     let out = h.edit(&f, "type: project", "type: feedback");
-    assert!(denied(&out), "project->feedback Edit must be denied: {}", show(&out));
+    assert!(
+        denied(&out),
+        "project->feedback Edit must be denied: {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -151,7 +175,11 @@ fn edit_of_existing_feedback_file_is_denied_even_for_a_typo() {
     let f = h.mem("fb.md");
     fs::write(&f, note("feedback")).unwrap();
     let out = h.edit(&f, "body", "bodyy");
-    assert!(denied(&out), "Edit of a feedback note must be denied: {}", show(&out));
+    assert!(
+        denied(&out),
+        "Edit of a feedback note must be denied: {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -159,7 +187,11 @@ fn dotdot_path_into_memory_is_denied() {
     let h = Home::new();
     let p = h.outside("../memory/dd.md");
     let out = h.write(&p, &note("feedback"));
-    assert!(denied(&out), "`..` must be normalized and denied: {}", show(&out));
+    assert!(
+        denied(&out),
+        "`..` must be normalized and denied: {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -168,7 +200,11 @@ fn symlinked_parent_into_memory_is_denied() {
     let link = h.dir.path().join("memlink");
     std::os::unix::fs::symlink(h.dir.path().join(".claude/projects/x/memory"), &link).unwrap();
     let out = h.write(&link.join("viaink.md"), &note("feedback"));
-    assert!(denied(&out), "symlink parent must be resolved and denied: {}", show(&out));
+    assert!(
+        denied(&out),
+        "symlink parent must be resolved and denied: {}",
+        show(&out)
+    );
 }
 
 // ----------------------------------------------------------------- allow
@@ -188,14 +224,22 @@ fn memory_index_edit_is_allowed() {
     let f = h.mem("MEMORY.md");
     fs::write(&f, "# index\n- a\n").unwrap();
     let out = h.edit(&f, "- a", "- b");
-    assert!(allowed(&out), "MEMORY.md Edit must be allowed: {}", show(&out));
+    assert!(
+        allowed(&out),
+        "MEMORY.md Edit must be allowed: {}",
+        show(&out)
+    );
 }
 
 #[test]
 fn feedback_write_outside_memory_dir_is_allowed() {
     let h = Home::new();
     let out = h.write(&h.outside("fb.md"), &note("feedback"));
-    assert!(allowed(&out), "non-memory path must be allowed: {}", show(&out));
+    assert!(
+        allowed(&out),
+        "non-memory path must be allowed: {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -204,7 +248,11 @@ fn edit_with_old_string_absent_from_file_is_allowed() {
     let f = h.mem("p2.md");
     fs::write(&f, note("project")).unwrap();
     let out = h.edit(&f, "NOT-IN-FILE", "type: feedback");
-    assert!(allowed(&out), "unappliable Edit is not judged: {}", show(&out));
+    assert!(
+        allowed(&out),
+        "unappliable Edit is not judged: {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -213,7 +261,11 @@ fn edit_keeping_project_type_is_allowed() {
     let f = h.mem("p3.md");
     fs::write(&f, note("project")).unwrap();
     let out = h.edit(&f, "body", "body2");
-    assert!(allowed(&out), "harmless Edit must be allowed: {}", show(&out));
+    assert!(
+        allowed(&out),
+        "harmless Edit must be allowed: {}",
+        show(&out)
+    );
 }
 
 #[test]
@@ -229,7 +281,11 @@ fn unreadable_payload_is_allowed() {
         .unwrap();
     child.stdin.take().unwrap().write_all(b"not json").unwrap();
     let out = child.wait_with_output().unwrap();
-    assert!(allowed(&out), "unreadable payload must be allowed: {}", show(&out));
+    assert!(
+        allowed(&out),
+        "unreadable payload must be allowed: {}",
+        show(&out)
+    );
 }
 
 // ------------------------------------------------------------ hooks.json
@@ -238,12 +294,18 @@ fn unreadable_payload_is_allowed() {
 fn hooks_json_has_a_separate_memory_gate_pretooluse_entry() {
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("hooks/hooks.json");
     let v: Value = serde_json::from_str(&fs::read_to_string(p).unwrap()).unwrap();
-    let entries = v["hooks"]["PreToolUse"].as_array().expect("PreToolUse array");
+    let entries = v["hooks"]["PreToolUse"]
+        .as_array()
+        .expect("PreToolUse array");
     let mg: Vec<&Value> = entries
         .iter()
         .filter(|e| e.to_string().contains("memory-gate"))
         .collect();
-    assert_eq!(mg.len(), 1, "exactly one memory-gate entry expected: {entries:?}");
+    assert_eq!(
+        mg.len(),
+        1,
+        "exactly one memory-gate entry expected: {entries:?}"
+    );
     let matcher = mg[0]["matcher"].as_str().unwrap_or("");
     for t in ["Write", "Edit", "MultiEdit"] {
         assert!(matcher.contains(t), "matcher must cover {t}: {matcher}");

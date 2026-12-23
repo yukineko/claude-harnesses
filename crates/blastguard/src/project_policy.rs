@@ -355,17 +355,17 @@ fn check_command(
     }
     // 2. undetermined variable at a target path
     let real = views.last().copied().unwrap_or(&c.argv[..]);
-    let raws = raw_of(c, real);
+    // Every view that ends where the argv ends is a candidate real command: behind a wrapper
+    // with no exact option table ([`unlisted_wrapper_views`]) the real command is one of several
+    // views, not necessarily the last.
+    let argv_end = c.argv.as_ptr_range().end;
     let target_vars = c.write_targets.iter().any(is_undetermined_var)
-        || sed_w_name_is_variable(real, raws)
-        || target_words(real, raws).iter().any(|w| {
-            is_undetermined_var(w)
-                && !real
-                    .iter()
-                    .position(|x| std::ptr::eq(x, *w))
-                    .and_then(|i| raws.get(i))
-                    .is_some_and(|r| is_fresh_temp_operand(w, r))
-        });
+        || views
+            .iter()
+            .copied()
+            .filter(|v| std::ptr::eq(v.as_ptr_range().end, argv_end))
+            .chain(std::iter::once(real))
+            .any(|v| view_has_undetermined_target(c, v));
     if target_vars {
         let head = real.iter().find_map(known).unwrap_or("(command)");
         return Some(format!(
@@ -375,6 +375,20 @@ fn check_command(
         ));
     }
     None
+}
+
+/// Whether `real`, a suffix view of `c.argv`, has an undetermined variable where a target goes.
+fn view_has_undetermined_target(c: &PolicyCmd, real: &[WordVal]) -> bool {
+    let raws = raw_of(c, real);
+    sed_w_name_is_variable(real, raws)
+        || target_words(real, raws).iter().any(|w| {
+            is_undetermined_var(w)
+                && !real
+                    .iter()
+                    .position(|x| std::ptr::eq(x, *w))
+                    .and_then(|i| raws.get(i))
+                    .is_some_and(|r| is_fresh_temp_operand(w, r))
+        })
 }
 
 /// Whether the unquoted glob word `raw` (a write / destroy target) can expand onto something
@@ -799,9 +813,18 @@ fn is_undetermined_var(w: &WordVal) -> bool {
 pub(crate) fn views(argv: &[WordVal]) -> Vec<&[WordVal]> {
     let mut out = vec![argv];
     let mut cur = argv;
-    while let Some(next) = strip_wrapper(cur) {
-        out.push(next);
-        cur = next;
+    loop {
+        if let Some(next) = strip_wrapper(cur) {
+            out.push(next);
+            cur = next;
+            continue;
+        }
+        let extra = unlisted_wrapper_views(cur);
+        let Some(last) = extra.last().copied() else {
+            break;
+        };
+        out.extend(extra);
+        cur = last;
     }
     // `find ... -exec CMD ... ;` / `-execdir` / `-ok` / `-okdir` run CMD like a wrapper does: each
     // clause is a command of its own (and may itself be wrapped, `-exec sudo ls \;`).
@@ -844,6 +867,22 @@ fn find_exec_clauses(w: &[WordVal]) -> Vec<&[WordVal]> {
     out
 }
 
+/// Views behind an exec-wrapper that [`WRAPPERS`] has no exact option table for (`taskset`,
+/// `chrt`, `stdbuf`, `ionice`, `flock`, ...): one view per command-word candidate the
+/// destructive-target layer's own wrapper reading (`words::wrapped_command_heads`, driven by
+/// `words::is_exec_wrapper`, the single wrapper set) yields, so a `~` / `$HOME` operand behind
+/// them is judged on the same command the target layer judges (review ee08 Q4). Ambiguity gives
+/// more views, never fewer. A word with no determined text is a placeholder token: it can be a
+/// candidate but never names a command.
+fn unlisted_wrapper_views(w: &[WordVal]) -> Vec<&[WordVal]> {
+    let tokens: Vec<&str> = w.iter().map(|x| known(x).unwrap_or("\u{1}")).collect();
+    crate::detect::wrapped_command_heads(&tokens)
+        .into_iter()
+        .filter(|&i| i > 0 && i < w.len())
+        .map(|i| &w[i..])
+        .collect()
+}
+
 fn strip_wrapper(w: &[WordVal]) -> Option<&[WordVal]> {
     let name = basename(known(w.first()?)?);
     let (_, value_flags, positionals) = WRAPPERS.iter().find(|(n, _, _)| *n == name)?;
@@ -863,6 +902,10 @@ fn strip_wrapper(w: &[WordVal]) -> Option<&[WordVal]> {
         }
     }
     i += positionals;
+    // `timeout 5 -- CMD`: the `--` after the positional ends the options and is no command.
+    if *positionals > 0 && w.get(i).and_then(known) == Some("--") {
+        i += 1;
+    }
     (i < w.len()).then(|| &w[i..])
 }
 

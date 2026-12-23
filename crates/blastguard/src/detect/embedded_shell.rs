@@ -22,7 +22,11 @@ use super::shell_lex::ShellLexed;
 
 const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
 const SOURCERS: [&str; 2] = ["source", "."];
-const WRAPPERS: [&str; 15] = [
+const WRAPPERS: [&str; 19] = [
+    "taskset",
+    "chrt",
+    "watch",
+    "flock",
     "env",
     "sudo",
     "doas",
@@ -60,6 +64,23 @@ pub(super) fn shell_index(cmd: &SimpleCommand) -> Option<usize> {
     cmd.argv
         .iter()
         .position(|w| matches!(&w.value, Value::Literal(s) if is_target(s)))
+}
+
+/// `argv` from the first word that names `name`, when the command is `name` itself or starts
+/// with a [`WRAPPERS`] word (`nohup`, `env`, `timeout 5`, `nice -n 3`, ...). As in
+/// [`shell_index`], the wrappers' own options are not aligned: the first literal `name` word is
+/// taken, which can only judge one more word as a program.
+fn behind_wrappers<'a>(argv: &'a [Word], name: &str) -> Option<&'a [Word]> {
+    let Value::Literal(first) = &argv.first()?.value else {
+        return None;
+    };
+    if base(first) != name && !WRAPPERS.contains(&base(first)) {
+        return None;
+    }
+    let at = argv
+        .iter()
+        .position(|w| matches!(&w.value, Value::Literal(s) if base(s) == name))?;
+    argv.get(at..)
 }
 
 /// The text a shell would read from the word `w` as written: a double-quoted or bare word keeps
@@ -121,6 +142,131 @@ fn dash_c_operand(argv: &[Word]) -> Option<&Word> {
         i += 1;
     }
     None
+}
+
+/// The `-c STRING` / `--command STRING` word of `flock [options] FILE -c STRING`, which flock
+/// runs through `sh -c`. Options before FILE (and `-c` right after FILE) are read; a word after
+/// FILE that is not `-c` starts the plain command form, which has no string.
+fn flock_dash_c_operand(argv: &[Word]) -> Option<&Word> {
+    let head = argv.first()?;
+    if !matches!(&head.value, Value::Literal(s) if base(s) == "flock") {
+        return None;
+    }
+    let mut i = 1;
+    let mut file_seen = false;
+    while let Some(w) = argv.get(i) {
+        let Value::Literal(t) = &w.value else {
+            if file_seen {
+                return None;
+            }
+            file_seen = true;
+            i += 1;
+            continue;
+        };
+        // getopt_long accepts any unambiguous prefix (`--comm`); a shorter one (`--co`) is an
+        // error in flock, but reading it as `--command` only judges one more word.
+        if t == "-c" || (t.len() >= 3 && "--command".starts_with(t.as_str())) {
+            return argv.get(i + 1);
+        }
+        if t.starts_with('-') && t.len() > 1 && !t.starts_with("--") && t[1..].contains('c') {
+            // `-nc STRING` style bundle, or `-cSTRING`: the string is the next word (a bundle)
+            // or the rest of this word; either way the next word is also read (over-matching
+            // only judges one more word as a program).
+            return argv.get(i + 1);
+        }
+        if t.starts_with('-') && t.len() > 1 {
+            i += if matches!(
+                t.as_str(),
+                "-w" | "--timeout" | "-E" | "--conflict-exit-code"
+            ) {
+                2
+            } else {
+                1
+            };
+            continue;
+        }
+        if file_seen {
+            return None;
+        }
+        file_seen = true;
+        i += 1;
+    }
+    None
+}
+
+/// The `-c STRING` / `--command STRING` word of util-linux `script [options] [FILE]` and
+/// `runuser [options] [USER] -c STRING`, which hand STRING to the shell. Options are read until
+/// the first non-option word; like [`flock_dash_c_operand`], a bundle holding `c` (`-qc`, `-cSTR`)
+/// returns the next word, and over-matching only judges one more word as a program. BSD
+/// `script [-q] FILE CMD…` has no `-c` string, so it returns `None` and its words stay plain
+/// wrapped-command candidates.
+fn script_dash_c_operand<'a>(argv: &'a [Word], name: &str) -> Option<&'a Word> {
+    let head = argv.first()?;
+    if !matches!(&head.value, Value::Literal(s) if base(s) == name) {
+        return None;
+    }
+    let mut i = 1;
+    while let Some(w) = argv.get(i) {
+        let Value::Literal(t) = &w.value else {
+            i += 1;
+            continue;
+        };
+        if t == "--" {
+            return None;
+        }
+        if t == "-c" || (t.len() >= 3 && "--command".starts_with(t.as_str())) {
+            return argv.get(i + 1);
+        }
+        if t.starts_with('-') && t.len() > 1 && !t.starts_with("--") && t[1..].contains('c') {
+            return argv.get(i + 1);
+        }
+        if !t.starts_with('-') {
+            // First operand (FILE, USER or BSD `script`'s FILE): options are over.
+            return None;
+        }
+        // Options that take a separate value word (`-E when`, `-T FILE`, `-u USER`, `-s SHELL`).
+        i += if matches!(
+            t.as_str(),
+            "-E" | "-I" | "-O" | "-B" | "-m" | "-T" | "-u" | "-g" | "-G" | "-s" | "-w"
+        ) {
+            2
+        } else {
+            1
+        };
+    }
+    None
+}
+
+/// The shell text `watch OPERANDS` runs when it is not in `-x` / `--exec` form: the operands
+/// joined by spaces and handed to `sh -c`.
+fn watch_shell_operands(argv: &[Word]) -> Option<String> {
+    let head = argv.first()?;
+    if !matches!(&head.value, Value::Literal(s) if base(s) == "watch") {
+        return None;
+    }
+    let mut i = 1;
+    while let Some(w) = argv.get(i) {
+        let Value::Literal(t) = &w.value else {
+            break;
+        };
+        if t == "--" {
+            i += 1;
+            break;
+        }
+        if !(t.starts_with('-') && t.len() > 1) {
+            break;
+        }
+        if t == "--exec" || (!t.starts_with("--") && t[1..].contains('x')) {
+            return None; // exec form: the operands are an argv, not a shell string
+        }
+        i += if matches!(t.as_str(), "-n" | "--interval") {
+            2
+        } else {
+            1
+        };
+    }
+    let words: Vec<String> = argv.get(i..)?.iter().map(word_text).collect();
+    (!words.is_empty()).then(|| words.join(" "))
 }
 
 /// What the process substitution `<(INNER)` hands over when INNER is a plain `echo` / `printf`.
@@ -799,6 +945,22 @@ fn programs_of_inner(command: &str, fns: &[String]) -> Vec<String> {
                 push(words.join(" "));
                 continue;
             }
+        }
+        // `flock FILE -c STRING` / `--command STRING` hands STRING to `sh -c`; `watch OPERANDS`
+        // without `-x` joins its operands and hands them to `sh -c`.
+        // Also behind other wrappers (`nohup flock F -c STRING`, `timeout 5 watch CMD`).
+        if let Some(w) = behind_wrappers(&c.argv, "flock").and_then(flock_dash_c_operand) {
+            push(word_text(w));
+        }
+        for name in ["script", "runuser"] {
+            if let Some(w) =
+                behind_wrappers(&c.argv, name).and_then(|argv| script_dash_c_operand(argv, name))
+            {
+                push(word_text(w));
+            }
+        }
+        if let Some(text) = behind_wrappers(&c.argv, "watch").and_then(watch_shell_operands) {
+            push(text);
         }
         let Some(i) = shell_index(c) else {
             if !lookup.is_empty() {

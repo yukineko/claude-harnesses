@@ -21,7 +21,7 @@
 
 ```
  マシン A (PC)         マシン B (PC)         マシン C (VPS 上でも可)
- ~/.harness/remote/    ~/.harness/remote/    ~/.harness/remote/
+ ~/.harness/remote/ + システム側    ~/.harness/remote/    ~/.harness/remote/
   machine-id            machine-id            ...
   machine-key (秘密)    machine-key
   trusted-keys          trusted-keys
@@ -97,7 +97,7 @@ human namespaces="harness-answer-v1@yukineko" <人間の回答公開鍵の1行>
 - principal は単一の id（`[A-Za-z0-9._-]`）。ワイルドカード・複数指定・否定は不可。
 - `namespaces=` はちょうど 1 つで、`harness-machine-v1@yukineko`（マシン鍵）か `harness-answer-v1@yukineko`（人間の回答鍵）のどちらか。
   wildcard・リスト・cert-authority は不可。
-- マシン鍵の principal は、そのマシンの `~/.harness/remote/machine-id` の 1 行目と**同じ文字列**にする（マシンは自分の id の領域にしか触れられない）。
+- マシン鍵の principal は、そのマシンの `machine-id`（システムパス側）の 1 行目と**同じ文字列**にする（マシンは自分の id の領域にしか触れられない）。
 - マシン鍵は自分の outbox と answers のみ、人間の回答鍵は MCP ツール（`list_asks` / `get_status` / `submit_answer`）のみ呼べる。
 
 allowed_signers は relay が 1 リクエストごとに `ssh-keygen` へ渡す（コード上は毎回ファイルを指定している）ため、
@@ -179,14 +179,20 @@ sudo ufw enable
 
 ## 4. 各マシン側
 
-以降はマシンごとに繰り返す。ここで `HOME` 配下の `~/.harness/remote/` が置き場所になる（`HOME` が無いと動かない）。
+以降はマシンごとに繰り返す。置き場所は 2 つに分かれる（spec §14、2026-12-23 のユーザー裁定）:
+**信頼鍵ストア**は root 所有のシステムパス（macOS `/private/etc/harness/remote/`、Linux `/etc/harness/remote/`）、
+**ユーザー状態**は `~/.harness/remote/`（`HOME` が無いと動かない）。信頼鍵ストアはユーザー権限では書けず、
+検証側（`backlog ask apply-signed` / `fde remote-apply`）は所有者・モード・symlink を毎回検査して、満たさなければ sudo コマンド付きで拒否する。
+（この分離は実装と自動テストで確認済み。実機の `/private/etc` に root で書く通し手順は、この文書の著者は**未検証**。）
 
 ```
-~/.harness/remote/
+システムパス（root 所有。macOS は /private/etc/harness/remote/、Linux は /etc/harness/remote/）
   machine-id        このマシンの id（1 行目のみ使う）
-  machine-key       マシン鍵の秘密鍵（relay へのリクエスト署名用）
   trusted-keys      人間の回答公開鍵の登録簿
   revoked-keys      失効した fingerprint の墓石
+
+~/.harness/remote/（ユーザー状態）
+  machine-key       マシン鍵の秘密鍵（relay へのリクエスト署名用）
   outbox/           未送信の publish（失敗時の再送待ち）
   inbox/            適用済み回答の控え
   quarantine/       拒否された回答の控え
@@ -196,9 +202,17 @@ sudo ufw enable
 ### 4.1 machine-id
 
 ```
-mkdir -p ~/.harness/remote
-printf 'laptop-a\n' > ~/.harness/remote/machine-id
+sudo mkdir -p /private/etc/harness/remote            # Linux は /etc/harness/remote
+sudo chown root /private/etc/harness/remote
+sudo chmod 0755 /private/etc/harness/remote
+printf 'laptop-a\n' | sudo tee /private/etc/harness/remote/machine-id
+sudo chown root /private/etc/harness/remote/machine-id
+sudo chmod 0644 /private/etc/harness/remote/machine-id
+mkdir -p ~/.harness/remote                            # ユーザー状態（machine-key / nonces 等）
 ```
+
+（`/etc` と `/private` の親ディレクトリも root 所有・group/world 書き込み不可・非 symlink でなければ検証側が拒否する。
+macOS の標準状態でそうなっていることは、この文書の著者は**未確認**。）
 
 id は relay の allowed_signers の principal と一致させる。使える文字は `[A-Za-z0-9._-]`（relay 側の制約）。
 `/` を含む・空・`.`・`..` はマシン側が拒否する。
@@ -239,8 +253,11 @@ ssh-keygen -t ed25519-sk -O verify-required -f ~/.ssh/harness-answer
 
 ```
 ssh-keygen -lf harness-answer.pub
-backlog remote enroll --kind answer --key-file harness-answer.pub --fingerprint SHA256:xxxx --storage presence-required
+sudo backlog remote enroll --kind answer --key-file harness-answer.pub --fingerprint SHA256:xxxx --storage presence-required
 ```
+
+`enroll` / `revoke` は実効 uid が root でないと何も書かずに拒否する（`sudo` が必要。spec §14.4）。ファイルは 0644、ディレクトリは 0755 で原子的に書かれる。
+`backlog remote list` は読むだけなので sudo は要らない。
 
 - `--fingerprint` は `ssh-keygen -lf` の出力と照合され、一致しなければ登録されない（コード確認済み）。
 - `--kind answer` は `--storage presence-required` が無いと拒否される（コード確認済み）。
@@ -248,7 +265,7 @@ backlog remote enroll --kind answer --key-file harness-answer.pub --fingerprint 
   観測できない（spec §12「測れない」）。あなたがそう保管していると宣言するだけで、平文ディスクの鍵に付けても通る。
   だから FIDO 鍵を実際に使うこと。
 - `--kind machine` も存在する（trusted-keys に machine 種別として登録する。この relay 経路での用途は本ガイドでは未確認）。
-- 失効: `backlog remote revoke <fingerprint>`（そのマシンの trusted-keys から外し、墓石を `revoked-keys` に書く。再登録不可）。
+- 失効: `sudo backlog remote revoke --fingerprint <fingerprint>`（そのマシンの trusted-keys から外し、墓石を `revoked-keys` に書く。再登録不可）。
   一覧: `backlog remote list`。失効は各マシンのファイルが正本で、relay の allowed_signers は到達性の絞り込みにすぎない。
 - 登録後、回答の公開鍵の行は `trusted-keys` に `SHA256:... namespaces="harness-answer-v1@yukineko" <type> <base64>` の形で入る。
 

@@ -63,6 +63,10 @@ thread_local! {
     /// during a pass, wherever it comes from (eval, trap, a source, an
     /// unmodelled command, an indirect call, ...); read by `run_passes`.
     static SAW_OTHER_OPACITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// See [`defer_refusal`] / [`note_emitted`] / [`take_refusal`].
+    static DEFERRED_REFUSAL: RefCell<Option<Cause>> = const { RefCell::new(None) };
+    static LOOP_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static EMITTED_UNDETERMINED_WORD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The hook's `HOME` / `TMPDIR` as the facade ([`with_hook_vars`]) states
     /// them. `None` (the default, every existing caller) reads `HOME` from the
     /// process environment as before and binds no `TMPDIR`.
@@ -211,6 +215,9 @@ pub(super) struct ShadowWorld {
 /// Start of a pass: forget what the previous one saw.
 pub(super) fn reset_saw_other_opacity() {
     SAW_OTHER_OPACITY.with(|c| c.set(false));
+    DEFERRED_REFUSAL.with(|d| *d.borrow_mut() = None);
+    EMITTED_UNDETERMINED_WORD.with(|f| f.set(false));
+    LOOP_DEPTH.with(|d| d.set(0));
 }
 
 /// End of a pass: whether it saw a non-definition opacity.
@@ -336,6 +343,78 @@ pub(super) fn cdpath_set() -> bool {
     match HOOK_VARS.with(|h| h.borrow().as_ref().map(|v| v.2.clone())) {
         Some(given) => given.is_some_and(|v| !v.is_empty()),
         None => std::env::var_os("CDPATH").is_some_and(|v| !v.is_empty()),
+    }
+}
+
+/// An arithmetic refusal (the integer-attribute check of an assignment,
+/// `Env::int_assign`) is DEFERRED, not propagated: the walk goes on, so a
+/// command word the text does not determine (`$UNSET`) that comes before or
+/// after it is still emitted and judged (review b2be M1, a586 N1). Bailing out
+/// threw the emitted body away: the whole analysis became `Undetermined`, which
+/// reads as no opinion (Allow) for a command outside Table B, while the same
+/// body in a shape that never hit the check was denied. [`take_refusal`] turns
+/// the deferred cause back into the refusal at the end of the pass, unless an
+/// emitted undetermined command word makes the script non-Allow by itself.
+///
+/// Only inside a loop ([`in_loop`]): there the fixpoint re-runs the body in the
+/// state the body itself made opaque, so the refusal fires on a pass whose
+/// emitted commands the bail-out discards. Straight-line code keeps its refusal
+/// (pinned by `env_arith_opaque::undetermined_command_word_then_env_assign_is_unsupported`).
+pub(super) fn defer_refusal(checked: Result<(), Cause>) -> Result<(), Cause> {
+    if LOOP_DEPTH.with(|d| d.get()) == 0 {
+        return checked;
+    }
+    if let Err(c) = checked {
+        DEFERRED_REFUSAL.with(|d| {
+            d.borrow_mut().get_or_insert(c);
+        });
+    }
+    Ok(())
+}
+
+/// `arith::check_value` whose refusal is deferred inside a loop ([`defer_refusal`]).
+pub(super) fn check_value_deferred(
+    v: &Value,
+    lookup: super::super::arith::Lookup,
+) -> Result<(), Cause> {
+    defer_refusal(super::super::arith::check_value(v, lookup))
+}
+
+/// Alive while a loop (`for` / `while` / `until`) is evaluated: its refusals are deferred.
+pub(super) struct LoopGuard;
+
+impl LoopGuard {
+    pub(super) fn enter() -> Self {
+        LOOP_DEPTH.with(|d| d.set(d.get() + 1));
+        LoopGuard
+    }
+}
+
+impl Drop for LoopGuard {
+    fn drop(&mut self) {
+        LOOP_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
+/// The command `c` is being emitted: remember an undetermined command word.
+pub(super) fn note_emitted(c: &SimpleCommand) {
+    // The command word is the first word behind a leading `builtin` / `command` chain
+    // (`command $X`, `command -- $X`, `builtin $X`: review e311 Q1), like bare `$X`.
+    let head = c.argv.iter().find(|w| {
+        !matches!(&w.value, Value::Literal(s) if matches!(s.as_str(), "builtin" | "command" | "--" | "-p"))
+    });
+    if matches!(head.map(|w| &w.value), Some(Value::Undetermined(_))) {
+        EMITTED_UNDETERMINED_WORD.with(|f| f.set(true));
+    }
+}
+
+/// End of a pass: the deferred refusal, if the script carries no emitted
+/// undetermined command word (that word is judged non-Allow on its own).
+pub(super) fn take_refusal() -> Result<(), Cause> {
+    let word = EMITTED_UNDETERMINED_WORD.with(|f| f.replace(false));
+    match DEFERRED_REFUSAL.with(|d| d.borrow_mut().take()) {
+        Some(c) if !word => Err(c),
+        _ => Ok(()),
     }
 }
 

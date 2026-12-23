@@ -1,6 +1,6 @@
 [package]
 name = "harness-core"
-version = "0.2.193"
+version = "0.2.199"
 edition = "2021"
 # MSRV: `is_none_or` (store.rs) was stabilized in Rust 1.82.
 rust-version.workspace = true
@@ -25,6 +25,9 @@ sha2 = { workspace = true }
 # Enable it ONLY from `[dev-dependencies]`; with resolver 3 a dev-dependency
 # feature is not unified into a crate's shipped binary.
 fault-injection = []
+# Test-only seam: `FDE_TEST_GRANT_HOME` stands for the account home in
+# `remote_sig::account_home` (the trust store location). Absent without it.
+test-grant-dir = []
 
 [target.'cfg(unix)'.dependencies]
 # Process-group kill for `boundary::run_with_timeout`: a timed-out child may

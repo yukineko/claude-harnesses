@@ -24,7 +24,7 @@ use clap::Args;
 use serde_json::{json, Value};
 
 use super::relay::{random_hex, Relay, RelayCfg};
-use super::{remote_dir, ANSWER_NS};
+use super::ANSWER_NS;
 use crate::ask::remote_answer::{build_payload, question_fp, AskOption};
 
 /// Default lifetime of a signed answer (spec D8: hours to a day). Four hours:
@@ -101,7 +101,7 @@ fn open(c: &Conn) -> Result<Relay> {
         &c.answer_key,
         ANSWER_NS,
         "answer-key",
-        &remote_dir()?,
+        &harness_core::remote_sig::user_remote_dir()?,
     )
 }
 

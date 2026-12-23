@@ -19,8 +19,8 @@
 //! (temp file + rename in the same directory).
 
 use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Args, Subcommand};
@@ -150,6 +150,24 @@ pub(crate) fn run(args: &RemoteArgs, location: &crate::config::StoreLocation) ->
 }
 
 fn run_in(dir: &Path, action: &RemoteAction) -> Result<()> {
+    // Spec §14.4: the store is root-owned, so enroll/revoke need root. Refuse
+    // before touching anything; `list` only reads.
+    if matches!(
+        action,
+        RemoteAction::Enroll { .. } | RemoteAction::Revoke { .. }
+    ) && !harness_core::remote_sig::running_as_trust_root()
+    {
+        let sub = if matches!(action, RemoteAction::Enroll { .. }) {
+            "enroll"
+        } else {
+            "revoke"
+        };
+        bail!(
+            "the trust store {} is root-owned; run this as root: `sudo backlog remote {sub} ...` \
+             (nothing was written)",
+            dir.display()
+        );
+    }
     match action {
         RemoteAction::Enroll {
             kind,
@@ -166,10 +184,8 @@ fn run_in(dir: &Path, action: &RemoteAction) -> Result<()> {
 }
 
 pub(crate) fn remote_dir() -> Result<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|h| !h.is_empty())
-        .map(|h| PathBuf::from(h).join(".harness").join("remote"))
-        .ok_or_else(|| anyhow!("HOME is unset, so the trust store cannot be located"))
+    // The account home, never `$HOME` (review db30 G1); one resolver in core.
+    harness_core::remote_sig::remote_dir()
 }
 
 /// Run `ssh-keygen`, optionally feeding `stdin`. Returns the full output; the
@@ -178,42 +194,11 @@ pub(crate) fn run_ssh_keygen(
     args: &[&std::ffi::OsStr],
     stdin: Option<&[u8]>,
 ) -> Result<std::process::Output> {
-    let mut child = Command::new("ssh-keygen")
-        .args(args)
-        .stdin(if stdin.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("ssh-keygen could not be started")?;
-    if let (Some(data), Some(mut si)) = (stdin, child.stdin.take()) {
-        si.write_all(data).context("write to ssh-keygen")?;
-    }
-    child
-        .wait_with_output()
-        .context("ssh-keygen did not finish")
+    // One implementation, absolute ssh-keygen path (harness_core::remote_sig).
+    harness_core::remote_sig::run_ssh_keygen(args, stdin)
 }
 
-/// `SHA256:` + 43 base64 characters (the `ssh-keygen -lf` form).
-fn valid_fingerprint(f: &str) -> bool {
-    f.strip_prefix("SHA256:").is_some_and(|b| {
-        b.len() == 43
-            && b.chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '/')
-    })
-}
-
-/// The first `SHA256:...` token of ssh-keygen's text output, if it is a
-/// well-formed fingerprint.
-pub(crate) fn fingerprint_in(text: &str) -> Option<String> {
-    text.split_whitespace()
-        .find(|t| t.starts_with("SHA256:"))
-        .filter(|t| valid_fingerprint(t))
-        .map(str::to_owned)
-}
+use harness_core::remote_sig::{fingerprint_in, valid_fingerprint};
 
 /// Read a store file. `Ok(None)` only when it is absent; any other failure
 /// (directory, permissions, non-UTF-8) is an error, never "empty".
@@ -248,7 +233,11 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| anyhow!("{} has no parent directory", path.display()))?;
-    std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+    if !parent.exists() {
+        std::fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o755))
+            .with_context(|| format!("chmod 0755 {}", parent.display()))?;
+    }
     let tmp = parent.join(format!(
         ".{}.tmp-{}",
         path.file_name().and_then(|n| n.to_str()).unwrap_or("store"),
@@ -259,6 +248,8 @@ fn write_atomic(path: &Path, content: &str) -> Result<()> {
             std::fs::File::create(&tmp).with_context(|| format!("create {}", tmp.display()))?;
         f.write_all(content.as_bytes())?;
         f.sync_all()?;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))
+            .with_context(|| format!("chmod 0644 {}", tmp.display()))?;
         std::fs::rename(&tmp, path).with_context(|| format!("replace {}", path.display()))
     })();
     if res.is_err() {
@@ -368,6 +359,8 @@ fn revoke(dir: &Path, fingerprint: &str) -> Result<()> {
 }
 
 fn list(dir: &Path) -> Result<()> {
+    // Read-only, but what it prints is the trust set: refuse an unsafe store.
+    harness_core::remote_sig::trust_store_check(dir)?;
     let revoked = load_revoked(dir)?;
     let Some(content) = read_store(&dir.join("trusted-keys"))? else {
         return Ok(());

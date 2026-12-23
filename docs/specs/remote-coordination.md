@@ -59,7 +59,7 @@
 
 ### 4.1 信頼の根（trust root）はローカルにある
 
-- 各マシンは `~/.harness/remote/trusted-keys`（仮称）に「この人間の**回答署名鍵**の公開鍵」と「この人間の**マシン鍵**の公開鍵」を持つ。回答を受理する根拠はこのファイルだけ。
+- 各マシンは `/etc/harness/remote/trusted-keys`（§14 で root 所有の置き場へ移した。当初は `~/.harness/remote/` 下の仮称だった）に「この人間の**回答署名鍵**の公開鍵」と「この人間の**マシン鍵**の公開鍵」を持つ。回答を受理する根拠はこのファイルだけ。
   **relay が教えた鍵は信頼しない**（relay が侵害されても、攻撃者が鍵を足せない）。
 - 登録（enrollment）は**人間がそのマシン上で**行う儀式: 公開鍵の fingerprint を人間が目視確認して `trust` する。リモートからの自動登録経路は作らない。
 - 失効（revoke）は各マシンのファイルから該当鍵を消すだけで即時有効。失効した鍵の署名は、過去に署名され queue に残っていたものでも適用しない。
@@ -73,6 +73,7 @@
 
 - 全リクエストは TLS（relay は公開 IP 上で TLS 必須。平文は受け付けない）＋マシン鍵による**リクエスト署名**（メソッド・パス・本文ハッシュ・時刻・nonce を署名対象）。
   relay は署名・時刻窓・nonce の重複を検査し、満たさなければ拒否する。URL 秘匿や IP 制限に頼らない（public IP 越しが要件なので、「到達できる」ことは防御にならない）。
+- relay の署名検証は `ssh-keygen -Y verify` を **PATH ではなく固定の絶対パス候補**から解決して実行する（`harness_core::remote_sig::ssh_keygen_path` と同じ方針: root 所有・group/world 書込不可・非 symlink・親ディレクトリ連鎖も検査）。通る候補が無ければ検証不能として拒否し（制限側）、PATH へ fallback しない（review 110b K2）。
 - マシン側は relay の公開鍵（または証明書）を**ピン留め**する。ピンに合わない relay には何も送らない。
 - relay は「受け付けるマシン鍵」の一覧を持つ。ただしこれは §4.1 のとおり正本ではない。
 
@@ -232,7 +233,7 @@ fail-closed（判定不能は制限側）:
 ## 12. 進捗（2026-12-22 時点、すべて main に push 済み）
 
 - R1 `backlog ask apply-signed`（OpenSSH 署名・fp・期限・machine-id の検証後にだけ適用）、`ask park --options-file`。
-- R2 nonce store（`~/.harness/remote/nonces`）、同一回答の replay は exit 0 "replay"、適用ロックは flock。
+- R2 nonce store（`~/.harness/remote/nonces`。§14 の後も nonce だけはユーザー領域に残る）、同一回答の replay は exit 0 "replay"、適用ロックは flock。
 - R3 `backlog remote enroll/revoke/list`（回答鍵と machine 鍵を namespace で分離、失効リスト優先）。
 - R4 `backlog remote sync --transport-dir`（outbox/inbox/quarantine）。拒否された回答が残る間は sync が非 0。
 - R5 `crates/relay`（非 plugin の bin crate）: 署名付き HTTP、±300s、nonce 永続、MCP `list_asks`/`submit_answer`。
@@ -250,3 +251,194 @@ ACK（push 済み）: 適用済み・既に適用済み・置き換えられた�
 後回し（p2）: relay の時計逆行で stale 判定が延びる、quarantine の上限なし、relay への PUT 200 で保存を確認しない、
 enroll/revoke の store に lock なし、`--storage presence-required` は自己申告（測れない）。
 未着手: スマホ署名器（R8 後段・U2）、他の Ask クラス（R9: 批准・push grant・forget）、VPS への実配備（U4）。
+
+## 13. R9: 他の Ask クラス
+
+状態: 設計＋最初の RED（批准・push grant）。コードなし。ユーザー裁定 §11.1「リモートで答えてよい Ask はすべて」の残りを埋める。
+事実は下の `crates/fde/src` の観測だけ。観測していない部分は末尾に「未測定」と書く。
+
+### 13.1 観測: 人間に聞いている Ask クラスと、回答を記録する現行コマンド
+
+どれも対話経路は PostToolUse hook `fde ask-record`（`crates/fde/src/ask.rs` の `record_with`）で、`AskUserQuestion` の質問文に埋めた marker と、
+回答がちょうど固定ラベルであることを読んで、ローカルのファイルを書く。回答が無い・ラベル不一致なら何も書かない（無ファイル = 未承認）。
+
+| クラス | 質問文の marker | 回答ラベル | ローカルの記録（対話経路） | 消費側 |
+|---|---|---|---|---|
+| 批准（`ratify = "human"`） | `[fde-ratify <state_key> <fp> <item>]`（`ask.rs` `markers`） | `批准する`（`APPROVE_LABEL`） | `<state_dir>/targets/<key>/ask-approval.json`（`AskApproval`、`items` に和集合で追加） | `fde ratify --by-ask`（`ratify::ratify_by_ask`） |
+| push grant（非 delegated） | `[push-grant <url> <ref> <sha>]`（`ask.rs` `push_grant_markers`。ref は `refs/heads/main` のみ） | `push を許可する`（`PUSH_GRANT_LABEL`） | `$HOME/.fde/push-grants/<sha>-<sha256(ref)>.json`（TTL 3600 秒固定 `PUSH_GRANT_TTL_SECS`） | push の gate（git の事実の再判定は push 時） |
+| forget（target の登録削除。CLAUDE.md の delete クラス） | `[fde-forget <state_key>]`（`ask.rs` `forget_markers`） | `削除する`（`FORGET_LABEL`） | `<state_dir>/targets/<key>/forget-approval.json`（`ForgetApproval`、登録の指紋つき） | `fde forget`（`ratify::forget_by_ask`） |
+| handover（owner の引き継ぎ） | `[fde-handover <state_key> <session>]`（`owner.rs`） | `引き継ぐ`（`HANDOVER_LABEL`） | `<state_dir>/targets/<key>/handover-approval.json` | `fde run handover --by-ask` |
+| mux-ask（`backlog ask park` の ask） | `[mux-ask <id> <fp>]` | 質問の選択肢ラベル | backlog の ask レコード | R1〜R8 で実装済み（本節の対象外） |
+
+§3 が「批准・push grant・forget」と書いていた集合は不完全だった: **handover も人間 Ask クラス**である（観測: `owner.rs:21-22`）。「forget」は §3 の語の意味が
+文書上は不明だったが、`fde-forget` marker のこと（= target 登録の削除承認）と読める。ただしこの読みは §3 から確定できず、`fde-forget` が spec の意図と一致するかは
+人間への質問に回す（Q-R9-1）。
+
+### 13.2 設計: 回答経路は同じ、最後の局所アクションだけがクラスごとに違う
+
+最小設計（クラスごとに新しい信頼経路を作らない）:
+
+1. **park**: マシンは対話 Ask と同じ質問文（marker 入り）と選択肢を `backlog ask park` で park する（R1 の question_fp 対象）。回答ラベルは上表の固定ラベルを選択肢に含める。
+   marker は**質問文の中**にあり、保存レコードの `question` が唯一の情報源になる（署名 payload や argv からクラスのパラメータを取らない）。
+2. **回答**: 人間は既存の `backlog remote answer`（R8）で署名する。relay・署名形式・TTL・nonce・失効は R1〜R8 のまま変更しない。
+3. **適用**: `backlog ask apply-signed` は今までの検証（§4.3 の 1〜6）を**全部**通した後、ask に**クラス marker があるときだけ**、`ask` を answered にする**前**に
+   `fde remote-apply --ask-id <ID> --answer-file <F>` を実行する。exit 0 のときだけ answered にする。非 0・`fde` が起動できない → apply-signed は非 0 で、ask は `open` のまま
+   バイト同一（人間は署名し直せる）。marker の無い ask は `fde` を呼ばない（R1 のまま）。
+4. **局所アクション**: `fde remote-apply` は
+   a. 署名を**プロセス内で**再検証する（共有検証器 `harness_core::remote_sig::verify_answer`。apply-signed と同じ検証で何も書かない・nonce も消費しない。
+      `backlog` は呼ばない — PATH 上の `backlog` を差し替える偽装（review b9a5 F1）を閉じるため、ae8db5ca4 で `backlog ask verify-signed` 経由から移した）。
+      検証失敗・判定不能は拒否（制限側。`apply-signed` を呼んだのが誰であっても fde は呼び出し元を信用しない: model が `fde remote-apply` を
+      直接叩ける前提で、署名の再検証だけが関門になる）。`backlog ask verify-signed` は人間・スクリプト向けの読み取り専用コマンドとして残る。
+   b. 保存済みの ask レコード（`$HOME/.backlog/asks/*/<ID>.json`）を読み、`status == open`・payload の `ask-id == --ask-id` を要求し、marker と回答ラベルを**保存側から**取る。
+   c. クラス別に、既存のローカル記録関数を**通す**（弱めない）:
+      - 批准: `[fde-ratify]` + `批准する`。state_key が登録済み、かつ marker の `fp` が登録 spec の**現在の**指紋に一致すること（古ければ拒否）。書くものは対話経路と同じ
+        `ask-approval.json`。1 回の適用 = 1 item（対話経路と同じ per-item の和集合）。
+      - push grant: `[push-grant]` + `push を許可する`。**適用時に**ローカルの git の事実を再判定する: cwd のリポジトリで `<ref>` が今も `<sha>` を指すこと
+        （指さなければ拒否。新しい sha へ黙って grant し直さない）。書くものは対話経路と同じ grant ファイル、TTL も同じ固定値（署名の期限とは無関係）。
+        delegated の grant 判定（`fde push-grant --delegated`）は変更しない。この経路は**非 delegated 経路の人間の対話承認を署名で置き換えるだけ**で、
+        `push = "human"` の target では対話承認と同格、delegated target では何も変えない（push 時の gate 判定は従来どおり）。
+      - forget: `[fde-forget]` + `削除する`。登録が今も読めて、記録時の登録指紋と一致すること。書くものは `forget-approval.json`。
+      - handover: `[fde-handover]` + `引き継ぐ`。`owner.json` の現在の owner が ask 時から変わっていないこと。書くものは `handover-approval.json`。
+   d. 回答ラベルが承認ラベルでない（`却下する` 等。D R9-Q2）→ 何も書かず exit 0。apply-signed は ask を answered（answer=そのラベル）として閉じる。
+
+relay は何も変わらない。relay が批准・grant・forget を成立させることはなく（§2）、成立させるのは**ローカルで署名検証を通った回答に対し、ローカルのコマンドが
+ローカルの事実を見て**書いた記録だけ。
+
+### 13.3 ローカルに残るもの
+
+- 署名検証（apply-signed と fde 内の `remote_sig::verify_answer` の 2 重。fde は backlog の判定を信用せず自分で再実行する）。
+- 各クラスの事実判定: 批准の指紋照合、push の git 事実（ref → sha）、forget の登録指紋、handover の owner。
+- 記録の書式と消費側（`ratify --by-ask` 等）。リモート経路は新しい書式を作らず、対話経路と同じファイルを書く。
+- relay が落ちている間・回答が無い間は、ローカルの `AskUserQuestion` / hook 経路が今までどおり使える（§1 の 3）。
+
+### 13.4 失敗モード（すべて「記録なし = 制限側」）
+
+| 状況 | 振る舞い |
+|---|---|
+| 署名の改竄・無署名・期限切れ・失効鍵 | apply-signed が拒否（`fde` は呼ばれない）。fde 直叩きでも fde 内の `remote_sig::verify_answer` が拒否 |
+| `backlog` / `fde` が見つからない・起動不能 | 拒否。ask は open のまま |
+| 批准: spec が ask 後に変わった（指紋不一致） | 拒否。古い承認を新しい spec に流用しない |
+| push grant: ask 後に `<ref>` が動いた（sha 不一致） | 拒否。新しい sha へ黙って grant しない。人間は新しい ask に答え直す |
+| 回答ラベルが承認ラベルでない（署名つき却下） | fde は何も書かず exit 0。ask は answered で閉じる（D R9-Q2） |
+| ask が open でない・ask-id 不一致・marker 無し | 拒否 |
+| 同じ回答の再送 | R2 の nonce で no-op（apply-signed 側）。fde 側の記録は冪等（同じ item・同じ内容の上書き） |
+| `fde remote-apply` 成功後、apply-signed の answered 書き込みが失敗 | 記録は残るが ask は open。再試行は冪等な再適用で解消する（D R9-Q3: 局所アクション先、answered は成功後） |
+
+### 13.5 テスト（RED 済みの最初の薄い一片）
+
+- `crates/fde/tests/remote_r9_classes.rs`（13 件・全件 RED。理由は `unrecognized subcommand 'remote-apply'`。非承認ラベルの署名つき却下は exit 0・記録なし = D R9-Q2）: 批准の承認が `ratify --by-ask` に消費できる形で書かれる／
+  検証失敗・指紋不一致・ask-id 不一致・ask が open でない・未登録 key・marker 無しは拒否で記録なし（当初の RED は `backlog` 不在も拒否としていたが、検証をプロセス内へ移した ae8db5ca4 以後は PATH 上の `backlog` の有無・成否は判定に影響しないことを `crates/fde/tests/remote_r9_classes.rs` が固定している）／
+  push grant は sha 一致で grant ファイルを書き、ref が動いていれば拒否で grant なし・検証失敗で拒否・`批准する` では grant しない・main 以外の ref は拒否。
+- `crates/backlog/tests/remote_r9_classes.rs`（7 件。5 件 RED〈署名つき却下で answered になることを含む〉、2 件は既存挙動の回帰ガードとして最初から緑 = 改竄・期限切れ・無署名は `fde` を呼ばずに拒否／marker 無しの ask は `fde` を呼ばない）:
+  クラス ask は `fde remote-apply --ask-id <ID> --answer-file <F>` を 1 回呼んでから answered／`fde` が拒否・不在なら ask は open のままバイト同一／`verify-signed` は書かず終了ステータスが判定。
+- 今回 RED にしていない: forget・handover（同じ形で足せる。`remote-apply` の骨格が緑になってから）、スマホ署名器、実 relay を通した e2e。
+
+### 13.6 製品判断（コーディネータが D として決定済み。D 参照 R9-Q1-Q4）
+
+以下 4 件は人間への質問だったが、コーディネータが決めて D として記録した（`overwatch review-queue` / 介入台帳で事後確認の対象）。測れたことではなく判断である。
+
+- **Q-R9-1（決定）**: 「forget」は `fde-forget`（target 登録の削除承認）の意味。**handover も対象に含める**。
+- **Q-R9-2（決定）**: 署名つきのリモート「却下」（有効な回答で、ラベルが承認ラベルでないもの）は、ask を `answered`（answer=そのラベル）として閉じ、
+  クラスの局所アクションは行わない。fde は何も書かない。fde は引き続き 1 回呼ばれ、ラベルを見て記録せず exit 0 で返す。
+- **Q-R9-3（決定）**: 順序は「局所アクションを先に実行し、成功後に answered を書く」。answered の書き込みが失敗したら ask は open のまま残り、
+  再試行は冪等な再適用になる（§13.4 の「記録あり・ask open」はこの再試行で解消する）。
+- **Q-R9-4（決定・改訂 2026-12-23）**: 当初は fde が `backlog ask verify-signed` の終了ステータスに依存する決定だったが、PATH shim による偽装（review b9a5 F1）を受けて検証コードを harness-core（`remote_sig`）へ移し、fde はプロセス内で検証する（ae8db5ca4）。backlog の有無は判定に影響しない。
+
+### 13.7 未測定
+
+- push grant の「git の事実の再判定」を、現行の push 時 gate（`fde push-grant` / gate の sha 照合）と完全に同じ判定にできるか（今回の RED は cwd リポジトリの `<ref>` の sha 一致だけを要求する）。
+- 回答署名鍵が model から読めない保管にあるか（§4.1 の登録時確認に依存。R8 から変わらず）。
+- `forget` / `handover` の消費側が、リモート経路で書かれた記録を対話経路の記録と区別なく受け取るか（`ask-approval.json` の消費は RED で観測する。他は未観測）。
+
+## 14. 信頼鍵ストアの OS 権限による保護
+
+### 14.1 動機と裁定
+
+3 回のレビュー（verdict-476a.json の H1-H3, H8）が示したとおり、ユーザーのホーム配下にある信頼鍵ストアは**テキストゲートでは守れない**。
+model は引用符（`en''roll`）、親ディレクトリ相対パス、インタプリタ経由で同じ書き込みができる。ゲートは「書き込めないこと」を保証できず、
+保証できるのは OS の権限だけである。
+
+**ユーザー裁定（2026-12-23、AskUserQuestion、選択肢の逐語）: 「OS 権限を足す (推奨)」。** 内容は、信頼鍵ストアを root 所有・ユーザー書き込み不可にし、
+登録（enroll）に sudo を要求し、検証側が所有者とモードを確かめて満たさなければ拒否する。fde の gate（`crates/fde/src/remote_gate.rs`）は**補助**として残す
+（主たる防御ではない。§7 の「ゲートの実体は local」とも矛盾しない: 判定は検証コード＋OS 権限で、外部サービスは何も増えない）。
+
+### 14.2 置き場所
+
+置き場所は **OS ごとの定数**とする（決定 D、ref `rootstore-path`、2026-12-23）: macOS は `/private/etc/harness/remote/`、Linux は `/etc/harness/remote/`。
+macOS の `/etc` は `/private/etc` への symlink なので、14.3 の「symlink でない」を保ったまま辿れるよう実パスを定数にした（symlink の許可リストは持たない）。
+以下の表の `/etc/harness/remote/` はこの定数を指す。
+
+| ファイル | 置き場 | 理由 |
+|---|---|---|
+| `trusted-keys` | `/etc/harness/remote/` | 受理の根拠。書き換えられると偽の回答が通る |
+| `revoked-keys` | `/etc/harness/remote/` | 失効の根拠。消されると失効した鍵が復活する |
+| `machine-id` | `/etc/harness/remote/` | 回答の宛先束縛。書き換えられると他マシン宛の回答が通る |
+| `nonces` | `<アカウントホーム>/.harness/remote/`（従来どおり） | 毎回の適用で書くのでユーザー書き込みが要る |
+
+`machine-key`（relay 認証用の秘密鍵）も従来どおりユーザー領域に残る（§4.2。これは回答の受理根拠ではない）。
+
+**残余リスク（nonce をユーザー領域に残すこと）**: model が `nonces` を消せば、**既に人間が署名した回答**の replay が再び可能になる。
+ただしその回答は `target-machine`・fp・`expires_at` で束縛されたままで、replay で成立するのは「人間が一度承認した同じ回答の再適用」だけ。
+被害は期限内に限られ、新しい承認の偽造にはならない（偽造には信頼鍵が要り、それは root 所有）。測っていない: 期限内 replay が実害になる Ask クラスの列挙。
+
+### 14.3 検証側の規則（拒否が既定）
+
+`verify_answer`（および `backlog remote list` が読む経路）は、署名・payload を見る**前に**ストアを検査する。次をすべて満たさない限り Err（拒否）:
+
+1. `trusted-keys`（必須）、存在する `revoked-keys` と `machine-id` の各ファイル（`machine-id` が無いことの扱いは従来どおり `MachineCheck` が決める）、およびそこへ至る **`/` から各ファイルまでの全ディレクトリ**が
+   - uid 0 の所有であること、
+   - group / world 書き込み不可であること（`mode & 0o022 == 0`）、
+   - symlink でないこと（`lstat` で見る。ファイルもディレクトリも）、
+   - ファイルは通常ファイル、ディレクトリはディレクトリであること。
+2. `stat`/`lstat` が失敗した（不在・権限・IO）場合は拒否。`trusted-keys` の不在も拒否（空の信頼 = 受理ゼロではなく、判定不能として扱う）。
+   `revoked-keys` の不在のみ「失効なし」を意味する（既存規則 R3 のまま。root 所有のディレクトリ内の不在はユーザーが作れない）。
+3. 拒否メッセージは、人間がそのまま実行できる**具体的な sudo コマンド**を含む（例: `sudo chown root /etc/harness/remote/trusted-keys`、
+   `sudo chmod 0644 /etc/harness/remote/trusted-keys`、`sudo chmod 0755 /etc/harness/remote`）。違反したパスごとに 1 組。
+
+**`ssh-keygen`（H8）**: 検証が起動する `ssh-keygen`（`SSH_KEYGEN_CANDIDATES` の最初の通常ファイル）自身も、uid 0 所有・group/world 書き込み不可・symlink でない
+ことを `lstat` で確認し、満たさなければ起動せず拒否する。署名検証の判定が「model が差し替えられるバイナリの終了ステータス」に依存してはならないため。
+**候補の親ディレクトリ鎖（R9 I8）**: 候補ファイル自身に加え、アンカー（`trust_store_check` と同じ。本番は `/`、feature 下は `HARNESS_TEST_TRUST_ANCHOR`。アンカー自身は検査対象外）
+から候補の親までの全ディレクトリを、信頼ストアと同じ共有ヘルパ（`walk_dir_chain`）で検査する: `lstat` で symlink でない実ディレクトリ・uid 0（seam 下は seam uid も）所有・
+group/world 書き込み不可。sticky bit は免責にならない（`/tmp` 型の 1777 も拒否）。違反は `sudo chown root <dir> && sudo chmod go-w <dir>` を名指しして拒否し、
+`ssh_keygen_path` はその候補を飛ばして次へ進み、全候補が落ちれば拒否する。候補がアンカーの外にあるときは `/` から鎖を検査する（検査を省かない）。
+macOS では Homebrew の `/opt/homebrew/bin`（ユーザー所有）は拒否され、`/usr/bin/ssh-keygen` が使われる。
+
+### 14.4 enroll / revoke
+
+- `sudo backlog remote enroll …` / `sudo backlog remote revoke …` が `/etc/harness/remote/` へ**原子的に**（同一ディレクトリの一時ファイル → rename）書く。
+  ファイルは mode `0644`、ディレクトリは `0755`（無ければ作る）。所有は root。
+- root（実効 uid 0）でなければ、何も書かずに拒否する。メッセージは「`sudo backlog remote enroll …` で実行せよ」と実行すべきコマンドを示す。
+- `backlog remote list` は読み取りだけなので root は要らない（検証側の規則 14.3 は適用される）。
+- `--storage presence-required` の attestation など R3 の他の規則は変えない。
+
+### 14.5 gate の位置づけ
+
+`crates/fde/src/remote_gate.rs` は補助として残す: model が `backlog remote enroll` を直接叩く試みを早期に止め、人間に見える形で拒否する。
+gate をすり抜ける書き込みがあっても、OS 権限がそれを実際に失敗させる。逆に gate が通したことは何も保証しない（§0 の自己申告禁止と同じ）。
+
+### 14.6 テスト用 seam（feature `test-grant-dir` のときだけ有効。本番ビルドには存在しない）
+
+テストは root 所有の `/etc` を作れないため、次の環境変数だけが効く（feature 無しのビルドでは読まれない）:
+
+- `HARNESS_TEST_TRUST_DIR`: ストアの置き場（`remote_dir` の代わりに使う。空なら無視）。
+- `HARNESS_TEST_TRUST_OWNER_UID`: 「root」として扱う uid。所有者の期待値と、enroll の「root か」の判定（実効 uid との比較）の両方に使う。
+- `HARNESS_TEST_TRUST_ANCHOR`: 「`/`」の代わりに検査を始めるディレクトリ。**アンカー自体は検査せず**、アンカー配下の各ディレクトリとファイルを検査する
+  （テスト用の一時ディレクトリは `/` から見ると root 所有ではないため）。アンカーがストアの祖先でなければ拒否。
+- `HARNESS_TEST_SSH_KEYGEN`: `ssh-keygen` の候補リストの代わりに使う単一パス。この seam を使うときだけ、`ssh-keygen` の所有者の期待値が
+  `HARNESS_TEST_TRUST_OWNER_UID` になる（seam なしの `ssh-keygen` は常に uid 0 を期待する）。
+
+公開 API（テストが固定する名前。実装は同じ名前で足す）:
+`harness_core::remote_sig::trust_store_check(dir: &Path) -> anyhow::Result<()>`（14.3 の 1・2。seam 有効時はアンカー基準）、
+`harness_core::remote_sig::ssh_keygen_check(path: &Path) -> anyhow::Result<()>`（14.3 の ssh-keygen）。
+`verify_answer` は先頭で `trust_store_check(remote)` を呼ぶ。`ssh_keygen_path()` は選んだ候補に `ssh_keygen_check` をかけて Err を返す。
+
+### 14.7 未測定
+
+- `/etc` → `/private/etc` の symlink: **解決済み（決定 D）**。置き場所を macOS では実パス `/private/etc/harness/remote` の定数にしたので、
+  symlink の許可は不要。残る未測定: 実機の macOS で `/private`・`/private/etc` が root 所有・非 group/world 書き込み・非 symlink であること
+  （標準ではそうなる見込みだが、実装者は実機で root 書き込みの通し検証をしていない。テストは seam 下の一時ディレクトリのみ）。
+- `ssh-keygen` の所有者 seam: テストが `HARNESS_TEST_SSH_KEYGEN` を設定せずに `ssh_keygen_check` を呼ぶため、実装は
+  `HARNESS_TEST_TRUST_OWNER_UID` が設定されているとき `ssh-keygen` の所有者として uid 0 と seam uid の両方を許す
+  （seam なしの本番は uid 0 のみ）。14.6 の「`HARNESS_TEST_SSH_KEYGEN` を使うときだけ」より広い。
+- （解決済み）`ssh-keygen` の親ディレクトリ鎖の検査は §14.3 の通り実装済み。残る未測定: 実機の `/usr`・`/usr/bin` 以外の候補（`/usr/local/bin` 等）の実所有者。
+- 期限内 replay が実害になる Ask クラス。

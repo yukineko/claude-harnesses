@@ -56,8 +56,21 @@ pub(crate) enum Transport {
 }
 
 pub(crate) fn run(transport: &Transport, status_source: super::StatusSource<'_>) -> Result<()> {
-    let remote = remote_dir()?;
-    let machine = machine_id(&remote)?;
+    // `machine-id` lives in the root-owned store; all other state (outbox,
+    // inbox, quarantine, machine-key, nonces) stays in the per-user dir.
+    // When the id cannot be read, the cause is usually a missing or unsafe
+    // store: surface `trust_store_check`'s refusal (the same `sudo` setup
+    // instructions `remote list` prints). If the store looks fine, the
+    // original machine-id error stands. Either way sync fails.
+    let store = remote_dir()?;
+    let machine = match machine_id(&store) {
+        Ok(m) => m,
+        Err(e) => {
+            harness_core::remote_sig::trust_store_check(&store)?;
+            return Err(e);
+        }
+    };
+    let remote = harness_core::remote_sig::user_remote_dir()?;
     // A relay needs its machine key and a speakable URL before anything else.
     let relay = match transport {
         Transport::Relay(cfg) => Some(super::relay::Relay::new(cfg, &machine, &remote)?),
@@ -255,7 +268,7 @@ fn json_files(dir: &Path) -> Result<Vec<PathBuf>> {
 type OpenAsks = (Vec<(String, serde_json::Value)>, Vec<String>);
 
 fn collect_open_asks(machine: &str) -> Result<OpenAsks> {
-    let root = ask::machine_asks_dir();
+    let root = ask::machine_asks_dir()?;
     let mut out = Vec::new();
     let mut skipped = Vec::new();
     let rd = match std::fs::read_dir(&root) {

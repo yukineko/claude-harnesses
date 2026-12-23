@@ -66,6 +66,7 @@ pub mod primary_tree;
 pub mod profile;
 pub mod progress;
 pub mod projkey;
+pub mod remote_sig;
 pub mod repeat;
 pub mod retrieval;
 pub mod run_lock;

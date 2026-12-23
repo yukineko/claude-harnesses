@@ -257,8 +257,23 @@ impl Fixture {
         );
         let mut cmd = Command::new(bin);
         harness_core::git_env::scrub(&mut cmd);
+        // The remote trust store and ask store resolve from the ACCOUNT home;
+        // under feature `test-grant-dir` this env stands for it. Pointing it at
+        // the fixture's home keeps every test off the real account home.
         cmd.args(args)
             .env("HOME", &self.home)
+            .env("FDE_TEST_GRANT_HOME", &self.home)
+            // docs/specs/remote-coordination.md 14.6: the trust store is
+            // root-owned in production. Here the fixture's own uid stands for
+            // "root", the fixture home for "/", and the store stays at
+            // <home>/.harness/remote. Per-call `env` below can override.
+            .env("HARNESS_TEST_TRUST_DIR", self.home.join(".harness").join("remote"))
+            .env("HARNESS_TEST_TRUST_ANCHOR", &self.home)
+            .env(
+                "HARNESS_TEST_TRUST_OWNER_UID",
+                std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&self.home).unwrap())
+                    .to_string(),
+            )
             .env("PATH", path)
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_AUTHOR_NAME", "t")

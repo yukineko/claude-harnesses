@@ -271,7 +271,7 @@ struct HandoverApproval {
 }
 
 /// `(state_key, session)` of every `[fde-handover <key> <session>]` marker.
-fn markers(question: &str) -> Vec<(String, String)> {
+pub(crate) fn markers(question: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let mut rest = question;
     while let Some(i) = rest.find(HANDOVER_PREFIX) {
@@ -306,20 +306,26 @@ pub fn record_approvals(payload: &str, state_dir: &Path, session: &str) -> Vec<S
             continue;
         }
         for (key, to) in markers(question) {
-            notes.push(record_one(state_dir, &key, &to, session));
+            notes.push(record_one(state_dir, &key, &to, session).unwrap_or_else(|e| e));
         }
     }
     notes
 }
 
-fn record_one(state_dir: &Path, key: &str, to: &str, session: &str) -> String {
+/// `Ok(note)` when the approval was written, `Err(note)` when nothing was.
+pub(crate) fn record_one(
+    state_dir: &Path,
+    key: &str,
+    to: &str,
+    session: &str,
+) -> Result<String, String> {
     let Some(at) = crate::ask::now_secs() else {
-        return "fde ask-record: nothing recorded: the clock is unreadable".into();
+        return Err("fde ask-record: nothing recorded: the clock is unreadable".into());
     };
     let Some(registration) = crate::ratify::registration_fingerprint(state_dir, key) else {
-        return format!(
+        return Err(format!(
             "fde ask-record: nothing recorded for {key}: its registration is unreadable"
-        );
+        ));
     };
     let a = HandoverApproval {
         schema: SCHEMA,
@@ -330,15 +336,13 @@ fn record_one(state_dir: &Path, key: &str, to: &str, session: &str) -> String {
     };
     let path = state::target_dir(state_dir, key).join(HANDOVER_APPROVAL_FILE);
     match state::write_json_atomic(&path, &a) {
-        Determination::Known(()) => {
-            format!("fde ask-record: recorded the Ask approval of handing {key} over to {to}")
-        }
-        Determination::Undetermined(why) => {
-            format!(
-                "fde ask-record: nothing recorded for {key}: {}",
-                why.as_str()
-            )
-        }
+        Determination::Known(()) => Ok(format!(
+            "fde ask-record: recorded the Ask approval of handing {key} over to {to}"
+        )),
+        Determination::Undetermined(why) => Err(format!(
+            "fde ask-record: nothing recorded for {key}: {}",
+            why.as_str()
+        )),
     }
 }
 

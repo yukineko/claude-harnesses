@@ -6,7 +6,12 @@
 //! `npm install`, `yarn add`, `pnpm add`, bare `yarn` / `yarn install` / `pnpm install` without
 //! `--frozen-lockfile` / `--immutable`, `pip|pip3|python -m pip|uv pip install` with any package
 //! or `-e`, `uv add`, `poetry add`, `cargo add`, `cargo install`, `gem install`, `bundle add`,
-//! `bundle install` without `--frozen` / `--deployment`, `go get`. One bad command anywhere in a
+//! `bundle install` without `--frozen` / `--deployment`, `go get`; and (want c005c9b3) the
+//! lockfile-bypassing fetch/run/update routes: `npx <pkg>` (not `npx --no-install`), `pnpm|yarn dlx`,
+//! `bunx`, `bun add|x|update` and `bun install` without `--frozen-lockfile`, `deno add`,
+//! `deno install <arg>`, `pipx install|run|...`, `uvx`, `uv tool run|install|upgrade`,
+//! `npm|pnpm|yarn update|up|upgrade`, `cargo update`, `go install mod@ver`, and `xargs [opts]
+//! CMD...` (CMD judged as if one stdin word were appended). One bad command anywhere in a
 //! compound command denies the line (command words are normalised like B3: `env` / `command`
 //! prefixes, absolute paths, `bash -c` payloads, via `shell_stages`). A package argument that
 //! the shell expands (`$PKG`, `$(..)`, backticks) cannot be read and is denied, never guessed.
@@ -21,8 +26,8 @@
 //! commands above. The profile is read only AFTER such a command is seen.
 //!
 //! Not covered (so not claimed): package managers outside the list (pipenv, conda, brew,
-//! composer, ...), `npm update|uninstall`, `yarn upgrade`, `cargo update`, `go install`,
-//! `go mod tidy`, `uv sync`/`uv tool install`, `poetry install`/`update`, `xargs`, shell
+//! composer, ...), `npm uninstall`, `go install` without `@`,
+//! `go mod tidy`, `uv sync`, `poetry install`/`update`, `xargs sh -c` payloads, shell
 //! variables as the command word, whether a lockfile exists or matches the manifest, and
 //! `pip install -r FILE` content (a requirements file may itself hold unpinned packages).
 
@@ -130,9 +135,26 @@ const NPM_INSTALL: &[&str] = &[
 
 fn analyse(name: &str, args: &[String]) -> Option<String> {
     match name {
-        "npm" => js(args, NPM_INSTALL, &["add"], false),
-        "yarn" => js(args, &["install"], &["add"], true),
-        "pnpm" => js(args, &["install", "i"], &["add"], false),
+        "npm" => js(
+            args,
+            NPM_INSTALL,
+            &["add", "update", "up", "upgrade", "udpate"],
+            false,
+        ),
+        "yarn" => js(args, &["install"], &["add", "dlx", "up", "upgrade"], true),
+        "pnpm" => js(
+            args,
+            &["install", "i"],
+            &["add", "dlx", "update", "up", "upgrade"],
+            false,
+        ),
+        "npx" => npx(args),
+        "bunx" => Some("runs a registry package outside the lockfile".into()),
+        "bun" => js(args, &["install", "i"], &["add", "x", "update"], false),
+        "deno" => deno(args),
+        "pipx" => pipx(args),
+        "uvx" => Some("runs a registry package outside the lockfile".into()),
+        "xargs" => xargs(args),
         "pip" | "pip3" => pip(args),
         n if is_versioned(n, "pip") => pip(args),
         "python" | "python3" | "py" => python_m_pip(args),
@@ -142,7 +164,7 @@ fn analyse(name: &str, args: &[String]) -> Option<String> {
         "cargo" => cargo(args),
         "gem" => matches!(sub(args, &[]), Some("install" | "i")).then(|| "installs a gem".into()),
         "bundle" | "bundler" => bundle(args),
-        "go" => (sub(args, &[]) == Some("get")).then(|| "adds a module".into()),
+        "go" => go(args),
         _ => None,
     }
 }
@@ -209,8 +231,10 @@ fn js(
         Some(v) if add_verbs.contains(&v) => {
             return Some(if expanded(args) {
                 "adds a package whose name is expanded by the shell".into()
-            } else {
+            } else if v == "add" {
                 "adds a package".into()
+            } else {
+                format!("`{v}` fetches or updates packages outside the lockfile")
             })
         }
         Some(v) => install_verbs.contains(&v),
@@ -245,6 +269,8 @@ fn uv(args: &[String]) -> Option<String> {
             let i = args.iter().position(|a| a == "pip")?;
             pip(&args[i + 1..])
         }
+        Some("tool") => matches!(pos.get(1).copied(), Some("run" | "install" | "upgrade"))
+            .then(|| "runs or installs a registry tool outside the lockfile".into()),
         _ => None,
     }
 }
@@ -302,8 +328,82 @@ fn cargo(args: &[String]) -> Option<String> {
     match sub(&args, &["-C", "--config", "-Z", "--color"])? {
         "add" => Some("adds a dependency".into()),
         "install" => Some("installs a crate outside the lockfile".into()),
+        "update" => Some("rewrites the lockfile".into()),
         _ => None,
     }
+}
+
+/// `npx <pkg>` / `npx -y <pkg>` fetch and run a registry package; only `--no-install` (run a
+/// locally installed bin, never fetch) is lockfile-conformant.
+fn npx(args: &[String]) -> Option<String> {
+    if info_only(args) || (has_flag(args, &["--no-install"]) && !expanded(args)) {
+        return None;
+    }
+    Some("fetches and runs a registry package outside the lockfile".into())
+}
+
+fn deno(args: &[String]) -> Option<String> {
+    let pos = positionals(args, &[]);
+    match pos.first().copied() {
+        Some("add") => Some("adds a dependency".into()),
+        Some("install") if pos.len() > 1 || expanded(args) => {
+            Some("installs a named script or package".into())
+        }
+        _ => None,
+    }
+}
+
+fn pipx(args: &[String]) -> Option<String> {
+    matches!(
+        sub(args, &[]),
+        Some(
+            "install"
+                | "run"
+                | "upgrade"
+                | "upgrade-all"
+                | "inject"
+                | "reinstall"
+                | "reinstall-all"
+        )
+    )
+    .then(|| "installs or runs a registry package outside the lockfile".into())
+}
+
+/// `go get` adds a module; `go install <mod>@<ver>` fetches one outside go.sum.
+fn go(args: &[String]) -> Option<String> {
+    let pos = positionals(args, &[]);
+    match pos.first().copied() {
+        Some("get") => Some("adds a module".into()),
+        Some("install") if pos[1..].iter().any(|p| p.contains('@')) || expanded(args) => {
+            Some("installs a module@version outside the lockfile".into())
+        }
+        _ => None,
+    }
+}
+
+/// `xargs [opts] CMD ARGS...` runs CMD with stdin words appended, so CMD is analysed with one
+/// extra (unknowable) argument: `xargs npm install` and `xargs pip install` add packages.
+fn xargs(args: &[String]) -> Option<String> {
+    const VALUE_FLAGS: &[&str] = &[
+        "-n", "-I", "-L", "-P", "-d", "-E", "-s", "-a", "-J", "-R", "-S",
+    ];
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if a == "--" {
+            i += 1;
+            break;
+        }
+        if !is_flag(a) {
+            break;
+        }
+        i += if VALUE_FLAGS.contains(&a) { 2 } else { 1 };
+    }
+    let rest = args.get(i..)?;
+    let cmd = rest.first()?;
+    let mut inner: Vec<String> = rest[1..].to_vec();
+    inner.push("$XARGS_STDIN".into());
+    analyse(&normalized_command(cmd), &inner).map(|w| format!("via xargs: {w}"))
 }
 
 fn bundle(args: &[String]) -> Option<String> {

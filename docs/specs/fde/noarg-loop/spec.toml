@@ -1,0 +1,104 @@
+[spec]
+id = "noarg-loop"
+title = ""
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-23"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "引数が1つも無い /fde は、課題を聞かずに loop SKILL の通常ループ (取り出し順 p0 → p1 → wants-list → p2) を実行し、ユーザーの「止めて」で停止することを、fde SKILL と loop SKILL に明記する"
+acceptance = [
+    "crates/fde/skills/fde/SKILL.md に、見出し行に「引数なし」を含む節がある",
+    "その節に、対象は引数が1つも無い /fde (status も target-dir も無い) であると書かれている",
+    "その節に、課題を AskUserQuestion で聞かないと書かれている",
+    "その節に、crates/fde/skills/loop/SKILL.md の Step 1 以降の通常ループを行うことと、`backlog next --claim` が書かれている",
+    "その節に、取り出し順が p0 → p1 → wants-list → p2 であると、この順で書かれている",
+    "その節に、引数なしの /fde が loop の明示的な起動に当たると書かれている",
+    "その節に、停止はユーザーの「止めて」(明示的な停止の指示) で行うと書かれている",
+    "crates/fde/skills/loop/SKILL.md に、引数なしの /fde が明示的な起動に当たると書かれている",
+    "crates/fde/skills/fde/SKILL.md の `/fde status` の節にある、未登録時に AskUserQuestion で許諾を得る手順は残っている",
+    "crates/fde/skills/fde/SKILL.md の「target の決め方」節に、引数が 1 つも無い /fde は単一 target のフローではなく引数なしの節に従うと書かれている",
+]
+canon = [
+    "crates/fde/skills/fde/SKILL.md:11 「/fde [target-dir]」",
+    "crates/fde/skills/loop/SKILL.md:14 「この skill は**ユーザーが明示的に起動したときだけ**走る。こちらから自分で提案しない。」",
+    "crates/fde/skills/loop/SKILL.md:31 「- 引数が無い、または「backlog を消化せよ」のようにキュー消化を指すなら、Step 1 以降の通常ループで」",
+    "crates/fde/skills/loop/SKILL.md:172 「`backlog next --claim` 自身が、取り出し順は p0 → p1 → wants-list → p2 である。」",
+    "crates/fde/skills/loop/SKILL.md:306 「- ユーザーによる明示的な停止の指示」",
+    "docs/specs/wants-list.md:96 「p0/p1 issue → want（ready・captured・specified）→ p2 issue → 補充（charter から wants-list へ）」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "fde prompt-submit は、後ろに語の無い /fde と /fde:fde を /fde:loop と同じ起動として扱い、permission_mode が bypassPermissions でなければ block する"
+acceptance = [
+    "prompt が `/fde` または `/fde:fde` で permission_mode が default / acceptEdits / plan のとき、prompt-submit は block し、理由に観測した mode と bypassPermissions が含まれる",
+    "prompt が `/fde` または `/fde:fde` で permission_mode が無いとき、prompt-submit は block する",
+    "prompt が `/fde` または `/fde:fde` で permission_mode が bypassPermissions のとき、prompt-submit は block しない",
+    "前後に空白や改行だけが付いた `/fde` (例 `  /fde  `) は、`/fde` と同じ判定になる",
+    "`/fde status`、`/fde <dir>`、`/fde:fde status`、`/fde:fde <dir>`、`/fde:status`、本文の途中に /fde がある文は、permission_mode が default でも block しない",
+    "既存の `/flow`・`/flow:<skill>`・`/fde:loop` (引数の有無を問わない) の判定は変わらず、stage3_p7_precompact_promptsubmit の既存テストが PASS する",
+]
+canon = [
+    'crates/fde/src/flow_hooks.rs:41 「first == "/flow" || first.starts_with("/flow:") || first == "/fde:loop"」',
+    "crates/fde/src/flow_hooks.rs:9-11 「`permission_mode` is absent or not a string. Only a positive observation」「passes: a prompt that is observably not an invocation, or an invocation」「whose `permission_mode` is exactly `bypassPermissions`.」",
+    "crates/fde/skills/loop/SKILL.md:20 「起動には `bypassPermissions` が要る。`fde prompt-submit`（UserPromptSubmit hook）が、」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "live な want が残っていても、ユーザーが「止めて」と指示したら P-wants は停止を許す (回帰ガード)"
+kind = "guard"
+acceptance = ["crates/fde/tests/p_wants_r5_20261223.rs の explicit_user_stop_allows_with_the_remaining_wants が PASS する (captured の want があり、最後のユーザー発話が「止めて」なら allow し、systemMessage に残りの want の ID と title が載る)"]
+canon = [
+    "crates/fde/src/p_wants.rs:7 「//! Exits: no live want; an explicit user stop (visible allow); a `condukt」",
+    "crates/fde/tests/p_wants_r5_20261223.rs:253 「fn explicit_user_stop_allows_with_the_remaining_wants() {」",
+    "crates/fde/skills/loop/SKILL.md:310 「ユーザーの明示的な停止の指示」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "起動時 hook は、引数なしの /fde と /fde:fde にも /fde:loop と同じ bypassPermissions 条件を適用する (R2)"
+basis = "ユーザーの逐語指示には無い。R1 で loop と同じ自律動作にするため、起動条件も loop にそろえる。判定条件を戻せば取り消せる"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "引数なしの /fde は loop SKILL の「引数が無い」場合と同じに扱う。Step 1 以降に加え、前提と許可 (D-4: 起動が各課題の begin の許可になる) と Step 0.5 の自律判定も適用する"
+basis = "要望は「loop と同じ順番で処理する」「Step 1 以降の通常ループ」と指定しているが、Step 0.5 と D-4 の扱いは書いていない。loop の明示的な起動に当たるという要望に合わせた。SKILL の文面で後から変えられる"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "「単独」とは、prompt を空白で区切った語が `/fde` か `/fde:fde` の1語だけであることを指す。block の理由文と判定不能時の理由文には、引数なしの /fde も対象として書く"
+basis = "要望は「後ろに語が無い」とだけ指定している。語の区切りは既存の is_flow_invocation の split_whitespace に倣った。理由文の文言は正典に指定が無い"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "「止めて」には新しい停止機構を作らず、既存の停止指示の判定を使う。停止指示を受けたら新しい課題を claim せず、loop SKILL の Step 4 (解除と報告) を行うと、引数なしの節に書く"
+basis = "明示的な停止が出口であることは loop SKILL にあるが、停止後の手順を Step 4 とすることは明記されていない。既存の終了手順に倣った"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "type: harness"
+basis = "課題の種類の宣言。harness 自身の SKILL と hook の変更で、アプリの起動確認(smoke)は対象外。どの要件もこの仮定に依存しない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "会話で課題を述べた後に引数なしの /fde を打った場合も loop に回す。単一の課題を直接扱いたいときは /fde:loop <課題文> か /fde <target-dir> を使う"
+basis = "ユーザーの逐語「引数なしの時に順番に処理」は会話の内容で条件を付けていない。req.md の「課題が無いとき」は現状の説明であり条件ではない。SKILL の文面で後から変えられる"
+reversible = true
+blocking = false

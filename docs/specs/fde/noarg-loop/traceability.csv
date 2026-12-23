@@ -1,0 +1,6 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","kind"
+"R1","cargo test -p fde --test noarg_loop_r1_skill_20261223","失敗を確認","101","1046c46f3ffe80eab4cf9eda8719056abf3b05c6","EV-1",""
+"R1","cargo test -p fde --test noarg_loop_r1_skill_20261223","合格","0","31ee98f182df2e0eddb7bf77873dbc20f0f81103","EV-4",""
+"R2","cargo test -p fde --test noarg_loop_r2_prompt_submit_20261223","失敗を確認","101","1046c46f3ffe80eab4cf9eda8719056abf3b05c6","EV-2",""
+"R2","cargo test -p fde --test noarg_loop_r2_prompt_submit_20261223","合格","0","31ee98f182df2e0eddb7bf77873dbc20f0f81103","EV-5",""
+"R3","cargo test -p fde --test p_wants_r5_20261223 explicit_user_stop_allows_with_the_remaining_wants","合格(失敗確認なし)","0","1046c46f3ffe80eab4cf9eda8719056abf3b05c6","EV-3","guard"

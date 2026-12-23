@@ -674,21 +674,3 @@ updated_at = 1798005569
 weight = 0.0
 rev = 0
 untestable = "session-master gate のテスト基盤で引用語を含む payload を流せるかは未確認"
-
-[[task]]
-id = "5cbe5a79"
-title = "fde stop-gate P-wants: ユーザーの停止指示『今の作業をやってmerge,pushしたら止めて』を user_stop と認識せず block する"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 観測: 指示どおり merge・push 完了後も P-wants が block。裁定(2026-12-23 AskUserQuestion)はユーザーの明示的な停止指示で止めさせる。条件付きの『〜したら止めて』と、指示がターン途中に届いた場合の扱いが未対応の可能性"
-created_at = 1798006388
-updated_at = 1798006388
-weight = 0.0
-rev = 0
-untestable = "user_stop 判定が transcript のどのメッセージをどう読むかは実セッションの transcript 形状に依存し、ターン途中に届くメッセージの payload 形状をテストで再現できるか未確認"

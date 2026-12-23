@@ -165,7 +165,6 @@ fn denied(tag: &str, cmds: &[&str]) -> Vec<String> {
     bad
 }
 
-
 /// Anchors: the bare / simple-launcher twins are Deny today.
 #[test]
 fn r5_anchor_twins_are_deny() {

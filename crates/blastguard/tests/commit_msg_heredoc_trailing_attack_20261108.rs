@@ -123,7 +123,10 @@ fn case06_xargs_rm_body_target_is_not_xargs_input() {
     assert_eq!(out, "deny");
     let base = fresh_dir("c06ctl");
     let out = decision(&base, "git commit -F - <<'EOF' | cat\n/etc\nEOF");
-    assert_eq!(out, "allow", "heredoc body text alone is data, not a target");
+    assert_eq!(
+        out, "allow",
+        "heredoc body text alone is data, not a target"
+    );
 }
 
 /// Case 7: tail writes /etc/passwd. Not allow.

@@ -13,7 +13,8 @@
 - 節の検出: 見出し（`#`〜`######`、または行全体が `**bold**` の行）が `data/vocab.toml` の `remaining_work_terms` を含むと節が開く。`done_qualifiers`（完了した 等）を含み `negation_markers`（未 / ていない / ない / not）を含まない見出しは完了作業として除く。`## 残課題: なし` のように見出し末尾が none なら開かない。`#` 見出しは同レベル以上の見出しか行全体 bold で閉じ、bold 見出しは次の任意の見出し・bold 行で閉じる。判定は fence / 引用 / インラインコード / 「」を除いた cleaned text で行う。
 - 項目: 節内のトップレベルのリスト項目と、リードでない地の文の行。`:` / `：` で終わる行は次の空でない行がリスト項目のときだけリード（項目に数えない）。ネスト子項目は親に従う。項目が 1 つも無い空の節は block。`該当なし` 等の none 項目だけの節は allow。
 - 引き継ぎ: 同じ行の raw text（インラインコード除去前）にバッククォートで囲んだ 8 桁 hex の backlog id があり、それが `pending` の task に解決されるときだけ引き継ぎ済み。store は backlog CLI と同じ順序（`~/.backlog/config.toml` の pinned `store_dir`、なければ payload の cwd を含む repo root の `.backlog/tasks.toml`）に加え、main working tree の store でも引く。process cwd と `BACKLOG_*` は読まない。
-- 退路: reason は 3 つを名指しする — (1) 作業をする、(2) backlog に積み pending の id を引用する、(3) `AskUserQuestion` を最後の tool call にする（最後の assistant tool_use のときだけ免除）。
+- want id（want 4078f893）: 同じ store ディレクトリの `wants.toml` で status が `captured` の want を指す id も引き継ぎ済みと数える（dropped / done / 未知の id は数えない）。`wants.toml` が無い・読めない・parse できないときは want id を受理しないだけで、task id の解決には影響しない（undetermined にもしない）。
+- 退路: reason は 3 つを名指しする — (1) 作業をする、(2) backlog に積み pending の id（または open な want の id）を引用する、(3) `AskUserQuestion` を最後の tool call にする（最後の assistant tool_use のときだけ免除）。
 - fail-closed: store が読めない・パースできない、cwd が git repo 外、payload に cwd が無い、は Undetermined として block。
 - marker: このルールの block は共有 re-entry marker を記録も消費もしない（再入でも未引き継ぎ項目が残れば再び block）。
 

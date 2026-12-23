@@ -117,7 +117,7 @@ fn undetermined_block(session: Option<&Session>, active: Option<bool>, why: &str
 
 /// The three exits the remaining-work block names. No queue-style ids: the
 /// only hand-off is a pending backlog id.
-const REMAINING_EXITS: &str = "次のいずれかにしてください。(1) その作業をいま行う。(2) backlog に積み、その項目と同じ行に pending な backlog id をバッククォートで囲んで引用する。(3) ユーザーの判断が要るなら AskUserQuestion を最後の tool call にする（ユーザーの判断は AskUserQuestion で行う）。";
+const REMAINING_EXITS: &str = "次のいずれかにしてください。(1) その作業をいま行う。(2) backlog に積み、その項目と同じ行に pending な backlog id（または open な want の id）をバッククォートで囲んで引用する。(3) ユーザーの判断が要るなら AskUserQuestion を最後の tool call にする（ユーザーの判断は AskUserQuestion で行う）。";
 
 const MARKER_EXITS: &str = "最終回答の最後の行（空行を除く）を、次のいずれか 1 つだけにしてください (完了 / 引き継ぎ済み / ユーザーへの質問で停止の順):";
 
@@ -196,7 +196,7 @@ fn finish_allow(
     }
     if !unresolved.is_empty() {
         reason.push_str(&format!(
-            "pending の task に解決できなかった id: {}。",
+            "pending の task にも captured の want にも解決できなかった id: {}。",
             unresolved.join(", ")
         ));
     }

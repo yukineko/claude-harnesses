@@ -166,8 +166,9 @@ title = "C5: Ask 学習(S6)を撤去する"
 notes = "2026-12-23 ユーザー裁定「撤去する」(fde pending p-8dc7271d)"
 priority = "p2"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1797995930
+drop_reason = "pending p-3a79f67a に移した（record-approval を範囲に含めるか・学習済みデータの扱い〈不可逆〉の人間判断待ち。疑わしい承認経路は b940b593 に起票）"
 
 [[want]]
 id = "28518c7a"

@@ -71,6 +71,7 @@ EXPECTED_SCANNERS = [
     "check-file-growth.py",
     "check-scoped-spawn-unwind.py",
     "check-never-executed.py",
+    "check-goal-charter-sync.py",
 ]
 
 # Label the hook prints for each scanner, used to check the message names the
@@ -96,6 +97,7 @@ LABELS = {
     "check-file-growth.py": "file-growth",
     "check-scoped-spawn-unwind.py": "scoped-spawn-unwind",
     "check-never-executed.py": "never-executed",
+    "check-goal-charter-sync.py": "goal-charter-sync",
 }
 
 _STUB = """#!/usr/bin/env python3

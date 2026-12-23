@@ -1,0 +1,97 @@
+[spec]
+id = "fde-t14"
+title = ""
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-14"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "fde stop-gate は、Stop hook の payload の `background_tasks` が 1 件以上の配列であるとき、この session が持つ未完了 target（親が自分で登録したものを含む）を理由に block せず、systemMessage の通知（advisory）だけを出す。`background_tasks` が空配列なら従来どおり block する。`background_tasks` が無い・配列でない・壊れている（判定不能）ときも block する（制限側）。advisory に落としたことは毎回 state dir の ledger に記録する。"
+acceptance = [
+    "Stop payload に `background_tasks` が 1 件以上あり、owner.json が自 session を指す未完了 target があるとき、stop-gate の stdout は `{\"systemMessage\": ...}` だけで `decision` を含まず、メッセージに target の root と未完了である旨と background 作業の件数を逐語で含む。",
+    "同じ状況で `background_tasks` が空配列なら、従来と同じ `{\"decision\":\"block\", ...}` を返す（現行テストと同一出力）。",
+    "`background_tasks` キーが無い payload、値が配列でない payload（文字列・数値・null・オブジェクト）では block する（各 1 テスト）。",
+    "advisory に落とした stop は、state dir 配下の ledger（例 `stop-advisory.jsonl`）に session・target root・background_tasks の件数・時刻を 1 行追記する。追記に失敗したら advisory にせず block する（制限側）。",
+    "owner.json が読めない・壊れている場合は `background_tasks` の有無に関わらず従来どおり block する。",
+    "advisory は既存の `Outcome::Notice` 相当として扱い、flow の P-driver が block を返す場合は従来どおり block が優先される（stop_gate.rs の combine の規則を変えない）。stop_gate.rs 冒頭の outcome 表をこの分岐を含むよう同一コミットで更新する。",
+    "SubagentStart / SubagentStop の hook は追加しない（自前の実行中 subagent 集合と TTL は持たない）。",
+    "`background_tasks` が 1 件以上でも、完了判定が Undetermined（登録済み target の列挙失敗・session_id 欠落・evidence の判定不能）の stop は従来どおり block のまま advisory に落ちない（各 1 テスト）",
+    "`fde report` は、その target について stop-advisory ledger に記録された advisory の件数と最後の時刻を出す（事後確認の窓口）",
+]
+canon = [
+    "Claude Code 公式 hooks ドキュメント（https://code.claude.com/docs/en/hooks）: In addition to the common input fields, Stop hooks receive `stop_hook_active`, `last_assistant_message`, `background_tasks`, and `session_crons`. The `background_tasks` and `session_crons` arrays let hooks distinguish \"session is done\" from \"session is paused waiting for background work to wake it back up\". Both arrays are present when the task registry is reachable and are empty when nothing is in flight or scheduled.",
+    "ユーザー 2026-12-14 Ask 回答: 「通知だけにする（推奨）」— background_tasks が空でない間は親の target でも advisory、空になれば block、読めない・壊れているときは block、advisory は記録に残す。",
+    'crates/fde/src/stop_gate.rs 冒頭の outcome 表: "an owned target is determined not done | {\"decision\":\"block\",...}"',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = """fde gate は引用符付き heredoc（<<'EOF' / <<"EOF" / <<-'EOF' / <<-"EOF"）の本文を Bash の語の解決から外し、同じ行の heredoc 外の語は従来どおり判定する。"""
+acceptance = [
+    '''bashwords の語分割で、`cat > <許可パス> <<'EOF'\n本文に `x` と $HOME と <未批准 target のパス>\nEOF` の本文由来の語は resolve 対象に出ず、backtick・$・target パスが deny/unresolvable の理由にならない（gate 経由で allow になること）。''',
+    """<<"EOF"、<<-'EOF'、<<-"EOF" でも同様に本文が外れる（各 1 テスト）。""",
+    '<<- は終端行の先頭タブを無視して終端判定する（`\tEOF` で終わる）。先頭空白（タブ以外）の `  EOF` は <<- でも終端でない。',
+    "引用符無し heredoc（<<EOF）の本文は今どおり語として解決される。同入力の出力が変更前と一致するテストで固定する。",
+    "同じコマンド行の heredoc 外の書き込み先（`cat > <未批准 target 内のパス> <<'EOF'`）は deny のまま。終端行の後に続く行の語（`EOF` の次行のコマンド）も従来どおり判定される。",
+    "bashwords.rs 冒頭 doc の限界記述「here-doc bodies (lexed as words like the rest of the command)」を、引用符付きは外す・引用符無しは従来、と同一コミットで修正する。",
+    "`<<` を含むが heredoc ではない形（引用符の中の `<<'EOF'`、`# <<'EOF'` のコメント、`$((1<<3))`）の後続行は従来どおり語として判定される（各 1 テスト。後続行の未批准 target への書き込みが deny のまま）",
+    "終端行が見つからない引用符付き heredoc は本文を外さず、従来どおり語として判定する（制限側）",
+]
+canon = [
+    'crates/fde/src/bashwords.rs 冒頭 doc: "here-doc bodies (lexed as words like the rest of the command)."（現行の documented limit。変更対象）',
+    'crates/fde/src/bashwords.rs 冒頭 doc: "A word is *unresolvable* when it contains an unquoted or double-quoted `$` or backtick"（現行の判定。heredoc 外の語はこのまま）',
+    'crates/fde/src/gate.rs:1431: "True when `command` contains, anywhere (quotes and heredoc bodies included), the invocation shape"（ask-record 検出は本文を含めて見る。R2 の対象外として据え置く）',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "`fde wait [TARGET] [--timeout SECS]` を、状態を読むだけのポーリング形として新設し、fde gate は単独呼び出しを未批准 target でも常に allow する。"
+acceptance = [
+    "批准済み（`fde status` が 0）の target に対し `fde wait` は即 exit 0。",
+    "未批准の target に `--timeout 0` で呼ぶと exit 1（timeout）。ポーリング中に批准されたら exit 0（状態を途中で批准に変えるテスト）。",
+    "target 未登録・状態読み取り不能（壊れた state）では exit 2 で、stderr に理由を出す。0/1 にならない。",
+    "timeout 既定は 600 秒、ポーリング間隔は 2 秒（定数として存在し、テストで定数値を検証）。--timeout 非数・負は exit 2。",
+    "wait 実行の前後で state dir と target の全ファイルのハッシュが不変（何も書かない）。",
+    "gate: `fde wait`、`fde wait <TARGET>`、`fde wait --timeout 30`、`fde wait <TARGET> --timeout 30` の単独の Bash 呼び出しは、未批准 target があっても allow。",
+    "gate: `fde wait && touch x`、`fde wait > f`、`fde wait; rm x`、`echo $(fde wait)` のような連結・リダイレクト・合成は従来の判定（未批准 target 内への書き込みを含めば deny）で、wait だから通る扱いにならない。",
+    "main.rs の fde サブコマンド表・README の記述に wait の exit code 0/1/2 が同一コミットで載る。",
+    "gate が allow するコマンド語は PATH 解決の `fde` そのもの、またはインストール済み plugin の bin の絶対パスに限る。`./fde wait`、`/tmp/x/fde wait`、環境変数前置（`FDE_STATE_DIR=/x fde wait`）、展開を含む引数は従来の判定に戻る（各 1 テスト）",
+]
+canon = [
+    "crates/fde/src/main.rs:588 付近 `Cmd::Status`: 批准済み=0、Unratified=EXIT_NEGATIVE、Undetermined=undetermined(why)（終了コード語彙の先例）",
+    'crates/fde/src/main.rs 冒頭 doc の deliver 行: "0 written / 1 refused ... / 2 undetermined"（0/1/2 の意味の先例）',
+    'CLAUDE.md §3: "判定不能 ... は `clean` ではない。"（exit 2 の根拠）',
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "`background_tasks` の要素の形は見ない（件数だけを使う）。公式ドキュメントは要素の形を示しておらず、件数で「待機中」と「終了」を区別できれば足りる。"
+basis = "公式 hooks ドキュメントの Stop payload の説明（canon）。要素の形は未観測。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = """R2 の「引用符付き」は <<'X'、<<"X"、<<-'X'、<<-"X"（`<<` と引用符の間の空白あり・なし両方）。here-string `<<<` は heredoc ではない。同一行に複数の heredoc があれば、各本文を出現順に外す。"""
+basis = "要望は 3 形式を例示するのみ。空白の扱いと複数 heredoc は書かれていない。シェルの構文に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "fde gate が allow する `fde wait` の単独呼び出しは、1 つの単純コマンドで、コマンド語は PATH 解決の `fde` そのもの、またはインストール済み plugin の bin の絶対パスに限り、引数は [TARGET] と [--timeout SECS] のみ。パスの最後の要素が `fde` というだけでは許可しない。"
+basis = "要望は「単独呼び出し」「連結・リダイレクト・合成は従来の判定」としか決めていない。既存の invokes_fde_verb の語判定に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = "type: harness"
+basis = "課題の種類の宣言（fde intake の要求。req.md の「課題の種類は harness」を、specforge が [[assumption]] にしなかったため手で追記した）。"
+reversible = true
+blocking = false

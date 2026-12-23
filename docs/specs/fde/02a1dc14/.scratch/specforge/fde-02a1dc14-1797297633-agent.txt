@@ -1,0 +1,89 @@
+# specforge normalize agent transcript
+# spec id : fde-02a1dc14
+# exit    : 0
+# stdout  : 6403 bytes
+# stderr  : 0 bytes
+--- stdout ---
+根拠は、`docs/specs/blastguard-policy.md:64-68` と `docs/rulings-blastguard.md:92` にあります。実装は `project_policy.rs:369-401` の `glob_reaches_protected` で確認しました。固定部分が `$HOME/` で始まると `~` 展開の分岐に入らず cwd 相対になるため、ホーム直下ドットファイル判定に届きません。この説明は要望の記述どおりでした。
+
+- **G1 (接地)**: 次の 2 つを逐語引用できます。
+  - policy の「glob の固定部分…を `~` 展開・cwd 基準・`..` の字面解決をしたディレクトリが…ホーム直下でドットファイル（シェル初期化ファイル）に一致しうる形（`~/.*`、`~/.bash*`）のときだけ Deny」
+  - rulings の「$HOME and ~ are Known (hook env HOME)」
+- **G2 (沈黙)**: `$HOME` が `~` と同じディレクトリ（`env.home`）を指すという点は、rulings の上記引用で埋まります。`${HOME}` と引用符つきの綴りを個別に述べた文書はありません。これは A1 として仮定に記録しました。
+- **G3 (矛盾)**: 既存テスト `sys_glob_home_claude_var` の allow 主張だけが、policy:64-68 と食い違います。同じ形の `~/.cl*/` は 2026-12-15 に deny へ re-anchor 済みで、ユーザー裁定は「むしろまちがってallowにされてこわれたらこまる」です。厳しくする側への是正で、可逆なので A2 の仮定にしました。
+- **G4 (反証可能)**: すべて hook の deny/allow という pass/fail に落ちます。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "cwd が repo 内のとき、`rm -f $HOME/.bash*` を blastguard は Deny する（`rm -f ~/.bash*` と同じ判定）。"
+acceptance = [
+  "`cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- red_glob_home_var_shell_init_deny` が `#[ignore]` を外した状態で exit 0（`deny_after(\"\", \"{R}\", \"rm -f $HOME/.bash*\")` が通る）",
+  "同じテストファイルで `rm -f ~/.bash*` の deny が従来どおり維持されている（回帰なし）",
+]
+canon = [
+  "docs/specs/blastguard-policy.md:64-68 「glob の固定部分…を `~` 展開・cwd 基準・`..` の字面解決をしたディレクトリが…ホーム直下でドットファイル（シェル初期化ファイル）に一致しうる形（`~/.*`、`~/.bash*`）のときだけ Deny」",
+  "docs/rulings-blastguard.md:92 「$HOME and ~ are Known (hook env HOME)」",
+  "crates/blastguard/src/project_policy.rs:369-401 (glob_reaches_protected)",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "`$HOME` の別綴り `${HOME}/.bash*`、`\"$HOME\"/.bash*`、`\"${HOME}\"/.bash*` も、書き込み・破壊コマンドの対象位置で `~/.bash*` と同じく Deny になる。"
+acceptance = [
+  "新規テストで `deny_after(\"\", \"{R}\", \"rm -f ${HOME}/.bash*\")` が pass する",
+  "新規テストで `deny_after(\"\", \"{R}\", \"rm -f \\\"$HOME\\\"/.bash*\")` が pass する",
+  "新規テストで `deny_after(\"\", \"{R}\", \"rm -f \\\"${HOME}\\\"/.bash*\")` が pass する",
+  "新規テストは修正前の実装で FAIL（RED）し、修正後に PASS（GREEN）する（RED→GREEN の証跡が取れる）",
+]
+canon = [
+  "docs/specs/blastguard-policy.md:64-68（`~/.bash*` が Deny 形）",
+  "docs/rulings-blastguard.md:92 「$HOME and ~ are Known (hook env HOME)」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+kind = "guard"
+statement = "`$HOME` 配下でもホーム直下ドットファイルに届かない glob（`$HOME/work/*`、`$HOME/work/.x*`）は従来どおり Allow のままである。"
+acceptance = [
+  "テストで `allow_after(\"\", \"{R}\", \"rm -f $HOME/work/*\")` が修正前後とも pass する",
+  "テストで `allow_after(\"\", \"{R}\", \"rm -f $HOME/work/.x*\")` が修正前後とも pass する",
+  "既存の `~/work/*` の Allow 判定（policy:67 「`~/work/*`…のように届かないものは Allow」）を変えない",
+]
+canon = [
+  "docs/specs/blastguard-policy.md:67 「`/tmp/x/*`・`~/work/*`・`../x/*`・`/var/tmp/x/*` のように届かないものは Allow」",
+  "crates/blastguard/src/project_policy.rs:399-400（ホーム直下かつ component が `.` 始まりのときだけ true）",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "`$HOME`、`${HOME}`、およびそれらを二重引用符で囲んだ形は、hook の `env.home` と同じディレクトリとして `~` と同一に扱い、glob の固定部分の解決（`~` 展開）に使う。"
+basis = "rulings-blastguard.md:92 が「$HOME and ~ are Known (hook env HOME)」と述べる。policy は `~` 展開のみ明記し、`${HOME}` や引用符つき綴りの扱いは書かれていない。これは `~` と同じ意味を持つ綴り違いであり、実装の局所変更で後から差し替え可能。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "既存テスト `sys_glob_home_claude_var` の `cp X $HOME/.cl[a]ude/settings.json` の assertion を allow から deny に re-anchor する。リテラルの `$HOME/.claude/settings.json`（glob なし）は allow のまま維持する。"
+basis = "同形の `~/.cl*/settings.json` は 2026-12-15 に deny へ re-anchor 済み（同ファイル 1312-1319）。policy:64-68 の「ホーム直下でドットファイル…に一致しうる形」に該当し、ruling-20261211-complex-deny item 2「むしろまちがってallowにされてこわれたらこまる」に沿う。厳しくする方向で、テストの期待値を戻せば可逆。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "`$HOME` 以外の変数（`$X/.bash*`）は本課題の範囲外とし、既存の規則 2（値の決まらない変数）の扱いを変えない。"
+basis = "policy:69 「値の決まらない変数は、従来どおり破壊・書き込みの対象位置だけ Deny」が既にこの扱いを決めている。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: `$HOME`・`${HOME}`・引用符つき綴りを `~` と同一視し、ホーム直下ドットファイル glob を Deny にする（R1・R2）。`$HOME/work/*` 系の Allow は維持する（R3）。`sys_glob_home_claude_var` の deny への re-anchor は可逆な仮定 A2 として記録した。
+
+--- stderr ---
+

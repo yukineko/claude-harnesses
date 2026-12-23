@@ -158,6 +158,10 @@
 #                                                 an entry over 2000 above that
 #                                                 file's size at HEAD. Caps only
 #                                                 go down
+#   goal-charter-sync  check-goal-charter-sync.py  staged .compass/goal.toml /
+#                                                 charter.md whose index content
+#                                                 is not `compass goal check`
+#                                                 clean (builds compass)
 #
 # The binary-reproducibility gate stays out: it rebuilds every bin from source,
 # which is far too slow for a commit.
@@ -372,6 +376,7 @@ run check-projkey-store-classification.py projkey-classification --staged
 run check-file-growth.py      file-growth
 run check-scoped-spawn-unwind.py scoped-spawn-unwind
 run check-never-executed.py never-executed
+run check-goal-charter-sync.py goal-charter-sync
 
 if [ "$rc" -ne 0 ]; then
     cat >&2 <<'EOF'

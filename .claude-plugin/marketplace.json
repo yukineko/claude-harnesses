@@ -132,7 +132,7 @@
     {
       "name": "compass",
       "description": "Goal re-grounding and next-move derivation for Claude Code, sitting upstream of condukt to decide what to work on.",
-      "version": "0.1.61",
+      "version": "0.1.63",
       "category": "planning",
       "keywords": [
         "compass",
@@ -905,7 +905,7 @@
     {
       "name": "fde",
       "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
-      "version": "0.1.367",
+      "version": "0.1.376",
       "category": "quality",
       "keywords": [
         "hooks",

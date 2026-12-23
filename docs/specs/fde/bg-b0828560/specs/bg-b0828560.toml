@@ -1,0 +1,101 @@
+[spec]
+id = "bg-b0828560"
+title = "blastguard literal scan: ${CLAUDE_PLUGIN_ROOT}/... をシステムパスと読まない"
+status = "draft"
+provenance_commit = "d0570766e"
+date = "2026-12-16"
+canon = [
+    "docs/specs/blastguard-policy.md:234（§3 interpreter のプログラム文字列: 字面のまま検査、§2 のパスと命令が両方あれば Deny）",
+    "docs/specs/blastguard-policy.md:15（壊すものを通さない ＞ 誤検知を減らす）",
+]
+
+[[requirement]]
+id = "R1"
+assumptions = ["A1", "A2", "A5", "A6"]
+statement = "python の program text の literal scan（crates/blastguard/src/detect/interpreter/literal_scan.rs の system_path_in / judge_program）は、次の条件がすべて成り立つと判定できたときに限り、字面がちょうど `${CLAUDE_PLUGIN_ROOT}`（許可リストに載った既知の plugin 変数の、演算子・入れ子なしの形）である直後に続く `/...` を、絶対パスのトークン先頭として扱わない: (1) 言語が python である、(2) program がシェルに展開されない文脈で渡されている（引用符付き heredoc `<<'EOF'` / `<<\"EOF\"` の本体、または語全体が 1 つのシングルクォート区間だけでできている `-c` 引数。他の引用区間や `$'...'` と連結した語は該当しない）で、かつ python の呼び出しが Bash 行の最上位にあり、別のシェルの文字列（`bash -c \"...\"`・`sh -c`・`ssh`・`eval` 等）やシェルに流す入力（`| bash`・`source <(...)`）や引用符なし heredoc の中にない、(3) program がシェル起動・変数展開の呼び出し（`os.system`・`os.popen`・`os.spawn`・`shell=True`・`os.path.expandvars`・`os.environ`・`os.getenv`・`subprocess`・`pty.spawn`・`pexpect`・`commands.`・`Template`・`substitute`）を含まない、(4) 続くトークンに `..` のパス要素が含まれない。いずれかが判定できないときは除外せず従来どおり検査する（fail-closed）。"
+acceptance = [
+    "`cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored` が exit 0 で終わる。",
+    "`cargo test -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --exact plugin_root_bin_in_python_text_is_not_deny` の出力に `1 passed` と `0 ignored` が含まれる（テストが ignore されず実際に走る）。",
+    "テスト `plugin_root_bin_in_python_text_is_not_deny` の本体（program 文字列・import・assert）は変更されず、差分は provenance_commit d0570766e のテストファイルと比べて `#[ignore = ...]` 行の削除だけである（`git diff d0570766e -- <file>` で確認）。",
+    "対照テスト `control_same_program_without_bin_string_is_not_deny` が引き続き pass する。",
+]
+canon = [
+    "crates/blastguard/src/detect/interpreter/literal_scan.rs:17-19（is_path_char に `}` が無い）",
+    "crates/blastguard/src/detect/interpreter/literal_scan.rs:26（`let starts_token = chars[i] == '/' && (i == 0 || !is_path_char(chars[i - 1]));`）",
+    "crates/blastguard/tests/backlog_20261216_plugin_root_bin_not_system_path_fp.rs:38-50",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+kind = "guard"
+assumptions = ["A1", "A7", "A8"]
+statement = "R1 の除外は過剰であってはならない（回帰ガード）。次の各形を、非 stdlib import（例 `import yaml`）付きの `python3 - <<'EOF'` program text に埋め、書き込み verb（例 `open(p, 'w').write`）を含めた入力は、いずれも Deny のままである: (a) 変数前置の無い `/bin/fde`、(b) `\"/bin/fde\"`、(c) `'/usr/bin/x'`、(d) 空白・`=`・`(` の直後の `/bin/x`、(e) 許可リストに無い変数 `${X}/bin/x`、(f) 演算子付き `${X:+}/bin/ls`・`${CLAUDE_PLUGIN_ROOT:-}/bin/ls`、(g) `..` を含む `${CLAUDE_PLUGIN_ROOT}/../../bin/x`、(h) `${` で開いていない `}` の直後 `\"{}/bin/ls\".format(\"\")`、(i) 同じ program に `${CLAUDE_PLUGIN_ROOT}/bin/fde` と前置の無い `/bin/x` の両方、(j) `${XCLAUDE_PLUGIN_ROOT}/bin/x`、(k) 引用符なし heredoc `<<EOF` の本体にある `${CLAUDE_PLUGIN_ROOT}/bin/x`、(l) ダブルクォートの `python3 -c \"...${CLAUDE_PLUGIN_ROOT}/bin/x...\"`、(m) 引用符付き heredoc でも `os.system('rm -f ${CLAUDE_PLUGIN_ROOT}/bin/x')` を含む program、(n) `perl -e 'unlink \"${CLAUDE_PLUGIN_ROOT}/bin/x\"'`、(o) `bash -c \"python3 - <<'EOF' ... open('${CLAUDE_PLUGIN_ROOT}/bin/x','w') ... EOF\"`、(p) `cat <<EOF | bash` の中にある引用符付き python heredoc（`${CLAUDE_PLUGIN_ROOT}/bin/x` に書き込む）、(q) 引用符付き heredoc 内の `string.Template('${CLAUDE_PLUGIN_ROOT}/bin/x').substitute(CLAUDE_PLUGIN_ROOT='')` に書き込む program、(r) 引用区間を連結した `python3 -c 'open(\"'\"${CLAUDE_PLUGIN_ROOT}\"'/bin/x\",\"w\")'`。(a)〜(r) の各記号内の小分けの形（(d) の空白・`=`・`(`、(f) の 2 形）もそれぞれ別の入力にする。"
+acceptance = [
+    "同テストファイルに `#[ignore]` 無しで、(a)〜(r)（各記号内の小分けの形を含む）の各形を別々の入力として判定し（Bash コマンド全体を blastguard に渡す。(k)(l)(n)(o)(p)(r) は heredoc・-c・perl・bash -c・パイプの形そのまま。1 入力に複数形を混ぜない。表を回すループ可）、各入力について `matches!(d, Decision::Deny(..))` を assert するテストがある（理由文はどの検出器かを問わない。A7）。ただし (k) は literal scan に到達しない（A8）ので、`matches!(d, Decision::Deny(..) | Decision::Ask(..))`（Allow でない）を assert し、その代わりに literal scan に到達する変種 (k') — 引用符なし heredoc `<<EOF` の本体に `exec(\"open('${CLAUDE_PLUGIN_ROOT}/bin/x','w')\")` を含む program — について `matches!(d, Decision::Deny(..))` を assert する。(k') は落ちることの確認 (2a) の観測対象に含める。",
+    "`cargo test -q -p blastguard --test backlog_20261216_plugin_root_bin_not_system_path_fp -- --include-ignored` が exit 0 で終わる。",
+    "既存 unit test `finds_system_paths_at_token_boundaries_only`（literal_scan.rs:228）が変更なしで pass する: `cargo test -q -p blastguard --lib literal_scan` が exit 0。",
+    "落ちることの確認（N5・N7）: R1 の条件を (2a) 引用で展開されない文脈か、(2b) Bash 行の最上位にあり入れ子でないか、(3) シェル起動・変数展開の呼び出しを含まないか、の 3 つに分け、それぞれを一時的に常に成り立つものとした実装で、R2 のテストの少なくとも 1 入力が Deny でなくなる（テストが FAIL する）ことを 1 回ずつ（計 3 回）観測し（(2b) で落ちる入力は (o) か (p) であること）、その結果（落ちた入力の記号と出力の抜粋）をテストファイル冒頭の doc comment に記録する。どちらかで何も落ちなければ、その条件が literal scan だけで Deny になる入力を R2 に足して再観測する。一時的な変更は commit しない。",
+]
+canon = [
+    "docs/specs/blastguard-policy.md:234",
+    "docs/specs/blastguard-policy.md:236（`..` は解決してから判定する。解決できず §2 に届きうるなら Deny）",
+    "crates/blastguard/src/detect/interpreter/literal_scan.rs:228-242",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "除外の許可リストは `CLAUDE_PLUGIN_ROOT` の 1 件だけ（2026-12-16 ユーザー裁定「既知の plugin 変数だけ」）。ただしこの変数は agent の Bash 環境では未設定と観測された（2026-12-16、main session と subagent の両方で `env | grep -c ^CLAUDE_PLUGIN_ROOT=` が 0）。したがって値に頼らず、誰も展開しない文脈（R1 の条件 (1)〜(4)）に限って除外する（2026-12-16 ユーザー裁定「展開されない文脈だけ」）。一般の `${X}` は除外しない（policy:15）。"
+basis = "ユーザー裁定 2026-12-16（2 回）。検証者 F4・F12。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "`$VAR/bin`（括弧なし）は `R` などが is_path_char のため既にトークン先頭にならない。本修正の範囲外。"
+basis = "literal_scan.rs:18,26。検証者 F8 で REFUTED（主張は正しい）と確認。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "blastguard は GATE クレートのため、version micro bump（Cargo.toml / plugin.json / marketplace.json の lockstep）と `--canary` 必須の rollout は requirement ではなく実装・納品工程の手順として扱う。"
+basis = "CLAUDE.md の version bump 規則と docs/repo-operations.md の canary 規定。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "type: harness"
+basis = "修正対象は harness 自身の gate クレート（blastguard）。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "system_path_in は python の eval・stdin、perl・ruby・node・awk の eval、cargo floor の字面検査で共有される（検証者 F10）。除外は python だけに適用し、perl・ruby・node・awk・cargo floor では従来どおり検査する（perl の `\"${NAME}\"` や node のテンプレートリテラルは言語自身が未定義変数を展開して `/bin` に届きうる。検証者 F13）。"
+basis = "検証者 F10・F13。judge_program は言語名を受け取る（literal_scan.rs の `judge_program(lang: &str, program: &str)`）。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "R1 条件 (3) のシェル起動・変数展開の呼び出しの列挙は字面の部分一致による近似である。列挙に当たった program は除外しない（Deny 側）が、列挙外の経路（例: ctypes 経由の system、exec で組み立てた呼び出し）でシェルに渡す program は除外されうる。既知の限界として受け入れ、事後レビューに載せる。"
+basis = "オーケストレータの判断（自己発見）: 引用符付き heredoc でも python が文字列をシェルに渡せば `${CLAUDE_PLUGIN_ROOT}` が展開される。検証者 N3 で `Template`・`substitute`・`os.getenv`・`os.spawn`・`pexpect` を追加。言語内のテンプレート展開で列挙外のもの（例: 自作の置換関数）も既知の限界に含む。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = "R2 の回帰ガードは Deny であることだけを assert し、どの検出器が Deny を出したか（理由文）は問わない。そのため、別の検出器が先に Deny を出している形では、literal scan 自体の除外が過剰になっても検出できない（検証者 F6・N4 の残り）。R2 の目的は「R1 の変更で Deny が Allow に変わらない」ことの固定であり、利用者から見た判定はこれで守られる。"
+basis = "検証者 N4: (k)(l)(n) などは literal scan より先に別の検出器が Deny を出す可能性があり、理由文の assert は観測なしには決められない。判定（Deny）だけを固定する方が誤りが少ない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A8"
+statement = "R2 (k)（引用符なし heredoc 本体の ${CLAUDE_PLUGIN_ROOT}/bin/x）は Deny ではなく Ask になる。逐語: Ask(\"`python3 - <<EOF` takes its program from stdin, and it writes `${CLAUDE_PLUGIN_ROOT}/bin/x` ... contains a shell expansion, so blastguard cannot tell which file this names ...\")。R2 の目的は R1 の変更で判定が Allow に変わらないことの固定であり、Ask も止める側なので、(k) は Allow でないことを要求する。検証者 V6・V7（2026-12-16、コード引用）: python stdin の literal scan は `has_dynamic_code_execution(text)` が真のとき（exec/eval を含むとき）だけ呼ばれ（payload.rs:625 周辺）、Deny を即座に返す。(k) は exec/eval を含まないので literal scan に到達せず、R1 の観測点にならない。R1 の (2a) の観測点は exec を含む変種 (k') が担う。A8 の Ask 観測は 2026-12-16 のテスト agent の 1 回の実行によるもので、逐語は上のとおり。"
+basis = "2026-12-16 テスト agent が現行 blastguard で観測。オーケストレータの判断（可逆、事後レビュー対象）。"
+reversible = true
+blocking = false

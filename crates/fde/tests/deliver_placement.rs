@@ -366,7 +366,7 @@ fn unwritable_out_dir_is_undetermined_exit_2_and_gets_nothing() {
 // ------------------------------------------------------------ nothing else changes
 
 #[test]
-fn deliver_changes_neither_target_nor_state_nor_the_report() {
+fn deliver_changes_only_its_record_dir_and_neither_state_nor_the_report() {
     let fx = Fx::delegated(&std_spec());
     fx.complete();
     // fde-delegate-all R7/R10: no consent step (was `fx.accept()`); the first
@@ -387,10 +387,22 @@ fn deliver_changes_neither_target_nor_state_nor_the_report() {
     let od = out_dir();
     let o = fx.deliver(&od.path);
     assert_ok_three(&o, &od.path);
+    // want 216df6c4: the one place deliver adds to the target is its own
+    // record directory; everything else (tracked, untracked, .git) is as it was.
+    let record = Path::new("docs/specs/fde/deliver-fixture");
+    let (added, rest): (Vec<_>, Vec<_>) = snap(&fx.root)
+        .into_iter()
+        .partition(|(p, _)| p.starts_with(record));
     assert_eq!(
-        snap(&fx.root),
+        rest.into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>(),
         root_before,
-        "target files (tracked, untracked, .git) unchanged"
+        "target files outside the record directory unchanged"
+    );
+    assert_eq!(
+        added.into_iter().map(|(p, _)| p).collect::<Vec<_>>(),
+        ["spec.toml", "traceability.csv", "verdict.json"].map(|n| record.join(n)),
+        "exactly the record files were added"
     );
     assert_eq!(
         snap(&fx.state),

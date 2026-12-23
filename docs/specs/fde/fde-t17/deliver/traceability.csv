@@ -1,0 +1,7 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID"
+"R1","cargo test -p fde --test t17_r1_primary_tree_refused","失敗を確認","101","0507b11276c08785c0af735c7e02ccba73cb5c56","EV-1"
+"R1","cargo test -p fde --test t17_r1_primary_tree_refused","合格","0","b6ac2850f5f9907f72e49b47c8e6bc0aa43e4f5a","EV-4"
+"R2","cargo test -p fde --test t17_r2_begin_replaces_intake_spec --test stage3_p8_intake","失敗を確認","101","0507b11276c08785c0af735c7e02ccba73cb5c56","EV-2"
+"R2","cargo test -p fde --test t17_r2_begin_replaces_intake_spec --test stage3_p8_intake","合格","0","b6ac2850f5f9907f72e49b47c8e6bc0aa43e4f5a","EV-6"
+"R3","cargo test -p backlog --test t17_next_claim_by_id && cargo test -p fde --test t17_r3_intake_claims_by_id","失敗を確認","101","0507b11276c08785c0af735c7e02ccba73cb5c56","EV-3"
+"R3","cargo test -p backlog --test t17_next_claim_by_id && cargo test -p fde --test t17_r3_intake_claims_by_id","合格","0","b6ac2850f5f9907f72e49b47c8e6bc0aa43e4f5a","EV-5"

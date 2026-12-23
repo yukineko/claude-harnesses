@@ -1,0 +1,16 @@
+{
+  "decision": "push",
+  "author": "spec-author-main-session",
+  "verifier": "reviewer-sonnet-subagent",
+  "remote_url": "https://github.com/yukineko/claude-harnesses.git",
+  "ref": "refs/heads/main",
+  "sha": "c7a872bd46dbb29d7b2d84e66311f0d5f25b2493",
+  "rationale": "fde target next-claim-promote は委任批准済みで fde evidence verify / fde report がともに exit 0（R1-R3 RED->GREEN、R4 回帰ガード PASS）。実装 commit 82363810f はテストを変更していない（git diff 155e4b29f 82363810f -- crates/backlog/tests が空）。独立レビュー（sonnet、実装者・テスト作成者と別）で high の指摘なし。medium の F1 は store_dir 指定の pinned store 構成でのみ発生し、この環境の ~/.backlog/config.toml に store_dir は無いので稼働環境では起きない。CLAUDE.md §0 に従い backlog に記録して本筋を完了させる。main は origin/main からの fast-forward。",
+  "findings": [
+    {"id": "F1", "claim": "pinned store で want.project を正規化せず比較し、symlink / linked worktree / '.' の want が対象外になって p2 が claim される", "evidence_quote": "None => effective_project.as_deref().is_none_or(|e| store::project_matches(p, e)),", "status": "CONFIRMED", "resolution": "backlog 1c955229（p1）に起票。store_dir 指定時のみで、この環境は未使用。"},
+    {"id": "F2", "claim": "wants.toml の誤ったテーブル名 [[wants]] が空として読まれ p2 が claim される（既存挙動）", "evidence_quote": "struct WantFile { #[serde(default, rename = \"want\")] wants: Vec<Want>, }", "status": "CONFIRMED", "resolution": "backlog 5a705ed1（p2）に起票。"},
+    {"id": "F3", "claim": "--claim の --help が tracked store を書かないと記載したまま", "evidence_quote": "records a lease in the project-wide claim ledger (~/.backlog/claims, not the tracked store)", "status": "CONFIRMED", "resolution": "backlog 5a705ed1（p2）に起票。内部コメントは更新済み。"},
+    {"id": "F4", "claim": "p0/p1 判定（any）と並び順（最初の p タグ）の不一致", "evidence_quote": "t.tags.iter().any(|t| t == \"p0\" || t == \"p1\")", "status": "UNVERIFIED", "resolution": "backlog 5a705ed1（p2）に起票。[p2,p1] の組が作れるかは未確認。"},
+    {"id": "F5", "claim": "auto-cancel 時の mirror close が stdout に行を出す（既存、mirror 無効の環境では起きない）", "evidence_quote": "Ok(_) => println!(\"closed issue #{number}\"),", "status": "UNVERIFIED", "resolution": "backlog 5a705ed1（p2）に起票。github_mirror = false の環境では発生しない。"}
+  ]
+}

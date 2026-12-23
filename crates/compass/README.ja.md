@@ -6,7 +6,7 @@
 
 compass は、プロジェクトの方向（北極星）と完成定義（definition-of-done）を鋭く彫り直し、現状との gap を読み、そこから導いた**右サイズな一手だけ**を condukt へ渡す再オリエンテーション層である。
 
-ゴールと完成定義は `.compass/charter.md`（リポ同居の「生きた一枚」）に保持する。各セクションは次のとおり:
+ゴールと完成定義は `.compass/charter.md`（リポ同居の「生きた一枚」）に保持する。各セクションは次のとおり（`.compass/goal.toml` がある場合はそちらが正本で、charter.md は生成物。goal.toml を編集して `compass goal render --write` で再生成し、`compass goal check` で一致を確認する。0=一致 / 1=不一致 / 2=判定不能。`charter --write`・`gap --write`・breadcrumb の直接書き込みは拒否される）:
 
 | セクション | 持つもの |
 |---|---|

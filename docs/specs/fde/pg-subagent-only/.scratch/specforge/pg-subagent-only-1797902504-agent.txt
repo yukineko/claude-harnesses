@@ -1,0 +1,59 @@
+# specforge normalize agent transcript
+# spec id : pg-subagent-only
+# exit    : 0
+# stdout  : 4711 bytes
+# stderr  : 0 bytes
+--- stdout ---
+# parallelguard-subagent-only の正規化結果: draft は出しません
+
+R2 が、現行の正典・実装と食い違っています。どちらを正とするかは機械では決めないので、1点だけ確認させてください。
+
+## 落ちたゲート: G3(矛盾ゼロ)、対象は R2
+
+**要望(R2)**
+> 「今の挙動を Agent / Task に限って保つ」「負荷が下がったら列の先頭から通し、後から来たセッションが先に入らない」
+
+**現行の正典と実装は、順序を守るのは過負荷の間だけです**
+- `docs/specs/parallelguard.md:35-36`:「列は過負荷の間の順序決めにだけ使い、負荷が平常なら列の有無・順位に関係なく即 allow し(自分の ticket は除去、他人の ticket は触らない)」
+- `crates/parallelguard/src/main.rs:485-486`:「Load is fine: order only matters while overloaded. Drop our own ticket and pass; other sessions' tickets are left alone.」
+- `crates/parallelguard/tests/pg_queuefix_red_20261210.rs:169`:「過負荷が解けたら先頭でなくても allow」
+
+つまり今の挙動では、負荷が下がった後は、後から来たセッションが先に入れます。「今の挙動を保つ」と「後から来たセッションが先に入らない」は両立しません。
+
+この挙動は不具合を直した結果です。同テストの冒頭には「列の先頭に居る不在セッション(入力待ちで再試行しない・ticket は TTL 90 秒まで残る)が全セッションを止めた」とあります。要望の「根拠」欄は過負荷時の経路(`main.rs:460-470`)だけを引いていて、平常時の経路には触れていません。
+
+なお `crates/parallelguard/README.ja.md:44-46` は「それ以外は並び直して『順番待ち』で deny する」と書いていて、実装より古い記述です。
+
+## 確認したいこと: 負荷が下がった後、Agent / Task の順番を守りますか
+
+- **案A(推奨): 守る。** 列が空でない間、先頭以外(列に無いセッションを含む)の Agent / Task は、平常負荷でも並んで deny します。
+  - 12-22 の裁定「負荷が下がったら先頭から順に通す」に合います。
+  - 代償として、先頭が再試行しないと、新規の Agent / Task が最長 90 秒(TTL)止まります。
+  - R1 により他のツールは止まらないので、12-10 の不具合より影響は小さいと判断しています(実測はしていません)。
+  - `pg_queuefix_red_20261210.rs` の一部の書き直しが必要です。
+- **案B: 守らない(現行のまま)。** 順序は過負荷の間だけにし、R2 の「後から来たセッションが先に入らない」は「過負荷の間は」に限定します。
+
+回答は、要望に次のどちらか1行を足せば足ります。
+
+> R2 裁定: 平常負荷でも Agent / Task は FIFO 順を守る(先頭の不在は TTL 90 秒で回収)。
+
+> R2 裁定: 順序を守るのは過負荷の間だけ。平常負荷では列の順位に関係なく通す。
+
+## 回答後の再実行で、仮定として記録する予定の点(いずれも元に戻せる)
+
+1. **subagent からの Agent / Task:** 過負荷なら R4 の「ツールの種類に関係なく」に従い、「一時停止中」で deny して列には並べません。
+2. **列の ticket:** main の Agent / Task 以外のツールと、subagent の一時停止は、列を読まず変更もしません。subagent の `session_id` が親と同じだと、親の順番を消すおそれがあります(この点は未確認です)。
+3. **負荷と無関係な deny:** payload の破損、`tool_name` / `session_id` の欠落、壊れた config、gate の panic は、現行どおり deny します。R1 が対象にするのは負荷による deny だけと読みます。
+4. **main / subagent の判定:** 要望どおり `payload_is_subagent` を使います。この関数は `agent_type` だけがあっても subagent とみなします。そのような main セッションがあれば、一時停止の対象になります。
+5. **R3 の対象:** 要望の3ファイルに加え、次も実挙動に合わせます。
+   - `docs/specs/parallelguard.md`(「閾値: 全ツール deny」の記述)
+   - `plugin.json` と `marketplace.json` の description(「holds every tool call」)
+   - `crates/parallelguard/src/tool_gate.rs` の doc comment
+
+<<<SPEC_DRAFT>>>
+rigor: fail
+needs_user: yes
+summary: R2 の「後から来たセッションが先に入らない」が現行の正典・実装(順序は過負荷の間だけ)と矛盾するため、平常負荷でも FIFO 順を守るかの裁定が必要
+
+--- stderr ---
+

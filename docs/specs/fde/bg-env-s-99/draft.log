@@ -1,0 +1,3 @@
+specforge: draft を書いた -> /home/hiroyuki_nakayama/.local/share/fde-specs/bg-env-s-99/specs/bg-env-s-99.toml
+  仮定 6 件 (うち blocking 0 件) を [[assumption]] に記録した。
+  内容を確認し、合意できるなら `specforge ratify --id bg-env-s-99 -m "理由"` で昇格 (HOTL)。

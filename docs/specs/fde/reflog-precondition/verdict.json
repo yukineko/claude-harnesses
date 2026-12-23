@@ -1,0 +1,13 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 main session 562eca5f (spec author)",
+  "verifier": "condukt:condukt-verifier subagent a45d5bf (2 rounds, read-only)",
+  "rationale": "backlog 750439a8: test_gate_bypass の precondition が git 2.43.0 の HEAD@{1} 解決で落ちる。調査 agent はゲート本体（post-commit）が reflog を使わず、precondition を外せば主張が通ることを観測。第 2 ラウンドの推奨は条件付き ratify で、3 条件（commit 前観測が C1 でなければ停止、grep がゲートの reflog 使用を拾えば停止、テストコメントに HEAD@{1} を使わない理由）を acceptance に反映した。assertNotIn は失敗時の traceback（`self.assertNotIn(`）に現れ実在を観測済み。A1 は可逆・non-blocking。",
+  "findings": [
+    {"id": "F1", "claim": "ゲートが reflog を使っていれば precondition 変更が fail-open を隠す", "evidence_quote": ".githooks/post-commit:79 `[ \"$p\" = \"$certified_head\" ] && exit 0`", "status": "UNVERIFIED", "resolution": "post-commit は読んだ範囲で reflog 不使用。gate-bypass.py と pre-commit は R2 の grep で観測し、拾えば止まる"},
+    {"id": "F2", "claim": "precondition は reflog の列を直接読むべき", "evidence_quote": "scripts/test_gate_bypass.py:1341 \"so the HEAD@{1} test alone WOULD certify this commit\"", "status": "CONFIRMED", "resolution": "R1 を commit 前（rev-parse HEAD=C0, log -g -1=C1）と commit 後（log -g 2 行目=C1）の直接観測に。commit 前が C1 でなければ停止"},
+    {"id": "F3", "claim": "主張を弱めないことが機械判定でない", "evidence_quote": "spec R1 旧 acceptance「diff で確認できる」", "status": "CONFIRMED", "resolution": "git show -U0 + grep で削除行に assertLedgerHas/assertNotIn/ledger が無いことを判定。assertNotIn は traceback で実在を観測"},
+    {"id": "F4", "claim": "ledger 無効化の変異は test 固有の主張を突かない", "evidence_quote": "test_gate_bypass.py:1274 \"Catches a post-commit that trusts `HEAD@{1} == certified HEAD` on its own.\"", "status": "CONFIRMED", "resolution": "m1（親照合除去）と m2（reflog の 1 つ前で判定）に分割。HEAD@{1} 版は git 2.43 で突けないので明記し、テストコメントにも残す"},
+    {"id": "F5", "claim": "test-weakening ゲートが止める可能性", "evidence_quote": ".githooks/pre-commit \"test-weakening-justified: <path>:<kind> - <reason>\"", "status": "UNVERIFIED", "resolution": "止められたら block 理由を逐語で残し、ゲートを変えずに 1 行で個別 acknowledge"}
+  ]
+}

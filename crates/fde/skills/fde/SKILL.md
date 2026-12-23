@@ -211,21 +211,24 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 1. `fde report [TARGET]` が exit 0 であることを確かめる(0 でなければ完了ではない。止めて報告するのではなく、不足を RED → fix → GREEN で
    埋める)。report の要件ごとの記録に `GREEN at ... (dirty)` が無いかも確かめる(RED を記録した CMD の**最後**の GREEN が dirty なら
    `fde deliver` が拒否する)。あれば先にコミットして、同じ CMD の GREEN を clean な tree で取り直す。
-2. **聞かずに** merge し、`fde push-grant --delegated --verdict <FILE> <remote-url> <ref> <sha>` で push の許可を AI が決めて取り(人間の
+2. `fde deliver [TARGET] --out DIR`(DIR は target と fde の state dir の外の既存のディレクトリ)を実行する。`test-spec.md`・
+   `test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。`fde report` が 0 になった最初の時点(または委任 push-grant の時点)
+   で、**完了レビュー entry**(`overwatch record-finding`、source `fde-deliver`、finding-id = spec fingerprint。仮定・検証者の指摘・
+   未解決/判定不能の項目・根拠を載せる)が 1 つだけ記録される。記録に失敗すると deliver / push-grant は exit 2 で何も書かない。
+   exit 1(dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に人が読む**
+   (伏せ字は既知の形式だけで、完全ではない)。`fde status` は記録済みの entry id を出し、`fde run next` は完了した委任 target に `deliver` を返す。
+   deliver は target の `docs/specs/fde/<spec-id>/` にも `spec.toml`・`traceability.csv`(委任批准なら `verdict.json` も)を書くので、
+   deliver 後にそれを commit して merge する(fde は commit しない。順序は deliver → commit → merge → push-grant → push → forget)。
+   そこに内容の違う既存ファイルがあると exit 1 で何も書かない。
+3. **聞かずに**、2. の納品記録を commit してから merge し、`fde push-grant --delegated --verdict <FILE> <remote-url> <ref> <sha>` で push の許可を AI が決めて取り(人間の
    Ask 画面は出さない)、push する。人間の同意を待たない。push-grant の前提(verdict ファイル・push.toml の許可・検証者の分離)は
    push-grant の docs を読む。**検証者の identity は自己申告(self-declared)であり、fde は本人確認しない**。push してよい remote は
    `<pw_dir>/.fde/push.toml` に書く: `remotes = ["<remote-url>", ...]`。`push.toml` は gate の対象外で、モデルが書いてよい(2026-12-14 ユーザー裁定。
    無い・読めない・`remotes` が無い場合は委任 push-grant が拒否される)。人間が確実に止めたいときの上書きは、人間が
    `<pw_dir>/.fde/push-human.toml` に `push = "human"` と書く(モデルは書けない。`push-grants` も同様に保護)。
    push の権限そのものを問う Ask は出さない。Ask は何を作るかと作業上の不明点だけ。
-3. `fde deliver [TARGET] --out DIR`(DIR は target と fde の state dir の外の既存のディレクトリ)を実行する。`test-spec.md`・
-   `test-report.md`・`traceability.csv` の 3 点が書かれ、stdout にその 3 パスが出る。`fde report` が 0 になった最初の時点(または委任 push-grant の時点)
-   で、**完了レビュー entry**(`overwatch record-finding`、source `fde-deliver`、finding-id = spec fingerprint。仮定・検証者の指摘・
-   未解決/判定不能の項目・根拠を載せる)が 1 つだけ記録される。記録に失敗すると deliver / push-grant は exit 2 で何も書かない。
-   exit 1(dirty な GREEN・dirty な作業ツリー・衝突)・exit 2(判定不能)では何も書かれない。**書かれた文書は納品前に人が読む**
-   (伏せ字は既知の形式だけで、完全ではない)。`fde status` は記録済みの entry id を出し、`fde run next` は完了した委任 target に `deliver` を返す。
 4. **登録を外す `fde forget [TARGET]` は最後の手順**: `fde deliver` が納品文書を書き終え、完了レビュー entry が記録済みになってから実行する
-   (deliver 前は人間の Ask `削除する` 経路のまま)。merge・push・`fde deliver` がすべて終わってから実行する。
+   (deliver 前は人間の Ask `削除する` 経路のまま)。`fde deliver`・commit・merge・push がすべて終わってから実行する。
 
 ### 判定不能(exit 2 / undetermined)の項目は止めずに記録し、自動で merge も push もしない
 
@@ -249,6 +252,8 @@ run の欠陥である(「そのほうが簡単」「今までそうしてきた
 ## 未批准 target・納品・後始末の細かい挙動(fde-t16)
 
 読み取りだけの fde 呼び出し: 未批准 target があっても、`fde --version`・`fde -V`・`fde --help`・`fde -h`・`fde help` の単独呼び出し(引数はこの 1 語だけ。呼び出し名は PATH の `fde` か plugin bin の絶対パス)は gate が通す。`fde help ratify` や連結・リダイレクト・環境変数の前置は従来どおり拒否される。fde の版や使い方を確かめるのに登録や批准は要らない。
+
+未批准 target 内の読み取り: `fde status|report|run next|resolve|evidence verify`・`ls` `cat` `head` `tail` `grep` `rg` `wc` の単独呼び出しと、それら同士だけのパイプ `|` は gate が通す(`git status|log|diff|show` は外部コマンドを実行しうるので含まない。展開・リダイレクト・連結は不可。詳細と限界は `references/a-understand.md`)。
 
 未批准 target から抜ける: cwd が未批准 target の中でも、`cd <絶対パス>` の単独呼び出し(引数は 1 つ、オプション・引用符・`.`/`..` の要素なし)は、そのパスが実在するディレクトリで、解決した結果が登録済みのどの target・state dir・push-grants の中でもなければ通る(例 `cd /tmp`)。抜けたあとの cwd は target の外なので、続く呼び出しはその cwd と語で判定される。EnterWorktree はセッション全体を別の worktree に隔離する操作なので、未批准 target から抜ける手段には使わない。抜けるには `cd` を使う。`cd /tmp` で repo の外に出ても、SendMessage は session-master の gate が判定し、`main` 宛てと自セッションの subagent(agentId)宛てなら通り、それ以外は Deny される(0.1.340〜。それまでは repo の外からの SendMessage はすべて Deny だった)。
 

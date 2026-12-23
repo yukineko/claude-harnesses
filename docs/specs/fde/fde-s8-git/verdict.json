@@ -1,0 +1,8 @@
+{"decision": "ratify", "author": "fde-orchestrator (claude-sonnet-5-5 main)", "verifier": "condukt:condukt-verifier (sonnet, round 3)",
+ "rationale": "3 ラウンドの敵対的検証。R1: ls-files が core.fsmonitor を起動することを実観測し、許可リストから外した。R2: log が log.showSignature と ssh 署名で gpg.ssh.program を実行することを実観測し、log に --no-show-signature を必須にした。R3: 修正後の許可リスト(log --no-show-signature 付き、rev-list、rev-parse、merge-base、cat-file -p/-t/-s)に外部実行・書き込みが Allow になる形が残らないことを実観測で確認(--show-signature は許可リスト外で gate が拒否、-c は git_writes が拒否)。",
+ "findings": [
+  {"id": "F1", "claim": "ls-files が core.fsmonitor を起動する", "evidence_quote": "`ls-files`・`rev-parse`・`merge-base` は `--` だけ。", "status": "CONFIRMED", "resolution": "spec から ls-files を許可リストと全許可形から外し、拒否ケースへ移した(ラウンド 2 で修正を再検証済み)。"},
+  {"id": "F2", "claim": "log が log.showSignature と ssh 署名で gpg.ssh.program を実行する", "evidence_quote": "`log` は `--oneline` `--graph` `--decorate`", "status": "CONFIRMED", "resolution": "log の許可条件に --no-show-signature を必須にし、なしの形は拒否ケースへ移した。R2 の既存許可テストはこの形に直す(ラウンド 3 で再検証済み)。"},
+  {"id": "F3", "claim": "--no-show-signature の前後・順序の組み合わせで外部実行が復活しない", "evidence_quote": "`--no-show-signature` `--oneline` `--graph` `--decorate`", "status": "REFUTED", "refutation_evidence": "検証者の実観測: 許可リスト全オプションの組み合わせと順序入れ替えでマーカー 0 行。--show-signature を後ろに付けると実行されるが許可リスト外で gate が拒否する。"},
+  {"id": "F4", "claim": "GIT_CONFIG_COUNT など環境変数前置による config 注入は未観測", "evidence_quote": "判定できない語(`$VAR`、グロブ、閉じていない引用符)を含む git も exit 2。", "status": "UNVERIFIED", "resolution": "read_only_for_unratified は環境変数代入の前置語(name に = を含む)を false にする既存条件(a)を持つ。実観測はしていないので backlog に後回しとして記録する。批准は止めない。"}
+ ]}

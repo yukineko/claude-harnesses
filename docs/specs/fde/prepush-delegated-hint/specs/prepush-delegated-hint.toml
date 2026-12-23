@@ -1,0 +1,68 @@
+[spec]
+id = "prepush-delegated-hint"
+title = "pre-push: push.toml があるときは委任 push-grant を案内する"
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-22"
+canon = [
+    "ユーザー指示 2026-12-22「hookでなおして」（直前の質問「pushは自動的に許可されたのでは？」への対応として）",
+    "CLAUDE.md §2 例外: main への push は AI に委任し、`fde push-grant --delegated` が git の事実・レビュー記録・push.toml の remotes・人間専用の上書き（push = \"human\"）を機械判定する（裁定 S7）",
+    ".githooks/pre-push:266-277 grant が無いとき Ask の手順だけを stderr に出す: \"pre-push: BLOCKED: pushing refs/heads/main needs a human push grant.\" / \"pre-push: ask the human with AskUserQuestion; ...\"",
+    "docs/specs/push-grant.md:55 「`pw_dir` は `getpwuid` が返すアカウントのホームであり、`$HOME` 環境変数ではない」",
+    "docs/specs/push-grant.md:39,43,59 verdict の必須項目（author≠verifier、findings 非空で全件 resolved）、sha は 40 桁小文字 hex で全ゼロでなく `git rev-parse refs/heads/main` と一致、grant を書く前に overwatch record-finding の review entry",
+]
+
+[[requirement]]
+id = "R1"
+statement = "grant が無く main への push を block するとき、アカウントのホーム（getpwuid の pw_dir。$HOME ではない）の `.fde/push.toml` の `remotes` に push 先の remote URL（pre-push の第 2 引数）が完全一致で含まれ、`.fde/push-human.toml` が無いなら、pre-push は main の ref 行ごと（全ゼロ sha の削除行を除く）に委任経路を stderr で案内する。案内は `fde push-grant --delegated --verdict <FILE> <remote-url> refs/heads/main <sha>`（remote URL と sha は実際の値）、push の権限を AskUserQuestion で人間に聞かないこと、委任の前提（verdict は spec 作成者と別の agent の検証結果で author≠verifier・findings 非空で全件 resolved、target の外に置く／fde push-grant は review entry を先に記録する／sha はリポジトリの refs/heads/main と一致）を含む。block する判定（exit 1）は変えない。案内の分岐は env -i で呼ぶ check-push-grant.py の外、hook 本体の then ブロック内の stderr 出力だけで行う。"
+acceptance = [
+    "案内用のホームをテスト用の環境変数 `PREPUSH_HINT_HOME`（案内文の分岐にだけ使い、block/allow の判定や check-push-grant.py には渡さない）で一時ディレクトリに向け、その `.fde/push.toml` に `remotes = [\"<url>\"]` を置き、grant の無い main への push の ref 行を stdin に与えて .githooks/pre-push を実行すると、exit は 1 で、stderr に `fde push-grant --delegated`、その `<url>`、push する sha を含み、`ask the human with AskUserQuestion` を含まない",
+    "同じ条件で stderr は、人間に push の許可を聞かない旨（`do not ask` または `聞かない`）と、verdict の前提（`author` と `verifier`）と review entry（`review`）に触れる",
+    "main の ref 行が 2 本以上ある push では、全ゼロでない各 sha について委任の案内が出る",
+    "main の削除（local sha が全ゼロ）の ref 行には委任の案内を出さず、その行は従来の `[push-grant ...]` marker の Ask 案内になる",
+    "`PREPUSH_HINT_HOME` が未設定のときは pwd.getpwuid(os.getuid()).pw_dir の `.fde/` を読む（$HOME を変えても読む場所は変わらない）",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "push.toml が無い・読めない・通常ファイルでない（symlink 等）・64 KiB 超・TOML として壊れている・`remotes` が文字列の配列でない・`remotes` に push 先が無い、push-human.toml が存在する（中身・読めるかを問わない）、または案内の分岐そのものが失敗したときは、従来どおり AskUserQuestion の手順（marker `[push-grant ...]` とラベル `push を許可する`）を案内し、委任経路を案内しない（判定不能は人間の経路＝制限側）。"
+acceptance = [
+    "push.toml が無いとき、stderr は従来の `ask the human with AskUserQuestion` と `[push-grant <url> refs/heads/main <sha>]` を含み、`fde push-grant --delegated` を含まない",
+    "push.toml が壊れた TOML・symlink・`remotes` に別の URL だけ・`remotes` が文字列でない、のそれぞれで同じく Ask の案内で `fde push-grant --delegated` を含まない",
+    "push-human.toml が存在するとき（`push = \"human\"` でも空でも）、push.toml に URL があっても Ask の案内になる",
+    "どの場合も exit は 1（block の判定は変わらない）",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+kind = "guard"
+statement = "grant がある push の判定、main 以外の ref の push、check-push-grant.py の判定は変えない（回帰ガード）。"
+acceptance = [
+    "既存の scripts/test_check_push_grant.py、scripts/test_pre_push_grant_wiring.py、scripts/test_push_grant_question.py が通る",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "案内の変更と同じ commit で、.githooks/pre-push の冒頭コメントの push-grant step の説明に、push.toml があるときは委任経路を案内する旨と、案内は判定を変えない旨を書く。"
+acceptance = [
+    ".githooks/pre-push の push-grant step のコメント（`# The push-grant step` の段落）に `push.toml` と `--delegated` の両方が書かれている",
+    "同じ段落に、案内は block の判定を変えない旨（`does not change` / `判定は変えない` / `still blocks` のいずれか）が書かれている",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "push.toml / push-human.toml の判定は案内文の分岐にだけ使い、block/allow の判定には使わない。委任経路の可否の本判定は `fde push-grant --delegated` が行う。案内の分岐は python3 -I の標準ライブラリ（tomllib, pwd）で行い、判定不能は Ask 側に倒す。push-human.toml は存在するだけで Ask 側（fde 側の「読めない・壊れているは判定不能で拒否」より保守的）。"
+basis = "敵対的検証 F4（block 判定は pre-push:265 の `if ! ...; then` と exit 1 で変わらない）、F5（push-human.toml の扱いの明記）。案内が誤って委任経路を示しても、fde push-grant が push.toml と push-human.toml を検査して拒否する。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "remote URL の比較は push.toml の文字列と pre-push の第 2 引数の完全一致とする。テスト用の `PREPUSH_HINT_HOME` は案内文の分岐だけを変え、誰が設定しても block を緩めない。"
+basis = "fde push-grant の remotes 照合と同じ形（敵対的検証 F5 で問題なしと確認）。F6: 既存の test_pre_push_grant_wiring.py は実ホームに触れない設計（HOME=/nonexistent-home-for-tests）なので、pw_dir を読む案内側には注入手段が要る。"
+reversible = true
+blocking = false

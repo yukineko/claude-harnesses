@@ -1,0 +1,135 @@
+# specforge normalize agent transcript
+# spec id : next-claim-promote
+# exit    : 0
+# stdout  : 12796 bytes
+# stderr  : 0 bytes
+--- stdout ---
+判定は **pass** です。4 つの requirement はいずれも、要望と正典・実装の本文に接地できました。read-only で確認しただけで、テストもコマンドも実行していません。
+
+**確認した根拠**
+- **順序の裁定:** `docs/specs/wants-list.md:136` に「**p0 issue → p1 issue → `ready` の want → p2 issue** に改める」とあります。同 137〜138 行の「driver は 1 cycle の先頭で `backlog next` を覗き」は AI 判断と明記されています。今回の 2026-12-23 のユーザー指示はこの実現方法を置き換えるもので、順序の裁定とは矛盾しません。
+- **既存の判定と昇格:** `crates/backlog/src/wants.rs:656-724` の `next_allows_promote` と `promote_next` です。
+- **claim の経路:** `crates/backlog/src/main.rs:1063-1183` の `Command::Next` は wants を参照していません。
+
+**実装前に知っておくとよい帰結**（要望 R2 と既存の挙動から出るもので、矛盾ではありません）
+- **昇格できない want がキューを止める:** repro が再現しなくなった `ready` の want が残ると、キュー先頭が p2 か空の間は `next --claim` が失敗し続けます。解くには want を直すか `want drop` します。
+- **main の作業ツリー:** 昇格が必要な状況で main から `next --claim` すると、昇格が拒否されるため claim も失敗します。
+- **stdout の汚染:** 既存の `promote` は `println!` で stdout に書きます。そのまま呼ぶと `next --claim` の JSON 出力が壊れるため、受け入れ条件に入れました。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "`--id` なしの `backlog next --claim` は、claim の前に `want promote --next` と同じ判定と昇格をバイナリ自身が行い、取り出し順を p0 → p1 → ready の want → p2 にする"
+acceptance = [
+  "linked worktree の fixture repo に p2 issue 1 件と ready の want 1 件があるとき、`backlog want promote --next` を呼ばずに `backlog next --claim` を実行すると exit 0 で、claim された task の tags に `want:<want id>` と `p1` が含まれる。p2 issue の lease は claim ledger に無く、`.backlog/wants.toml` の当該 want の status は `queued` になる",
+  "issue が無く ready の want が 1 件あるとき、`backlog next --claim` は `want:<want id>` タグの task を claim する",
+  "p1 issue 1 件と ready の want 1 件があるとき、`backlog next --claim` は p1 issue を claim する。want の status は `ready` のままで、tasks.toml に `want:` タグの task は増えない",
+  "p0 issue 1 件と ready の want 1 件があるとき、`backlog next --claim` は p0 issue を claim する。want の status は `ready` のままで、tasks.toml に `want:` タグの task は増えない",
+  "p2 issue が無く ready の want が 2 件あるとき、`backlog next --claim` 1 回で昇格するのは 1 件だけで、もう 1 件は `ready` のまま残る",
+  "ready の want が無く p2 issue が 1 件あるとき、`backlog next --claim` はその p2 issue を claim する",
+  "`.backlog/wants.toml` が存在しないとき、`backlog next --claim` は exit 0 で p2 issue を claim し、wants.toml を作成しない",
+  "昇格が起きた呼び出しでも起きなかった呼び出しでも、`backlog next --claim` の stdout 全体は claim した task の JSON 1 件 (または `no pending tasks`) としてそのまま読める。`want promote` の進行メッセージは stdout に混ざらない",
+  "p2 issue と ready の want がある fixture で `--claim` なしの `backlog next` を実行すると、wants.toml と tasks.toml は変化しない",
+  "p2 issue X と ready の want がある fixture で `backlog next --claim --id X` を実行すると X が claim され、want は `ready` のままになる (`--id` 経路は今回変更しない)",
+]
+canon = [
+  "docs/specs/wants-list.md:135-136 「順序: 「p0,p1,want-list,p2にしたい」…**p0 issue → p1 issue → `ready` の want → p2 issue** に改める」",
+  "docs/specs/wants-list.md:139-140 「`backlog want promote --next` で ready の want を 1 件 issue キューへ送り、その task は p1 タグ（tier 内で最大の weight）で積む」",
+  "crates/backlog/src/wants.rs:656 「May a want be promoted now? True when `backlog next` is empty or p2.」",
+  "crates/backlog/src/wants.rs:673 text == no pending tasks / serde_json::from_str (backlog next の stdout を機械が読む)",
+  "crates/backlog/src/main.rs:1159 「A pure read, but claim-aware」",
+  "要望 2026-12-23 R1 と「対象外」節",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "wants の状態が判定できないとき、または必要な昇格に失敗したとき、`--id` なしの `backlog next --claim` は何も claim せず非 0 で終了する"
+acceptance = [
+  "`.backlog/wants.toml` が TOML として壊れている fixture では、p0 / p1 / p2 のどの issue があっても `backlog next --claim` は exit 非 0 で、claim ledger に lease が増えない。stderr に wants.toml が読めない (parse できない) 旨が出て、stdout に `no pending tasks` は出ない",
+  "p2 issue 1 件と、repro コマンドが exit 0 になる (`backlog add` が拒否する) ready の want 1 件があるとき、`backlog next --claim` は exit 非 0 で p2 issue の lease が作られない。want は `ready` のままで `last_error` が記録され、stderr に昇格失敗の理由が出る",
+  "p2 issue と ready の want がある状態で `wants.toml.lock` が他者に保持されているとき、`backlog next --claim` は exit 非 0 で何も claim しない",
+  "git の primary working tree の fixture で p2 issue と ready の want があるとき、`backlog next --claim` は exit 非 0 で何も claim せず、wants.toml と tasks.toml は変化しない",
+]
+canon = [
+  "CLAUDE.md §3 「判定不能 — **IO 失敗 / ロック取得失敗 / subprocess の異常終了 / パース不能 / panic / 空集合** — は **`clean` ではない。必ず `block` か `ask` に解決する。**」",
+  "docs/specs/wants-list.md:80-81 「add が REFUSED なら want は `ready` に戻り、理由を `last_error` に残す（沈黙しない）。**門の迂回経路は作らない**」",
+  "docs/specs/wants-list.md:151-152 「want store の IO 失敗・lock 取得失敗・TOML parse 不能」は「空」にしない",
+  "crates/harness-core/src/primary_tree.rs:206-208 「`Err(message)` for the primary working tree AND for an undetermined classification」",
+  "要望 2026-12-23 R2",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "手順書・仕様・コード内コメントを、順序の強制が `backlog next --claim` 自身で行われる実装に一致させる"
+acceptance = [
+  "crates/fde/skills/loop/SKILL.md に、`backlog next --claim` の直前に `backlog want promote --next` を実行することを必須とする指示が無い (現 172 行の置き換え)。`backlog next --claim` 自身が p0 → p1 → ready の want → p2 の順で昇格して claim することが書かれ、昇格できないときは非 0 で何も claim しないので盲目的に進めず報告することも書かれている",
+  "同 SKILL.md の 3-1a の「次のサイクルの `want promote --next` が task にする」が、次の `backlog next --claim` が昇格する旨に改められている",
+  "docs/specs/wants-list.md §8 の実現方法が `backlog next --claim` が機械的に行う旨に改められ、2026-12-23 のユーザー指示「これが機械的にfde loopで実施されないのが問題なので、まずそれをなおして。memoryに頼るとこういうことになる」が逐語で引用されている",
+  "docs/specs/wants-list.md §4 の `/fde:loop` 節に、driver が Step 3-1 の前に `backlog want promote --next` を足すという記述が残っていない",
+  "crates/backlog/src/main.rs の `Command::Next` のコメントが、`next --claim` が昇格時に tasks.toml と wants.toml を書くことと、その場合は primary working tree で拒否されることを記述しており、「`next --claim` does not write tasks.toml」という無条件の記述が残っていない",
+  "crates/backlog/skills/backlog/SKILL.md の `next --claim` の説明に、ready の want の自動昇格と、昇格で変わった store を linked worktree で commit することが書かれている",
+]
+canon = [
+  "crates/fde/skills/loop/SKILL.md:172 「`backlog next --claim` の**直前**に毎サイクル `backlog want promote --next` を実行する」",
+  "crates/fde/skills/loop/SKILL.md:191 「次のサイクルの `want promote --next` が task にする」",
+  "docs/specs/wants-list.md:125 「Step 3-1 の前に `backlog want promote --next`（ready があれば 1 件を issue キューへ昇格）を足す。」",
+  "docs/specs/wants-list.md:137-138 「driver は 1 cycle の先頭で `backlog next` を覗き」",
+  "crates/backlog/src/main.rs:1070-1073 「`next --claim` does not write tasks.toml」",
+  "CLAUDE.md §4 「実装を変えたら**同じコミットで**記述も直す。」",
+  "要望 2026-12-23 R3",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "昇格を組み込んでも、`backlog next --claim` の既存の claim 拒否条件と回答済み ask の優先は変わらない"
+acceptance = [
+  "他セッションが `backlog lock acquire` を保持している状態で、p2 issue と ready の want がある `backlog next --claim` は exit 非 0 で何も claim せず、wants.toml と tasks.toml も変化しない",
+  "回答済みで未消費の ask を持つ task がある場合、`backlog next --claim` は ready の want があってもその task を先に返す",
+]
+canon = [
+  "crates/backlog/src/main.rs:1138-1141 「`lock acquire` excludes every other session from the project … refuses the claim, non-zero with the reason」",
+  "crates/fde/skills/loop/SKILL.md:173 「`backlog next --claim` は、人間が回答済みの課題（park した ask に回答が付いたもの）を**先に**返す。」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "昇格するかどうかの判定は既存の `promote_next` と同じにする。`--tag` や `--all` は判定に影響させず claim の絞り込みにだけ使う。p0 / p1 タグを持たない先頭行は p2 と同じく昇格を許す"
+basis = "要望は「`want promote --next` と同じ判定と昇格」とだけ述べ、`--tag` / `--all` との組み合わせは書いていない。タグの扱いは wants.rs:681-683 の現行実装に倣う"
+reversible = true
+
+[[assumption]]
+id = "A2"
+statement = "昇格は、既存の claim 拒否条件 (store の分岐検査、claim ledger の読み取り、`lock acquire` の排他) を通った後に行う。claim を拒否する呼び出しは store を書き換えない"
+basis = "要望は昇格を「claim の前」とするだけで、既存の拒否条件との前後は書いていない。何も claim しないときは副作用も残さない制限側を選んだ"
+reversible = true
+
+[[assumption]]
+id = "A3"
+statement = "回答済み ask の task は引き続き最優先で返す。その task が p2 で ready の want もある場合、昇格は行われ得るが、返るのは回答済みの task である"
+basis = "要望は ask の再開との順序に触れていない。fde loop の手順書 173 行の既存挙動を保ち、判定は既存の `backlog next` の結果に従う"
+reversible = true
+
+[[assumption]]
+id = "A4"
+statement = "並行する claim が wants lock を取れない場合は非 0 で拒否する。再試行の追加や lock 保持時間の短縮は今回行わない"
+basis = "promote が repro 実行中に lock を保持する件は wants-list.md:160 に残課題として記録済み。R2 の制限側に倒し、後から改善できる"
+reversible = true
+
+[[assumption]]
+id = "A5"
+statement = "昇格に成功した後で claim 自体が失敗しても、昇格は巻き戻さない (want は `queued`、task は pending のまま残り、次の claim で拾われる)"
+basis = "要望にも正典にも巻き戻しの定めは無い。昇格は `want:<ID>` タグで冪等 (wants-list.md:155-156) で、残った task は通常の claim 対象になる"
+reversible = true
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: `backlog next --claim` が ready の want を自動昇格して p0 → p1 → want → p2 を強制し、判定不能や昇格失敗では何も claim せず、手順書と仕様も一致させる (4 requirement、可逆な仮定 5 件)
+
+--- stderr ---
+

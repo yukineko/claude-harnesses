@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID"
+"R1","cargo test -p fde --test t20_nested_evidence_proc","失敗を確認","101","b58222f1efb03e2907f36908a1713611e39981e9","EV-1"
+"R1","cargo test -p fde --test t20_nested_evidence_proc","合格","0","e6d5c0604713070583def17d7a895004ea86beaa","EV-2"

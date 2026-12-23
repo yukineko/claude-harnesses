@@ -205,6 +205,7 @@ use crate::target::{self, ResolvedTarget};
 
 mod cd_out;
 mod push_toml;
+mod readlist;
 mod readonly;
 mod transfer;
 
@@ -1786,11 +1787,9 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
                 continue;
             }
         };
-        // S8 (determined-unratified only): see `read_only_for_unratified`.
-        if let (Ok(_), Checked::Bash { command, .. }) = (&unratified_reason, &checked) {
-            if crate::bashwords::read_only_for_unratified(command) {
-                continue;
-            }
+        // S8 / want 20ff0bb1 (determined-unratified only): see `readlist`.
+        if readlist::passes_unratified(&unratified_reason, &checked) {
+            continue;
         }
         let delegated_ok = delegated_form
             && delegate::mode(state, &t.state_key) == RatifyMode::DelegatedReversible;

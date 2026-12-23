@@ -1063,8 +1063,8 @@ fn git_args_allowed(sub: &str, args: &[String]) -> bool {
 /// (no `/`), (c) it is not `file` (its `-C` / `-m` options compile / load magic
 /// files), (d) a `git` command is accepted only when its subcommand is in
 /// [`GIT_UNRATIFIED_ALLOWLIST`] and its options fit that entry (see
-/// [`git_args_allowed`]; an undeterminable subcommand is refused). A lexical error, an expansion / glob word, an output
-/// redirect, an unknown command or a segment without a command word is `false`
+/// [`git_args_allowed`]; an undeterminable subcommand is refused). A lexical error, an expansion / glob word, a redirect of
+/// either direction, an unknown command or a segment without a command word is `false`
 /// (cannot be shown read-only: the restrictive side).
 pub fn read_only_for_unratified(command: &str) -> bool {
     let Ok(words) = lex(command) else {
@@ -1073,7 +1073,7 @@ pub fn read_only_for_unratified(command: &str) -> bool {
     if words.is_empty()
         || words
             .iter()
-            .any(|w| w.expansion.is_some() || w.glob || w.redir == Redir::Out)
+            .any(|w| w.expansion.is_some() || w.glob || w.redir != Redir::None)
     {
         return false;
     }

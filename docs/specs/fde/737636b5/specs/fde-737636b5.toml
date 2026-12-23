@@ -1,0 +1,84 @@
+[spec]
+id = "fde-737636b5"
+title = "blastguard: undetermined git alias run must not resolve to Allow"
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-15"
+canon = []
+
+[[requirement]]
+id = "R1"
+assumptions = ["A1", "A3"]
+statement = "同じ行で値の決まらない alias を git config に設定し、その alias を実行する行は、mission 層で Allow に解決されず Deny になる。"
+acceptance = [
+    "修正のコミットは blastguard の version を `crates/blastguard/Cargo.toml` の `[package].version`・`crates/blastguard/.claude-plugin/plugin.json` の `version`・`.claude-plugin/marketplace.json` の blastguard エントリの `version` の 3 か所で同時に patch bump する（CLAUDE.md の lockstep 禁忌ルール。`scripts/check-plugin-versions.py` が exit 0）。",
+    "修正と同じコミットで `crates/blastguard/src/mission.rs` 冒頭の doc（:6-12「every `Ask` ... any analysis limit -- becomes `Allow`」）を、判定不能な git alias の Ask（`analysis-limit-git-config-alias` / `git-alias-unsettled-ask`）は Deny に残る実挙動と一致するように直す（CLAUDE.md §4）。",
+    "`crates/blastguard/tests/verifier_badf720d_r2_plain_20261212.rs` の `n_same_line_alias_var_value` から `#[ignore]` を外し、`cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact n_same_line_alias_var_value` が exit 0 になる（修正前 HEAD では同コマンドが exit 101 で `UNDETERMINED READ AS ALLOW` を出す）。",
+    "`mission::apply` は rule id `analysis-limit-git-config-alias` の Ask を `Decision::Deny` に解決し、`Decision::Ask` も `Decision::Allow` も返さない。",
+]
+canon = [
+    "CLAUDE.md §3「判定不能 — IO 失敗 / ロック取得失敗 / subprocess の異常終了 / パース不能 / panic / 空集合 — は clean ではない。必ず block か ask に解決する。」",
+    "docs/specs/blastguard-policy.md:39「(b) 何を実行するか決まらないもの」",
+    "crates/blastguard/src/mission.rs:1064,1118-1123（Ask は kept でなければ Allow に落ちる）",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+assumptions = ["A1", "A3"]
+statement = "alias を読むべき git config が読めない（`~/.gitconfig` が chmod 000）とき、git builtin でない verb を実行する行は Allow に解決されず Deny になる。"
+acceptance = [
+    "`crates/blastguard/tests/verifier_badf720d_r1_plain_20261212.rs` の `n_unreadable_gitconfig` から `#[ignore]` を外し、`cargo test -p blastguard --test verifier_badf720d_r1_plain_20261212 -- --exact n_unreadable_gitconfig` が exit 0 になる（修正前 HEAD では exit 101）。",
+    "`mission::apply` は rule id `git-alias-unsettled-ask` の Ask を `Decision::Deny` に解決する。",
+    "`chmod 000` が効かない環境（root 実行など）でこのテストが期待どおりに動かない場合は、環境依存の失敗として理由を付けて切り分け、pass には数えない（未観測。本 run は非 root の WSL で実行する）。",
+]
+canon = [
+    "CLAUDE.md §3「IO 失敗 … は clean ではない。必ず block か ask に解決する。」",
+    "crates/blastguard/src/mission.rs:1064,1118-1123",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+kind = "guard"
+assumptions = ["A1", "A2"]
+statement = "判定できる行は Allow のまま保たれる。具体的には、同じ行で git config を変えても verb が git builtin なら Allow、`~/.gitconfig` が読めなくても verb が git builtin なら Allow。"
+acceptance = [
+    '別 agent が書く新しいテストで、`git config --global alias.hh "$V" && git status` のように、同じ行で git config を変えた後の verb が git builtin（`status`）の行が `Decision::Allow` になる。このテストは修正前 HEAD で exit 0（PASS）であり、修正後も PASS を保つ。',
+    "同テスト内で、`~/.gitconfig` を chmod 000 にしても、`git -C {C} status` が `Decision::Allow` になる。このテストは修正前 HEAD で exit 0（PASS）であり、修正後も PASS を保つ。",
+    "`cargo test -p blastguard` の既存テストのうち、修正で落ちるものがあれば、それぞれ報告に載せる。報告では、判定可能なのに Ask を出している誤検知か、期待の側が fail-open かを区別する。",
+]
+canon = [
+    "docs/specs/blastguard-policy.md:30「それ以外 → Allow。複雑なだけでは止めない。」",
+    "docs/specs/blastguard-policy.md:48「alias ll=ls … | Allow」",
+    "CLAUDE.md §3（判定可能な行まで制限側に倒す根拠は無い。倒すのは判定不能だけ）",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = '`mission.rs` の KEEP に `("analysis-limit-git-config-alias", Principle::System)` と `("git-alias-unsettled-ask", Principle::System)` を追加する。'
+basis = "docs/specs/blastguard-policy.md:39 は「何を実行するか決まらないもの」を Deny 対象とするが、alias 値の判定不能をどの Principle に置くかは canon に書かれていない。要望の根拠は、値の決まらない alias が `!shell` alias でありうるため何でも実行しうる、というもの。そのため `Main` ではなく `System` とした。KEEP の1行の追加なので、後から差し替えても害は小さい。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "同じ rule id を出す他の行（同じ行の `core.worktree` 非リテラル・`include` など）も Deny になることを副作用として受け入れる。"
+basis = "CLAUDE.md §3 に沿って判定不能を制限側に倒す変更で、KEEP の1行追加なので元に戻せる。既存テストで Allow を期待していたものが落ちた場合は、R3 の第3 acceptance に従って個別に報告する。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "`docs/specs/blastguard-policy.md` に git alias の判定不能の扱いの記述は現状ない。そのため policy 文書を更新する義務は acceptance に入れない（`mission.rs` の doc comment の更新は R1 の acceptance に入れた）。実装者が `git alias` の判定不能の節を追加する場合は、同じコミットに含める。"
+basis = "同文書の `alias` はシェル組み込みの `alias` を複雑な形として挙げる箇所だけで、git alias の判定不能は canon が沈黙している。要望には「記述があれば更新」とあり、無ければ更新は不要と読んだ。文書の追記は元に戻せる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "backlog c4135e1a（undetermined git alias value still Allow outside protected/main）は本 spec の範囲外とする。修正後に、その repro が存在すれば再確認するだけにとどめる。"
+basis = "要望が範囲外と明記している。repro テストがリポジトリに無いので acceptance を接地できない。"
+reversible = true
+blocking = false

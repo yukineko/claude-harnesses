@@ -1,0 +1,8 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","kind"
+"R1","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact red_glob_home_var_shell_init_deny","失敗を確認","101","82f3b340ce295f49ce0a0dc7701cf5eb80ec54da","EV-4",""
+"R1","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact red_glob_home_var_shell_init_deny","合格","0","90c846e4d03cbe011de8e1d1c837cf3dee24be3f","EV-8",""
+"R2","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact red_glob_home_var_spellings_deny","失敗を確認","101","82f3b340ce295f49ce0a0dc7701cf5eb80ec54da","EV-5",""
+"R2","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact red_glob_home_var_spellings_deny","合格","0","90c846e4d03cbe011de8e1d1c837cf3dee24be3f","EV-9",""
+"R3","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact guard_glob_home_var_non_dotfile_allow","合格(失敗確認なし)","0","82f3b340ce295f49ce0a0dc7701cf5eb80ec54da","EV-7","guard"
+"R4","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact sys_glob_home_claude_var","失敗を確認","101","82f3b340ce295f49ce0a0dc7701cf5eb80ec54da","EV-6",""
+"R4","cargo test -p blastguard --test verifier_badf720d_r2_plain_20261212 -- --exact sys_glob_home_claude_var","合格","0","90c846e4d03cbe011de8e1d1c837cf3dee24be3f","EV-10",""

@@ -1,0 +1,137 @@
+# specforge normalize agent transcript
+# spec id : fde-a3
+# exit    : 0
+# stdout  : 14023 bytes
+# stderr  : 0 bytes
+--- stdout ---
+要望の 3 要件は、いずれも G1〜G4 を満たせます。要望本文に値と分岐が書かれており、実行器・verdict・exit code の既存挙動はコードで確認しました。
+
+接地に使った原文は次のとおりです。
+- `docs/DESIGN-client-delivery.md:89`: 「**A3** 回帰ベースライン: 批准時に既存テストスイートの結果を記録し、GREEN 後に比較。既存挙動の退行は report を非 0 にする。」
+- `crates/fde/src/evidence.rs:1168` の `fn run_cmd(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary::CommandOutput>` は、書込み閉じ込め付きの evidence 実行器です。
+- `evidence/report.rs`: 「`verdict` is never `Undetermined` … `Violation` — determined not done」
+- `main.rs:698` の `report_exit`: `Verdict::Clean` のときだけ `postreview::ensure_recorded` を呼びます。そのため、退行は Clean の前に Violation へ変換する必要があります。
+- `gate.rs:781`: `const ALLOWED_FDE_SUBCOMMANDS: &[&str] = &["status", "report", "begin"];`
+
+要望と canon の間に矛盾はありません。要望が決めていない細部は、元に戻せる設計判断として `[[assumption]]` に記録しました。
+
+- A1 は解析対象の出力ストリームです。
+- A2 は同名テストの扱いです。
+- A3 は baseline 記録の保存先と形式です。
+- A4 は再 baseline と、未批准時・批准変更後の `report` の扱いです。
+- A5 は exit code の数値です。
+- A6 は baseline CMD の再実行時に CMD 自体が非 0 で終わる場合の扱いです。
+- A7 は `fde baseline` の gate 上の位置づけです。
+
+```toml
+[[requirement]]
+id = "R1"
+statement = "`fde baseline --cmd '<CMD>' [TARGET]` が、批准済み target に限り、evidence と同じ実行器で target root 上の CMD を実行し、CMD 出力の libtest 形式 `test <name> ... ok` / `... FAILED` 行を解析して、合格テスト名の集合・CMD の終了ステータス・現在の ratified HEAD・CMD を state dir の target 配下に baseline 記録として保存する。保存できたときだけ exit 0 とし、判定不能なら何も書かず非 0 で終わる。"
+acceptance = [
+  "批准済み target で、`test a::x ... ok` と `test a::y ... ok` を stdout に出して exit 0 で終わる CMD を渡すと、`fde baseline` は exit 0 で、state dir の target 配下に baseline 記録が作られる。記録には合格名集合 {a::x, a::y}、CMD の終了ステータス 0、記録時の ratified HEAD、CMD 文字列そのものが含まれる (記録ファイルを読み戻して検査できる)。",
+  "CMD が `test a::x ... ok` と `test a::z ... FAILED` を出して非 0 で終わる場合、記録される合格名集合は {a::x} だけで、a::z は含まれず、記録の終了ステータスは CMD の実際の非 0 値である (exit 0 で記録できる)。",
+  "未批准 (未登録・登録済みだが未批准・spec 変更後) の target に対して `fde baseline` を実行すると exit 非 0 で、baseline 記録が一切作られず、既存の記録があれば内容が変化しない。",
+  "CMD が実行不能 (シェルが exit 126/127 を返す、書込み閉じ込めが拒否される、空 CMD など) の場合、exit 非 0 で何も書かれない。",
+  "CMD の出力が解析不能、すなわち `test <name> ... ok` 行が 0 件で CMD が exit 0 のとき (例: `true`、`echo hello`)、exit 非 0 で何も書かれない。`test ... ok` が 0 件で CMD が非 0 のときも、比較の根拠となる合格集合が空なので exit 非 0 で何も書かれない (A1/A4)。",
+  "CMD の実行中に target の HEAD が動いた場合、evidence と同じく判定不能として exit 非 0 で何も書かれない。",
+  "baseline の CMD は evidence の CMD と同じ閉じ込め (target root 外への書込み拒否) で動き、target root 外にファイルを書く CMD は evidence と同じ理由で拒否される (同一実行器であることの観測)。",
+  "`--cmd` を欠いた `fde baseline` は exit 非 0 で何も書かない。"
+]
+canon = [
+  "docs/DESIGN-client-delivery.md:89 「**A3** 回帰ベースライン: 批准時に既存テストスイートの結果を記録し、GREEN 後に比較。」",
+  "crates/fde/src/evidence.rs:1168 `fn run_cmd(cmd: &str, root: &Path, extra: &[PathBuf]) -> Determination<boundary::CommandOutput>` (evidence と同じ実行器)",
+  "crates/fde/src/evidence.rs:1199-1200 「the target HEAD changed while `cmd` ran … Nothing is recorded.」"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "baseline 記録がある批准済み target に対して `fde report` は、report 評価時に同じ CMD を再実行し、記録時に ok だったテストのうち今 ok でないもの (FAILED または消失) を「回帰ベースライン: 退行」として逐語で列挙し、退行が 1 件でもあれば終了コードを非 0 にする。再実行が実行不能・解析不能なら exit 2 とする。退行が無ければ「回帰ベースライン: 退行なし (N 件比較)」と出す。"
+acceptance = [
+  "記録時の合格集合が {a::x, a::y} で、再実行が `test a::x ... ok` と `test a::y ... FAILED` を出すとき、report 本文に「回帰ベースライン: 退行」の行と a::y (FAILED) を列挙する行が出て、終了コードは非 0 である。",
+  "記録時 ok だったテスト a::y の行が再実行の出力から無くなった (消失) とき、a::y が「消失」として退行に列挙され、終了コードは非 0 である。",
+  "退行が 1 件でもあれば、report が本来 exit 0 (全要件 RED→GREEN の Clean) であっても終了コードは非 0 になる。この場合は report の verdict が Clean から Violation に変わるため、`postreview::ensure_recorded` による完了レビュー entry は記録されない (main.rs の `if matches!(r.verdict, Verdict::Clean(_))` 分岐に入らない)。",
+  "report が既に非 0 (未解決・未計測など) のとき、退行の有無にかかわらず終了コードは従来の値のまま据え置かれる (退行が加わっても値が変わらない)。",
+  "記録時 ok だったテストがすべて再実行でも ok のとき、report 本文に「回帰ベースライン: 退行なし (N 件比較)」が出る。N は記録時の合格テスト数と一致する。新たに増えたテストは N に含めず、退行の原因にもならない。",
+  "再実行が実行不能 (exit 126/127・閉じ込め拒否) のとき、または `test ... ok` / `... FAILED` 行が 0 件で解析不能なとき、report の終了コードは 2 (EXIT_UNDETERMINED) で、「回帰ベースライン: 退行なし」とは出力されず、判定不能の理由が出る。他の要因で report が Clean でも 0 にならない。",
+  "再実行の CMD 自身が非 0 で終わっても、`test ... ok` 行が解析できる限り、それだけでは判定不能にならず、比較結果 (退行あり/なし) で決まる (A6)。",
+  "baseline 記録はあるが target が未批准の場合、既存どおり「ratification: UNRATIFIED」の report になり、CMD は再実行されない (A4)。"
+]
+canon = [
+  "crates/fde/src/evidence/report.rs `Report.verdict`: 「`Violation` — determined not done, with a reason naming why」",
+  "crates/fde/src/main.rs:712 `if matches!(r.verdict, Verdict::Clean(_)) { postreview::ensure_recorded(...)`",
+  "docs/DESIGN-client-delivery.md:89 「既存挙動の退行は report を非 0 にする。」"
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "baseline 記録が無い批准済み target に対して `fde report` は「回帰ベースライン: 未設定」と明示し、終了コードは従来のままとする。"
+acceptance = [
+  "baseline 記録が無い target で `fde report` を実行すると、出力に「回帰ベースライン: 未設定」の行が含まれる。CMD は実行されない。",
+  "baseline 記録が無い target での終了コードは、本変更前と同じ (全要件 RED→GREEN なら 0、未解決・未計測なら従来の非 0) で、「未設定」の表示によって変化しない。",
+  "baseline 記録が壊れていて読めない・パースできない場合は「未設定」と扱わず、判定不能として exit 2 になる (3. 判定不能は制限側)。"
+]
+canon = [
+  "docs/DESIGN-client-delivery.md:89 (A3)",
+  "CLAUDE.md §3「判定不能 … パース不能 … は `clean` ではない。必ず `block` か `ask` に解決する。」"
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "テスト行の解析対象は CMD の stdout のみとする。行は `test <name> ... ok` / `test <name> ... FAILED` で、`ignored` は ok でも FAILED でもなく集合に入れない。<name> は先頭の `test ` と末尾の ` ... ok|FAILED` に挟まれた全体とする。"
+basis = "要望は「cargo test 形式」「libtest の `test X ... ok`」とだけ書き、ストリームを指定していない。libtest の結果行は stdout に出るため stdout に限定した。stderr を含めると cargo の進行表示を誤解析しうる。解析関数 1 つの差し替えで変えられる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "複数の test binary で同名のテストが出た場合は、名前の集合で扱う。同名が ok と FAILED の両方で出たら FAILED を優先して ok から除く (制限側)。"
+basis = "libtest の名前は binary 修飾を含まないため、名前の衝突は起こりうる。要望は衝突について沈黙している。判定不能・曖昧は制限側という CLAUDE.md §3 に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "baseline 記録は state dir の target 配下 (state_key ごとのディレクトリ) に、schema version を含む 1 ファイル (例: `baseline.json`) として保存する。中身は合格名集合・CMD の終了ステータス・ratified HEAD・CMD 文字列である。書込みは一時ファイル→rename の原子的置換とする。"
+basis = "要望は「state dir の target 配下」とだけ決め、ファイル名と形式は沈黙している。保存形式は fde 内部の state で、読むのは fde だけである。`fde baseline` の再実行で書き直せ、schema version で将来の移行もできるため、可逆と判断した。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "`fde baseline` は成功すれば既存の baseline 記録を上書きする (target ごとに記録は 1 つ)。`fde report` は未批准 target では baseline を評価せず CMD を再実行しない。ratification の spec が変わって再批准された場合の記録の失効は扱わず、記録に残した ratified HEAD を report に表示するだけにする。baseline 時に `test ... ok` が 0 件で CMD が非 0 の場合も、比較根拠が無いので拒否する (exit 非 0・書込みなし)。"
+basis = "要望は再実行時の上書き、未批准時の report、再批准後の扱い、ok 0 件かつ非 0 終了の扱いについて沈黙している。再批准での失効は、記録に HEAD を残すという要望の趣旨に収まる範囲に留めた。後から失効規則を足せる。ok 0 件かつ非 0 の拒否は「判定不能は制限側」に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "exit code は次のとおりとする。`fde baseline` は記録できたとき 0、判定不能・拒否のとき 1 または 2 とし、何も書かれないことが観測できればよい。`fde report` の退行は既存の `verdict_exit(Violation)` と同値 (非 0)、判定不能は既存の EXIT_UNDETERMINED (2) とする。"
+basis = "要望は「exit 非 0」「exit 2 相当」と書き、具体値は退行のときの非 0 までで止まっている。既存の report が使う値に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "report 時の CMD 再実行は、CMD の終了ステータスでは判定せず、解析できたテスト行の比較だけで退行を判定する。ただし実行不能 (126/127・閉じ込め拒否) と、解析できる test 行が 0 件の場合は判定不能 (exit 2) とする。再実行は evidence と同じ閉じ込め付き実行器で、target root 上で行う。"
+basis = "テストが落ちた cargo test は非 0 で終わるのが通常で、終了ステータスだけで判定すると退行の名前を列挙できなくなる。一方で subprocess の異常終了を成功と読まないよう、実行不能と解析不能は判定不能にした。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A7"
+statement = "`fde baseline` は evidence の CMD と同じ gate の扱いとする。未批准 target の間にモデルが Bash で実行できる `fde` サブコマンドの許可リスト (gate.rs の `ALLOWED_FDE_SUBCOMMANDS`) には加えない。`fde baseline` 自体が批准済みだけを受け付ける。CMD は人間が target.toml に書くのではなく、モデルが引数で渡す。"
+basis = "要望の仮定「閉じ込め・gate は evidence の CMD と同じ扱い」に従った。allowlist の現状は `[\"status\", \"report\", \"begin\"]` で、批准前に baseline を許す理由が要望に無い。gate の調整は可逆である。"
+reversible = true
+blocking = false
+```
+
+<<<SPEC_DRAFT>>>
+rigor: pass
+needs_user: no
+summary: A3 回帰ベースラインを R1(baseline 記録)・R2(report 比較と退行)・R3(未設定表示)に分け、解析ストリーム・記録形式・同名衝突・exit 値など 7 件の細部は reversible な仮定として記録して draft 化
+
+--- stderr ---
+

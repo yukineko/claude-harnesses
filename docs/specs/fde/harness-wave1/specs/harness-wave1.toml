@@ -1,0 +1,102 @@
+[spec]
+id = "harness-wave1"
+title = ""
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-11"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "harness-core に scope モジュールを新設し、resolve(cwd) -> Determination<Scope> で (user, repo) を決定論的に解決する。解決不能は空や既定値に潰さず Undetermined で返し、scoped_dir で (user, repo) ごとに分離した置き場を作る。"
+acceptance = [
+    "同じ repo の main worktree と linked worktree から resolve を呼ぶと、どちらも Known で、RepoKey が等しい（git worktree add で作った一時 repo を使うテスト）。",
+    "git work tree の外の一時ディレクトリで resolve すると Undetermined になる（Known でも空 Scope でもない）。",
+    "resolve_with(user_source, cwd) の user_source が失敗を返すと、repo が解決できる cwd でも Undetermined になる。",
+    "resolve_with に別々の UserId を渡すと、同じ repo でも Scope の user が異なる。",
+    "scoped_dir(base, scope) は <base>/<user>/<repo-key> を返す。user だけ違う 2 つの Scope、repo だけ違う 2 つの Scope は、それぞれ異なるパスになる。",
+    "resolve が使う user の既定 source は /proc/self/status の Uid: 行の実 uid を読む。読めない場合・パース不能な場合・非 Linux の場合は Undetermined を返す。",
+    "scope モジュールの公開 API 追加に伴い、harness-core の Cargo.toml version を micro 上げる。",
+]
+canon = [
+    "docs/DESIGN-client-delivery.md:67「各 hook 呼び出しで `(user, repo)` を決定論的に解決する共通部品（harness-core）。state・evidence・ログ・ポリシーの置き場をこれで分ける。」",
+    "docs/DESIGN-client-delivery.md:45「スコープの解決不能（user が決まらない・repo root が決まらない・プロファイルが読めない／パース不能）は **Deny 側**（§3）。」",
+    "docs/DESIGN-client-delivery.md:46「ログ・学習結果・監査ログ・fde state は `(user, repo)` で分離し、user をまたいで共有しない。」",
+    "crates/harness-core/src/projkey.rs:103 main_worktree_root(cwd) -> Determination<PathBuf>",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "usage_log の Outcome に Deny / Ask を、Event に任意の rule を追加し、record_verdict を公開する。blastguard の Deny / Ask 経路で gate 名・outcome・rule id を記録する（Allow は記録しない）。"
+acceptance = [
+    'HARNESS_USAGE_DIR を一時 dir にして record_verdict(Kind::Gate, "blastguard", Outcome::Deny, Some("rm.root")) を呼ぶと、当日の JSONL に "outcome":"deny" と "rule":"rm.root" を含む行がちょうど 1 行増える。Outcome::Ask では "outcome":"ask" になる。',
+    "rule に空白を含む文字列・空文字・65 バイト以上の文字列を渡すと Err が返り、JSONL に行が書かれない（rule を落として書く挙動でもない）。",
+    'rule が None のとき、既存の Event と同じ JSON になる（"rule" キーが null か省略かは既存形式の読み手が壊れない側に統一し、テストで固定する）。',
+    'blastguard の PreToolUse hook に Bash の rm -rf / を与えて HARNESS_USAGE_DIR 付きで起動すると、当日 JSONL に "name":"blastguard"・"outcome":"deny"・空でない "rule" を含む行が 1 行増える。',
+    "blastguard に Allow になるコマンド（例: ls）を与えても、JSONL に blastguard の行が増えない。",
+    "usage_log.rs の冒頭 doc とコメントのうち「verdict を記録しない」と読める記述を、R2（2026-12-10 裁定）に合わせて同じ commit で直す。",
+    "Event に rule フィールドを足すため、既存の Event リテラル（harness-core の src と tests）を更新し、既存の usage_log テストが通る。harness-core と blastguard の version を micro 上げ、blastguard は 3 ファイルを lockstep で上げる。",
+]
+canon = [
+    "docs/DESIGN-client-delivery.md:68「usage ログに verdict（allow / deny / block / ask、gate 名、rule id）を記録（R2）。harness-core の共通入口で入れる。」",
+    "docs/DESIGN-client-delivery.md:29「**変更: 判定結果（allow/deny/block）も記録する**。採掘器の主入力にする」",
+    "crates/harness-core/src/usage_log.rs:208 Token::new（許可文字 [A-Za-z0-9._:-]、最大 64 バイト）",
+    'crates/blastguard/src/main.rs:564-565 Decision::Deny(r) => ("deny", rule_id::rule_id(r)), Decision::Ask(r) => ("ask", rule_id::rule_id(r))',
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "harness-core に profile モジュールを新設し、baseline・user・repo の 3 層の Deny カテゴリを和集合で合成する。締める方向のみ可能で、緩和手段を持たず、読めない層・パース不能な層は Undetermined にする。blastguard には配線しない。"
+acceptance = [
+    'Category は Secrets / Egress / ProdDestructive / DependencyInstall の 4 つ。TOML キー deny の文字列は "secrets" / "egress" / "prod_destructive" / "dependency_install" と対応する。',
+    'user 層 deny=["secrets"]、repo 層 deny=["egress"]、baseline が空の compose は Known で、Deny 集合がちょうど {Secrets, Egress} になる。',
+    'repo 層に allow = ["secrets"] があると load_layer が Undetermined になり、compose も Undetermined になる。未知のキー、未知のカテゴリ名（例: deny=["foo"]）も同様に Undetermined になる。',
+    "層ファイルが存在しないとき load_layer は Absent を返す。Absent の層は空の層として合成され、compose は Undetermined にならない。",
+    "権限 000 で読めない層ファイル、不正 TOML の層ファイル、パスがディレクトリの層は load_layer が Undetermined を返す。どれか 1 層が Undetermined なら、他の層が正常でも compose は Undetermined になる。",
+    "単調性: 任意の 3 層について、いずれかの層に deny を足しても、compose 結果の Deny 集合は縮まない（プロパティテスト）。",
+    "blastguard の既存テスト（project_policy.rs の「settings.json が読めなければ無視」を含む）の結果が変わらない。blastguard の差分は無い。",
+]
+canon = [
+    "docs/DESIGN-client-delivery.md:69「baseline → user → repo の 3 層を重ねる追加 Deny カテゴリの枠組み。締める方向のみ合成可能。読み込み不能・パース不能は Deny（§3）。」",
+    "docs/DESIGN-client-delivery.md:44「下の層は**締める方向にしか**上の層を変えられない（repo プロファイルで user の Deny を外せない）。」",
+    "docs/DESIGN-client-delivery.md:28「秘密情報・通信先・本番破壊・依存導入」",
+    "docs/DESIGN-client-delivery.md:45「スコープの解決不能（…プロファイルが読めない／パース不能）は **Deny 側**（§3）。」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "user の識別は OS の実 uid（/proc/self/status の Uid: 行の第 1 値）とする。Linux のみ。macOS では Undetermined を返す。"
+basis = "DESIGN:47 は識別方法を F1 の設計時に決める（要ユーザー判断）としていて、canon は値を決めていない。関数 1 つの差し替えで戻せる。macOS は ruling 2026-12-11 に従い Mac 側で扱う。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "RepoKey は main_worktree_root の結果から projkey::project_key 相当の決定論的な文字列で作る。scoped_dir の <user> と <repo-key> は、パス区切りを含まない安全な 1 セグメントにする。具体的な表現（hash か encode か）は実装で決める。ただし結果が decode 不能で衝突しないこと、同じ入力なら常に同じ結果になることをテストで固定する。"
+basis = "canon は RepoKey の表現も scoped_dir のセグメント表現も決めていない。要望は <base>/<user>/<repo-key> の形だけを指定している。スコープの置き場が衝突しないことは DESIGN:46 の分離要求から導ける。既存 project_key（projkey.rs:25）の再利用が最小で、後から差し替えても害が小さい。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "「共通入口で入れる」は、全 gate の body を verdict 返却に変えることではなく、gate 側から呼ぶ record_verdict API を追加することで満たす。この spec では blastguard だけに配線する。blastguard の Deny / Ask の全出力経路で記録されることは、PreToolUse 入力ごとの観測（rm -rf / を含む複数の Deny / Ask 入力）で確認する。"
+basis = "gate/run.rs のコメントに「The verdict is printed by the body itself and is not observed here」とある。入口の署名変更は全 gate に及ぶ不可逆に近い変更なので、まず 1 gate に配線する。rule id が Token の形に合わない場合のフォールバックは、blastguard 側の記録失敗として stderr に警告し、verdict は変えない（記録失敗が判定に影響しないという既存の usage_log の契約に従う）。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "新しい層ファイルは user 層 = ~/.harness/profile.toml、repo 層 = <repo>/.harness/profile.toml に置く。baseline 層は空とする。パス解決（HOME が決まらない等）は compose の呼び出し側の責務で、解決できなければ Undetermined として扱う。この spec では呼び出し側は存在しない。"
+basis = "要望が指定した置き場で、既存の settings.json 追加 Deny（project_policy.rs の「malformed: ignored」裁定 2026-12-08）とは別の場所なので衝突しない。baseline は R1 の「自分の環境は現使命のまま」に従い空にする。置き場は可逆で、波 2 の配線時に変えられる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "権限 000 による「読めない」テストは、root で実行すると読めてしまい検証にならない。テストは euid が 0 のときは、ディレクトリをパスに渡す等の root でも失敗する不読ケースに切り替える。"
+basis = "要望の受け入れ基準が権限 000 を挙げているが、canon は実行ユーザーを決めていない。root で偽 pass になるのを避ける（観測されないテストは何も証明しない）。テストの作り方だけの判断で可逆。"
+reversible = true
+blocking = false

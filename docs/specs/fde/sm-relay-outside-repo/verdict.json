@@ -1,0 +1,20 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 main session 562eca5f (spec author via specforge draft + revisions)",
+  "verifier": "condukt:condukt-verifier subagent aebe2c8 (2 rounds, read-only)",
+  "rationale": "観測した不具合（fde の案内どおり cd /tmp したあと、自分の subagent 宛ての SendMessage が session-master に Deny された）を、他セッション宛ての relay を緩めずに直す。敵対的検証 2 ラウンドで F1/F2/F3/F5（fail-open）を R1 と A1/A2 の限定で塞ぎ、第 2 ラウンドの N1 は transcript の観測で決着（SendMessage 15 件の to はすべて toolUseResult.agentId）、N2 は Agent/Task の tool_use への結び付きを R1 に追加。検証者が挙げた批准条件（N1 の観測決着と N2 の対応関係）を満たした。仮定 A1-A3 はすべて可逆・non-blocking。",
+  "findings": [
+    {"id": "F1", "claim": "repo の外で input.name による一致を認めると member↔member 禁止を素通りできる", "evidence_quote": "relay.rs:146-156 「is_agent_use && ... input.name ... == Some(to)」", "status": "CONFIRMED", "resolution": "A2 を差し替え、repo の外の根拠を toolUseResult.agentId に限定。input.name の一致を deny とする否定 acceptance を R1 に追加"},
+    {"id": "F2", "claim": "value_knows はキー名だけを見て全オブジェクトを再帰する", "evidence_quote": "relay.rs:141-142 「for k in [\"agentId\", \"agent_id\"]」/ relay.rs:159 「m.values().any(|x| value_knows(x, to))」", "status": "CONFIRMED", "resolution": "R1 で一致位置を type=user 行のトップレベル toolUseResult.agentId に限定し、tool_use input・SendMessage input.to・user 以外の行・本文での一致を deny とする acceptance を追加"},
+    {"id": "F3", "claim": "transcript_path が別セッションの transcript を指しうる", "evidence_quote": "gate.rs:185 「let transcript = str_field(payload, \"transcript_path\").map(PathBuf::from);」", "status": "UNVERIFIED", "resolution": "R1 にファイル名が <session_id>.jsonl でなければ deny（reason に判定不能）を追加"},
+    {"id": "F4", "claim": "repo の外で main が自セッションの main か確かめられない", "evidence_quote": "relay.rs:80-81 「if to == \"main\" { return RelayDecision::Allow; }」", "status": "CONFIRMED", "resolution": "A2 に main は Claude Code の予約宛先で repo 内でも既に Allow と明示（宛先集合は増えない）"},
+    {"id": "F5", "claim": "A1 の解決失敗の範囲が広く、文字列照合での区別は fail-open になる", "evidence_quote": "state.rs:365-367 「pub fn with_state<T>(...) -> Result<T, String>」/ group.rs:62-63 「を読めない」", "status": "CONFIRMED", "resolution": "A1 を NotFound に限定、区別は型で。.git が読めない・gitfile 破損は deny の acceptance を追加"},
+    {"id": "F6", "claim": "R2 が今の挙動だけか", "evidence_quote": "gate.rs:241-244 「役割を判定できない（判定不能: {e}）ので SendMessage を Deny」", "status": "REFUTED", "refutation_evidence": "R2 の Deny 条件と reason（判定不能と {e}）は現行 gate.rs:241-244 の文面と同じで、新しい挙動を含まない（第 2 ラウンドで確認済み）", "resolution": "kind=guard のまま"},
+    {"id": "F7", "claim": "R3 の文書対象に漏れがありうる", "evidence_quote": "spec R3 acceptance（README.ja.md / SKILL.md / gate.rs / relay.rs / fde 2 箇所）", "status": "UNVERIFIED", "resolution": "R3 に session-master 配下を grep で網羅し一覧をコミットメッセージに書く acceptance を追加"},
+    {"id": "N1", "claim": "動機の事例が name 宛てなら agentId 限定では通らない", "evidence_quote": "spec R1 「agentId ... と完全一致するなら Allow する」", "status": "REFUTED", "refutation_evidence": "観測（2026-12-22, 562eca5f の transcript）: SendMessage 15 件の to はすべて toolUseResult.agentId の集合に含まれる（to in agentIds: 15/15 True）。動機の事例（af9284fa..., ad8be991...）も agentId 宛て", "resolution": "A3 の basis に観測を記録"},
+    {"id": "N2", "claim": "toolUseResult.agentId が Agent/Task の結果だけを指すという保証が無い", "evidence_quote": "spec A2 basis 「18 件」", "status": "CONFIRMED", "resolution": "R1 に tool_result の tool_use_id が Agent/Task の tool_use を指すことを条件として追加（観測: 18/18 linked）。Agent/Task 以外を指す場合は deny の acceptance"},
+    {"id": "N3", "claim": "ファイル名不一致の deny の reason 要件が未記載", "evidence_quote": "spec R2（reason に判定不能）", "status": "UNVERIFIED", "resolution": "R1 の該当 acceptance に reason に「判定不能」を含むと追記"},
+    {"id": "N4", "claim": ".git の権限エラーのテストが root で vacuous に pass する", "evidence_quote": "spec R1 acceptance 「.git があるが読めない(権限が無い)」", "status": "UNVERIFIED", "resolution": "R1 に root で vacuous に pass しない再現を要求する acceptance を追加"},
+    {"id": "N5", "claim": "subagent からの SendMessage は transcript_path が subagent 用になり deny されうる", "evidence_quote": "spec R1 「transcript_path のファイル名 ... session_id と一致していなければならない」", "status": "UNVERIFIED", "resolution": "A3 に制限側への倒れとして受け入れると明記"}
+  ]
+}

@@ -1,0 +1,23 @@
+{"decision": "ratify",
+ "author": "main-session-6cb31756 (spec author, orchestrator)",
+ "verifier": "condukt:condukt-verifier subagent (adversarial, 5 rounds)",
+ "rationale": "処理順（p0/p1 → wants-list → p2 → charter から wants-list）はユーザー裁定の逐語と一致し、P-wants の適用範囲・明示停止・判定不能・circuit trip は 2026-12-23 の AskUserQuestion の裁定どおりで、残る出口は記録が残る操作か、許可リストに載った測定済みの trip に限られる。第 5 回の検証で残った F18 の acceptance 1 行（exit code と verdict の不一致で block）は検証者の指示どおり追加した。",
+ "findings": [
+  {"id": "F1", "claim": "A1（停止指示があっても block）がユーザー裁定から導けない", "evidence_quote": "crates/fde/src/stop_gate.rs:359-361 「an explicit user stop in the transcript (`user_stop`) is the only way a P-driver `Block` becomes an allow」", "status": "CONFIRMED", "resolution": "AskUserQuestion で人間が「止めさせる」と裁定。R5 出口 (b) を user_stop の可視 allow にした"},
+  {"id": "F2", "claim": "全セッション適用は 12-16 裁定「無限loopは論外」と衝突", "evidence_quote": "docs/rulings.md:702-707 「an unbounded loop the user never started. D1 is reversed」", "status": "CONFIRMED", "resolution": "AskUserQuestion で人間が「全セッション」と裁定し P-wants について上書き。canon に明記"},
+  {"id": "F3", "claim": "判定不能を回数無制限で block", "evidence_quote": "crates/fde/src/stop_gate.rs:518-523 Undetermined は初回 block・再入は可視 allow", "status": "CONFIRMED", "resolution": "人間の裁定「既存どおり残す」に従い、判定不能はすべて既存 Undetermined（初回 block・再入は可視 allow）に統一"},
+  {"id": "F4", "claim": "既存の停止出口（circuit trip・批准待ち・open ask のみ）が消える", "evidence_quote": "crates/fde/skills/loop/SKILL.md:292-298 止めてよいのは次の出口だけ", "status": "CONFIRMED", "resolution": "circuit trip は出口 (c) として残す（裁定「既存どおり残す」）。批准待ち・open ask のみは A2（人間判断の want は fde pending に積んで drop）で置き換え"},
+  {"id": "F5", "claim": "claim なし backlog next の出力を変えない acceptance が無い", "evidence_quote": "crates/backlog/src/wants.rs:750-752 next_allows_promote は backlog next を読む", "status": "CONFIRMED", "resolution": "R1 に acceptance と既存テスト green を追加"},
+  {"id": "F6", "claim": "backlog SKILL.md・wants-list.md §8-1 に旧順序が残る", "evidence_quote": "crates/backlog/skills/backlog/SKILL.md:69 「順序は p0 → p1 → ready の want → p2」", "status": "CONFIRMED", "resolution": "R4 に文字列検査を追加"},
+  {"id": "F7", "claim": "headless 子プロセスに fde Stop hook が届くか未観測", "evidence_quote": "crates/ctxrot/src/hooks/distill.rs:21-22 「the spawned `claude -p` runs with `GUARD_DISABLE=1`」", "status": "UNVERIFIED", "resolution": "backlog a5882b37 に untestable として起票（実 headless 起動の観測が要る）"},
+  {"id": "F8", "claim": "「矛盾しない」は検査にならない", "evidence_quote": "旧 R2 acceptance 「…と矛盾しない」", "status": "CONFIRMED", "resolution": "節単位の文字列検査に置換"},
+  {"id": "F9", "claim": "A1・A2 が blocking=false の仕様判断", "evidence_quote": "CLAUDE.md §2 仕様判断の Ask", "status": "CONFIRMED", "resolution": "人間の裁定を得て解消"},
+  {"id": "F11", "claim": "3-5・non-git cwd・linked worktree・pending drop の要件が抜けた", "evidence_quote": "crates/fde/skills/loop/SKILL.md:292-293", "status": "CONFIRMED", "resolution": "R2・R5 に acceptance を戻した"},
+  {"id": "F13", "claim": "circuit trip 出口が判定不能（*_unmeasured）を allow に倒す", "evidence_quote": "crates/condukt/src/main.rs:2253-2254 「\"verdict\": \"trip\", \"reason\": \"idle_unmeasured\"」", "status": "CONFIRMED", "resolution": "出口 (c) を測定済み reason の許可リストに限定し、それ以外は (d)"},
+  {"id": "F14", "claim": "background 中は通知だけ（A5）が裁定の向きと逆", "evidence_quote": "a-understand.md 「P-driver と P-condukt の block は background 中も block のまま」", "status": "CONFIRMED", "resolution": "A5 を削除し background 中も block"},
+  {"id": "F15", "claim": "pending 回答後に want を積み直す経路が無い", "evidence_quote": "spec A2", "status": "UNVERIFIED", "resolution": "R2 に 3-1a の `fde pending resolve` と `backlog want add` の acceptance を追加"},
+  {"id": "F16", "claim": "block 理由に抜け方の案内が無い", "evidence_quote": "spec R5 acceptance", "status": "CONFIRMED", "resolution": "acceptance に追加"},
+  {"id": "F17", "claim": "compaction 軸が有効だと session_compacted で止まれる", "evidence_quote": "crates/fde/skills/loop/SKILL.md:39 「compaction（context の圧縮）は停止理由ではない。circuit check は `--no-compaction-axis` で呼ぶ。」", "status": "CONFIRMED", "resolution": "--no-compaction-axis を明記し acceptance 化"},
+  {"id": "F18", "claim": "否定形の条件で未知 reason が allow、exit code と verdict の一致の acceptance が無い", "evidence_quote": "crates/fde/src/p_driver/probes.rs:698 「fn circuit_parsing_requires_code_and_verdict_to_agree()」", "status": "CONFIRMED", "resolution": "許可リスト化し、未知 reason と不一致で block を acceptance 化"},
+  {"id": "F10", "claim": "R1・R3 の順序はユーザー裁定と一致", "evidence_quote": "crates/fde/src/intake.rs:400 「&[\"next\", \"--claim\", \"--id\", task]」", "status": "REFUTED", "refutation_evidence": "順序は req.md:3 の裁定逐語と一致し、fde intake は --id 付きで R1 の対象外（intake.rs:400）"}
+ ]}

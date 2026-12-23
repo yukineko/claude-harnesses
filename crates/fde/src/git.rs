@@ -276,6 +276,39 @@ pub fn is_dirty(dir: &Path) -> Determination<bool> {
     }
 }
 
+/// The untracked files (relative to `dir`) when they are the only thing that
+/// makes the work tree dirty; `None` when any other kind of change exists.
+pub fn untracked_only(dir: &Path) -> Determination<Option<Vec<String>>> {
+    let mut cmd = match git_at(
+        dir,
+        &[
+            "--no-optional-locks",
+            "status",
+            "--porcelain",
+            "-z",
+            "--untracked-files=all",
+            "--ignored=no",
+        ],
+        path_git,
+    ) {
+        Ok(c) => c,
+        Err(why) => return Determination::undetermined(why),
+    };
+    let out = match boundary::run_with_timeout(&mut cmd, GIT_TIMEOUT) {
+        Determination::Known(out) => out,
+        Determination::Undetermined(why) => return Determination::Undetermined(why),
+    };
+    match out.stdout_on_success() {
+        Determination::Known(t) => Determination::known(
+            t.split('\0')
+                .filter(|e| !e.is_empty())
+                .map(|e| e.strip_prefix("?? ").map(str::to_owned))
+                .collect(),
+        ),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
 /// Whether commit `ancestor` is an ancestor of, or equal to, commit
 /// `descendant` in the repository at `dir`, by
 /// `git merge-base --is-ancestor <ancestor> <descendant>`.

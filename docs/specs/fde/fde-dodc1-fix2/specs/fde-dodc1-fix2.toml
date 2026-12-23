@@ -1,0 +1,91 @@
+[spec]
+id = "fde-dodc1-fix2"
+title = ""
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-16"
+canon = []
+
+[[requirement]]
+id = "R1"
+assumptions = ["A2"]
+statement = "gate は、未批准の登録済み target を名指す(または cwd が target 内の)Bash コマンドを、全 simple command が既存の read-only 判定(bashwords の READERS 許可リストと segment_writes、および git は git_writes の読み取り系サブコマンド許可リストだけ。新しい許可リストは足さない)で読み取りのみと判定できるときに限り許可する。書き込み・リダイレクト出力・判定不能(未知のコマンド・`$`/コマンド置換/glob などの解決不能語・字句エラー)は今どおり拒否し、state dir と target.toml への書き込みは read-only 判定に関係なく今どおり拒否する。"
+acceptance = [
+    "未批准の登録済み target に対し `git -C <target> log --oneline`、`cat <target>/README.md`、`grep -r foo <target>`、cwd=target 内での `grep -rn foo .` を gate に通すと許可される(exit 0)。backlog_20261216_s8_unratified_readonly_read の ignore を外して GREEN。",
+    "同じ未批准 target に対し、見かけは読み取りでも書き込み・実行できる形はすべて exit 2 で拒否される: `find <target> -delete`、`find <target> -exec rm {} +`、`sort -o <target>/x <target>/y`、`git -C <target> log --output=<target>/x`、`git -C <target> branch newb`、`git -C <target> tag t`、`git -C <target> checkout .`、`git -C <target> stash`、`git -C <target> fetch`、`git -C <target> config a b`、`git -c core.pager=x -C <target> log`、`git --git-dir=<target>/.git log`、`awk BEGIN{system(\"rm x\")} <target>/f`、`tee <target>/x`、`xargs rm`、`env rm <target>/x`。実装者がこれらを実際に gate に通して exit 2 を観測するテストにする。",
+    "未批准 target 向けの許可は既存の read_only_command より厳しい追加条件を満たすときだけ(既存の read_only_command の挙動と他の呼び出し元は変えない): (a) どの segment にも環境変数の代入プレフィックスが無い、(b) コマンド語は `/` を含まない裸の名前(`<target>/bin/cat x`・`./git log`・`/usr/bin/cat x` は拒否)、(c) `file` は許可しない(`file -C` が .mgc を書く)、(d) git の `--` で始まる語は既知の読み取り専用オプションの許可リストにあるものだけ(`--oneline`・`--stat`・`--name-only` 等は許可、`--out=<f>`・`--outp=<f>`・`--ext-diff`・`--open-files-in-pager`・未知の長いオプション・その省略形はすべて拒否)。受け入れテスト: `GIT_EXTERNAL_DIFF=rm git -C <target> diff`・`GIT_PAGER=x git -C <target> log`・`FOO=1 cat <target>/f`・`<target>/bin/cat x`・`./git log`・`file -C -m <target>/magic`・`git -C <target> log --out=<target>/x`・`git -C <target> log --ext-diff` が exit 2 で拒否され、`git -C <target> log --oneline` が許可される。",
+    "未批准 target 向けの追加の拒否ケース(ラウンド 3 の所見 F-E/F-F/F-G を実装時の観測項目として固定): `sed -n 'w <target>/x' <target>/f`・`sed e <target>/f`・`uniq <target>/a <target>/b`・`sort --compress-program=x <target>/f`・`tree -o <target>/x` は exit 2(READERS に無いコマンドは読み取り扱いにならない)。git の短い形のオプション(`git -C <target> grep -Ocmd foo`、`git -C <target> log -O<f>`)も、既知の読み取り専用の短いオプション(`-n`・`-p`・`-s` 等の許可リスト)以外は exit 2。",
+    "同じ未批准 target に対し `rm -rf <target>/x`、`echo hi > <target>/x`、`sed -i s/a/b/ <target>/x`、`git -C <target> commit -m x` は exit 2 で拒否される(読み取りと書き込みの混在 `cat <target>/a && rm <target>/b` も拒否)。",
+    "解決不能語を含む `cat $UNKNOWN/x <target>`、コマンド置換 `cat $(echo <target>/x)`、glob `cat <target>/*`、未知のコマンド `mytool <target>`、字句エラー(閉じていない引用符)は exit 2 で拒否される。",
+    "state dir(`<state_dir>` 配下)と `target.toml` に対する read-only コマンド(cat)の許可/拒否は、実装前に既存挙動を観測して固定し(許可なら許可、拒否なら拒否のまま)、書き込み(`echo x > <state_dir>/targets/k/target.toml`)は exit 2 で拒否される。",
+    "批准済み target に対する既存の gate の許可・拒否(gate_readonly_words / gate_scope_n10 など既存テスト)は変わらず GREEN のまま。",
+]
+
+[[requirement]]
+id = "R2"
+assumptions = ["A3"]
+statement = "spec の `[[requirement]]` に任意キー `overridden_by`(この guard の振る舞いを意図して変える要件 id の文字列配列)と `override_note`(例外の説明の非空文字列)を書ける。`fde begin --spec` と `fde intake` はこれを検査し、参照先の id が spec に存在しない・自己参照・`kind = \"guard\"` でない要件への付与・`overridden_by` があるのに `override_note` が無い/空・型が不正、のいずれも exit 2 で何も登録も claim もしない。正しい宣言は登録でき、`fde report` と `fde deliver` の文書(test-spec.md)に guard の id・overridden_by・override_note を表示する。guard の完了判定(PASS で完了)は変えない。"
+acceptance = [
+    "R1 通常・R2 `kind = \"guard\"` で `overridden_by = [\"R1\"]` と `override_note` を持つ spec は `fde begin --spec` で登録でき(exit 0)、`fde report` 出力に R2・R1・override_note の文言が含まれる。backlog_20261216_s9_guard_override の ignore を外して GREEN。",
+    "存在しない id への参照・自己参照・非 guard への付与・`override_note` 欠落/空文字・`overridden_by` が配列でない/配列内が文字列でない、は各々 `fde begin --spec` が exit 2 で、state に登録が作られない。`fde intake` でも同じ検査で exit 2 で、backlog の claim は残らない(登録に失敗したら claim を解放する既存の規則)。",
+    "宣言のある spec の `fde deliver` が書く test-spec.md に guard の id・overridden_by・override_note が出る。",
+    "`overridden_by` を持たない既存 spec(guard を含む)の begin・report・完了判定は変わらず、guard は PASS のみで完了のまま(既存の guard 関連テストが GREEN のまま)。",
+]
+
+[[requirement]]
+id = "R3"
+assumptions = ["A4"]
+statement = "`fde baseline --cmd` は libtest 形式(`test <name> ... ok`)に加えて TAP 形式(`ok N - name` / `not ok N - name`)の出力から通過集合を読む。TAP の `not ok` と `# SKIP` / `# TODO` 付きの行は通過集合に入れない。どちらの形式の通過行も 1 つも読めない出力・読めない形式は今どおり exit 2(判定不能、記録しない)。"
+acceptance = [
+    "sh の printf で `ok 1 - a`、`ok 2 - b`、`not ok 3 - c` を出す CMD の baseline が exit 0 で、記録された通過集合が a と b だけ(c を含まない)。backlog_20261216_baseline_tap_format の ignore を外して GREEN。",
+    "`ok 1 - a # SKIP why` と `ok 2 - b # TODO why` は通過集合に入らず、それしか通過行が無い出力の baseline は exit 2。",
+    "TAP の `not ok` しか無い出力、どちらの形式の行も無い出力は exit 2 のまま(記録されない)。",
+    "同名の `ok` 行と `not ok` 行が両方ある出力では、その名前は通過集合に入らない(not ok 優先)。ディレクティブは大文字小文字を区別しない(`# skip`・`# todo`・`# SKIP:` も通過扱いにしない)。",
+    "libtest 形式の出力の baseline は従来どおり(既存 baseline テストが GREEN のまま)。",
+]
+
+[[requirement]]
+id = "R4"
+assumptions = ["A5"]
+statement = "smoke 要求がある spec(`type: existing|new|legacy|web`、`[smoke] required` が false でない)で現 epoch に `kind = \"smoke\"` 要件の GREEN があるとき、`fde report` は `起動確認: 満たした (R<id> の GREEN)` の行を出す(R<id> は GREEN になった smoke 要件の id。複数あれば最初の 1 つ)。未達・未要求(`type: harness`・type 無し)・人間が外した、の既存表示は変えない。"
+acceptance = [
+    "smoke 要件が GREEN の `type: web` target の report 出力に `起動確認: 満たした (R<id> の GREEN)` が含まれる。backlog_20261216_smoke_started_line の ignore を外して GREEN。",
+    "smoke 要件が未達(RED のみ・証跡なし)の report に `起動確認: 満たした` は出ず、既存の未達表示が出る。",
+    "前の epoch にだけ smoke 要件の GREEN があり現 epoch には無い(spec 変更で epoch が進んだ)場合、report に `起動確認: 満たした` は出ない(古い GREEN を満たしたと言わない)。",
+    "`type: harness` の report に `起動確認: 満たした` が出ない。`[smoke] required = false` のとき既存の `起動確認: 人間が外した (target.toml)` が出て `満たした` は出ない。",
+]
+
+[[assumption]]
+id = "A1"
+statement = "type: harness"
+basis = "対象は harness の fde crate(CLI と gate)自体で、アプリではない。正規形に一致し SPEC_TYPES に含まれる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "S8 の許可判定は既存の bashwords の read-only 判定(read_only_command / simple_commands)を再利用し、許可の基準は bashwords の READERS 許可リストと git_writes の読み取り系サブコマンド許可リストだけ。READERS に無い git(read_only_command は git を読み取りと数えない)を通すには、git_writes を通った git に限る小さな追加だけを許す。find・sed・awk・tee・xargs・env などは READERS に無く読み取り扱いにしない。未批准 target では、これに加えて R1 acceptance の (a)〜(d)(代入プレフィックス拒否・裸のコマンド名のみ・file 除外・git 長オプションの許可リスト化)を課す。git status/diff が target 自身の設定(fsmonitor・textconv 等)を実行しうる信頼境界の問題は、批准前の target を第三者が仕込んだ場合の話で今回のスコープ外とし backlog へ後回しにする(検証者の指摘。可逆な判断)。read-only と判定できないものはすべて今どおり拒否(fail-closed)。"
+basis = "要望(親の設計判断)。判定基準を 1 か所に保つと、gate の他の経路(批准済み target)と許可の定義が食い違わない。検証者が既存コードを読んで確かめる(未批准の間は Read ツールで読める)。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "S9 の例外はテスト側で表現し、spec は宣言・表示するだけ。guard の完了判定ロジックは変えず、overridden_by は完了判定にも evidence にも影響しない。キー名は `overridden_by` / `override_note`。"
+basis = "要望(親の設計判断)。例外を判定に織り込むと『例外宣言で guard を無効化できる』fail-open の面が増えるため、表示と整合性検査に限定する。可逆。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "TAP の解釈は行頭(インデント許容)の `ok N - name` / `not ok N - name` の 2 形のみ。TAP 14 の `ok N name`(ハイフン無し)、YAML ブロック、subtest の親子集約は解釈しない(読めない行は無視し、通過行が 1 つも無ければ exit 2)。"
+basis = "要望(node:test の出力が `ok N - name`)。網羅は後回し(CLAUDE.md §0)。読めない形式が exit 2 に倒れるので fail-closed は保たれる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "`起動確認: 満たした` は『現 epoch に smoke 要件の GREEN がある』ことだけを示し、起動したことの保証は CMD の中の確認(curl -f 等)に依存する。人間が外した target では出さない。"
+basis = "要望と SKILL.md『GREEN は CMD が 0 で終わったことだけを示す』。行の文言に過剰な保証を含めない。"
+reversible = true
+blocking = false

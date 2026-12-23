@@ -334,6 +334,12 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
   未批准の間は deny のまま。同じ条件(許可リスト文字のみ・単独呼び出し)で、**ちょうど**
   `hostaudit deps scan <target> [--json]` も allow する(リダイレクト・連結・追加引数・`hostaudit digest` は deny)。
   人間が AskUserQuestion で承認したら `fde ratify --by-ask [TARGET]` で批准する(`! fde ratify` を打たせない。2026-12-11 裁定)。状態が判定不能な target、Edit 系ツールにはこの例外は適用されない。
+  例外(want 20ff0bb1): 同じく「未批准」の target では、閉じた許可リストの単独呼び出しと、それら同士だけのパイプ `|` も
+  allow する(cwd が target 内でも、target を名指しても)。`fde status|report|run next|resolve|evidence verify`(TARGET は 1 つまで)、
+  `ls cat head tail grep rg wc`
+  (`rg` の `--pre`・`--pre-glob`・`--hostname-bin` は不可)。展開・入力を含むリダイレクト・`;`・`&&`・`||`・`&`・改行・サブシェルは不可。
+  この許可リストに `git` は無い(2026-12-23 決定)。`git status|log|diff|show` は `.git/config` の外部コマンド
+  (core.fsmonitor / diff.external / textconv / pager 等)を実行しうる。
 - **state dir はモデルから書けない**(委任設定 `target.toml` の保護。`target` が登録されているかを問わず先に判定する):
   Edit / Write / MultiEdit / NotebookEdit の正規化パスが state dir の中、または Bash の cwd・語が state dir の中を指す・
   state dir のパスを含む、を deny する(Bash は読み書きを区別できないので読み取りも deny)。限界: `$VAR` や置換など
@@ -345,7 +351,7 @@ phase そのものが判定できないとき(例: ledger が読めない)は ex
   コマンドが `fde forget` を呼ぶ Bash は、どこで実行しても何を指しても deny する。判定は文字列ベースで保守的:
   空白(改行・タブを含む)と `;&|()<>` で語に分け、引用符とバックスラッシュを取り除いたうえで、`fde` または
   `/fde` で終わる語の直後の語が `forget` なら forget の呼び出しとして判定する(離れて現れるだけの grep の検索語などは対象外。引用符内に `fde forget` と並んで含まれるだけなら判定する)。
-  納品後の `fde forget` は、完了レビューの entry を記録したうえで、merge・push・`fde deliver`(納品しないと決めた場合はその決定)のあとの最後の手順として実行する(gate は納品を観測しない)。証跡あり・別プロジェクトなら(`fde deliver` 後を除く) AskUserQuestion で人間に聞く(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)。回答がちょうど `削除する` のとき `ask-record` hook が `forget-approval.json`(現登録の固有値に結び付く)を記録し、モデルが単独の `fde forget --by-ask [TARGET]` を実行すると消える(gate は常に許可)。人間に `!` コマンドを打たせるのは非常事態だけ。
+  納品後の `fde forget` は、完了レビューの entry を記録したうえで、`fde deliver`(納品しないと決めた場合はその決定)・commit・merge・push のあとの最後の手順として実行する(gate は納品を観測しない)。証跡あり・別プロジェクトなら(`fde deliver` 後を除く) AskUserQuestion で人間に聞く(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)。回答がちょうど `削除する` のとき `ask-record` hook が `forget-approval.json`(現登録の固有値に結び付く)を記録し、モデルが単独の `fde forget --by-ask [TARGET]` を実行すると消える(gate は常に許可)。人間に `!` コマンドを打たせるのは非常事態だけ。
 - **消えた(gone)target**: 登録済み target の root が存在しない(`symlink_metadata` が `NotFound`)ことを
   観測したら、それは判定済みの事実として扱い、保護対象から外す(git の照会もしない)。無関係なパスの編集・全語を
   解決できる Bash は止めない。ただし元の場所は deny のまま: root の下を指す Edit 系パス(そのまま、または正規化後)、
@@ -453,7 +459,13 @@ gate(PreToolUse)の通す範囲が 2 つ増えた。1 つめは、版や使い�
 
 記録ファイル(evidence の台帳・registration・ratification・ask の承認・env の実行記録・owner)の schema が、この fde の読める最大値を超えているとき、エラー文に「この fde(版 X)は記録より古い」ことと、rollout の直後なら `/reload-plugins` を実行することが加わる。結果は従来どおり判定不能(exit 2 / deny / block)で、旧い schema・壊れた記録・空の owner には加わらない。
 
+deliver は `--out` の 3 点に加え、target root の `docs/specs/fde/<spec-id>/`(`<spec-id>` は批准 spec の `[spec] id`)にも `spec.toml`(批准 spec と同じバイト列)・`traceability.csv`(DIR のものと同じバイト列)、委任批准なら `verdict.json`(批准に使った verdict と同じバイト列)を書く。他の repo には書かず、commit もしないので、deliver 後にそれを commit して merge する(順序は deliver → commit → merge → push-grant → push → forget)。そこに内容の違う既存ファイルがある・spec id が空か `/`・`\`・`..` を含むか `.` で始まる・途中が symlink や別の repo である場合は exit 1、書けなければ exit 2 で、どちらも DIR 側を含め何も残さない。同じ内容なら上書きせず成功する。commit 前の再実行では、未追跡のまま残るこの記録が今回書く内容とバイト一致する場合に限り dirty と数えない。
+
 後始末の順序は、まず deliver で納品文書を出し、次に forget で登録を消し、最後に worktree を削除する。worktree を先に消すと登録 root が gone 扱いになり、forget に人間への Ask が要る。
+
+## 未消化の要件の一覧(`fde spec pending`)
+
+`fde spec pending [--root DIR]`(DIR を省くと cwd の git top-level)は、`DIR/docs/specs/fde/*/` の `spec.toml` の要件のうち、同じディレクトリの `traceability.csv` に「結果」が `合格` の行が無いものを、1 行 1 JSON `{"spec","req","reason":"no_green"}` で出す。回帰ガード(`kind` 列が `guard`)は `合格(失敗確認なし)` の行でも消化済み。`traceability.csv` が無い spec は全要件が `no_trace`。`docs/specs/fde` が無ければ何も出さず exit 0。`spec.toml` が読めない・parse できない・要件が 1 つも無い・id が無いか重複する場合と、csv が壊れている場合は、何も出さず exit 2 で、stderr に spec ディレクトリ名を含む理由を出す。記録された試験の再実行はしない。
 
 ## 版ずれの検出(`fde skew`、N11)
 

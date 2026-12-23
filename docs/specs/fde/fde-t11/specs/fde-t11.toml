@@ -1,0 +1,88 @@
+[spec]
+id = "fde-t11"
+title = "fde: 起動して確かめる smoke 要件（kind = \"smoke\"、仮説 H9）"
+
+[[requirement]]
+id = "R1"
+statement = "spec の要件は `kind = \"smoke\"` を持てる（既存の `kind = \"guard\"` と並ぶ。それ以外の値は従来どおり判定不能）。smoke 要件の完了は通常の要件と同じく RED→GREEN（PASS だけでは完了しない）。smoke 要件の CMD を `fde evidence red|green|pass` が実行するとき、fde は次の枠を持つ: (1) CMD を新しいプロセスグループ（セッション）で実行する。Linux では加えて新しい PID 名前空間で実行する（bwrap の `--unshare-pid`）。PID 名前空間の最初のプロセスが終わると名前空間の全プロセスが終わるので、`setsid` や二重 fork で抜けたプロセスも残らない。macOS（sandbox-exec）ではプロセスグループまでで、`setsid` で抜けたプロセスは止められず検知もできない（既知の限界。文書に書く）。docker など外のデーモンに起動を頼んだものは、どちらの OS でも止まらない（既存の閉じ込めの外の検出と同じ扱い）。(2) 時間の上限: 要件の `timeout_secs`（整数 1〜3600、無ければ 120）。上限を超えたら CMD のプロセスグループ全体を止め、exit 2（判定不能、記録しない）。(3) 直接の子（CMD のシェル）が終わったら、その終了ステータスを確定してから、出力を読み切る**前に**、残ったプロセス（Linux は PID 名前空間、macOS はプロセスグループ）を止める（SIGTERM、2 秒待って残れば SIGKILL）。裏のプロセスが stdout・stderr を握っていても、それで待たされない。止めた後にプロセスグループ（`kill(-pgid, 0)` が ESRCH）または PID 名前空間が空であることを確かめ、空にならなければ exit 2 で記録しない。時間の計測は単調時計で、上限は CMD の開始から後片付けの終わりまでを含む。閉じ込め（書き込みの制限）は通常の CMD と同じ。`timeout_secs` が範囲外・整数でない・smoke でない要件に書かれている は spec の検査で判定不能（begin が exit 2）。"
+assumptions = ["A1", "A2", "A5"]
+acceptance = [
+    "`kind = \"smoke\"` の要件を持つ spec を begin・批准でき、通常の要件と同じく RED→GREEN で完了、PASS だけでは report が 1。",
+    "smoke の CMD が、固有の目印を argv に持つプロセスを裏に残す（`sh -c 'exec -a fde-t11-<uuid> sleep 1000' > /dev/null 2>&1 &`）: `fde evidence red` は RED を記録し、fde が戻った時点でホストの /proc/*/cmdline の走査で目印のプロセスが 0 件。GREEN 側（同じ CMD で、終了コードを flag ファイルの有無で変える）も同じ。",
+    "macOS の後片付けのテストは Mac のテストとして `#[cfg_attr(not(target_os = \"macos\"), ignore = \"macOS only\")]`、Linux の PID 名前空間のテストは `#[cfg_attr(not(target_os = \"linux\"), ignore = \"Linux only\")]`。",
+    "Linux: smoke の CMD が、テストごとに固有の目印を argv に持つプロセスを `setsid` で裏に残して exit 1（例: `setsid sh -c 'exec -a fde-t11-<uuid> sleep 1000' &` の後 `exit 1`）: RED が記録され、fde が戻った時点で、ホストの /proc/*/cmdline を全走査して目印を持つプロセスが 0 件。PID は名前空間の内側の番号なので使わない。",
+    "対照（目印の走査が本当に見つけることの確認）: 同じ形の CMD を smoke でない通常の要件で実行すると、fde が戻った後もホストの走査で目印のプロセスが 1 件以上見つかる（テストは最後にそれを止める）。",
+    "裏のプロセスが stdout を握る CMD（`sleep 1000 & exit 1`、リダイレクトなし）: fde は上限時間まで待たずに数秒以内に戻り、RED を記録する。",
+    "smoke の CMD が `sleep 30` で `timeout_secs = 1`: exit 2、記録なし、fde は 30 秒待たずに戻る（数秒以内）、sleep は残っていない。",
+    "`timeout_secs = 0`、`3601`、`\"x\"`、smoke でない要件の `timeout_secs`: begin が exit 2（各 1 テスト）。",
+    "`kind = \"smoke\"` で `timeout_secs` を書かない: 上限 120 秒（120 秒より短い CMD は通常どおり記録される）。",
+    "smoke でない通常の要件の CMD の扱い（プロセスグループ・上限）は変わらない（既存の evidence のテストが通る）。",
+]
+canon = [
+    "docs/ANALYSIS-goal-gap-20261214.md H9: 起動して確かめる done 条件にすれば、「テストは通るが動かない」納品が減る",
+    "ユーザー回答 2026-12-14: T11 は「smoke 要件（推奨）」— 起動・待機・停止の枠を fde が持ち、smoke 要件が GREEN であることを納品に要求する。target.toml で人間が外せる。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "アプリを作る課題では起動確認を完了の条件にする: spec の課題の種類（`type: existing|new|legacy|web|harness` の仮定）が existing・new・legacy・web と明示された spec では、現 epoch で GREEN を持つ smoke 要件が 1 つ以上なければ `fde report` と `fde evidence verify` は完了にしない（report は 1、verify は 1、stderr に `smoke` 要件の GREEN が無い旨）。`fde deliver` は report に従うので拒否される。type が harness の spec と、種類の仮定が無い spec は従来どおり（smoke を要求しない）。ただし種類の仮定が無い spec の report には `起動確認: 課題の種類が無いので smoke を要求していない` の行を出し、同じ文言を完了レビュー entry（report 0 または委任 push-grant の時点で fde が overwatch に記録する、人間の事後確認の窓口）の本文にも入れる（黙って通さない）。判定は report・verify・deliver・stall・stop-gate・push-grant が共有する完了判定の本体（evidence::report）に置き、report の表示だけに置かない。人間は target.toml の `[smoke] required = false` で外せる（モデルは target.toml を書けない）。`[smoke]` の値が bool でない・未知のキーは判定不能（exit 2）。種類の仮定が複数・未知の値なら判定不能（exit 2）。"
+assumptions = ["A3", "A4", "A5"]
+acceptance = [
+    "type: new の spec で、通常の要件だけが全部 RED→GREEN: report は 1、stderr に smoke の GREEN が無い旨。smoke 要件を足して RED→GREEN にすると report は 0。",
+    "type の仮定が無い spec: smoke 要件が無くても全要件 RED→GREEN なら report は 0 で、report に `起動確認: 課題の種類が無いので smoke を要求していない` の行がある。完了レビュー entry の本文（fake の overwatch に渡された内容、または既存テストが観測している entry の内容）にも同じ文言がある。",
+    "type: new で smoke の GREEN が無い target は、`fde run stall` の完了判定でも未完了として扱われる（完了済みとして exit 0・stalled false にならない）。",
+    "type: harness の spec: smoke 要件が無くても全要件 RED→GREEN なら report は 0（従来どおり）。",
+    "type: new で target.toml に `[smoke] required = false`: smoke 要件なしで report は 0。",
+    "`[smoke] required = \"no\"`、`[smoke] other = 1`: report は 2（各 1 テスト）。",
+    "smoke 要件はあるが PASS だけ: 完了しない（report 1）。",
+    "evidence verify も report と同じ判定（type: new で smoke の GREEN なし → 1）。",
+    "既存の fde のテスト（種類の仮定を持たない fixture を含む）が通る。",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "表示と文書: `fde report` の要件の一覧で smoke 要件に `smoke` と印を付け、`[smoke] required = false` で外したときは `起動確認: 人間が外した (target.toml)` の行を出す。crates/fde/README.ja.md、skills/fde/SKILL.md、skills/loop/SKILL.md に、smoke 要件の書き方（例: サーバを裏で起動し、待ってから curl で確かめる。後片付けは fde がする）、`timeout_secs`、アプリの課題では smoke の GREEN が完了条件であること、`[smoke] required` を書く。"
+assumptions = ["A5"]
+acceptance = [
+    "smoke 要件を持つ target の report で、その要件の行に `smoke` がある。",
+    "`[smoke] required = false` の target の report に `起動確認: 人間が外した` がある。",
+    "README.ja.md・SKILL.md・loop の SKILL.md に `kind = \"smoke\"` と `timeout_secs` がある。SKILL.md の同じ段落に `smoke` と `curl` がある。",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "smoke の CMD は 1 本のシェルコマンドのまま（start / ready / check に分けない）。サーバの起動と待機は CMD に書き、fde は上限時間とプロセスグループの後片付けを持つ。"
+basis = "既存の evidence の CMD の形（1 本の文字列で RED と GREEN を同じにする）を変えない。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "上限時間の超過と後片付けの失敗は、成功・失敗のどちらとも言えないので判定不能（exit 2）。smoke の GREEN は「CMD が 0 で終わった」ことだけを示し、本当に起動したかは CMD の書き方に依る（fde は検査しない。p2 として記録）。"
+basis = "CLAUDE.md §3。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "smoke を必須にするのは report（完了の判定）で行い、deliver だけで行わない。委任の流れでは report 0 の後に push するので、deliver でだけ拒否すると push 後に止まるため。"
+basis = "SKILL.md (f) 完了後の流れ。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "harness 自身を直す課題（type: harness）は smoke を必須にしない。harness の CLI はテストが既にバイナリを起動して確かめている。種類の仮定が無い spec も必須にしない: 既存・進行中の target（begin 直の spec や古い spec は種類を持たない）が完了できなくなり、委任 push・deliver・stop-gate が止まり続けるため。代わりに report と完了レビュー entry（overwatch の事後確認の窓口）に 1 行出して黙って通さない。type を書かないことで smoke を避ける道は残るが、それは人間の窓口に必ず見える。制限側に倒さないのは判断（測れない移行の影響を避ける）であり、事後確認に載せる。"
+basis = "検証 F3（既存 target の取り残し）。intake の SPEC_TYPES（crates/fde/src/intake.rs:77）は intake 経由の spec にだけ種類を要求する。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "type: harness"
+basis = "harness 自身（fde）を直す課題。"
+reversible = true
+blocking = false

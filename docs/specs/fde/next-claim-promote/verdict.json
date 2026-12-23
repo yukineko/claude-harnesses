@@ -1,0 +1,85 @@
+{
+  "decision": "ratify",
+  "author": "spec-author-main-session",
+  "verifier": "verifier-sonnet-subagent",
+  "rationale": "再修正後の spec は F1・F2・F3・F5・F8・F9 を解消し、F4 は acceptance で falsify できるようになった。昇格の判定根拠、対象 want の範囲、回答済み ask と `--tag` の例外が R1 に明記されている。R4 を回帰ガードにした宣言は、二つの acceptance がどちらも現行の挙動なので妥当である。残る指摘は claim の並びの未確認 (テストで決着させる)、飛ばされる p1 の専用 acceptance が無いこと、A1 の文言の食い違いだけで、いずれも元に戻せる。検証はコードと spec の部分読みで行い、テストは実行していない。",
+  "findings": [
+    {
+      "id": "F1",
+      "claim": "旧 spec は素の `backlog next` の先頭行で昇格を判定していた。claim の再検査で p0/p1 が auto-cancel されると、ready の want があっても p2 が claim された。",
+      "evidence_quote": "///   - `not-reproduced` / `not-demonstrated` (user ruling 2026-11-13\n///     「保留はありえない実証されないならclose,実証されたらopen」): not handed\n///     out and AUTO-CANCELLED",
+      "status": "CONFIRMED",
+      "resolution": "修正後の spec で解消した。R1 は判定を claim が実際に渡す候補で行う。残りは、スキップされる p1 (再実行場所が判定不能、または他 repo) の専用 acceptance が無いことだけである。作成者の方針どおり、fixture が作れればテストを足し、作れなければ backlog に記録する。"
+    },
+    {
+      "id": "F2",
+      "claim": "旧 spec は対象 want の project を定めていなかった。",
+      "evidence_quote": "let project = if w.project.is_empty() {\n        match std::env::current_dir() {",
+      "status": "CONFIRMED",
+      "resolution": "修正後の spec で解消した (claim と同じ effective project の want に限り、acceptance もある)。実装の project 一致判定には claim の課題絞り込みと同じ規則を使う。"
+    },
+    {
+      "id": "F3",
+      "claim": "backlog add が拒否する ready の want が先頭にあると、drop するまで p2 の claim が毎回失敗する。",
+      "evidence_quote": "add が REFUSED なら want は `ready` に戻り、",
+      "status": "CONFIRMED",
+      "resolution": "A6 で停滞の受け入れ、drop の案内、backlog への記録が明記され、解消した。"
+    },
+    {
+      "id": "F4",
+      "claim": "claim の候補の並びが p0/p1 タグを weight より優先するかは、store.rs の順位付けを読めておらず確認していない。",
+      "evidence_quote": "p1 issue、`--weight 100` の p2 issue、ready の want がある fixture で、`backlog next --claim` は p1 issue を claim し、want は ready のまま",
+      "status": "UNVERIFIED",
+      "resolution": "この場合を検査する acceptance が追加された。テストで決着させる。RED になれば、claim の並びか昇格の判定を直して p0 → p1 → want → p2 を満たす。"
+    },
+    {
+      "id": "F5",
+      "claim": "旧 spec の canon の行番号に 1 行のずれがあった。",
+      "evidence_quote": "`backlog want promote --next` で ready の want を 1 件 issue キューへ送り、",
+      "status": "CONFIRMED",
+      "resolution": "205-206 に直され、解消した。"
+    },
+    {
+      "id": "F6",
+      "claim": "仮定 A1〜A6 の中に blocking にすべきものがある。",
+      "evidence_quote": "回答済み ask の task は引き続き最優先で返す。その呼び出しでは want を昇格しない（副作用を残さない）。",
+      "status": "REFUTED",
+      "refutation_evidence": "A2・A3・A4・A6 は、副作用が無いか claim を拒否する側を選んでいる。A5 は promote が `let existing = match tagged_tasks(tasks_path, &tag)` で既存の task を再利用するので二重登録にならない。A1〜A6 はいずれも元に戻せる内部挙動で、削除・本番・支払い・外部送信・顧客提出に当たらない。"
+    },
+    {
+      "id": "F7",
+      "claim": "R2 に CLAUDE.md §3 (判定不能は制限側) に反する箇所がある。",
+      "evidence_quote": "wants の状態が判定できないとき、または必要な昇格に失敗したとき、`--id` なしの `backlog next --claim` は何も claim せず非 0 で終了する",
+      "status": "REFUTED",
+      "refutation_evidence": "R2 の acceptance は parse 不能、昇格失敗、lock 保持、primary working tree のそれぞれで非 0 かつ claim なしを要求している。下層の load も NotFound 以外の IO 失敗を `Err(e) => return Err(format!(\"cannot read {}: {e}\", path.display())),` で返す。"
+    },
+    {
+      "id": "F8",
+      "claim": "旧 R1 は回答済み ask の例外を書いておらず、R4・A3 と食い違っていた。",
+      "evidence_quote": "例外: 回答済みで未消費の ask を持つ task は従来どおり最優先で返し、その呼び出しでは昇格しない（R4・A3）。",
+      "status": "CONFIRMED",
+      "resolution": "R1 と A3 の書き直しで解消した。「昇格しない」ことは、R4 の回答済み ask のテストで want が ready のままであることも assert して固定する。"
+    },
+    {
+      "id": "F9",
+      "claim": "旧 spec は `--tag` 付き claim で、絞り込みに一致しない task を昇格する副作用を許していた。",
+      "evidence_quote": "`--tag T` 付きの claim では、昇格した task が絞り込みに一致しない（T を持たない）ので昇格しない（F9）",
+      "status": "CONFIRMED",
+      "resolution": "R1 の明記と acceptance の追加で解消した。実装は `--tag` があれば一律に昇格しない。"
+    },
+    {
+      "id": "F10",
+      "claim": "A1 の「昇格の判定は絞り込み後に claim が渡す候補で行う」は、`--tag` では昇格しないと定めた修正後の R1 と読み合わせると食い違う。",
+      "evidence_quote": "`--tag` や `--all` は claim の絞り込みにだけ使い、昇格の判定は絞り込み後に claim が渡す候補で行う。",
+      "status": "CONFIRMED",
+      "resolution": "R1 とその acceptance を正とする。A1 のこの文は `--all` にだけ当てはまるので、可能なら「`--tag` 付きでは昇格しない」に直す。実装とテストは R1 に従う。"
+    },
+    {
+      "id": "F11",
+      "claim": "R4 の `kind = \"guard\"` は、RED を取るべき新しい挙動を PASS だけで完了させている。",
+      "evidence_quote": "（回帰ガード: 実装前から成り立つ既存挙動なので RED を取れず、PASS で完了とする）",
+      "status": "REFUTED",
+      "refutation_evidence": "二つの acceptance はどちらも現行の挙動である。lock の拒否は claim の前段の `lock::claim_permitted(&identity, session_id.as_deref())` が行っている。回答済み ask の優先は ask.rs の claim_rechecked の `for id in &plan.answered` が行っている。現行の claim は wants を書かないので、「wants.toml と tasks.toml も変化しない」も実装前から成り立つ。新しい挙動 (昇格) は R1 の側で検査される。"
+    }
+  ]
+}

@@ -115,7 +115,6 @@ impl Running {
 }
 
 #[test]
-#[ignore = "backlog 8816fb1c: RED: rollout 実行中の item が pending のままで takeover 後の新 master に渡る"]
 fn f_rolloutlock_new_master_is_not_handed_the_item_being_rolled_out() {
     let r = Running::start();
     let t = r.takeover_by_b();

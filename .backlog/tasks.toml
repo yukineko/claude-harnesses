@@ -4,7 +4,7 @@ id = "8816fb1c"
 notes = "rollout_phase は item を in_progress にしないため takeover の R3(b) を素通りし、新 master の next が同じ item を返す（B の drain は rollout.lock で止まる。開いているのは next の手動経路）。B が取った後は A の complete() が pending でない item を飛ばし結果が失われる見込み（未テスト）。直し方候補: takeover が rollout.lock 保持中を拒否する、または rollout 中の item を in_progress にする。716e41d9e の push 前検証の指摘。"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
+rev = 1
 status = "pending"
 tags = [
     "session-master",
@@ -12,19 +12,19 @@ tags = [
 ]
 title = "session-master: rollout 実行中の item が pending のまま takeover 後の新 master に渡り二重実行され得る"
 touched_files = []
-updated_at = 1797918640
+updated_at = 1798003620
 weight = 0.0
 
 [task.repro]
-cmd = "cargo test -p session-master --test takeover_followup_rolloutlock_20261222 -- --ignored"
+cmd = "cargo test -p session-master --test takeover_inflight_item_8816fb1c_20261223"
 detail = """
-exit 101: ない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.01s
-     Running tests/takeover_followup_rolloutlock_20261222.rs (target/debug/deps/takeover_followup_rolloutlock_20261222-dbb961daaf7df820)
-error: test failed, to rerun pass `-p session-master --test takeover_followup_rolloutlock_20261222`"""
-observed_at = 1797918640
+exit 101: ster v0.1.53 (/Users/yuki/src/.harness-worktrees/red-8816fb1c/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.24s
+     Running tests/takeover_inflight_item_8816fb1c_20261223.rs (target/debug/deps/takeover_inflight_item_8816fb1c_20261223-15e6ba520ce7a765)
+error: test failed, to rerun pass `-p session-master --test takeover_inflight_item_8816fb1c_20261223`"""
+observed_at = 1798003617
 outcome = "reproduced"
-rev = "9937fd839a140d75dd486d7454b328371121a064"
+rev = "69e92eb5ff1dc9f8c64d8e4fa65ac7bb46a98ce0"
 
 [[task]]
 created_at = 1797918659

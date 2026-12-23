@@ -209,7 +209,7 @@ fn drain_the_queue_argument_loops_until_the_backlog_is_empty() {
 // 5. ------------------------------------------- closed list of stop exits
 
 #[test]
-fn stop_exits_are_a_closed_list_of_four() {
+fn stop_exits_are_a_closed_list_of_five() {
     let md = skill();
     let sec = section(&md, |l| l.starts_with("### 3-5"), 3);
     for (what, needle) in [
@@ -222,8 +222,18 @@ fn stop_exits_are_a_closed_list_of_four() {
     }
     let bullets = sec.lines().filter(|l| l.starts_with("- ")).count();
     assert_eq!(
-        bullets, 4,
-        "the exit list must have exactly 4 items:\n{sec}"
+        bullets, 5,
+        "the exit list must have exactly 5 items:\n{sec}"
+    );
+    // The fifth exit (fde-multiplex.md §10, human ruling 2026-12-22): every
+    // remaining item is a parked open ask awaiting a human answer.
+    let park_bullet = sec
+        .lines()
+        .find(|l| l.starts_with("- ") && l.contains("open ask"))
+        .unwrap_or_else(|| panic!("3-5 must list the park exit (open ask):\n{sec}"));
+    assert!(
+        park_bullet.contains("fde-multiplex.md §10"),
+        "the park exit must cite fde-multiplex.md §10:\n{park_bullet}"
     );
     assert!(
         sec.contains("だけ") || sec.contains("のみ"),

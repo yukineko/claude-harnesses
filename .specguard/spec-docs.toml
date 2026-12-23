@@ -1660,3 +1660,8 @@ reason = "R1/R2/R5: deny rm/unlink/rmdir of ~/.claude itself (+ ~/.claude/*) and
 path = "crates/blastguard/src/detect/equals_line.rs"
 doc = "docs/specs/blastguard-policy.md"
 reason = "zsh の語頭 =word（=rm -> /bin/rm）を、zsh が実際に実行する形（= を外した行）でも判定し、そちらが Deny なら Deny にする。方針の system harm 節と「複雑な形の例（zsh 固有の構文 =(…) 等）」の扱い（裁定 2026-11-30 zsh-dangerous => Deny）。backlog 544c28be。"
+
+[[spec]]
+path = "crates/blastguard/src/detect/egress_allow.rs"
+doc = "docs/specs/blastguard-policy.md"
+reason = "'凍結の対象外: 波 2 B3 egress allowlist（ユーザー裁定 2026-12-23）': activation by profile [egress] allow / deny=[\"egress\"], rule id egress, intersection composition, host matching, undetermined layer denies network commands only, named-remote pass, not-covered list."

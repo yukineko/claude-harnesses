@@ -570,3 +570,18 @@ issue_number = 2225
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2225"
 rev = 0
 untestable = "repro needs two live sessions + session-master group; not yet modelled in a test harness"
+
+[[task]]
+id = "a90e7fbf"
+title = "master 運用: 委任 push grant の書き込みを gate-check と同じ Bash 呼び出しに連結して fde gate に拒否された（2026-12-24、正しい拒否）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = "deny の要旨: grant コマンドは「--delegated --verdict PATH URL REF SHA だけの単独 1 コマンド」でしか許されない（連結・引用・リダイレクト・env 前置・ラップ不可）。対処: 単独の呼び出しにし直して 6eeaa7618 の grant を書いた。同じ文字列を含む python スクリプトも同じ規則で拒否される（gate はスクリプトの中身も読む）。gate 側の不具合ではない。"
+created_at = 1798049080
+updated_at = 1798049080
+weight = 0.0
+rev = 0
+untestable = "gate は正しく拒否しており再現テストで直す欠陥が無い。master の手順違反（grant は必ず単独の Bash 呼び出し）を可視化するための記録。"

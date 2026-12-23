@@ -104,7 +104,7 @@ fn red_then_green(e: &Engagement, req: &str, flag: &str) {
 /// `<state>/targets/<state_key>` of the engagement's target.
 fn target_state_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 fn ratification_path(e: &Engagement) -> PathBuf {

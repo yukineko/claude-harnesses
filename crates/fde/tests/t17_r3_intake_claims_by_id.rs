@@ -76,7 +76,7 @@ fn intake(e: &Engagement, s: &Stub) -> std::process::Output {
 
 fn link_path(e: &Engagement) -> PathBuf {
     let (_r, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key).join("intake.json")
+    crate::common::target_dir_of(&e.state.path, key).join("intake.json")
 }
 
 #[test]

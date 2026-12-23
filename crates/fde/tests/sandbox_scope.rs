@@ -62,7 +62,7 @@ fn combined(out: &Output) -> String {
 
 fn key_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 fn write_target_toml(e: &Engagement, body: &str) {
@@ -585,11 +585,7 @@ impl DFx {
     }
 
     fn config_path(&self) -> PathBuf {
-        self.state
-            .path
-            .join("targets")
-            .join(&self.state_key)
-            .join("target.toml")
+        crate::common::target_dir_of(&self.state.path, &self.state_key).join("target.toml")
     }
 
     /// 委任批准を許す config(+ `extra` の TOML)を書く。
@@ -629,12 +625,8 @@ impl DFx {
 
     #[cfg(target_os = "linux")]
     fn records(&self) -> Vec<Value> {
-        let p = self
-            .state
-            .path
-            .join("targets")
-            .join(&self.state_key)
-            .join("evidence.json");
+        let p =
+            crate::common::target_dir_of(&self.state.path, &self.state_key).join("evidence.json");
         let Ok(b) = fs::read(p) else { return vec![] };
         let l: Value = serde_json::from_slice(&b).unwrap();
         l["records"].as_array().cloned().unwrap_or_default()

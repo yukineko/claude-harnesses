@@ -228,8 +228,9 @@ title = "F1 残り: fde の state・evidence・ログを scoped_dir で (user, r
 notes = "8ba0768d の再登録。2026-12-23 ユーザー回答（pending p-246a2abe）: user=UID / 旧 ~/.fde/targets は自動移行（元は残して印） / scoped_dir(user,RepoKey)/targets/<worktree key>（批准は worktree ごとのまま） / push-grants・push.toml は分けない。注意: 旧データを読まないと gate.rs の targets.is_empty() で fail-open。push_delegate.rs:315 と sandbox_profiles.rs:269 の .fde 直参照も直す。"
 priority = "p1"
 project = ""
-status = "captured"
+status = "dropped"
 captured_at = 1798016267
+drop_reason = "完了: RED b2ef944a4（scoped_state_dbf69054_20261223）/ fix ed48e34b6（fde 0.1.403）。<state>/<uid>/<repo>/targets/<key>、旧 targets は自動コピー＋MIGRATED-20261223 印で元を残す、gate は全 scope＋旧を保護（D fde-scoped-gate-set-dbf69054）。pushed 0166ae83a、rollout 済み。残: R43-4 fde forget が旧データの元も消す（裁定外、人間確認）、R43-3 runs/ サブディレクトリ未移行（low）"
 
 [[want]]
 id = "7af16251"

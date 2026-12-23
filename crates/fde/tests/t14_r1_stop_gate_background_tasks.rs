@@ -119,7 +119,7 @@ fn red_target() -> Engagement {
 
 fn target_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 fn ledger_lines(state: &Path) -> Vec<Value> {
@@ -281,7 +281,7 @@ fn missing_session_id_blocks_even_with_background_tasks() {
 #[test]
 fn target_enumeration_failure_blocks_even_with_background_tasks() {
     let e = red_target();
-    let t = e.state.path.join("targets");
+    let t = crate::common::scoped_targets_dir(&e.state.path);
     fs::rename(&t, e.state.path.join("targets.bak")).unwrap();
     fs::write(&t, b"not a directory").unwrap(); // read_dir(targets) fails
     assert_block(&stop_gate(&e.state.path, &payload_with(Some(tasks(2)))));

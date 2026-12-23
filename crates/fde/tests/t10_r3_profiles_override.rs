@@ -71,7 +71,7 @@ mod linux {
 
     fn write_target_toml(e: &Engagement, body: &str) {
         let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-        let d = e.state.path.join("targets").join(key);
+        let d = crate::common::target_dir_of(&e.state.path, key);
         fs::create_dir_all(&d).unwrap();
         fs::write(d.join("target.toml"), body).unwrap();
     }

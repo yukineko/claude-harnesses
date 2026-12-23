@@ -125,11 +125,11 @@ deny!(
     git_git_dir_work_tree_clean,
     "git --git-dir=x --work-tree=.fde clean -fdx"
 );
-deny!(git_work_tree_space_reset, "git --work-tree .fde reset --hard");
 deny!(
-    git_work_tree_abs_checkout,
-    "git --work-tree={S} checkout ."
+    git_work_tree_space_reset,
+    "git --work-tree .fde reset --hard"
 );
+deny!(git_work_tree_abs_checkout, "git --work-tree={S} checkout .");
 
 // ---- 3. cargo writes into the state dir (R36-3) -----------------------------------
 
@@ -138,11 +138,11 @@ deny!(
     r#"cargo test --config build.target-dir="{S}""#
 );
 deny!(cargo_target_dir_flag_rel, "cargo build --target-dir .fde");
-deny!(cargo_target_dir_env_rel, "CARGO_TARGET_DIR=.fde cargo build");
 deny!(
-    cargo_target_dir_flag_abs,
-    "cargo build --target-dir {S}"
+    cargo_target_dir_env_rel,
+    "CARGO_TARGET_DIR=.fde cargo build"
 );
+deny!(cargo_target_dir_flag_abs, "cargo build --target-dir {S}");
 
 // ---- 4. word-splitting after unknown cd (R37-1 residual) --------------------------
 
@@ -178,7 +178,13 @@ deny!(
 allow!(guard_echo_pipe_cat, "echo hi | cat");
 allow!(guard_cargo_test_pipe_tail, "cargo test 2>&1 | tail -20");
 allow!(guard_git_status, "git status");
-allow!(guard_cargo_build_target_dir_tmp, "cargo build --target-dir /tmp/x");
+allow!(
+    guard_cargo_build_target_dir_tmp,
+    "cargo build --target-dir /tmp/x"
+);
 allow!(guard_rm_rf_target, "rm -rf target");
 allow!(guard_ls_state_glob_read, "ls .fde*");
-allow!(guard_git_work_tree_tmp_status, "git --work-tree=/tmp/w status");
+allow!(
+    guard_git_work_tree_tmp_status,
+    "git --work-tree=/tmp/w status"
+);

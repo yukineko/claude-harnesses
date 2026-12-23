@@ -55,7 +55,7 @@ fn dead_pid() -> u32 {
 
 fn key_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = common::parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 fn write_record(e: &Engagement, run_id: &str, session: &str, pid: u32) -> PathBuf {

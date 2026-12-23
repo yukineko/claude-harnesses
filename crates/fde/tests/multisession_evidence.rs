@@ -43,7 +43,7 @@ fn fde_as(e: &Engagement, session: Option<&str>, markers: &Path, args: &[&str]) 
 
 fn key_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = common::parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 fn ledger_bytes(e: &Engagement) -> Option<Vec<u8>> {

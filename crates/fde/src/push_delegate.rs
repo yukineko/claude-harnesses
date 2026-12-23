@@ -312,13 +312,13 @@ fn check_environment(url: &str) -> Result<(), Stop> {
             ));
         }
     };
-    let want = canon_lenient(&pw.join(".fde"));
+    let want = canon_lenient(&crate::target::state_root_of(&pw));
     let got = canon_lenient(&state);
     if want.is_none() || want != got {
         return und(format!(
             "push-grant-env: state-dir: {} is not {} (FDE_STATE_DIR, HOME and HARNESS_SANDBOX_HOME must not redirect it)",
             state.display(),
-            pw.join(".fde").display()
+            crate::target::state_root_of(&pw).display()
         ));
     }
     // (b) redirecting git variables.

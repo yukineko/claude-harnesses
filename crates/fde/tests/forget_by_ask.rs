@@ -103,7 +103,7 @@ impl Fx {
     }
 
     fn dir(&self) -> PathBuf {
-        self.state.path.join("targets").join(&self.key)
+        crate::common::target_dir_of(&self.state.path, &self.key)
     }
 
     fn registered(&self) -> bool {

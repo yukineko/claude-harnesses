@@ -188,7 +188,7 @@ fn red_target() -> Engagement {
 
 fn corrupt_evidence(e: &Engagement) {
     let mut hit = false;
-    let mut stack = vec![e.state.path.join("targets")];
+    let mut stack = vec![e.state.path.clone()];
     while let Some(d) = stack.pop() {
         for ent in fs::read_dir(&d).unwrap().flatten() {
             let p = ent.path();
@@ -269,7 +269,7 @@ fn reentry_undetermined_wins_over_condukt_bounded_allow() {
 
 fn target_toml_path(e: &Engagement) -> std::path::PathBuf {
     let (_root, key) = parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key).join("target.toml")
+    crate::common::target_dir_of(&e.state.path, key).join("target.toml")
 }
 
 #[test]

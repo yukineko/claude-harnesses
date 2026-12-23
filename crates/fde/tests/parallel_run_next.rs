@@ -20,7 +20,7 @@ use common::{code, git, show, stdout, Engagement};
 
 fn target_dir(e: &Engagement) -> PathBuf {
     let (_root, key) = common::parse_resolved(&e.fde(&["resolve"]));
-    e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&e.state.path, key)
 }
 
 /// Append a record of `kind` ("red"/"green") for `req` to the ledger.

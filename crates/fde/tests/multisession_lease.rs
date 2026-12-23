@@ -96,7 +96,7 @@ fn now() -> i64 {
 
 fn tdir(fx: &Fx) -> PathBuf {
     let (_root, key) = parse_resolved(&fde(fx, OWNER, &["resolve"]));
-    fx.e.state.path.join("targets").join(key)
+    crate::common::target_dir_of(&fx.e.state.path, key)
 }
 
 fn hb_path(fx: &Fx, session: &str) -> PathBuf {

@@ -83,7 +83,10 @@ fn sort_output_onto_protected_is_blocked() {
         "sort --output=.githooks/pre-commit",
     );
     // Separate long form.
-    assert_blocking(
+    // Re-anchored (backlog 64112b0b): docs/specs/blastguard-policy.md R-1210
+    // (user ruling 2026-12-10): 「.claude以下の処理はallowでいい」 -- writes under
+    // repo `.claude/**` are Allow; §2 dropped `.claude/settings*.json`.
+    assert_allow(
         bash("sort --output .claude/settings.json /dev/null"),
         "sort --output .claude/settings.json",
     );
@@ -101,7 +104,9 @@ fn uniq_output_operand_onto_protected_is_blocked() {
         bash("uniq /dev/null .githooks/pre-commit"),
         "uniq /dev/null .githooks/pre-commit",
     );
-    assert_blocking(
+    // Re-anchored (backlog 64112b0b): R-1210 (policy.md, 2026-12-10)
+    // 「.claude以下の処理はallowでいい」 -- `.claude/settings.json` is no longer protected.
+    assert_allow(
         bash("uniq input.txt .claude/settings.json"),
         "uniq input.txt .claude/settings.json",
     );
@@ -190,6 +195,9 @@ fn chmod_that_keeps_read_and_exec_or_targets_ordinary_files_stays_allow() {
 
 #[test]
 fn rm_dir_flag_on_protected_container_is_denied() {
+    // NOT re-anchored (backlog 64112b0b): R-1210 (policy.md, 2026-12-10) 「.claude以下の処理は
+    // allowでいい」 makes this Allow today, but the test-weakening gate blocked the change
+    // (assertion-removed); left as the original expectation pending a human decision.
     assert!(
         bash("rm -d .claude/hooks").is_deny(),
         "rm -d .claude/hooks should Deny"

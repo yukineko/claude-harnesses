@@ -17,6 +17,7 @@ mod gate_outcomes;
 mod lease;
 mod lock;
 pub mod merge_conflict;
+mod mine;
 pub mod presence;
 mod protection;
 mod reconcile;
@@ -479,6 +480,16 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// C2 miner: per (gate, rule) false-positive candidates (block, then a
+    /// later human override) and missed-detection candidates (allow, then a
+    /// later fix/revert churn) from DIR/usage, blocks, gates/<gate>, churn.jsonl.
+    /// Exit 0 ok, 1 no_data, 2 undetermined (unreadable/corrupt input).
+    Mine {
+        #[arg(long)]
+        logs: Option<std::path::PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Companion to `review-queue`: surface the DENOMINATOR — the population
     /// of decisions condukt auto-approved (self-answered without a human,
     /// per `condukt policy answer`'s `gate-decisions.jsonl` journal) — as a
@@ -870,6 +881,9 @@ fn main() -> Result<()> {
         }
         Command::ReviewQueue { json, since, limit } => {
             exit_on_undetermined_sources(review_queue::run(json, since, limit)?);
+        }
+        Command::Mine { logs, json } => {
+            std::process::exit(mine::run_cli(logs.as_deref(), json));
         }
         Command::GateOutcomes { json } => {
             gate_outcomes::run_cli(json, store::now())?;

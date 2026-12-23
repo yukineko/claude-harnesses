@@ -159,4 +159,13 @@ overwatch blastguard-log [OPTIONS]                                 # blastguard 
 
 読み取り側の exit code 規約: ledger/journal が（不在・空ではなく）**読めない**とき、`review-queue`・`review-metrics`・`reconcile-fixed`・`gate-outcomes` は **exit 3** し、`auto-approved` は非 0 で終わる。git 履歴も同じ扱いの入力で、`git log` が読めない（repository でない・git が無い・未知の ref）とき `reconcile-fixed` は exit 3・`commits_scanned: null`・`undetermined_sources` に `git log` を出し、`review-metrics` は stale-undisposed 件数を 0 ではなく `null` と報告する。
 
+### mine（C2 採掘器・want e5db3eb4）
+
+`overwatch mine --logs DIR [--json]` — ログから**ゲート・ルール単位**のレビュー候補を抽出する（候補であって判定ではない）。
+
+- 入力: `DIR/usage/*.jsonl`（verdict 行）/ `DIR/blocks/blocks.jsonl`（破損検査のみ）/ `DIR/gates/<gate>/log.jsonl`（`skip_consumed`）/ `DIR/churn.jsonl`（`{session, kind: fix|revert, sha, ts}`。**書き手はまだ無い** — fugu-router harvest からの export は後続）。
+- 誤検知候補: block/deny/ask の後、同一 gate・同一 session に**後続の** `skip_consumed`。見逃し候補: allow の後、同一 session に後続の churn。session は raw id と `usage_log::session_hash` の両方で照合する。
+- 出力: `status`（ok / no_data / undetermined）・`undetermined_lines`・`undetermined_sources`・`verdicts_seen`・`false_positive_candidates` / `missed_detection_candidates`（`gate, rule_id, count`、(gate, rule_id) 昇順）。`ts` の無い `skip_consumed` は順序不明として後続扱いにし `unordered_overrides` に数える。
+- exit: 0 ok / 1 no_data / 2 undetermined（読めないファイル・破損行・読めない DIR。候補は出力される）。`--logs` 無しは既定 DIR が存在しない（各ログの root が別）ため exit 2。
+
 MIT

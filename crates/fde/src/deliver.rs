@@ -14,6 +14,7 @@
 //! written by [`write_all`]. Untrusted text goes through `text.rs` (R5).
 
 mod record;
+mod reqfp;
 mod text;
 
 use std::collections::BTreeMap;
@@ -304,6 +305,9 @@ struct Row {
 
 struct ReqFacts {
     id: String,
+    /// The requirement's fingerprint as recorded in `ratification.json`
+    /// (DoD-C1 A2): printed as is, never recomputed.
+    req_fp: String,
     /// `kind = "guard"` (fde-t15): complete on a PASS.
     guard: bool,
     /// S9: the guard's `overridden_by` / `override_note` (display only).
@@ -410,6 +414,7 @@ fn facts(
         state,
         &t.state_key,
     )?;
+    let req_fps = reqfp::recorded(state, &t.state_key, &view.spec.fingerprint)?;
     let red = Redactor::new(&t.root, state);
     let mut reqs = Vec::new();
     for (id, recs) in &view.reqs {
@@ -432,7 +437,13 @@ fn facts(
                 }
             })
             .collect();
+        let Some(req_fp) = req_fps.get(id) else {
+            return undet(format!(
+                "requirement {id} has no fingerprint recorded in ratification.json"
+            ));
+        };
         reqs.push(ReqFacts {
+            req_fp: req_fp.clone(),
             guard: guards.contains(id),
             overridden: overrides.remove(id),
             id: id.clone(),
@@ -518,6 +529,7 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
         "終了コード",
         "コミット",
         "証跡ID",
+        "要件fingerprint",
     ];
     // A carried-over RED (spec fde-change) is marked in an extra column that
     // exists only when some record is carried over.
@@ -558,6 +570,7 @@ fn traceability(f: &Facts) -> Res<Vec<u8>> {
                 csv_cell(&rec.exit_code.to_string()),
                 csv_cell(&rec.head),
                 csv_cell(&ev(rec.position)),
+                csv_cell(&r.req_fp),
             ];
             if any_carried {
                 cells.push(csv_cell(&match &rec.carried {
@@ -589,6 +602,10 @@ fn test_spec(f: &Facts) -> Res<String> {
     for r in &f.reqs {
         let id = &md_id(&r.id);
         o.push_str(&format!("\n### {id}\n\n"));
+        o.push_str(&format!(
+            "- 要件 fingerprint (sha256 の全 64 桁、批准記録の値): {}\n",
+            md_span(&r.req_fp)
+        ));
         o.push_str(&format!(
             "- 要件文 (SPEC-{fp12}-{id}): {}\n",
             md_span(&f.red.sentence(&r.spec.statement))

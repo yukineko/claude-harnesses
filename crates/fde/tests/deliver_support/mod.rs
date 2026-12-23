@@ -673,13 +673,14 @@ pub fn parse_csv(t: &str) -> Vec<Vec<String>> {
     rows
 }
 
-pub const CSV_HEADER: [&str; 7] = [
+pub const CSV_HEADER: [&str; 8] = [
     "要件ID",
     "試験コマンド",
     "結果",
     "終了コード",
     "コミット",
     "証跡ID",
+    "要件fingerprint",
     "kind",
 ];
 

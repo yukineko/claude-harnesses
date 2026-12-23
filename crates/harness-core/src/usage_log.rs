@@ -631,7 +631,7 @@ fn append_audit(usage_dir: &Path, name: &str, outcome: Outcome, rule: Option<&st
         let st = entry_state();
         (st.payload_cwd.clone(), st.tool.clone())
     };
-    let fail = |why: String| {
+    let fail = |why: String, scope: Option<&crate::scope::Scope>| {
         eprintln!("warning: audit log: verdict of {name} NOT recorded: {why}");
         let line = serde_json::json!({
             "ts": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
@@ -642,15 +642,23 @@ fn append_audit(usage_dir: &Path, name: &str, outcome: Outcome, rule: Option<&st
         if let Err(e) = crate::append::append_line(&usage_dir.join("audit-failures"), &line) {
             eprintln!("warning: audit log: failure counter also not written: {e}");
         }
+        // Also next to the log (known scope), so `overwatch audit verify --dir`
+        // can surface the gap: a chain can be intact yet incomplete.
+        if let Some(sc) = scope {
+            let local = crate::scope::scoped_dir(&root, sc).join(crate::audit::FAILURES_FILE);
+            if let Err(e) = crate::append::append_line(&local, &line) {
+                eprintln!("warning: audit log: scope-local failure record not written: {e}");
+            }
+        }
     };
     let cwd = match cwd.map(Ok).unwrap_or_else(std::env::current_dir) {
         Ok(c) => c,
-        Err(e) => return fail(format!("no cwd: {e}")),
+        Err(e) => return fail(format!("no cwd: {e}"), None),
     };
     let scope = match crate::scope::resolve(&cwd) {
         crate::verdict::Determination::Known(s) => s,
         crate::verdict::Determination::Undetermined(w) => {
-            return fail(format!("scope undetermined: {w:?}"));
+            return fail(format!("scope undetermined: {w:?}"), None);
         }
     };
     let session = std::env::var("CLAUDE_CODE_SESSION_ID").unwrap_or_default();
@@ -662,7 +670,7 @@ fn append_audit(usage_dir: &Path, name: &str, outcome: Outcome, rule: Option<&st
         session: &session,
     };
     if let Err(e) = crate::audit::append_in(&root, &scope, &rec, Utc::now()) {
-        fail(e.to_string());
+        fail(e.to_string(), Some(&scope));
     }
 }
 

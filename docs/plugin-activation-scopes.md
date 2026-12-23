@@ -111,6 +111,18 @@ it with the commands above rather than trusting the numbers here verbatim.
 Note `harness-status` is now listed under **Always-on** (it registers a
 `SessionStart` hook — see below), not Manual as in earlier revisions of this doc.
 
+## injectguard: activation scope (all repos)
+
+Decision `injectguard-scope-33696f36` (D record, user ruling 2026-12-24 「Rust に統合」): injectguard is
+enabled in **all repos** (it is a PostToolUse plugin, so it is always-on wherever enabled). It has two
+modes in one binary: the **advisory PostToolUse scan** (`injectguard post-tool-use`, never blocks, warns the
+model through `additionalContext`) and the **commit-time `injectguard staged`** scan (blocking, exit 1/2),
+which replaces `scripts/check-prompt-injection.py --staged` in `.githooks/pre-commit`. State of the
+switch: the Rust `staged` mode is implemented and parity-tested; replacing the pre-commit call and deleting
+the Python script is **pending the user's patch** (`injectguard-switch.patch`); until applied the Python
+gate remains the commit-time gate. injectguard is not in the generated list above (the block was edited by
+hand and predates this entry).
+
 ## Why harness-status registers one narrow SessionStart hook (and nothing louder)
 
 `harness-status` is still, first and foremost, the **manual HOTL inspection

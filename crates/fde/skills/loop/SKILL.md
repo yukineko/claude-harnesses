@@ -235,6 +235,19 @@ shasum -a 256 <F> | cut -c1-12
 
 3-1 で空だったときだけ、1 サイクルに 1 回行う。再ピック（`backlog next --claim` をもう 1 度）しても backlog がまだ空で、かつ `compass evaluate` が charter は clear と言うときに限る。
 
+先に `fde spec refill`（読み取り専用）を呼ぶ。wants-list が空なら、未消化の spec 要件から want を起こし、それも無ければ charter の DoD のうち spec が無いものから spec を起こす。1 行 1 JSON の `action` ごとに:
+
+```bash
+fde spec refill --root "$PWD"
+```
+
+- `{"action":"want","spec":S,"req":R,"title":T}`: `backlog want add --title "T" --notes "spec S の要件 R（DoD: D）" --project "$PWD"` で積む。title の先頭の `S/R` は重複抑止の目印なので消さない（queued の want と、`want:<ID>` タグの生きている task の title・notes に `S/R` があれば、次回以降は提案されない）。
+- `{"action":"spec","dod":D,"text":X}`: charter の DoD D に対する spec が無い。3-2 の手順で D を満たす spec を起こす（spec.toml の先頭行に `dod = "D"` を書く。書くと次回以降 D は提案されない）。
+- `{"action":"none"}`（`reason`: `wants_nonempty` / `already_proposed` / `nothing_to_refill` / `no_goal_toml`）: 下の `compass gap` の既存手順へ進む。ただし `wants_nonempty` なら補充せず 3-1 へ戻る。
+- exit 2（判定不能）: 補充を推測しない。理由を逐語で報告し、`compass gap` の手順へ進む。
+
+`none` のとき（`wants_nonempty` 以外）は従来どおり:
+
 ```bash
 compass evaluate
 compass gap

@@ -152,3 +152,21 @@ priority = "p1"
 project = ""
 status = "captured"
 captured_at = 1797995122
+
+[[want]]
+id = "c80b0d79"
+title = "C5: Ask 学習(S6)を撤去する"
+notes = "2026-12-23 ユーザー裁定「撤去する」(fde pending p-8dc7271d)"
+priority = "p2"
+project = ""
+status = "captured"
+captured_at = 1797995930
+
+[[want]]
+id = "28518c7a"
+title = "DoD-C1: tactio を模擬顧客案件として fde で A1→A4 まで通す"
+notes = "2026-12-23 ユーザー指定「tactio」(fde pending p-4b2d6ffe)。tactio に合わせて harness を調整しない裁定あり"
+priority = "p1"
+project = ""
+status = "captured"
+captured_at = 1797995930

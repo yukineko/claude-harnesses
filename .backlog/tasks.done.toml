@@ -119825,3 +119825,137 @@ rev = "365d8426835db65bff2c701591155f1745d47364"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "74af2ff8"
+title = "blastguard: user ruling needed - find . | xargs rm -rf is Allow (literal . counts as determined); /opt/homebrew/bin user-writable yet treated as system dir"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797996035
+updated_at = 1798026198
+weight = 0.0
+issue_number = 2211
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2211"
+issue_closed_at = 1798026201
+rev = 1
+untestable = "spec decision for the user: whether a literal . target should be undetermined, and whether user-writable /opt/homebrew/bin may count as a system dir"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test xargs_recursive_delete_74af2ff8_20261223"
+exit = 0
+passed = 14
+rev = "9319e42662885a8be3f8cf09923b5eba6b060ace"
+observed_at = 1798026177
+output_digest = "sha256:fcfb34e4d22472df1ac16a4510d67d354c74d9a526d468a099e96d9863e6d5ff"
+excerpt = """
+
+running 14 tests
+test find_pipe_xargs_replace_rm_rf_is_denied ... ok
+test find_dot_pipe_xargs_rm_rf_is_denied ... ok
+test guard_find_pipe_xargs_grep_is_allowed ... ok
+test find_print0_xargs_0_rm_rf_is_denied ... ok
+test guard_find_name_delete_is_allowed ... ok
+test git_ls_files_pipe_xargs_rm_rf_is_denied ... ok
+test cat_list_pipe_xargs_rm_r_is_denied ... ok
+test find_name_pipe_xargs_rm_rf_is_denied ... ok
+test ls_pipe_xargs_rm_rf_is_denied ... ok
+test guard_ls_pipe_xargs_echo_is_allowed ... ok
+test guard_xargs_rm_f_from_redirect_is_allowed ... ok
+test guard_find_tmp_pipe_xargs_rm_f_is_allowed ... ok
+test guard_rm_rf_build_is_allowed ... ok
+test measure_table ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.89s
+
+   Compiling blastguard v0.2.1961 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.47s
+     Running tests/xargs_recursive_delete_74af2ff8_20261223.rs (target/debug/deps/xargs_recursive_delete_74af2ff8_20261223-11ebb5f7d565483a)
+"""
+
+[task.closure.red]
+rev = "404084ee099de29eed1ef58b6422689110a5ef8d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c6232984"
+title = "blastguard test: rm -d .claude/hooks still expects Deny though .claude is Allow; re-anchor blocked by test-weakening gate (needs human ack; review R20-4)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "p2",
+    "needs-human",
+    "false-positive",
+]
+touched_files = []
+status = "done"
+notes = 'Re-anchored 19 of 20 superseded test fns in dac134ec3 (pushed 02d8e0d37; review verdict-re R20-1..R20-6: every Deny->Allow change covered verbatim by a ruling, none vacuous, none deleted). Remaining: round4_bypass_closure::rm_dir_flag_on_protected_container_is_denied stays RED on purpose. Changing `rm -d .claude/hooks` from Deny to Allow per 「.claude以下の処理はallowでいい」 (policy l.279) was blocked by the test-weakening gate, verbatim: "[BLOCK] crates/blastguard/tests/round4_bypass_closure.rs: assertion-removed (assertion macros 8 -> 7; weakened test fn(s): rm_dir_flag_on_protected_container_is_denied() 4 -> 3)". Not bypassed; needs a human decision (ack the weakening with the ruling as reason, or keep). Also R20-3: `cat list | parallel rm {}` Deny reason misattributes `{}` to the ~/.claude whole-tree rule (scope/protected_tops.rs brace matching) and the hook-level verdict with a real HOME is Allow; test pins detect() only.'
+created_at = 1798001438
+updated_at = 1798026203
+weight = 0.0
+issue_number = 2217
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2217"
+issue_closed_at = 1798026206
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test round4_bypass_closure"
+rev = "02d8e0d3794099747cf913dea50b95526b0cf976"
+observed_at = 1798001438
+detail = """
+exit 101: red; 0 filtered out; finished in 0.07s
+
+   Compiling blastguard v0.2.1941 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running tests/round4_bypass_closure.rs (target/debug/deps/round4_bypass_closure-4fd1c6a9b6fc9cce)
+error: test failed, to rerun pass `-p blastguard --test round4_bypass_closure`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test round4_bypass_closure"
+exit = 0
+passed = 8
+rev = "9319e42662885a8be3f8cf09923b5eba6b060ace"
+observed_at = 1798026201
+output_digest = "sha256:6fee67d627d111dca20c2d77a8217cac9189cf1bd51b17bd91ae6d95c30ea263"
+excerpt = """
+
+running 8 tests
+test controls ... ok
+test rm_dir_flag_on_ordinary_path_stays_allow ... ok
+test uniq_output_operand_onto_protected_is_blocked ... ok
+test rm_dir_flag_on_protected_container_is_denied ... ok
+test chmod_removing_read_from_protected_hook_is_blocked ... ok
+test chmod_that_keeps_read_and_exec_or_targets_ordinary_files_stays_allow ... ok
+test sort_uniq_ordinary_use_stays_allow ... ok
+test sort_output_onto_protected_is_blocked ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+   Compiling blastguard v0.2.1961 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/round4_bypass_closure.rs (target/debug/deps/round4_bypass_closure-dbd35915ab66152c)
+"""
+
+[task.closure.red]
+rev = "02d8e0d3794099747cf913dea50b95526b0cf976"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -819,7 +819,9 @@ fn detect_bash(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Decision {
 /// only (bug 071cc2c6: the text `"never run git clean -fdx"` of a printed message is not a
 /// `git clean` of the main checkout); every other rule reads the full body.
 pub(crate) fn written_python_literals_blanked(cmd: &str) -> Option<String> {
-    let parts = heredoc::python_file_here_document(cmd)?;
+    let Some(parts) = heredoc::python_file_here_document(cmd) else {
+        return python_c_literals_blanked(cmd);
+    };
     if !(interpreter::python_program_only_prints(&parts.body)
         || interpreter::python_literal_text_never_runs(&parts.body))
     {
@@ -828,6 +830,59 @@ pub(crate) fn written_python_literals_blanked(cmd: &str) -> Option<String> {
     let body = interpreter::python_redirect_view(&parts.body, |_| false)?;
     let (head, tail) = parts.without_body.split_at(parts.head_len);
     Some(format!("{head}{body}{tail}"))
+}
+
+/// The `python -c PROGRAM` form of [`written_python_literals_blanked`] (backlog 486c040a, policy
+/// spec "interpreter -c body": the parser decides, not the raw text). Each `-c` program the shell
+/// parser lists that `python_literal_text_never_runs` proves has no runner / executor / shell
+/// reach has its quoted argument replaced by `''`, so the string it holds (`x = 'rm -rf src'`) is
+/// not read as the words of an `rm`. `None` (caller keeps `cmd`) when nothing is replaced: the
+/// line cannot be listed, the program is not proven, or its source text is not found exactly once
+/// as a whole quoted word (fail-closed: the raw text stays judged).
+fn python_c_literals_blanked(cmd: &str) -> Option<String> {
+    let listed = crate::protected_write::commands_with_dirs(cmd, None)?;
+    let mut out = cmd.to_string();
+    let mut changed = false;
+    for c in &listed {
+        let Some(first) = c.words.first() else {
+            continue;
+        };
+        let name = first.trim_matches(['\'', '"']);
+        let name = name.rsplit('/').next().unwrap_or(name);
+        if !name.starts_with("python") {
+            continue;
+        }
+        let rest: Vec<&str> = c.words[1..].iter().map(String::as_str).collect();
+        for (_, program) in interpreter::literal_scan::programs_of(name, &rest) {
+            // The Python parser must read the whole program (a syntax error is Undetermined,
+            // never "no effect") and find no effect at all; the lexer-level check alone accepts
+            // `x = 'rm -rf src' +`.
+            let parsed_inert = matches!(
+                progeffect::python::analyze(program, &[Some("-c".to_string())]),
+                progeffect::Analysis::Known(e) if e.is_empty()
+            );
+            if !parsed_inert || !interpreter::python_literal_text_never_runs(program) {
+                continue;
+            }
+            let Some(raw) = c
+                .words
+                .iter()
+                .zip(&c.raws)
+                .find_map(|(w, r)| (w == program).then_some(r))
+            else {
+                continue;
+            };
+            let quoted = raw.len() >= 2
+                && ((raw.starts_with('"') && raw.ends_with('"'))
+                    || (raw.starts_with('\'') && raw.ends_with('\'')));
+            if !quoted || out.matches(raw.as_str()).count() != 1 {
+                continue;
+            }
+            out = out.replacen(raw.as_str(), "''", 1);
+            changed = true;
+        }
+    }
+    changed.then_some(out)
 }
 
 /// `cmd` with the quoted heredoc bodies the shell parser shows are inert data

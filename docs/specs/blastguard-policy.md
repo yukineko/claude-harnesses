@@ -97,8 +97,12 @@
   構文解析できない、コマンド置換（`` ` ``・`$(`・`<(`・`>(`）、`..` を含むパス、シェル・`eval`・
   `source`・`xargs`・`ssh`・`find -exec`・`env -S`・`git -c` / `git config` など文字列を実行する語
   （`env` や `sudo` 越しを含む）、コマンド語が決まらない行、スクリプトファイルの実行、`cat` 系以外に
-  渡す heredoc。interpreter（python・perl・node・awk・sed など）だけがあるときは従来どおり生の字面を
-  見る。実行されうるか分からないときは Deny のまま。パイプ・`&`・グループで `cd` が効かない
+  渡す heredoc。interpreter（perl・node・awk・sed など、本文を読む構文解析器を持たないもの）だけがあるときと、
+  `python -c` の本文が構文解析できないときは従来どおり生の字面を見る。`python -c` は構文解析器が決める:
+  本文を読み切れて、効果が 1 つもなく、文字列が shell・プロセスに届かないと分かるとき（`x = 'rm -rf src'`）、
+  その本文は生の字面の判定から外す（上の「文字列やコメントの中の呼び出しは呼び出しではなく」・
+  backlog 486c040a）。`os.system` / `subprocess` / `shutil.rmtree` / `exec` などの実際の呼び出しは
+  従来どおり Deny。実行されうるか分からないときは Deny のまま。パイプ・`&`・グループで `cd` が効かない
   かもしれないときは、各コマンドを payload の cwd でも判定する（字面全体ではなく、コマンド単位）。
 - hook 自身の故障・panic は Deny のまま。
 

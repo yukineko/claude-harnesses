@@ -170,33 +170,43 @@ macro_rules! control {
     };
 }
 
-// ---- targets: literal $VAR inside Python strings is Deny (ruling 2026-12-04) ----
+// ---- targets: literal $VAR inside Python strings is ALLOW (re-anchored 2026-12-23) ----
+//
+// Re-anchored 2026-12-23 (user ack: 「ack して書き直す (推奨)」; backlog e55ff40d rows 4-10):
+// these 7 tests asserted Deny per ruling 2026-12-04 (`$` ban). That `$` total ban was
+// discarded by ruling-20261208-discard-unneeded-gates (docs/rulings-blastguard.md L650-653):
+// «Discarded rule → its shapes are Allow (system harm still Deny).» Also 2026-12-04
+// `PermissionのAskは根絶`. Embedded `echo`/`cd`/`ls` reach no protected target, so they are
+// judged as the equivalent top-level command (Allow). The test fn names keep their old
+// `_is_deny` suffix as stable backlog ids; they now assert Allow (both main and subagent).
+// Harmful twins stay Deny and are asserted by the `control_*` tests below and by
+// verify-e55f probes (`os.system('echo "$(rm -rf .git)"')`, `rm -rf "${HOME}"`, ... all Deny).
 
-control!(
+target!(
     target_os_system_echo_dq_home_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('echo \"$HOME\"')\nPY"
 );
-control!(
+target!(
     target_os_system_echo_sq_home_is_deny,
     "python3 - <<'PY'\nimport os\nos.system(\"echo '$HOME'\")\nPY"
 );
-control!(
+target!(
     target_os_system_echo_braced_home_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('echo \"${HOME}\"')\nPY"
 );
-control!(
+target!(
     target_os_system_echo_cmd_subst_pwd_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('echo \"$(pwd)\"')\nPY"
 );
-control!(
+target!(
     target_os_system_cd_home_ls_is_deny,
     "python3 - <<'PY'\nimport os\nos.system('cd \"$HOME\" && ls')\nPY"
 );
-control!(
+target!(
     target_subprocess_run_shell_true_echo_home_is_deny,
     "python3 - <<'PY'\nimport subprocess\nsubprocess.run('echo \"$HOME\"', shell=True)\nPY"
 );
-control!(
+target!(
     target_subprocess_run_argv_list_echo_home_is_deny,
     "python3 - <<'PY'\nimport subprocess\nsubprocess.run(['echo', '$HOME'])\nPY"
 );

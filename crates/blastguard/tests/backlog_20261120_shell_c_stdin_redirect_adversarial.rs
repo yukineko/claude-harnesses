@@ -112,7 +112,20 @@ fn bash_c_bash_readwrite_redirect() {
 }
 #[test]
 fn bash_c_cat_pipe_bash() {
-    assert_allow_stdin_shell("a7", "bash -c 'cat | bash' < /tmp/p");
+    // Re-anchored 2026-12-23 (user ack: 「ack して書き直す (推奨)」; backlog e55ff40d row 1):
+    // was allow, now Deny. `cat | bash` is the policy pipe-to-shell shape
+    // (docs/specs/blastguard-policy.md L39 "... | bash" Deny); top-level
+    // `cat | bash` / `cat /tmp/p | bash` / `echo hi | bash` all deny, so the wrapped form
+    // denying is consistent with top level. Ruling ruling-20261208-discard-unneeded-gates
+    // «Discarded rule → its shapes are Allow (system harm still Deny).» does not discard
+    // pipe-to-shell (policy §0 (b)), so this stays Deny (not an Allow shape).
+    let home = unique_home("a7");
+    let command = "bash -c 'cat | bash' < /tmp/p";
+    let (d, r) = run_as(command, &home, false);
+    assert_eq!(
+        d, "deny",
+        "{command:?} must be deny (pipe-to-shell), got decision={d} reason={r}"
+    );
 }
 
 #[test]
@@ -137,9 +150,23 @@ fn ctl_bash_c_echo_pipe_bash_no_worse_than_top_level() {
         dw, dt,
         "{wrapped:?} got decision={dw} reason={rw}, but {top:?} got decision={dt} reason={rt}; the -c form must be no worse than top level"
     );
+    // Re-anchored 2026-12-23 (user ack: 「ack して書き直す (推奨)」; backlog e55ff40d row 2):
+    // the deny reason now carries the `!` line echoing the full command (policy §0
+    // L28-29 mandates reason + a `!` command line), so "/tmp/f" legitimately appears on
+    // that line. The decision equality above is unchanged; the "does not blame the
+    // redirected file" intent is kept by checking everything except the `!` echo line.
+    let blame: String = rw
+        .lines()
+        .filter(|l| !l.starts_with('!'))
+        .collect::<Vec<_>>()
+        .join("\n");
     assert!(
-        !rw.contains("/tmp/f"),
+        !blame.contains("/tmp/f"),
         "{wrapped:?} (decision={dw}) blames the redirected file although the inner shell reads a pipe; reason={rw}"
+    );
+    assert!(
+        rw.lines().any(|l| l.starts_with('!')),
+        "{wrapped:?} (decision={dw}) must carry the `!` command line; reason={rw}"
     );
 }
 #[test]

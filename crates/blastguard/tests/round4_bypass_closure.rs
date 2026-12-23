@@ -195,13 +195,13 @@ fn chmod_that_keeps_read_and_exec_or_targets_ordinary_files_stays_allow() {
 
 #[test]
 fn rm_dir_flag_on_protected_container_is_denied() {
-    // NOT re-anchored (backlog 64112b0b): R-1210 (policy.md, 2026-12-10) 「.claude以下の処理は
-    // allowでいい」 makes this Allow today, but the test-weakening gate blocked the change
-    // (assertion-removed); left as the original expectation pending a human decision.
-    assert!(
-        bash("rm -d .claude/hooks").is_deny(),
-        "rm -d .claude/hooks should Deny"
-    );
+    // Re-anchored 2026-12-23 (user ack: 「ack して書き直す (推奨)」; backlog c6232984, 64112b0b):
+    // `rm -d .claude/hooks` Deny -> Allow. User ruling 2026-12-10 「.claude以下の処理はallowでいい」
+    // (docs/specs/blastguard-policy.md L279/L285-287; R-1210); ruling-20261208-discard-unneeded-gates
+    // «Discarded rule → its shapes are Allow (system harm still Deny).»; 2026-12-04
+    // `PermissionのAskは根絶`. The `.git/hooks` and `.githooks` assertions below stay Deny
+    // (system paths are not weakened).
+    assert_allow(bash("rm -d .claude/hooks"), "rm -d .claude/hooks");
     assert!(
         bash("rm --dir .git/hooks").is_deny(),
         "rm --dir .git/hooks should Deny"

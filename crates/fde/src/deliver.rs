@@ -319,6 +319,7 @@ struct Facts {
     repo: String,
     head: String,
     stale: usize,
+    baseline: evidence::DeliveryBaseline,
     reqs: Vec<ReqFacts>,
     red: Redactor,
     /// What goes into the target (raw bytes, not redacted).
@@ -392,6 +393,12 @@ fn facts(
     head: String,
 ) -> Res<Facts> {
     let (spec_id, mut spec_reqs) = parse_spec(&view.spec.bytes)?;
+    // DoD-C1 A3/A4: the baseline result is stated from the record `fde report`
+    // judged; anything undetermined refuses (fail closed).
+    let baseline = match evidence::delivery_baseline(t, state, &view.spec, git::path_git) {
+        Determination::Known(b) => b,
+        Determination::Undetermined(why) => return undet(why.to_string()),
+    };
     let (guards, mut overrides) = match crate::kind::kinds_of(&view.spec.path, &view.spec.bytes) {
         Determination::Known(k) => (k.guards, k.overrides),
         Determination::Undetermined(why) => return undet(why.to_string()),
@@ -444,6 +451,7 @@ fn facts(
         repo: red.sentence(&repo),
         head,
         stale: view.stale,
+        baseline,
         reqs,
         red,
         record,
@@ -694,6 +702,28 @@ fn test_report(f: &Facts) -> Res<String> {
                 "- 試験コマンド: {} ({})\n",
                 md_span(&w.cmd),
                 ev_marked(&w.rec)
+            ));
+        }
+    }
+    o.push_str("\n## 回帰ベースライン\n\n");
+    match &f.baseline {
+        evidence::DeliveryBaseline::Unset => {
+            o.push_str("- 結果: 未設定（批准時の回帰ベースラインは記録されていません）\n");
+        }
+        evidence::DeliveryBaseline::NoRegression {
+            cmd,
+            ratified_head,
+            fingerprint,
+        } => {
+            let (cmd, _) = f.red.command(cmd);
+            o.push_str(
+                "- 結果: 退行なし（批准時に記録した既存テストの結果と、現在の結果を比べました）\n",
+            );
+            o.push_str(&format!("- ベースラインのコマンド: {}\n", md_span(&cmd)));
+            o.push_str(&format!("- 批准時のコミット: {}\n", md_span(ratified_head)));
+            o.push_str(&format!(
+                "- 仕様の指紋(先頭12文字): {}\n",
+                md_span(fingerprint.get(..12).unwrap_or(fingerprint))
             ));
         }
     }

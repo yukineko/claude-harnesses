@@ -673,3 +673,68 @@ pub(super) fn section(
     }
     render(&cmp, &info, None)
 }
+
+/// What `fde deliver` may state about the regression baseline (DoD-C1 A3/A4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum DeliveryBaseline {
+    /// No baseline was recorded (`fde baseline` was never run).
+    Unset,
+    /// A record tied to the current ratification, compared with no regression.
+    NoRegression {
+        cmd: String,
+        ratified_head: String,
+        fingerprint: String,
+    },
+}
+
+/// The baseline statement for `fde deliver`, from the very evaluation
+/// `fde report` uses ([`section`]). Anything but "not set" or "compared, no
+/// regression" (a regression, stale, not run, unreadable, re-run failed) is
+/// `Undetermined`: deliver must refuse rather than print `退行なし`.
+pub(crate) fn delivery_baseline(
+    target: &ResolvedTarget,
+    state_dir: &Path,
+    spec: &RatifiedSpec,
+    mk: crate::git::GitCmd,
+) -> Determination<DeliveryBaseline> {
+    let s = section(target, state_dir, spec, true, mk);
+    match s.finding {
+        Finding::Regression(why) | Finding::Undetermined(why) => {
+            return Determination::undetermined(why)
+        }
+        Finding::None => {}
+    }
+    if s.text.starts_with("回帰ベースライン: 未設定") {
+        return Determination::known(DeliveryBaseline::Unset);
+    }
+    if !s.text.starts_with("回帰ベースライン: 退行なし") {
+        return Determination::undetermined(format!(
+            "the regression baseline is neither unset nor compared without regression: {}",
+            s.text
+        ));
+    }
+    let path = record_path(state_dir, &target.state_key);
+    let rec: Record = match std::fs::read(&path)
+        .map_err(|e| e.to_string())
+        .and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
+    {
+        Ok(r) => r,
+        Err(e) => {
+            return Determination::undetermined(format!(
+                "the baseline record {} cannot be read: {e}",
+                path.display()
+            ))
+        }
+    };
+    if rec.fingerprint != spec.fingerprint {
+        return Determination::undetermined(format!(
+            "the baseline record is tied to spec fingerprint {}, not the ratified {}",
+            rec.fingerprint, spec.fingerprint
+        ));
+    }
+    Determination::known(DeliveryBaseline::NoRegression {
+        cmd: rec.cmd,
+        ratified_head: rec.ratified_head,
+        fingerprint: rec.fingerprint,
+    })
+}

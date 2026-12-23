@@ -938,6 +938,17 @@ pub(crate) fn is_recursive_xargs_remover(tokens: &[&str]) -> bool {
     xargs_remover(tokens).is_some() && remover_is_recursive(tokens)
 }
 
+/// The normalised command head of a single-command producer piece and the index of its
+/// token (wrappers such as `timeout 5` / `env` / `nohup` skipped by the shared candidate
+/// walk). `None` when the piece does not have exactly one command, so a word that merely
+/// appears as an argument can never be taken for the head (backlog d850fef1).
+pub(crate) fn single_command_head(tokens: &[&str]) -> Option<(String, usize)> {
+    match command_candidates(tokens).as_slice() {
+        [i] => Some((normalized_command(tokens[*i]), *i)),
+        _ => None,
+    }
+}
+
 fn xargs_remover(tokens: &[&str]) -> Option<String> {
     for idx in command_candidates(tokens) {
         if matches!(normalized_command(tokens[idx]).as_str(), "parallel" | "sem") {

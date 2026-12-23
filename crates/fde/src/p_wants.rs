@@ -1,8 +1,12 @@
 //! `fde stop-gate` P-wants (wants-order R5): while the
 //! `.backlog/wants.toml` of the git work tree holding the Stop payload's `cwd`
-//! has a `captured` / `specified` / `ready` want, the stop is blocked, for every
-//! session (no driver registration needed), however often it is retried and
-//! whether or not background tasks are running.
+//! has a `captured` / `specified` / `ready` want, the stop is blocked for the
+//! session that owns the wants — the backlog driver registered for the project,
+//! or the session-master of the repo group — however often it is retried and
+//! whether or not background tasks are running. A session KNOWN to be neither
+//! (driver registry scanned without a record for this project, and the master
+//! named and different) is not blocked (visible allow; want e9754ca8). If
+//! either probe is undetermined the block stays (CLAUDE.md section 3).
 //!
 //! Exits: no live want; an explicit user stop (visible allow); a `condukt
 //! circuit check` trip whose exit code and verdict agree and whose reason is in
@@ -16,7 +20,7 @@ use harness_core::verdict::Determination;
 use serde::Deserialize;
 
 use crate::p_driver::decide::{Circuit, Obs, Probes};
-use crate::p_driver::probes::Real;
+use crate::p_driver::probes::{scan_registry, Real, Registry};
 use crate::stop_gate::Outcome;
 
 /// Circuit trip reasons that rest on a measurement and so are an exit.
@@ -161,13 +165,34 @@ fn evaluate_inner(cwd: Option<&str>, session: Option<&str>, user_stop: bool) -> 
             "no session_id, so the circuit breaker cannot be asked; wants remain:\n{list}"
         ));
     };
+    let mut attribution_note: Option<String> = None;
+    match attribution(&root, session) {
+        Attribution::Neither(note) => {
+            return Wants::Allow(format!(
+                "fde stop-gate (P-wants): this session is neither the registered backlog \
+                 driver for the project nor the session-master, so the wants are not its \
+                 to clear ({note}); wants remain:\n{list}"
+            ))
+        }
+        // Owner, or not knowable: today's block (circuit check below), also
+        // on re-entry. The reason is only for the human, so it is not dropped
+        // silently: the Block text below names the wants; the attribution
+        // failure is appended to it.
+        Attribution::Owner => {}
+        Attribution::Undetermined(why) => attribution_note = Some(why),
+    }
     let mut probes = Real {
         session: session.to_owned(),
     };
     match probes.circuit(&root.to_string_lossy()) {
-        Obs::Known(Circuit::Continue) => Wants::Block(format!(
-            "fde stop-gate (P-wants): wants が残っているので停止できない:\n{list}\n{HOW_TO_LEAVE}"
-        )),
+        Obs::Known(Circuit::Continue) => {
+            let why = attribution_note
+                .map(|n| format!("\n(このセッションが driver / master か判定不能: {n})"))
+                .unwrap_or_default();
+            Wants::Block(format!(
+                "fde stop-gate (P-wants): wants が残っているので停止できない:\n{list}\n{HOW_TO_LEAVE}{why}"
+            ))
+        }
         Obs::Known(Circuit::Trip(reason)) if MEASURED_TRIPS.contains(&reason.as_str()) => {
             Wants::Allow(format!(
                 "fde stop-gate (P-wants): circuit breaker tripped ({reason}), so this stop is \
@@ -180,6 +205,66 @@ fn evaluate_inner(cwd: Option<&str>, session: Option<&str>, user_stop: bool) -> 
         Obs::Unknown(why) => undetermined(&format!(
             "circuit check failed: {why}; wants remain:\n{list}"
         )),
+    }
+}
+
+/// Whether this session owns the wants block.
+enum Attribution {
+    /// The registered backlog driver for the project, or the session-master.
+    Owner,
+    /// Known to be neither (registry scanned, master named and different).
+    Neither(String),
+    Undetermined(String),
+}
+
+/// Whether the driver record `project` names the repo at `root`: the same
+/// path, or the same git common dir (a driver in another work tree of the
+/// repo). A project directory that no longer exists is a different repo;
+/// any other failure to compare is undetermined.
+fn same_repo(project: &str, root: &Path) -> Result<bool, String> {
+    let p = Path::new(project);
+    if p == root {
+        return Ok(true);
+    }
+    match p.canonicalize() {
+        Ok(c) if c == root => return Ok(true),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("cannot resolve driver project {project}: {e}")),
+    }
+    match (crate::git::common_dir(p), crate::git::common_dir(root)) {
+        (Determination::Known(a), Determination::Known(b)) => Ok(a == b),
+        (Determination::Undetermined(why), _) | (_, Determination::Undetermined(why)) => Err(
+            format!("git common dir of {project} or {}: {why:?}", root.display()),
+        ),
+    }
+}
+
+/// Attribute the wants block (want e9754ca8): only the driver registered for
+/// this project or the session-master owns it. Everything that cannot be read
+/// is `Undetermined`, which keeps the block.
+fn attribution(root: &Path, session: &str) -> Attribution {
+    let drivers = harness_core::config::base_dir("backlog").join("drivers");
+    let projects = match scan_registry(&drivers, session) {
+        Registry::Projects(p) => p,
+        Registry::Unknown(why) => {
+            return Attribution::Undetermined(format!(
+                "driver registry {}: {why}",
+                drivers.display()
+            ))
+        }
+    };
+    for p in &projects {
+        match same_repo(p, root) {
+            Ok(true) => return Attribution::Owner,
+            Ok(false) => {}
+            Err(why) => return Attribution::Undetermined(why),
+        }
+    }
+    match crate::owner::master_of(root) {
+        Ok(m) if m == session => Attribution::Owner,
+        Ok(m) => Attribution::Neither(format!("session-master is {m}")),
+        Err(why) => Attribution::Undetermined(format!("session-master: {why}")),
     }
 }
 

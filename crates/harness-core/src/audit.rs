@@ -60,6 +60,15 @@ pub const GENESIS_PREV: &str = "000000000000000000000000000000000000000000000000
 /// How long an append waits for the lock before giving up with `Err`.
 pub const LOCK_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// Env var: the live file is rotated once it is LARGER than this many bytes.
+pub const MAX_BYTES_ENV: &str = "HARNESS_AUDIT_MAX_BYTES";
+
+/// Default rotation limit (64 MiB).
+pub const DEFAULT_MAX_BYTES: u64 = 64 << 20;
+
+/// Scope-local record of dropped appends (JSON Lines), next to the log.
+pub const FAILURES_FILE: &str = "audit-failures";
+
 /// `~/.harness/audit` (home resolved by [`crate::config::home`]).
 pub fn default_dir() -> PathBuf {
     crate::config::home().join(".harness").join("audit")
@@ -222,6 +231,67 @@ fn read_last_line(f: &mut std::fs::File) -> Result<Option<Vec<u8>>, AuditError> 
     Ok(Some(tail))
 }
 
+/// `(seq, prev)` of the line that follows `last` (a line without its `\n`).
+fn next_after(last: &[u8]) -> Result<(u64, String), AuditError> {
+    let text = std::str::from_utf8(last)
+        .map_err(|e| AuditError::BadTail(format!("last line is not UTF-8: {e}")))?;
+    let e: Entry = serde_json::from_str(text)
+        .map_err(|e| AuditError::BadTail(format!("last line does not parse: {e}")))?;
+    let seq = e
+        .seq
+        .checked_add(1)
+        .ok_or_else(|| AuditError::BadTail("seq overflow".into()))?;
+    Ok((seq, sha_hex(last)))
+}
+
+#[cfg(unix)]
+fn is_same_file(f: &std::fs::File, path: &Path) -> Result<bool, AuditError> {
+    use std::os::unix::fs::MetadataExt;
+    let a = f.metadata()?;
+    match std::fs::metadata(path) {
+        Ok(b) => Ok(a.dev() == b.dev() && a.ino() == b.ino()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+#[cfg(not(unix))]
+fn is_same_file(_f: &std::fs::File, _path: &Path) -> Result<bool, AuditError> {
+    Ok(true)
+}
+
+/// Size limit of the live file: [`MAX_BYTES_ENV`] if it parses to a positive
+/// integer, else [`DEFAULT_MAX_BYTES`] (a bad value neither disables the log
+/// nor rotates on every append).
+fn max_bytes() -> u64 {
+    std::env::var(MAX_BYTES_ENV)
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .unwrap_or(DEFAULT_MAX_BYTES)
+}
+
+/// Rotated segments `audit.<n>.jsonl` in `dir`, sorted by numeric `n`.
+pub fn segments(dir: &Path) -> std::io::Result<Vec<(u64, PathBuf)>> {
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        let name = e.file_name().to_string_lossy().into_owned();
+        if let Some(mid) = name
+            .strip_prefix("audit.")
+            .and_then(|s| s.strip_suffix(".jsonl"))
+        {
+            if let Ok(n) = mid.parse::<u64>() {
+                if n > 0 {
+                    v.push((n, e.path()));
+                }
+            }
+        }
+    }
+    v.sort();
+    Ok(v)
+}
+
 /// Append one line for `rec` to the chain of `scope` under `root`.
 pub fn append_in(
     root: &Path,
@@ -233,26 +303,53 @@ pub fn append_in(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut f = std::fs::OpenOptions::new()
-        .read(true)
-        .append(true)
-        .create(true)
-        .open(&path)?;
-    lock_exclusive(&f)?;
-
-    let (seq, prev) = match read_last_line(&mut f)? {
-        None => (0u64, GENESIS_PREV.to_string()),
-        Some(bytes) => {
-            let text = std::str::from_utf8(&bytes)
-                .map_err(|e| AuditError::BadTail(format!("last line is not UTF-8: {e}")))?;
-            let last: Entry = serde_json::from_str(text)
-                .map_err(|e| AuditError::BadTail(format!("last line does not parse: {e}")))?;
-            let seq = last
-                .seq
-                .checked_add(1)
-                .ok_or_else(|| AuditError::BadTail("seq overflow".into()))?;
-            (seq, sha_hex(&bytes))
+    let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+    let max = max_bytes();
+    let mut rotations = 0u32;
+    let (mut f, last_line) = loop {
+        let mut f = std::fs::OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .open(&path)?;
+        lock_exclusive(&f)?;
+        // A rotator may have renamed this inode away while we waited for the
+        // lock: appending to it would write into a rotated segment.
+        if !is_same_file(&f, &path)? {
+            continue;
         }
+        let len = f.metadata()?.len();
+        if len > max {
+            rotations += 1;
+            if rotations > 8 {
+                return Err(AuditError::Lock("rotation did not settle".into()));
+            }
+            // Rename under the lock. A failure is `Err` (nothing written): a
+            // genesis `prev` is never invented to paper over it.
+            let n = segments(&dir)?
+                .last()
+                .map_or(1, |(n, _)| n.saturating_add(1));
+            std::fs::rename(&path, dir.join(format!("audit.{n}.jsonl")))?;
+            continue; // reopen: a fresh live file, continued from the segment
+        }
+        let last_line = read_last_line(&mut f)?;
+        break (f, last_line);
+    };
+
+    let (seq, prev) = match last_line {
+        Some(bytes) => next_after(&bytes)?,
+        None => match segments(&dir)?.last() {
+            // Empty/absent live file after a rotation (or a crash between the
+            // rename and the first append): continue from the newest segment.
+            Some((_, seg)) => {
+                let mut sf = std::fs::File::open(seg)?;
+                match read_last_line(&mut sf)? {
+                    Some(bytes) => next_after(&bytes)?,
+                    None => return Err(AuditError::BadTail("newest segment is empty".into())),
+                }
+            }
+            None => (0u64, GENESIS_PREV.to_string()),
+        },
     };
 
     let ts = now.to_rfc3339_opts(SecondsFormat::Millis, true);
@@ -308,6 +405,58 @@ pub enum Verification {
 
 /// Verify the full bytes of an audit log.
 pub fn verify_bytes(bytes: &[u8]) -> Verification {
+    verify_chain(bytes, &[])
+}
+
+/// Read `dir`'s rotated segments (numeric order) then the live file as ONE
+/// chain. `Ok((concatenated bytes, verdict))` when the files were readable;
+/// `Err` is "cannot tell" (nothing to verify, or a file that cannot be read).
+pub fn load_dir(dir: &Path) -> Result<(Vec<u8>, Verification), String> {
+    let mut files: Vec<PathBuf> = match segments(dir) {
+        Ok(v) => v.into_iter().map(|(_, p)| p).collect(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(format!("cannot list {}: {e}", dir.display())),
+    };
+    let live = dir.join(AUDIT_FILE);
+    if live.exists() || files.is_empty() {
+        files.push(live);
+    }
+    let mut all = Vec::new();
+    let mut starts = Vec::new();
+    let mut lines = 0u64;
+    for (i, p) in files.iter().enumerate() {
+        let b = match std::fs::read(p) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(format!("no audit log at {}", p.display()));
+            }
+            Err(e) => return Err(format!("cannot read audit log {}: {e}", p.display())),
+        };
+        if i + 1 < files.len() {
+            if b.is_empty() {
+                return Err(format!("rotated segment {} is empty", p.display()));
+            }
+            if b.last() != Some(&b'\n') {
+                return Ok((
+                    all,
+                    Verification::Broken {
+                        first_bad_seq: lines + b.iter().filter(|c| **c == b'\n').count() as u64,
+                        reason: format!("segment {} has no trailing newline", p.display()),
+                    },
+                ));
+            }
+        }
+        starts.push(lines);
+        lines += b.iter().filter(|c| **c == b'\n').count() as u64;
+        all.extend_from_slice(&b);
+    }
+    let v = verify_chain(&all, &starts);
+    Ok((all, v))
+}
+
+/// [`verify_bytes`] over concatenated segments; `starts` = the line positions
+/// at which a segment begins (empty for a single file).
+fn verify_chain(bytes: &[u8], starts: &[u64]) -> Verification {
     if bytes.is_empty() {
         return Verification::Undetermined("no audit log: file is empty".into());
     }
@@ -342,6 +491,14 @@ pub fn verify_bytes(bytes: &[u8]) -> Verification {
             return broken("line is not an audit entry".into());
         };
         if entry.seq != pos {
+            if starts.contains(&pos) && entry.seq > pos {
+                // First line after a gap between segments: it is the first
+                // line whose `prev` does not follow, named by its own seq.
+                return Verification::Broken {
+                    first_bad_seq: entry.seq,
+                    reason: format!("segment gap: expected seq {pos}, found {}", entry.seq),
+                };
+            }
             return broken(format!("seq {} at position {pos}", entry.seq));
         }
         if entry.prev != prev {

@@ -352,7 +352,7 @@ enum Command {
         action: AuditRoundAction,
     },
     /// Verify / export the per-scope hash-chained audit log (B6,
-    /// `harness_core::audit`). Exit 0 intact, 1 broken, 2 undetermined.
+    /// `harness_core::audit`). Exit 0 intact, 1 broken, 2 undetermined, 3 intact but append failures recorded.
     Audit {
         #[command(subcommand)]
         action: AuditAction,

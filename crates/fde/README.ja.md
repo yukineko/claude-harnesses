@@ -466,7 +466,7 @@ deliver は `--out` の 3 点に加え、target root の `docs/specs/fde/<spec-i
 
 ## 未消化の要件の一覧(`fde spec pending`)
 
-`fde spec pending [--root DIR]`(DIR を省くと cwd の git top-level)は、`DIR/docs/specs/fde/*/` の `spec.toml` の要件のうち、同じディレクトリの `traceability.csv` に「結果」が `合格` の行が無いものを、1 行 1 JSON `{"spec","req","reason":"no_green"}` で出す。回帰ガード(`kind` 列が `guard`)は `合格(失敗確認なし)` の行でも消化済み。`traceability.csv` が無い spec は全要件が `no_trace`。`docs/specs/fde` が無ければ何も出さず exit 0。`spec.toml` が読めない・parse できない・要件が 1 つも無い・id が無いか重複する場合と、csv が壊れている場合は、何も出さず exit 2 で、stderr に spec ディレクトリ名を含む理由を出す。記録された試験の再実行はしない。
+`fde spec pending [--root DIR]`(DIR を省くと cwd の git top-level)は、`DIR/docs/specs/fde/*/` の `spec.toml` の要件のうち、同じディレクトリの `traceability.csv` に「結果」が `合格` の行が無いものを、1 行 1 JSON `{"spec","req","reason":"no_green"}` で出す。回帰ガード(`kind` 列が `guard`)は `合格(失敗確認なし)` の行でも消化済み。`traceability.csv` が無い spec は全要件が `no_trace`。**ディレクトリのレイアウトは 2 種類を読む**(共有 resolver `spec_pending::resolve`、`fde spec refill` も同じ): A = `<dir>/spec.toml` + `<dir>/traceability.csv`(`fde record` の出力)、B = specforge + `fde deliver` の出力 `<dir>/specs/<dir名>.toml`(specforge は `specs/fde-<dir名>.toml` とも書く)+ `<dir>/deliver/traceability.csv`(`delivery/` 綴りも読む。無ければ `no_trace`)。spec ファイルが 2 つ以上ある(A と B の併存を含む)・両綴りの trace が併存する・どちらのレイアウトの spec も無いのに他のファイルがある(例: `specforge.toml`/`req.md` だけの書きかけ)場合は曖昧/判定不能で exit 2。中身が空のディレクトリだけは spec ディレクトリではないので読み飛ばす。`docs/specs/fde` が無ければ何も出さず exit 0。`spec.toml` が読めない・parse できない・要件が 1 つも無い・id が無いか重複する場合と、csv が壊れている場合は、何も出さず exit 2 で、stderr に spec ディレクトリ名を含む理由を出す。記録された試験の再実行はしない。
 
 ## wants の補充提案(`fde spec refill`、backlog e2b034b4)
 

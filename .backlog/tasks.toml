@@ -638,3 +638,26 @@ issue_number = 2229
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2229"
 rev = 0
 untestable = 'deny 本文: "fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ..."。既存 a90e7fbf と同じ規則。迂回はしておらず、grant はすべて単独コマンドで実行した。gate の挙動は正しく、課題は記録のみ'
+
+[[task]]
+id = "ca370e24"
+title = "fde loop: backlog next --claim 済みの課題に fde intake --task すると claim 衝突で exit 1（skill 3-1/3-2 と実装の食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+観測 2026-12-24 (fde 0.1.422): loop SKILL 3-1 の手順どおり `backlog next --claim --project "$PWD"` で e55ff40d を claim した後、3-2 の `fde intake --task e55ff40d --spec ...` を実行すると exit 1:
+「fde intake: refused: task e55ff40d could not be claimed (nothing was claimed or registered): `backlog next --claim --id e55ff40d` exited 1: Error: backlog next --id e55ff40d REFUSED (nothing was claimed): task e55ff40d is not claimable here: it is not pending, is leased by another session, or is outside the --tag / --project scope」
+`backlog unclaim e55ff40d` で自セッションの lease を外してから intake すると exit 0。
+手順（skill）と実装が食い違っている: intake が自セッションの live lease を受け入れるか、skill が unclaim を手順に入れるかのどちらか。
+再現: 同一セッションで backlog next --claim → fde intake --task <同じID>。"""
+created_at = 1798073813
+updated_at = 1798073813
+weight = 0.0
+rev = 0
+untestable = "skill の手順文書と intake 実装の食い違い（spec mismatch）。どちらを直すかは設計判断"

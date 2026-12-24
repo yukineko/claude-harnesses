@@ -515,5 +515,6 @@ title = 'blastguard interp_feed の残り 2（review R76-1/R76-2）: 誤検知 p
 notes = 'R76-1（low）: expanded_part がバックスラッシュでエスケープされた \$( を残すので、リテラルをコマンド置換と読む。R76-2: nice・nice -n 5・stdbuf・timeout 5 nice bash <(curl x)・builtin source <(curl x) は Allow（policy 文書の未対応リストに nice/stdbuf はあるが builtin は「など」に含まれるだけ）。'
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798134262
+drop_reason = '完了: RED d019f5ed3（別の作業者）/ fix 57c1e6b77（blastguard 0.2.1990。二重引用符内のエスケープされた \$( はリテラル、nice / stdbuf / builtin 越しも制限）。review verdict-ab11 push（エスケープの偶奇で fail-open なし、R77-2/3 REFUTED）。R77-1 の文書のずれは 652a4a73b で修正。pushed 652a4a73b、--canary で rollout 済み'

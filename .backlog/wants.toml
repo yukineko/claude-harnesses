@@ -494,8 +494,9 @@ title = 'backlog want add の project 正規化の残り（review R74K-2/3）: C
 notes = "verdict-6f81。別 repo との取り違えは起きない（文字列一致だけ）。規則は resolve_record_project を読んで確かめただけで、CLI の実行では未観測（R74K-3 UNVERIFIED）。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798133067
+drop_reason = '完了: f84337f81（want add --project の記録時の規則を 6 本のテストで固定。.hidden・末尾スラッシュ・存在しない絶対パス・C:\ 形式・my.repo、別 repo との取り違えなし、すべて pass）。review R75-1 REFUTED（テストは CLI を実行して保存値を読む）。pushed 4f1a5516e'
 
 [[want]]
 id = "1aa279ca"
@@ -503,5 +504,6 @@ title = "next_claim_promote_r3_docs_20261223::loop_skill_describes_claim_side_pr
 notes = "review R74K-5。f7b3787e2 時点から既に赤い。今回の範囲とは無関係。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798133067
+drop_reason = "完了: 96b6ea9e7（fde loop SKILL 3-1 の「wants-list」を「ready の want」に戻した。0d51fe88e の言い換えで文字列が変わっただけで挙動は不変）。next_claim_promote_r3_docs_20261223 7/7、review R75-2 REFUTED。fde 0.1.423、pushed 4f1a5516e、rollout 済み"

@@ -95,13 +95,20 @@ fn exec_herestring_then_bash_dup_var_fd_is_not_allowed() {
 }
 
 #[test]
-fn plain_bash_dup_var_fd_is_allow_under_mission_filter() {
-    // Policy 2026-12-08: a program read from an undetermined fd is not a 2b item (no `$`
-    // blanket deny, no subagent hardening) -> Allow in main and in a subagent.
+fn plain_bash_dup_var_fd_is_restricted_under_interpreter_feed_contract() {
+    // Re-anchored (was `_is_allow_under_mission_filter`, Allow per policy 2026-12-08).
+    // Backlog 259a5836, user rulings 2026-12-25 (「deny に直す」 then 「旧テストを付け替える」):
+    // policy §0 (b) -- feeding an undetermined program into a shell is restricted:
+    // `bash <&$fd` is ask in main, deny in a subagent.
     let home = unique_home("b");
     for subagent in [false, true] {
         let (d, r) = run_as("bash <&$fd", &home, subagent);
-        assert_eq!(d, "allow", "subagent={subagent} reason={r}");
+        // main: ask, or deny when the autonomous env (CLAUDECODE=1) turns Ask into Deny.
+        if subagent {
+            assert_eq!(d, "deny", "subagent={subagent} reason={r}");
+        } else {
+            assert_ne!(d, "allow", "subagent={subagent} reason={r}");
+        }
     }
 }
 

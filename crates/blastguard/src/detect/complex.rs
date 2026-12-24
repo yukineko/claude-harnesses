@@ -977,6 +977,23 @@ fn runner_start(argv: &[ast::Word]) -> usize {
                     }
                 }
             }
+            "builtin" => {}
+            "nice" | "stdbuf" => {
+                let takes_arg: &[&str] = if name == "nice" {
+                    &["-n", "--adjustment"]
+                } else {
+                    &["-i", "-o", "-e", "--input", "--output", "--error"]
+                };
+                while let Some(s) = argv.get(j).and_then(lit) {
+                    if takes_arg.contains(&s) {
+                        j += 2;
+                    } else if s.starts_with('-') && s.len() > 1 {
+                        j += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
             "timeout" => {
                 while let Some(s) = argv.get(j).and_then(lit) {
                     if matches!(s, "-s" | "-k" | "--signal" | "--kill-after") {
@@ -1009,9 +1026,21 @@ fn expanded_part(text: &str) -> String {
             '\'' if !dq => sq = !sq,
             '"' if !sq => dq = !dq,
             '\\' if !sq => {
-                out.push(c);
-                if let Some(n) = it.next() {
-                    out.push(n);
+                // Inside double quotes a backslash escapes only `$` `` ` `` `"` `\` and
+                // newline: that escaped `$` is a literal, not the start of an expansion, so
+                // it is dropped (the backslash too). Outside quotes (or before any other
+                // char) the pair is kept as before.
+                match it.next() {
+                    Some(n) if dq && matches!(n, '$' | '`' | '"' | '\\') => {
+                        if n == '\\' {
+                            out.push_str("\\\\");
+                        }
+                    }
+                    Some(n) => {
+                        out.push(c);
+                        out.push(n);
+                    }
+                    None => out.push(c),
                 }
             }
             _ if sq => {}

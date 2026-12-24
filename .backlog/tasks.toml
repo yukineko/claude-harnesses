@@ -789,3 +789,42 @@ updated_at = 1798076465
 weight = 0.0
 rev = 0
 untestable = "gate の語判定の範囲の設計判断"
+
+[[task]]
+id = "ff81623c"
+title = "fde: target.toml の置き場所を確かめる手段が無い（state dir の読み取り ls も deny、skill は旧パスを案内）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+観測 2026-12-24 fde 0.1.422: 人間に target.toml(extra_write_paths)を書いてもらった後、それが置かれたかを確かめるための読み取りだけの `ls <scoped state dir>/targets/<key>/` が「fde: denied: the Bash command names <state dir>: the fde state directory ... is not writable by the model ...」で拒否された(書き込みではない)。Read ツールでは読めた(File does not exist を返す)。
+加えて、target.toml の置き場所が (user, repo) scoped(<state>/1000/harness-4d6ecdea/targets/<key>/)に移っているのに、skill(b2・fde-t16)は `<state_dir>/targets/<state_key>/target.toml` と旧パスを書いており、案内を誤らせた(人間に誤パスへ書かせた)。
+直し方: (1) fde が target.toml の実パスと読めた内容を出すサブコマンド(例 `fde status` に target.toml の path と sandbox 設定を表示)を持つ、(2) skill の target.toml のパス記述を scoped 配置に合わせる、(3) 読み取り専用の ls/cat を state dir に許す。"""
+created_at = 1798078465
+updated_at = 1798078465
+weight = 0.0
+rev = 0
+untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
+
+[[task]]
+id = "97cb92b0"
+title = "fde gate: 読むだけの git grep が remote trust store の規則で deny される（字面の誤検知の疑い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "報告 2026-12-24(隣の AEGIS セッションから relay、ユーザー了承済み): AEGIS の worktree /home/hiroyuki_nakayama/src/.aegis-worktrees/agud-rename で、読むだけの `git grep`(client が参照するサーバーのファイル名・パスを数えるもの)が fde gate に「fde: denied: the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those files. The human registers keys by typing `! backlog remote enroll ...` …」で拒否された。コマンドは trust store に触れていない。検索語に remote / key / revoke 系の語が含まれていた可能性(正確なコマンド文字列は未入手)。字面の語で判定している誤検知の疑い(0892d1db と同種)。"
+created_at = 1798078470
+updated_at = 1798078470
+weight = 0.0
+rev = 0
+untestable = "正確なコマンド文字列が未入手で再現テストを書けない"

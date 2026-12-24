@@ -1,0 +1,13 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 (fde loop orchestrator, session a12784b8)",
+  "verifier": "claude-sonnet subagent ac9b1131 (adversarial verifier, round 4)",
+  "rationale": "R5/R6 への kind = \"guard\" の追加は A4 の回帰ガード宣言どおりで acceptance を緩めない。閉じ込め内の RED は環境由来の失敗が混ざるため証跡として数えず、起点の実 RED は閉じ込め外の観測(5f8d005e1 で 59 passed; 18 failed、すべて assert 不一致)として報告に明記する。",
+  "findings": [
+    {"id": "F1", "claim": "kind = guard は RED を要する要件の緩和になる", "evidence_quote": "spec R5/R6「(回帰ガード)」と A4「R5・R6 は回帰ガードとして PASS で完了にする」", "status": "REFUTED", "refutation_evidence": "両要件は変更前から回帰ガードと宣言され、R1〜R4 に guard は付かない"},
+    {"id": "F2", "claim": "閉じ込め内の RED は fixture 書き込み拒否の失敗で何も区別しない", "evidence_quote": "「RED は fde の閉じ込め内で取ったため、fixture の $HOME 書き込みが拒否された状態の失敗でした」", "status": "CONFIRMED", "resolution": "HEAD 後退は不変条件 6 で不可のため取り直さない。報告に「fde の RED は汚染、実 RED は閉じ込め外の観測(59 passed; 18 failed)」と明記し、fde の RED→GREEN 達成とは書かない"},
+    {"id": "F3", "claim": "R4 の GREEN は書き込み拒否でも 0 passed; 5 failed を満たす", "evidence_quote": "spec R4「出力に `0 passed; 5 failed` がある」", "status": "CONFIRMED", "resolution": "GREEN は BLASTGUARD_TEST_FIXTURE_DIR を書ける場所に向けて取る(fixture 準備が成功する環境)。閉じ込め外の既定環境でも G3 の 5 件は --ignored で 0 passed; 5 failed(実装者の観測)"},
+    {"id": "F4", "claim": "R6 の CMD は acceptance の一部しか見ない", "evidence_quote": "予定 CMD `git diff --quiet 5f8d005e1 -- crates/blastguard/src crates/blastguard/rules`", "status": "CONFIRMED", "resolution": "CMD に未追跡ファイルの確認を足す。version lockstep は pre-commit の check-plugin-versions / check-version-bumped が M1〜M3 の各コミットで通過、3 ファイルとも 0.2.1980。期待値の不変は報告に記載"},
+    {"id": "F6", "claim": "置き場所を変えた GREEN は既定の置き場所での GREEN を示さない", "evidence_quote": "neutral_base の上書き", "status": "UNVERIFIED", "resolution": "閉じ込め外・既定の置き場所でファイル全体を実行して 85 passed; 0 failed; 29 ignored を観測済み(オーケストレータ)。報告に、fde の GREEN は置き換えた環境での観測と明記する"}
+  ]
+}

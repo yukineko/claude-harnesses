@@ -704,3 +704,26 @@ updated_at = 1798074139
 weight = 0.0
 rev = 0
 untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
+
+[[task]]
+id = "e9239660"
+title = "fde skew: gate-seen.json がセッション共通のため、古いセッションが生きていると新しいセッションの ratify が gate-version-skew で exit 2"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = """
+観測 2026-12-24: rollout(installed_plugins.json の fde lastUpdated 2026-12-24T00:32:20Z = 0.1.422)後の 09:42 JST に起動したセッションで `fde ratify --delegated --verdict ...` が exit 2:
+「fde: gate-version-skew: gate=0.1.367 required=0.1.422: gate 0.1.367 < required 0.1.422. The running gate is older than required (or its version is unknown); run this in a NEW session (新しいセッションで実行すること) after the plugin rollout.」
+原因(推定。コード読み): crates/fde/src/skew.rs は「Every `fde gate` evaluation therefore records its own version in `<state_dir>/gate-seen.json`」で、marker がセッション共通の 1 ファイル。rollout 前の 05:55 に起動した別セッション(pid 414199、旧 gate 0.1.367 を保持)の gate 評価が marker を上書きし続け、新しいセッションの ratify が skew と判定される(last writer wins)。指示の「新しいセッションで実行」は、古いセッションが 1 つでも生きている限り効かない。
+直し方の候補: marker を session id ごとに持ち、check は呼び出し元セッションの marker を見る。
+再現: 古い fde gate のセッションと新しいセッションを並行させ、古い側で任意の Bash を実行した直後に新しい側で fde ratify --delegated。"""
+created_at = 1798074392
+updated_at = 1798074392
+weight = 0.0
+rev = 0
+untestable = "複数セッションの並行が要る統合事象。単体の再現テストは marker の per-session 化と同時に書く"

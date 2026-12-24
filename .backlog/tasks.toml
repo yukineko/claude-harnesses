@@ -1013,3 +1013,21 @@ updated_at = 1798087587
 weight = 0.0
 rev = 0
 untestable = "挙動は設計どおり（skill: state dir を Bash で直接覗かない）。改善要望は拒否文の文言だけで、どの文言が正しいかは仕様判断"
+
+[[task]]
+id = "df3a799d"
+title = "fde gate: 未批准 target がある間、target と無関係な絶対パスの glob（spec 置き場の specs/*.toml）も判定不能で拒否される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-24 session 0b6462d0。ls と wc で fde-specs 配下の specs/*.toml を見ようとして拒否。リテラルパスで回避（Read を使用）。glob の literal prefix が登録 target のどれとも重ならないなら展開して判定できる余地がある。"
+created_at = 1798087713
+updated_at = 1798087713
+weight = 0.0
+rev = 0
+untestable = "仕様どおりの拒否（a-understand: 引用符外のグロブは判定不能で deny）。緩めるかは設計判断で、テストで決まる問いではない"

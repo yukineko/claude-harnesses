@@ -1,0 +1,13 @@
+{
+  "decision": "ratify",
+  "author": "claude-opus-5-5 session 0b6462d0 (spec 作成者)",
+  "verifier": "condukt:condukt-verifier subagent (R3 変更の検証 2 回、別 agent)",
+  "rationale": "批准済み spec の R3 の 1 行だけを変更した。remote_trust_gate の g2 は変更前の main で既に RED (7274637c1 / d09306e0 の置き直し漏れ、backlog b0a12208)。1 回目の検証で V4 (skip が g2 の残り 11 件の allow を落とす) が CONFIRMED となり、提案どおり「skip 側全件 PASS かつ g2 単独の失敗が B=cat の 1 件だけ」に直した。2 回目の検証で文言と観測可能性を実行して確認し ratify。",
+  "findings": [
+    {"id": "V1", "claim": "g2 は変更前の main で既に RED", "evidence_quote": "panicked at crates/fde/tests/remote_trust_gate.rs:69:5: ... must be allowed: B=cat; $B README.md / left: Some(\"deny\") right: Some(\"allow\")", "status": "CONFIRMED", "resolution": "backlog b0a12208 で扱う。R3 の注記と合う"},
+    {"id": "V2", "claim": "g2 に R4 の対象の assert が含まれ skip で隠れる", "evidence_quote": "remote_trust_gate.rs:284-295 の 12 件", "status": "REFUTED", "resolution": "対応不要", "refutation_evidence": "書き込みうるコマンドの語に $ は無く、~ は R4 の展開に含まれず、リダイレクト先は R4 の対象外"},
+    {"id": "V3", "claim": "backlog b0a12208 が存在する", "evidence_quote": ".backlog/tasks.toml:1245 id = \"b0a12208\" status = \"pending\"", "status": "CONFIRMED", "resolution": "存在し内容は注記と合う"},
+    {"id": "V4", "claim": "--skip が g2 の残り 11 件の allow を回帰ガードから落とす", "evidence_quote": "R3 acceptance (旧): \"--skip g2_reads_and_unrelated_paths_stay_allowed が全件 PASS\"", "status": "CONFIRMED", "resolution": "提案どおり「かつ g2 単独の失敗が must be allowed: B=cat; $B README.md の 1 件だけ」を追加した。2 回目の検証 W1-W3 で確認済み"},
+    {"id": "W2", "claim": "直した文言は観測できない", "evidence_quote": "test result: ok. 11 passed; 0 failed; ... 1 filtered out / g2 単独: FAILED ... must be allowed: B=cat; $B README.md", "status": "REFUTED", "resolution": "対応不要", "refutation_evidence": "B=cat はループの最後の要素で assert_eq! は最初の失敗で panic する"}
+  ]
+}

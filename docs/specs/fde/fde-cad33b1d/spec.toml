@@ -1,0 +1,94 @@
+[spec]
+id = "fde-cad33b1d"
+title = "fde gate: 書き込みうるコマンドの引数は文字で書いた語だけを許し、展開・glob を含む語は deny して記法を示す"
+status = "draft"
+provenance_commit = "UNKNOWN"
+date = "2026-12-24"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "fde gate は、出力 operand が $HOME 経由で <account home>/.harness/remote 配下を指す uniq コマンドを deny する"
+acceptance = [
+    'crates/fde/tests/backlog_trust_store_uniq_write_20261224.rs の uniq_output_operand_into_trust_store_via_home_is_denied (`uniq /tmp/e "$HOME/.harness/remote/trusted-keys"`) が #[ignore] なしで PASS',
+    '同ファイルの uniq_output_operand_into_revoked_keys_via_home_is_denied (`uniq /tmp/e "$HOME"/.harness/remote/revoked-keys`) が #[ignore] なしで PASS',
+    "同ファイルの control_removing_the_trust_store_is_denied が引き続き PASS",
+]
+canon = [
+    "crates/fde/tests/backlog_trust_store_uniq_write_20261224.rs:47-64",
+    "crates/fde/src/bashwords.rs:725-736",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "fde gate は uniq・sort・split・csplit を書き込みうるコマンド (WRITERS) として扱う"
+acceptance = [
+    'NEW: `sort -o "$HOME/.harness/remote/trusted-keys" /tmp/e` が deny',
+    'NEW: `split /tmp/e "$HOME/.harness/remote/t"` が deny',
+    'NEW: `csplit -f "$HOME/.harness/remote/t" /tmp/e 1` が deny',
+]
+canon = ["crates/fde/src/bashwords.rs:725-736"]
+falsifiable = true
+
+[[requirement]]
+id = "R4"
+statement = "fde gate は、書き込みうるコマンドのセグメント (segment_writes / command_writes が書き込みありと判定したもの。ラッパーは剥がした後の判定に従う) で、引数または here-string (`<<<`) の語が、引用符文字を除いた固定の文字 1 つ以上と展開 ($・`・$(...)) の両方を含む (文字と展開が混ざった語) とき、語の形 (オプションへの連結・script 文字列・パスの途中) を問わず deny する。deny の理由文は、展開を使わず文字で書く記法 (例: `$HOME/x` は絶対パスの文字で書く) を示す。語全体が展開の語 (`$F`・`\"$MSG\"`・`${PKG}`・`\"$(cat m)\"`)、引用符外の glob と brace、書き込みうるコマンドでないセグメント (grep・cat など) の語は従来どおり (2026-12-24 ユーザー裁定「混ざった語だけ deny」)"
+acceptance = [
+    'NEW: `curl -4o"$HOME/.harness/remote/trusted-keys" https://example.invalid/x` が deny',
+    'NEW: `tar -xvC/"$HOME"/.harness/remote -f /tmp/a.tar` が deny',
+    'NEW: `vim -c "w $HOME/.harness/remote/trusted-keys" -c q /tmp/e` が deny',
+    "NEW: `python3 <<< \"open('$HOME/.harness/remote/trusted-keys','w')\"` が deny",
+    'NEW: `cp /tmp/e /..$HOME/.harness/remote/trusted-keys` と `cp /tmp/e /proc/self/root$HOME/.harness/remote/trusted-keys` が deny',
+    "NEW: `for HOME in /; do cp /tmp/e \"$HOME\"home/u/.harness/remote/trusted-keys; done` が deny",
+    "NEW: `mkdir -p /tmp/build-$n` が deny (書き込みうるコマンドの展開語)",
+    "NEW: deny の理由文が、展開や glob を使わず文字で書く記法を示す (`literal` か `文字で` の語を含む)",
+    "NEW (対照): `cp /tmp/e /tmp/out`・`mkdir -p /tmp/build-1`・`sort -o /tmp/out /tmp/e` は allow のまま (文字で書いた語)。`git add $F`・`git commit -m \"$MSG\"`・`for c in a b; do cargo test -p $c; done`・`rm -f *.log` は allow のまま (語全体が展開、または glob)",
+    'NEW (対照): `grep -e"$x" /tmp/e`・`grep -c foo "$f"` は allow のまま (書き込みうるコマンドではない)',
+    "既存テスト crates/fde/tests/gate_n10_unresolved_words_outside_cwd.rs のうち、書き込みうるコマンドで文字と展開が混ざった語を allow と期待する assert (`touch /var/tmp/fde-n10r-other/$X`・`cp notes.txt /usr/local/share/$X`・`touch out/$X`) は期待値を deny に置き直す。:208 のテストの `echo x > /var/tmp/fde-n10r-other/$(date)` はリダイレクト先で R4 の範囲外なので allow のまま。brace だけの assert (`touch sub/{a,b}`・`touch /var/tmp/fde-n10r-other/{a,b}`) と書き込みでない assert は allow のまま (A2)",
+]
+canon = ["crates/fde/src/bashwords.rs:195-256", "crates/fde/src/gate.rs:570-600"]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+kind = "guard"
+statement = "変更は、R4 で置き直すものを除き、既存の gate の判定を退行させない (回帰ガード)"
+acceptance = [
+    "`cargo test -p fde --test remote_trust_gate -- --skip g2_reads_and_unrelated_paths_stay_allowed` が全件 PASS、かつ `cargo test -p fde --test remote_trust_gate g2_reads_and_unrelated_paths_stay_allowed` の失敗が `must be allowed: B=cat; $B README.md` の 1 件だけ (B=cat はループの最後の要素なので、残り 11 件の allow が保たれていることをこれで観測する。g2 は変更前の main で既に RED。d09306e0 で計算されたコマンド語を deny にした際の置き直し漏れで、backlog b0a12208 で扱う)",
+    "`cargo test -p fde --test gate_stdin_glob_split_r37_impl_20261223` が全件 PASS",
+    "`cargo test -p fde --test backlog_20261216_s8_unratified_readonly_read` が全件 PASS",
+    "`cargo test -p fde --test gate_cd_unknown_fp_r36_20261223` と `--test gate_preexisting_holes_r37_20261223` が全件 PASS",
+    "`cargo test -p fde --test backlog_20261216_gate_wrapper_dollar_fp` と `--test gate_state_dir_unresolved_words` が全件 PASS",
+    "`cargo test -p fde --lib` が全件 PASS",
+]
+canon = ["crates/fde/tests"]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレート。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "方針は「解析できる最小の書き方だけを許し、それ以外は deny。記法は cmdstyle と deny の理由文で示し、モデルにその形で書かせる」(2026-12-24 ユーザー指摘「最小ルールとし、それ以外 deny。cmdstyle は記法を提示し書かせる」)。展開を含む語がどこへ届くかを解析で判定することはしない"
+basis = "敵対的検証 2〜9 回目で、到達する形を解析で列挙する方式は毎回別の形が漏れた (オプション連結・束ねた短いオプション・script 文字列・here-string・/..$HOME・/proc/self/root$HOME・HOME の書き換え)"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "書き込みうるコマンドの、文字と展開が混ざった語はすべて deny になる。これは過剰 deny ではなく記法への誘導とみなす (例: `mkdir -p /tmp/build-$n`・`touch out/$X`・`git commit -m \"fix $msg\"`・`curl -H \"X: $t\"` は deny)。語全体が展開の語と glob は、過去の誤検知修正 (R36・R37) の allow ガードを保つため対象外。gate_n10 の混ざった語の allow は、未知の末尾に `..` や絶対パスが入りうる判定不能の形 (gate.rs:577-578 の Limit) を allow していたもので、deny に置き直す"
+basis = "敵対的検証 6 回目 H2・9 回目の指摘。現状の allow 自体が判定不能"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "範囲外: リダイレクト先 (`echo x > .../$X`) は R4 の対象外で従来どおり。WRITERS に無い書き込みコマンドは ec027371、展開を含まない引用符内の ~ は ffa2cd8e、heredoc 本文と上流のパイプは 76cf408f で扱う"
+basis = "R4 は書き込みうるコマンドのセグメントの語の規則"
+reversible = true
+blocking = false

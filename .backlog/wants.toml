@@ -478,3 +478,30 @@ project = "/Users/yuki/src/harness"
 status = "dropped"
 captured_at = 1798119728
 drop_reason = "完了: dc05d0311（突き合わせテストを Python oracle から記録した 154 件の golden fixture との比較に置き換え、oracle と test_check_prompt_injection.py を削除、injectguard 0.1.20）。review verdict-f7b3 push（fixture が oracle 出力と一致することを確認、R71-1 REFUTED）。pushed f7b3787e2、rollout 済み"
+
+[[want]]
+id = "1a533b12"
+title = "blastguard interp_feed の残り（review R74B-1〜4）: ラッパー越し（env/command/exec/nohup/timeout）、引用符を混ぜた -e/-c、php、source <(...) / . <(...)、bash /dev/fd/$((...)) がまだ Allow"
+notes = "259a5836（ユーザー裁定「deny に直す」）の続き。docs/specs/blastguard-policy.md の 0 (b) 注記に未対応として列挙済み（6f81f6150）。R74B-2（引用符混在で取得するコマンド置換）は medium。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798133067
+
+[[want]]
+id = "7e94d126"
+title = 'backlog want add の project 正規化の残り（review R74K-2/3）: C:\ 形式・末尾スラッシュ・.hidden・sub/dir/・存在しない絶対パスにテストが無い'
+notes = "verdict-6f81。別 repo との取り違えは起きない（文字列一致だけ）。規則は resolve_record_project を読んで確かめただけで、CLI の実行では未観測（R74K-3 UNVERIFIED）。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798133067
+
+[[want]]
+id = "1aa279ca"
+title = "next_claim_promote_r3_docs_20261223::loop_skill_describes_claim_side_promotion が赤い（crates/fde/skills/loop/SKILL.md の 3-1 に p0→p1→ready の want→p2 の文が無い）"
+notes = "review R74K-5。f7b3787e2 時点から既に赤い。今回の範囲とは無関係。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798133067

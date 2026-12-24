@@ -1031,3 +1031,21 @@ updated_at = 1798087713
 weight = 0.0
 rev = 0
 untestable = "仕様どおりの拒否（a-understand: 引用符外のグロブは判定不能で deny）。緩めるかは設計判断で、テストで決まる問いではない"
+
+[[task]]
+id = "4ac2de0d"
+title = "fde gate: 連結した fde begin の拒否文が「先に批准せよ」と示すが、実際は単独呼び出しなら通る（923b44e5 と同族）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-24 session 0b6462d0。python3 -c で TOML を確かめてから && で fde begin --spec <spec> <未批准 target> を実行したら、拒否文が its spec must be ratified first: ratify it by delegation ... だった。同じ fde begin を単独で実行すると通った。同じセッションで変数 $F を使った printf/sed も拒否されたが、それは文書どおりの拒否（展開を含む語）で正しい。"
+created_at = 1798088035
+updated_at = 1798088035
+weight = 0.0
+rev = 0
+untestable = "拒否は正しく、問題は文言だけ。どの文言が正しいかは 923b44e5 の修正方針（理由ごとに文言を分ける）と合わせて決める仕様判断"

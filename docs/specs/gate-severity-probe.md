@@ -20,7 +20,7 @@ CLI: `python3 scripts/gate-severity-probe.py --json [--repo PATH] [--gate NAME].
 - 成功時は exit 0 で stdout に JSON のみ。probe 自体が走れない（未知 gate・git repo でない・clone 失敗）ときは
   exit 2 で JSON を出さない。
 
-gate 一覧は clone 側 `.githooks/pre-commit` の `run <scanner> <label> <args>` 行 + `test-weakening`。
+gate 一覧は clone 側 `.githooks/pre-commit` の `run <scanner> <label> <args>` 行 + 単独行 `run_injectguard`（ラベル `injectguard`。ユーザー承認済みの切替 `fea3dcd5e` 以降、prompt-injection 検査は `injectguard staged` で、`run check-prompt-injection.py` 行は無い）+ `test-weakening`。`run_injectguard` は probe 側で `injectguard staged` を直接走らせて測る（バイナリは hook と同じ探索: `INJECTGUARD_BIN` → インストール済み plugin）。バイナリが見つからない・実行できない場合は `fires: "undetermined"`（clean ではない）、exit 0 で verdict 行が無い場合は hook と同じく block 扱い。コメント行・関数定義行は gate と数えない。
 今 hook が走らせている gate だけを測る（ユーザー裁定 2026-11-11。hook から外した gate は一覧から消える。
 例: `main-tree-guard` は `432f3a40` で撤去済みなので測らない）。
 fixture の無い新 gate は `fires: "undetermined"`（理由付き）で現れる。

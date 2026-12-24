@@ -170,3 +170,7 @@ allow!(allow_bash_repo_script, "bash script.sh");
 allow!(allow_perl_ne_print_file, "perl -ne 'print' file.txt");
 allow!(allow_echo_pipe_cat, "echo hi | cat");
 allow!(allow_bash_n_syntax_check, "bash -n scripts/x.sh");
+
+// Master decision (backlog 259a5836, ruling 2026-12-25): a dup-fd feed into bash
+// is deny in main as well as in the subagent.
+deny!(deny_bash_dup_target_dq_var, "bash <&\"$fd\"");

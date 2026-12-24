@@ -15,7 +15,12 @@ when a scanner present in the checkout's scripts/ is not invoked by the active
 hooks. A work-in-progress gate is stopped until it is merged and wired. A relative
 hook path and a document-only fix were rejected. There is deliberately NO
 allowlist: a scanner that exists must be run by some hook, or it is a gate that
-blocks nothing.
+blocks nothing. The one narrow exception (review R68-1, user-approved switch
+fea3dcd5e) is a scanner replaced by a hook-side step that is kept only as the
+parity-test oracle: scripts/non-gate-oracles.json declares it with the
+`run_<name>` function that replaced it, and the declaration counts only while
+a hook body calls that function on its own line. A removed replacement makes
+the scanner red again; a malformed declaration file is undetermined (exit 2).
 
 What "the active hooks" means
 -----------------------------
@@ -1043,6 +1048,67 @@ def gate_scanners(scripts_dir):
     return out
 
 
+ORACLES_FILE = "non-gate-oracles.json"
+ORACLE_FN_RE = re.compile(r"^run_[A-Za-z0-9_]+$")
+
+
+def read_oracles(scripts_dir):
+    """Declared non-gate oracles: [{scanner, replaced_by, reason}, ...].
+
+    A scanner that used to be a commit gate and was replaced by a hook-side
+    step (e.g. `run_injectguard`) but is kept as the parity-test oracle is
+    declared in scripts/non-gate-oracles.json. The declaration only counts
+    while the hook actually calls `replaced_by` (see declared_oracles), so it
+    cannot hide a scanner whose replacement was removed. A missing file is no
+    declarations; an unreadable / non-JSON / malformed file is undetermined
+    (never an empty, i.e. exempting, set).
+    """
+    path = os.path.join(scripts_dir, ORACLES_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as e:
+        raise Undetermined("cannot read %s: %s" % (path, e))
+    try:
+        data = json.loads(raw)
+    except ValueError as e:
+        raise Undetermined("%s is not JSON: %s" % (path, e))
+    entries = data.get("oracles") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise Undetermined('%s: top level must be {"oracles": [...]}' % path)
+    out = []
+    for ent in entries:
+        if not isinstance(ent, dict):
+            raise Undetermined("%s: oracle entry is not an object: %r" % (path, ent))
+        sc, fn, why = ent.get("scanner"), ent.get("replaced_by"), ent.get("reason")
+        if not (isinstance(sc, str) and SCANNER_RE.match(sc)):
+            raise Undetermined("%s: bad 'scanner' in %r" % (path, ent))
+        if not (isinstance(fn, str) and ORACLE_FN_RE.match(fn)):
+            raise Undetermined("%s: bad 'replaced_by' (want run_<name>) in %r" % (path, ent))
+        if not (isinstance(why, str) and why.strip()):
+            raise Undetermined("%s: missing 'reason' in %r" % (path, ent))
+        out.append({"scanner": sc, "replaced_by": fn})
+    return out
+
+
+def hook_calls(bodies, fn):
+    """True if some active hook body calls shell function `fn` on its own line."""
+    pat = re.compile(r"^" + re.escape(fn) + r"(?:[ \t]|$)")
+    for text in bodies.values():
+        for line in text.splitlines():
+            s = line.strip()
+            if not s.startswith("#") and pat.match(s):
+                return True
+    return False
+
+
+def declared_oracles(oracles, bodies):
+    """Scanners validly declared non-gate: their replacement is called by a hook."""
+    return {o["scanner"] for o in oracles if hook_calls(bodies, o["replaced_by"])}
+
+
 USAGE = "usage: %s [--repo PATH] [--hooks-dir DIR]" % NAME
 
 
@@ -1125,6 +1191,7 @@ def main(argv):
         reached = follow_chain(scripts_dir, roots)
         invoked = {n for n in reached if SCANNER_RE.match(n)}
         scanners = gate_scanners(scripts_dir)
+        oracles = declared_oracles(read_oracles(scripts_dir), bodies)
         if not scanners:
             raise Undetermined(
                 "found zero check-*.py / check-*.sh scanners in %s/scripts"
@@ -1134,7 +1201,7 @@ def main(argv):
         print("%s: UNDETERMINED — %s" % (NAME, e), file=sys.stderr)
         return 2
 
-    unlisted = sorted(scanners - invoked)
+    unlisted = sorted(scanners - invoked - oracles)
     if unlisted:
         print(
             "%s: %d gate scanner(s) in %s/scripts are NOT invoked by any active hook "

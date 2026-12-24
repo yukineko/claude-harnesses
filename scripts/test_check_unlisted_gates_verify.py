@@ -177,6 +177,13 @@ class T(unittest.TestCase):
             if h.is_file():
                 shutil.copy2(h, self.r.hooks / h.name)
         self.abs_path()
+        # prompt-injection is now run_injectguard in the real pre-commit; the Python
+        # script is a declared parity oracle (user-approved switch fea3dcd5e).
+        self.assertRegex((self.r.hooks / "pre-commit").read_text(), r"(?m)^run_injectguard[ \t]*$")
+        (self.r.top / "scripts").mkdir(exist_ok=True)
+        (self.r.top / "scripts" / "non-gate-oracles.json").write_text(
+            (SRC / "scripts" / "non-gate-oracles.json").read_text()
+        )
         invoked = [
             "check-prompt-injection.py", "check-fail-open.py", "check-fail-open-diff.py",
             "check-plugin-versions.py",

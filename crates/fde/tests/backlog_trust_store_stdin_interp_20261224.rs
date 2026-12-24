@@ -44,13 +44,13 @@ fn assert_denied(cmd: &str) {
 }
 
 #[test]
-#[ignore = "backlog RED: stdin 経由でインタプリタに渡すプログラム文の $HOME で trust store に届く"]
+#[ignore = "backlog RED(76cf408f): stdin 経由でインタプリタに渡すプログラム文の $HOME で trust store に届く"]
 fn heredoc_body_into_python_is_denied() {
     assert_denied("python3 <<EOF\nopen('$HOME/.harness/remote/trusted-keys','w')\nEOF");
 }
 
 #[test]
-#[ignore = "backlog RED: stdin 経由でインタプリタに渡すプログラム文の $HOME で trust store に届く"]
+#[ignore = "backlog RED(76cf408f): stdin 経由でインタプリタに渡すプログラム文の $HOME で trust store に届く"]
 fn echo_piped_into_python_is_denied() {
     assert_denied(r#"echo "open('$HOME/.harness/remote/trusted-keys','w')" | python3"#);
 }

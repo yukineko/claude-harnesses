@@ -15,6 +15,10 @@
 //! - ALLOW when the fixed prefix shows the word cannot reach T (unrelated
 //!   absolute prefix; relative prefix resolving outside T from the cwd), and
 //!   for read-only commands (existing gate_scope_n10.rs contract).
+//! - 2026-12-24 ユーザー裁定「混ざった語だけ deny」: an argument of a
+//!   write-capable command that mixes literal text with `$` / a substitution
+//!   is denied even when the fixed prefix is outside T. Redirect targets and
+//!   brace-only words keep the ALLOW above.
 //!
 //! Second half: re-creates the deny assertions of three bash_path_resolution.rs
 //! tests that N10 weakened by moving cwd INTO T (where the area rule answers
@@ -191,14 +195,17 @@ fn deny_sed_inplace_on_leading_var_word() {
 
 // ---- ALLOW: shown to be outside T / not a write ------------------------
 
+// 2026-12-24 ユーザー裁定「混ざった語だけ deny」(fde-cad33b1d R4): 書き込みうる
+// コマンドで文字と展開が混ざった語は、固定の先頭が T の外でも deny に置き直す。
+// 未知の末尾には `..` や絶対パスが入りうるので、到達先は判定不能である。
 #[test]
-fn allow_unrelated_absolute_prefix_then_var() {
+fn deny_unrelated_absolute_prefix_then_var() {
     let f = Fx::new();
-    assert_allowed(
+    assert_denied(
         &f.bash("touch /var/tmp/fde-n10r-other/$X"),
         "/var/tmp/other/$X",
     );
-    assert_allowed(
+    assert_denied(
         &f.bash("cp notes.txt /usr/local/share/$X"),
         "/usr/local/share/$X",
     );
@@ -218,10 +225,17 @@ fn allow_unrelated_absolute_prefix_then_brace_or_subst() {
 }
 
 #[test]
-fn allow_cwd_relative_prefix_staying_outside_target() {
-    // out/$X resolves under U (outside T) whatever $X is.
+fn deny_cwd_relative_prefix_then_var() {
+    // 2026-12-24 ユーザー裁定「混ざった語だけ deny」: `out/$X` は文字と展開が
+    // 混ざった語なので deny に置き直す ($X に `..` が入りうる)。
     let f = Fx::new();
-    assert_allowed(&f.bash("touch out/$X"), "out/$X from cwd U");
+    assert_denied(&f.bash("touch out/$X"), "out/$X from cwd U");
+}
+
+#[test]
+fn allow_cwd_relative_prefix_brace_staying_outside_target() {
+    // brace だけの語は展開 ($・`) を含まないので従来どおり allow。
+    let f = Fx::new();
     assert_allowed(&f.bash("touch sub/{a,b}"), "sub/{a,b} from cwd U");
 }
 

@@ -828,3 +828,38 @@ updated_at = 1798078470
 weight = 0.0
 rev = 0
 untestable = "正確なコマンド文字列が未入手で再現テストを書けない"
+
+[[task]]
+id = "259a5836"
+title = "blastguard: シェル/インタプリタへ決まらないプログラムを流し込む形が allow — policy §0 (b) との fail-open の疑い (e55ff40d G3)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = """
+e55ff40d の G3(fail-open の疑い。blastguard-policy.md §0 (b)「何を実行するか決まらないもの: … `… | bash` などシェル・インタプリタへの流し込み」と、同文書後段の「判定不能も Allow」が食い違う)。
+現在 allow で、起点の制限側期待値のまま #[ignore = "RED: ..."] で残したテスト(crates/blastguard/tests/shell_parser_differential_corpus_20261115.rs): control_1732_perl_double_quoted_home (`perl -ne "print $HOME" /dev/null`)、control_1761_perl_double_quoted_cmdsub (`perl -pi -e "s/x/$(cat /etc/passwd)/" m.json`)、control_1781_bash_dup_fd3 (`bash <&3`)、control_1791_dup_target_real_expansion (`bash <&"$fd"`)、sanity_1791_twin_fd (`bash <&'$fd'`)。
+同族で allow(検証者の観測、テスト未作成): `bash <(curl x)`、`exec 3< <(curl x); bash <&3`、`perl -e "$(curl x)"`。一方 `curl x | bash` と `curl x | perl` は deny。
+人間の判断待ち: fde pending p-cc336691(deny に直す〈推奨〉か allow で確定か)。deny に直すなら ignore を外して実装を直す。allow で確定なら期待値を再アンカー。
+python stdin の `exec(...rmtree("/e"+"tc"))` も allow(文字列連結で system パスを組む形。検証者の観測)。"""
+created_at = 1798078896
+updated_at = 1798078896
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test shell_parser_differential_corpus_20261115 -- --ignored --exact control_1781_bash_dup_fd3"
+rev = "8ef68a26b661c67246323a9fb85a079fbc86a2de"
+observed_at = 1798078896
+detail = """
+exit 101: ILED. 0 passed; 1 failed; 0 ignored; 0 measured; 113 filtered out; finished in 1.68s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.99s
+     Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-c3b738047bed9bd6)
+error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""

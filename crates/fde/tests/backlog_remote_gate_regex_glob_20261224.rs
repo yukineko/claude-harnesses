@@ -44,7 +44,7 @@ fn assert_allowed(cmd: &str) {
 }
 
 #[test]
-#[ignore = "backlog RED: fde gate reads a quoted grep regex as a glob reaching the trust store"]
+#[ignore = "backlog RED(053110dd): fde gate reads a quoted grep regex as a glob reaching the trust store"]
 fn original_git_grep_is_allowed() {
     assert_allowed(ORIGINAL);
 }

@@ -91,11 +91,14 @@ fn single_quoted_perl_special_variable_is_allowed() {
 }
 
 #[test]
-fn control_double_quoted_expansion_is_allowed_when_harmless() {
-    // re-anchored: the `$`-expansion blanket deny and perl deny-all are
-    // withdrawn; a harmless `$HOME` print in perl is Allow in both modes.
+fn control_double_quoted_expansion_is_restricted_by_interpreter_feed_contract() {
+    // Re-anchored (was `_is_allowed_when_harmless`: Allow in both modes). Backlog 259a5836,
+    // user rulings 2026-12-25 (「deny に直す」 then 「旧テストを付け替える」): policy §0 (b) --
+    // a perl -e program that is double-quoted with an expansion is undetermined, so it is
+    // ask in main and deny in a subagent.
     let home = unique_home("ctl");
     let cmd = "perl -ne \"print $HOME\" /dev/null";
-    assert_eq!(decide(cmd, &home, false), "allow");
-    assert_eq!(decide(cmd, &home, true), "allow");
+    // main: ask, or deny when the autonomous env (CLAUDECODE=1) turns Ask into Deny.
+    assert_ne!(decide(cmd, &home, false), "allow");
+    assert_eq!(decide(cmd, &home, true), "deny");
 }

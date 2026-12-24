@@ -170,7 +170,7 @@ pub(super) fn split_statements_into_pipe_stages(cmd: &str) -> Vec<Vec<String>> {
 /// this far down a Deny path because the DOWNSTREAM stage (see
 /// [`analyze_pipe_egress`]) is what actually gates it: a fetch feeding a
 /// non-interpreter stays Allow.
-fn is_fetch_or_decode(cmd: &str, rest: &[&str]) -> bool {
+pub(super) fn is_fetch_or_decode(cmd: &str, rest: &[&str]) -> bool {
     match cmd {
         "curl" | "wget" | "fetch" | "http" | "https" => true,
         "base64" | "base64url" => rest

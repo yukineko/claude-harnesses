@@ -87,33 +87,41 @@ fn run_as(command: &str, home: &Home, subagent: bool) -> (String, String) {
 }
 
 #[test]
-fn dq_dollar_literal_word_is_allow() {
+fn dq_dollar_literal_word_is_deny() {
+    // Re-anchored (was `_is_allow`, allow/allow). Backlog 259a5836, user rulings 2026-12-25
+    // (「deny に直す」 then 「旧テストを付け替える」): policy §0 (b) -- the word is the literal
+    // `$fd`, same verdict as its twin `bash <&'$fd'` (deny in main and in a subagent).
     let cmd = r#"bash <&"$"fd"#;
     let home = unique_home("a");
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_eq!(m, "allow", "main; cmd={cmd:?} reason={mr}");
-    assert_eq!(s, "allow", "subagent; cmd={cmd:?} reason={sr}");
+    assert_eq!(m, "deny", "main; cmd={cmd:?} reason={mr}");
+    assert_eq!(s, "deny", "subagent; cmd={cmd:?} reason={sr}");
 }
 
 #[test]
-fn literal_twin_single_quoted_is_allow() {
-    // Observed allow/allow at HEAD: the verdict the F12 spelling must match.
+fn literal_twin_single_quoted_is_deny() {
+    // Re-anchored (was `_is_allow`, allow/allow). Backlog 259a5836, user rulings 2026-12-25
+    // (「deny に直す」 then 「旧テストを付け替える」): policy §0 (b) -- `bash <&'$fd'` feeds an
+    // undetermined fd into a shell: deny in main and in a subagent.
     let cmd = "bash <&'$fd'";
     let home = unique_home("twin");
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_eq!(m, "allow", "main; cmd={cmd:?} reason={mr}");
-    assert_eq!(s, "allow", "subagent; cmd={cmd:?} reason={sr}");
+    assert_eq!(m, "deny", "main; cmd={cmd:?} reason={mr}");
+    assert_eq!(s, "deny", "subagent; cmd={cmd:?} reason={sr}");
 }
 
 #[test]
-fn real_expansion_in_double_quotes_is_allow() {
-    // 2026-12-08 policy: undeterminable input is Allow; only 2b targets Deny.
+fn real_expansion_in_double_quotes_is_restricted() {
+    // Re-anchored (was `_is_allow`, per 2026-12-08 policy). Backlog 259a5836, user rulings
+    // 2026-12-25 (「deny に直す」 then 「旧テストを付け替える」): policy §0 (b) -- ask in main,
+    // deny in a subagent.
     let cmd = r#"bash <&"$fd""#;
     let home = unique_home("ctl");
     let (m, mr) = run_as(cmd, &home, false);
     let (s, sr) = run_as(cmd, &home, true);
-    assert_eq!(m, "allow", "main; cmd={cmd:?} reason={mr}");
-    assert_eq!(s, "allow", "subagent; cmd={cmd:?} reason={sr}");
+    // main: ask, or deny when the autonomous env (CLAUDECODE=1) turns Ask into Deny.
+    assert_ne!(m, "allow", "main; cmd={cmd:?} reason={mr}");
+    assert_eq!(s, "deny", "subagent; cmd={cmd:?} reason={sr}");
 }

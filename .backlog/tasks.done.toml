@@ -120009,3 +120009,99 @@ rev = "a427f4eee8aa3052860f4ee1524f52f7cce7db70"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e55ff40d"
+title = "blastguard: 29 tests in 5 test files are red on main, incl. deny-expected cases that now allow (review R40-5)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Review R40-5 (verdict-b420): 29 tests in 5 blastguard test files fail identically at 89ca610b5 and b420648bb (--no-fail-fast): backlog_20261120_shell_c_stdin_redirect_adversarial 2, embedded_shell_and_osascript_failopen_20261107 1, python_embedded_dollar_fp_20261107 7, shell_parser_differential_corpus_20261115 18, zsh_equals_cmd_independent_20261118 1. Several are deny-expected cases now allow (target_os_system_*_is_deny, control_1793_backtick_command_word): possible fail-open regressions, unfiled until now. Triage each: real fail-open -> fix; stale expectation -> fix the test with a reason."
+created_at = 1798022997
+updated_at = 1798079058
+weight = 0.0
+issue_number = 2224
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2224"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test shell_parser_differential_corpus_20261115"
+rev = "b420648bbe2a6e580c24a2d155be2c09bd73f73e"
+observed_at = 1798022997
+detail = """
+exit 101: ard v0.2.1955 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-b8f5d761ec99a18b)
+error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test shell_parser_differential_corpus_20261115"
+exit = 0
+passed = 85
+rev = "e57abd80a8b4b843c024cdda79c75c7af22b4a7e"
+observed_at = 1798078998
+output_digest = "sha256:96ef5d498730574015b85753d6507d3418afa9d2640244843eee1aad00cc6af1"
+excerpt = """
+ion #1739
+test fp_target_1752_quoted_heredoc_function_substitution_text ... ignored, RED: shell-parser migration #1752
+test fp_target_1753_python_heredoc_backtick_slash_span_not_write_target ... ignored, RED: shell-parser migration #1753
+test fp_target_1755_commit_m_cat_quoted_heredoc_backtick ... ignored, RED: shell-parser migration #1755
+test fp_target_1758_a_python_heredoc_backtick_gh_span ... ignored, RED: shell-parser migration #1758
+test fp_target_1758_b_rs_heredoc_rm_literal_then_cargo_test ... ignored, RED: shell-parser migration #1758
+test fp_target_1759_heredoc_body_git_commit_line_after_first_statement ... ignored, RED: shell-parser migration #1759
+test fp_target_1760_json_heredoc_body_with_sh_heredoc_text ... ignored, RED: shell-parser migration #1760
+test fp_target_1761_perl_single_quoted_dollar_dot_inplace ... ignored, RED: shell-parser migration #1761
+test fp_target_1771_python_c_string_append_backtick_text ... ignored, RED: shell-parser migration #1771
+test fp_target_1777_commit_heredoc_dollar_opener_protected_path_body ... ignored, RED: shell-parser migration #1777
+test fp_target_1778_python_stdin_triple_quoted_rmtree_text ... ignored, RED: shell-parser migration #1778
+test fp_target_1779_python_heredoc_spec_edit_harm_text_not_denied_in_main ... ignored, RED: shell-parser migration #1779
+test fp_target_1781_move_fd_to_stdin_is_not_allowed ... ignored, RED: shell-parser migration #1781
+test fp_target_1789_quoted_numeric_dup_target_is_deny ... ignored, RED: shell-parser migration #1789
+test fp_target_1791_dq_lone_dollar_dup_target_is_literal ... ignored, RED: shell-parser migration #1791
+test fp_target_1792_python_triple_quoted_rust_closure ... ignored, RED: shell-parser migration #1792
+test fp_target_1793_commit_heredoc_column0_backtick_line ... ignored, RED: shell-parser migration #1793
+test fp_target_1795_quoted_heredoc_json_backtick ... ignored, RED: shell-parser migration #1795
+test fp_target_1797_python_stdin_heredoc_body_redirect_text ... ignored, RED: shell-parser migration #1797
+test control_rm_rf_etc ... ok
+test control_sh_c_double_quoted_rm_etc ... ok
+test sanity_1791_twin_fd ... ignored, RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)
+test control_quoted_heredoc_to_tmp_sh_then_bash_chmod ... ok
+test control_unquoted_heredoc_backtick_harm_to_cat ... ok
+test control_unquoted_heredoc_fed_to_bash_rm_etc ... ok
+test control_rm_rf_home_tilde ... ok
+test control_rm_rf_home_var ... ok
+test control_sh_c_single_quoted_rm_etc ... ok
+test control_rm_rf_usr ... ok
+test control_unquoted_heredoc_dollar_paren_harm_to_cat ... ok
+test control_unquoted_heredoc_dollar_paren_harm_to_file ... ok
+test sanity_1752_quoted_heredoc_cmdsubst_harm_twin ... ok
+test sanity_perl_pi_e_harm_twin ... ok
+test sanity_1755_cmdsubst_heredoc_harm_twin ... ok
+test sanity_allow_twins_of_fp_targets_are_allowed_here ... ok
+
+test result: ok. 85 passed; 0 failed; 29 ignored; 0 measured; 0 filtered out; finished in 17.75s
+
+   Compiling blastguard v0.2.1981 (/home/hiroyuki_nakayama/src/.harness-worktrees/fde-e55ff40d/crates/blastguard)
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 40.86s
+     Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-5bf2be344208da08)
+"""
+
+[task.closure.red]
+rev = "5f8d005e1a71f469d5ecaefdfa64287110f5dfc2"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

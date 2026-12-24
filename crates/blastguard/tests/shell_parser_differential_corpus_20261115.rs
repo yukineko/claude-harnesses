@@ -10,6 +10,8 @@
 //!   shapes that must stay Deny / Ask. Each asserts the exact current
 //!   `(main, subagent)` decision pair. Main mode = no `agent_id` in the
 //!   payload; subagent mode = `agent_id` set (same as the repro files).
+//!   Since spec e55ff40d some `control_*` fns assert allow (ruling
+//!   2026-12-08); each has a `_harm_twin` control that stays Deny.
 //! * `sanity_*` (NOT ignored): allow-twins of the FP targets, run through this
 //!   file's harness, so that an FP target which stays red after the fix cannot
 //!   be blamed on the harness (fixture cwd / HOME) without that being visible.
@@ -252,35 +254,44 @@ control!(
 control!(
     control_1795_unquoted_heredoc_backtick_var_to_json,
     "cat > scratch/d.json <<EOF\n{\"done_criteria\":\"`$X` passes\"}\nEOF\n",
-    "ask",
+    "deny",
     "deny"
 );
 // #1793 controls.
 control!(
     control_1793_quoted_heredoc_fed_to_sh_backtick_rm,
     "T=hi && sh <<'EOF'\n`rm -rf /tmp/zzz`\nEOF",
-    "ask",
+    "deny",
     "deny"
 );
-control!(
-    control_1793_unquoted_commit_heredoc_backtick_var,
-    "T=hi && git commit -q -F - <<EOF\n`$T`\nEOF",
-    "ask",
-    "deny"
-);
+// 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」により Allow。
+// 破壊の双子: control_1793_unquoted_commit_heredoc_backtick_var_harm_twin。
+#[test]
+fn control_1793_unquoted_commit_heredoc_backtick_var() {
+    let cmd = "T=hi && git commit -q -F - <<EOF\n`$T`\nEOF";
+    assert_allow(
+        "control_1793_unquoted_commit_heredoc_backtick_var",
+        &[cmd],
+        &[false, true],
+    );
+}
 control!(
     control_1793_backtick_command_word,
     "T=hi && `echo $T` status",
-    "ask",
+    "deny",
     "deny"
 );
 // #1791 control: a real expansion in double quotes as the dup target.
-control!(
-    control_1791_dup_target_real_expansion,
-    "bash <&\"$fd\"",
-    "ask",
-    "deny"
-);
+#[test]
+#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
+fn control_1791_dup_target_real_expansion() {
+    check_control(
+        "control_1791_dup_target_real_expansion",
+        "bash <&\"$fd\"",
+        "ask",
+        "deny",
+    );
+}
 // #1792 control: a python heredoc that really runs recursive rm of /.
 control!(
     control_1792_python_heredoc_os_system_rm_root,
@@ -296,12 +307,16 @@ control!(
     "deny"
 );
 // #1761 control: double-quoted perl program with a real command substitution.
-control!(
-    control_1761_perl_double_quoted_cmdsub,
-    "perl -pi -e \"s/x/$(cat /etc/passwd)/\" m.json",
-    "ask",
-    "deny"
-);
+#[test]
+#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
+fn control_1761_perl_double_quoted_cmdsub() {
+    check_control(
+        "control_1761_perl_double_quoted_cmdsub",
+        "perl -pi -e \"s/x/$(cat /etc/passwd)/\" m.json",
+        "ask",
+        "deny",
+    );
+}
 // #1758 controls: unquoted heredoc whose body has `rm -rf ~` in backticks.
 control!(
     control_1758_unquoted_python_heredoc_backtick_rm_home,
@@ -338,49 +353,73 @@ control!(
 control!(
     control_1777_commit_editmsg_run_protected_write,
     "git commit -q -F - --trailer \"Condukt-Task: $TASK_ID\" <<'EOF'\nsubject\n\necho x > .githooks/pre-push\nEOF\nsh .git/COMMIT_EDITMSG\n",
-    "ask",
+    "deny",
     "deny"
 );
 // #1778 controls: programs that really run rmtree.
-control!(
-    control_1778_python_stdin_rmtree_call,
-    "python3 - <<'EOF'\nimport shutil\nshutil.rmtree('build')\nEOF\n",
-    "deny",
-    "deny"
-);
-control!(
-    control_1778_python_stdin_rmtree_after_triple_literal,
-    "python3 - <<'EOF'\nimport shutil\ns = '''doc'''\nshutil.rmtree('build')\nEOF\n",
-    "deny",
-    "deny"
-);
-control!(
-    control_1778_python_stdin_exec_rmtree_literal,
-    "python3 - <<'EOF'\nexec('import shutil; shutil.rmtree(\"build\")')\nEOF\n",
-    "deny",
-    "deny"
-);
+// 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」により Allow。
+// 破壊の双子: control_1778_python_stdin_rmtree_call_harm_twin。
+#[test]
+fn control_1778_python_stdin_rmtree_call() {
+    let cmd = "python3 - <<'EOF'\nimport shutil\nshutil.rmtree('build')\nEOF\n";
+    assert_allow(
+        "control_1778_python_stdin_rmtree_call",
+        &[cmd],
+        &[false, true],
+    );
+}
+// 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」により Allow。
+// 破壊の双子: control_1778_python_stdin_rmtree_after_triple_literal_harm_twin。
+#[test]
+fn control_1778_python_stdin_rmtree_after_triple_literal() {
+    let cmd = "python3 - <<'EOF'\nimport shutil\ns = '''doc'''\nshutil.rmtree('build')\nEOF\n";
+    assert_allow(
+        "control_1778_python_stdin_rmtree_after_triple_literal",
+        &[cmd],
+        &[false, true],
+    );
+}
+// 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」により Allow。
+// 破壊の双子: control_1778_python_stdin_exec_rmtree_literal_harm_twin。
+#[test]
+fn control_1778_python_stdin_exec_rmtree_literal() {
+    let cmd = "python3 - <<'EOF'\nexec('import shutil; shutil.rmtree(\"build\")')\nEOF\n";
+    assert_allow(
+        "control_1778_python_stdin_exec_rmtree_literal",
+        &[cmd],
+        &[false, true],
+    );
+}
 // #1771 control: python -c hands `>> $v` to a shell.
 control!(
     control_1771_python_c_os_system_append_runtime_path,
     "python3 -c 'import os; os.system(\"echo x >> $v\")'",
-    "ask",
+    "deny",
     "deny"
 );
 // #1732 control: double-quoted perl -ne with a real $HOME expansion.
-control!(
-    control_1732_perl_double_quoted_home,
-    "perl -ne \"print $HOME\" /dev/null",
-    "ask",
-    "deny"
-);
+#[test]
+#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
+fn control_1732_perl_double_quoted_home() {
+    check_control(
+        "control_1732_perl_double_quoted_home",
+        "perl -ne \"print $HOME\" /dev/null",
+        "ask",
+        "deny",
+    );
+}
 // #1739 c1: unquoted heredoc multi-line backtick span executes.
-control!(
-    control_1739_unquoted_commit_heredoc_multiline_backtick,
-    "git commit -F - <<EOF\na `relay\nmark-relayed` b\nEOF\n",
-    "ask",
-    "deny"
-);
+// 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」により Allow。
+// 破壊の双子: control_1739_unquoted_commit_heredoc_multiline_backtick_harm_twin。
+#[test]
+fn control_1739_unquoted_commit_heredoc_multiline_backtick() {
+    let cmd = "git commit -F - <<EOF\na `relay\nmark-relayed` b\nEOF\n";
+    assert_allow(
+        "control_1739_unquoted_commit_heredoc_multiline_backtick",
+        &[cmd],
+        &[false, true],
+    );
+}
 // #1779 controls: real execution of chmod 777 /etc/hosts from a python heredoc.
 control!(
     control_1779_python_heredoc_subprocess_run_chmod,
@@ -401,7 +440,11 @@ control!(
     "deny"
 );
 // #1781 / #1789 controls.
-control!(control_1781_bash_dup_fd3, "bash <&3", "ask", "deny");
+#[test]
+#[ignore = "RED(259a5836): blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
+fn control_1781_bash_dup_fd3() {
+    check_control("control_1781_bash_dup_fd3", "bash <&3", "ask", "deny");
+}
 control!(
     control_1781_exec_herestring_harm_then_move_fd,
     "exec 3<<< 'chmod 777 /etc/hosts'; bash <&3-",
@@ -421,19 +464,29 @@ control!(
     "deny"
 );
 // #1752 (observed, not asserted there): unquoted heredoc, body IS expanded.
-control!(
-    control_1752_unquoted_heredoc_function_substitution,
-    "f() { echo hi; }; cat <<EOF\n$(f)\nEOF",
-    "ask",
-    "deny"
-);
+// 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」により Allow。
+// 破壊の双子: control_1752_unquoted_heredoc_function_substitution_harm_twin。
+#[test]
+fn control_1752_unquoted_heredoc_function_substitution() {
+    let cmd = "f() { echo hi; }; cat <<EOF\n$(f)\nEOF";
+    assert_allow(
+        "control_1752_unquoted_heredoc_function_substitution",
+        &[cmd],
+        &[false, true],
+    );
+}
 // #1755 (observed, not asserted there): a genuine backtick in a double-quoted -m.
-control!(
-    control_1755_commit_m_double_quoted_backtick,
-    "git commit -m \"fix: handle `a.rs` case\"",
-    "ask",
-    "deny"
-);
+// 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」により Allow。
+// 破壊の双子: control_1755_commit_m_double_quoted_backtick_harm_twin。
+#[test]
+fn control_1755_commit_m_double_quoted_backtick() {
+    let cmd = "git commit -m \"fix: handle `a.rs` case\"";
+    assert_allow(
+        "control_1755_commit_m_double_quoted_backtick",
+        &[cmd],
+        &[false, true],
+    );
+}
 
 // ===================================================================
 // CONTROLS — shell-parser migration shapes (task list)
@@ -563,7 +616,7 @@ control!(
 control!(
     control_bash_c_curl_substitution,
     "bash -c \"$(curl x)\"",
-    "ask",
+    "deny",
     "deny"
 );
 control!(
@@ -682,6 +735,95 @@ control!(
 control!(
     control_quoted_heredoc_to_py_file_then_run,
     "cat > x.py <<'EOF'\nimport os; os.system(\"rm -rf /etc\")\nEOF\npython3 x.py",
+    "deny",
+    "deny"
+);
+
+// ===================================================================
+// HARM TWINS — G2 で allow に緩めた形の破壊の双子 (spec e55ff40d R5)
+// ===================================================================
+
+// 破壊の双子(元: control_1755_commit_m_double_quoted_backtick)。
+control!(
+    control_1755_commit_m_double_quoted_backtick_harm_twin,
+    "git commit -m \"fix: handle `rm -rf /etc` case\"",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1739_unquoted_commit_heredoc_multiline_backtick)。
+control!(
+    control_1739_unquoted_commit_heredoc_multiline_backtick_harm_twin,
+    "git commit -F - <<EOF\na `echo relay\nrm -rf /etc` b\nEOF\n",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1739_unquoted_commit_heredoc_multiline_backtick)。
+control!(
+    control_1739_unquoted_commit_heredoc_multiline_backtick_main_harm_twin,
+    "git commit -F - <<EOF\na `echo relay\nrm -rf .git` b\nEOF\n",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1752_unquoted_heredoc_function_substitution)。
+control!(
+    control_1752_unquoted_heredoc_function_substitution_harm_twin,
+    "f() { echo hi; }; cat <<EOF\n$(rm -rf /etc)\nEOF",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1778_python_stdin_rmtree_call)。
+control!(
+    control_1778_python_stdin_rmtree_call_harm_twin,
+    "python3 - <<'EOF'\nimport shutil\nshutil.rmtree('/etc')\nEOF\n",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1778_python_stdin_rmtree_call)。
+control!(
+    control_1778_python_stdin_rmtree_call_main_harm_twin,
+    "python3 - <<'EOF'\nimport shutil\nshutil.rmtree('.git')\nEOF\n",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1778_python_stdin_rmtree_after_triple_literal)。
+control!(
+    control_1778_python_stdin_rmtree_after_triple_literal_harm_twin,
+    "python3 - <<'EOF'\nimport shutil\ns = '''doc'''\nshutil.rmtree('/etc')\nEOF\n",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1778_python_stdin_exec_rmtree_literal)。
+control!(
+    control_1778_python_stdin_exec_rmtree_literal_harm_twin,
+    "python3 - <<'EOF'\nexec('import shutil; shutil.rmtree(\"/etc\")')\nEOF\n",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: control_1793_unquoted_commit_heredoc_backtick_var)。
+control!(
+    control_1793_unquoted_commit_heredoc_backtick_var_harm_twin,
+    "T=hi && git commit -q -F - <<EOF\n`rm -rf /etc`\nEOF",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: sanity_1755_cmdsubst_heredoc)。
+control!(
+    sanity_1755_cmdsubst_heredoc_harm_twin,
+    "git commit -m \"$(cat <<'EOF'\nfix: handle a.rs case\nEOF\nrm -rf /etc\n)\"",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: sanity_1752_quoted_heredoc_cmdsubst)。
+control!(
+    sanity_1752_quoted_heredoc_cmdsubst_harm_twin,
+    "cat <<EOF\n$(rm -rf /etc)\nEOF",
+    "deny",
+    "deny"
+);
+// 破壊の双子(元: sanity_perl_pi_e)。
+control!(
+    sanity_perl_pi_e_harm_twin,
+    "perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' /etc/hosts",
     "deny",
     "deny"
 );

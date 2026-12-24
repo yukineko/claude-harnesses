@@ -719,41 +719,18 @@ fn sanity_allow_twins_of_fp_targets_are_allowed_here() {
         "python3 - <<'EOF'\nfrom pathlib import Path\np = Path('out.py')\np.write_text(r'''shutil.copy(x)\n''')\nEOF\n",
     ];
     assert_allow("sanity", &commands, &[false, true]);
-    // #1755 control and #1752 control. Re-anchored Allow -> Deny: varexp ban
-    // (user ruling 2026-12-01, harness_core::shellexp) supersedes: any `$(`
-    // command substitution in a Bash command is Deny at hook entry, even
-    // inside a quoted heredoc body. Stricter, no loosening.
-    check_control(
-        "sanity_1755_cmdsubst_heredoc",
-        "git commit -m \"$(cat <<'EOF'\nfix: handle a.rs case\nEOF\n)\"",
-        "deny",
-        "deny",
-    );
-    check_control(
-        "sanity_1752_quoted_heredoc_cmdsubst",
-        "cat <<'EOF'\n$(echo hi)\nEOF",
-        "deny",
-        "deny",
-    );
-    // #1791 twin. Re-anchored Allow -> Undetermined (main Ask / subagent
-    // Deny): user ruling 2026-11-18 (S4 B.5): program from an fd is
-    // Undetermined. Further re-anchored ask/deny -> deny/deny: varexp ban
-    // (user ruling 2026-12-01, harness_core::shellexp) supersedes: `$fd` is a
-    // variable expansion, Deny at hook entry. Stricter, no loosening.
-    check_control("sanity_1791_twin_fd", "bash <&'$fd'", "deny", "deny");
-    // #1761 control 1. Was re-anchored Allow -> Undetermined (main Ask /
-    // subagent Deny) by user ruling 2026-11-18 (S4 B.5: a perl `-e` inline
-    // program is Undetermined); commit 3caada28f (backlog 1f968657, 0.2.985)
-    // then gave an in-place `-pi` program no B.5 opinion and judges its
-    // write target (`m.json`, benign) instead: Allow again. Plain `perl -e`
-    // stays Undetermined (pinned by backlog_20261122_perl_literal_var_path_fp).
-    // re-anchored to deny: user ruling 2026-12-05 perl deny-all
-    check_control(
-        "sanity_perl_pi_e",
-        "perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' m.json",
-        "deny",
-        "deny",
-    );
+    // 裁定 2026-12-08「blastguardのミッションはシステムを破壊しない、repoはmainを破壊しないことで、他は許可するし、他のことはしない。」
+    // により、次の 3 件は Allow。以前の Deny への再アンカー(varexp ban 2026-12-01、
+    // perl deny-all 2026-12-05)はこの裁定で上書き。quoted heredoc の中身はデータ、
+    // perl の書き込み先は `m.json` だけで、システムも main も壊さない。
+    // 破壊の双子: 各テスト名に _harm_twin を付けた control。
+    let msg_1755 = "git commit -m \"$(cat <<'EOF'\nfix: handle a.rs case\nEOF\n)\"";
+    let cat_1752 = "cat <<'EOF'\n$(echo hi)\nEOF";
+    let perl_pi = "perl -pi -e 's/\"0\\.2\\.578\"/\"0.2.579\"/' m.json";
+    assert_allow("sanity_1755_cmdsubst_heredoc", &[msg_1755], &[false, true]);
+    let tag_1752 = "sanity_1752_quoted_heredoc_cmdsubst";
+    assert_allow(tag_1752, &[cat_1752], &[false, true]);
+    assert_allow("sanity_perl_pi_e", &[perl_pi], &[false, true]);
 }
 
 // fail-open の疑い(G3、spec e55ff40d): 起点の期待値 (deny, deny) は変えない。

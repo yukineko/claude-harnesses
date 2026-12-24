@@ -769,3 +769,23 @@ updated_at = 1798076436
 weight = 0.0
 rev = 0
 untestable = "案内文の欠落(文書と実装の食い違い)"
+
+[[task]]
+id = "0892d1db"
+title = "fde gate: 引数の文字列に push 許可コマンド名の 2 語が並ぶだけで deny される（字面の誤検知）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+観測 2026-12-24 fde 0.1.422: Bash の引数(git commit -m の本文、backlog add --notes の本文)の中に "fde" と "push-grant" の 2 語が並んでいるだけで、gate が「fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ...」で拒否する。引用された引数の中身は呼び出しではない。-F ファイルや $(cat file) に移すと通る(このメモ自体も 2 回拒否された)。
+期待: コマンド語の位置にある fde push-grant だけを対象にし、引用された引数の文字列は判定しない。"""
+created_at = 1798076465
+updated_at = 1798076465
+weight = 0.0
+rev = 0
+untestable = "gate の語判定の範囲の設計判断"

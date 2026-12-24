@@ -138,7 +138,7 @@
   Deny、行のどこにも fd を満たす記述が無ければ main = ask・subagent = deny、リテラルの here-string だけなら
   埋め込みプログラムの判定に任せて Allow）。対象のランナーは sh / bash / zsh / dash / ksh / perl / ruby / node /
   nodejs / php / python* と `source` / `.`。
-  **まだ止めていない形（未対応。Allow のまま）**: 上の 5 種以外のラッパー（`nice` / `sudo` / `stdbuf` 等）越しのランナー、
+  **まだ止めていない形（未対応。Allow のまま）**: `sudo` 等、上のラッパー（`env` / `command` / `exec` / `nohup` / `timeout` / `nice` / `stdbuf` / `builtin`）以外のラッパー越しのランナー、
   リテラルの `/dev/fd/N`（`bash /dev/fd/3`）が取得する fd を指す形。
 - `LINK/../x` は、`..` の前の既存の部分を**ファイルシステムで解決してから**（カーネルと同じ読み）判定し、
   字面の読みとあわせて 2 通りを見る。どちらかが Deny なら Deny（`src/detect/physical_dotdot.rs`）。

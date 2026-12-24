@@ -995,3 +995,21 @@ updated_at = 1798083630
 weight = 0.0
 rev = 0
 untestable = "Claude Code 本体の worktree 隔離(cwd のリセット・git の拒否)と fde gate の相互作用で、fde のテストハーネスからは隔離を再現できない。"
+
+[[task]]
+id = "aca5eec9"
+title = "fde gate: state dir の読み取り (grep -rl) の拒否文が not writable と書き込みの理由を示す"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-24 session 0b6462d0。fde の state dir を grep -rl で読もうとしたら、拒否文が the fde state directory ... is not writable by the model だった。読み取りでも書き込みの理由が出るので、読めない理由が分からない。また backlog add の notes に state dir のパス文字列を含めるだけでも拒否される（データとしての言及）。"
+created_at = 1798087587
+updated_at = 1798087587
+weight = 0.0
+rev = 0
+untestable = "挙動は設計どおり（skill: state dir を Bash で直接覗かない）。改善要望は拒否文の文言だけで、どの文言が正しいかは仕様判断"

@@ -1240,3 +1240,32 @@ updated_at = 1798093037
 weight = 0.0
 rev = 0
 untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
+
+[[task]]
+id = "b0a12208"
+title = "fde tests: remote_trust_gate g2 が main で RED — d09306e0 (7274637c1) で計算されたコマンド語を deny にした際、B=cat; $B README.md の allow 期待を置き直し忘れた"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "stale-test",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "cad33b1d の R3 回帰ガードで発見。理由文: the Bash command word `$B` is computed (an expansion)。deny は d09306e0 の意図どおりで、テスト側の期待が古い。"
+created_at = 1798094071
+updated_at = 1798094071
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test remote_trust_gate g2_reads_and_unrelated_paths_stay_allowed"
+rev = "59c63bc13f3909eaebf8773645b9624c12e9ebfa"
+observed_at = 1798094071
+detail = """
+exit 101: 退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/remote_trust_gate.rs (target/debug/deps/remote_trust_gate-5920a3eb96374c5c)
+error: test failed, to rerun pass `-p fde --test remote_trust_gate`"""

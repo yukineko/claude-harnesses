@@ -683,3 +683,24 @@ updated_at = 1798073846
 weight = 0.0
 rev = 0
 untestable = "gate の許可範囲の設計判断（skill 記述との食い違い）"
+
+[[task]]
+id = "bab1e330"
+title = "fde gate: intake 本人の未批准 spec 差し替え fde begin --spec が target 名指しで deny される（skill 記述と食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+観測 2026-12-24 fde 0.1.422: intake した本人のセッション(未批准・evidence 0 件)が、target の外の cwd から `fde begin --spec <同じ spec パス> <target の絶対パス>` を実行すると「fde: denied: the Bash command names <target>: registered target ... is not ratified ... ratify it by delegation with `fde ratify --delegated --verdict <file>`」で拒否される。
+fde skill「backlog タスクから始める」は「intake した本人のセッションが、未批准かつ evidence の records が 0 件の間に `fde begin --spec 新spec` を打つと spec だけが差し替わる」と書くが、gate がその呼び出し形を許していない(target の外からでは名指しが要り、名指すと deny)。
+fd157a6d(読み取り専用 fde status の deny)と同じ種類: gate の例外リストに intake 本人の begin 差し替えが無い。"""
+created_at = 1798074139
+updated_at = 1798074139
+weight = 0.0
+rev = 0
+untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"

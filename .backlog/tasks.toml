@@ -1193,3 +1193,32 @@ exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to 
     Finished `test` profile [unoptimized + debuginfo] target(s) in 13.95s
      Running tests/backlog_trust_store_quoted_tilde_20261224.rs (target/debug/deps/backlog_trust_store_quoted_tilde_20261224-2dfd927fbbb51571)
 error: test failed, to rerun pass `-p fde --test backlog_trust_store_quoted_tilde_20261224`"""
+
+[[task]]
+id = "76cf408f"
+title = "fde gate (security): heredoc 本文や echo … | python3 で stdin からインタプリタに渡す文の $HOME で trust store に届く"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p0",
+]
+touched_files = []
+status = "pending"
+notes = "fde-cad33b1d 敵対的検証 6 回目 H1。here-string (<<<) は cad33b1d R4 で扱う。heredoc 本文と上流の語のパイプは語の規則ではなくデータの流れの問題（cad33b1d A8）。sh への流し込みは既に deny。"
+created_at = 1798091844
+updated_at = 1798091844
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_stdin_interp_20261224 -- --ignored"
+rev = "2fc9d7c433c37b7b308f1fb3895fcbc29ffc076e"
+observed_at = 1798091844
+detail = """
+exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.19s
+     Running tests/backlog_trust_store_stdin_interp_20261224.rs (target/debug/deps/backlog_trust_store_stdin_interp_20261224-b22887427e71e758)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_stdin_interp_20261224`"""

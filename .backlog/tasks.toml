@@ -1049,3 +1049,21 @@ updated_at = 1798088035
 weight = 0.0
 rev = 0
 untestable = "拒否は正しく、問題は文言だけ。どの文言が正しいかは 923b44e5 の修正方針（理由ごとに文言を分ける）と合わせて決める仕様判断"
+
+[[task]]
+id = "3f3d9c83"
+title = "fde: post-merge フックが main への merge 時に target の worktree を消し、forget の前に root が gone になる（deliver → forget → worktree 削除の順序と食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "fde-loop-fetch 検証 2 回目 M6。.githooks/post-merge の remove-merged-worktree.py は merge したブランチの worktree を消す。fde SKILL (f) の順序 deliver → commit → merge → push-grant → push → forget では forget より前に消える可能性。M7: ignored ファイルの検査を remove-merged-worktree.py と揃える件も同じく p2。"
+created_at = 1798088468
+updated_at = 1798088468
+weight = 0.0
+rev = 0
+untestable = "検証者が経路を辿れず UNVERIFIED（target の root がセッション worktree 以外になる経路・post-merge が実際に消すか）。まず観測が要る"

@@ -1269,3 +1269,21 @@ exit 101: 退（同時 rustc 数 1・scope なし）: systemd-run で scope を�
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
      Running tests/remote_trust_gate.rs (target/debug/deps/remote_trust_gate-5920a3eb96374c5c)
 error: test failed, to rerun pass `-p fde --test remote_trust_gate`"""
+
+[[task]]
+id = "c710d6d1"
+title = "fde intake done: 再批准 (A3) で引き継いだ RED を現 epoch の RED witness と数えず exit 2 で拒否する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-24 cad33b1d で観測。fde report は 4/4 完了で RED を [carried over, recorded under ratification f1c0c6db] と表示するが、fde intake done は『no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD』で exit 2。backlog done cad33b1d --test ... --red-rev f3c48cf99 を手で呼んで閉じた。"
+created_at = 1798094932
+updated_at = 1798094932
+weight = 0.0
+rev = 0
+untestable = "再現には批准→RED→spec 変更→再批准の状態一式が要り、単一の repro CMD で書けない"

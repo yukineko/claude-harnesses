@@ -1164,3 +1164,32 @@ exit 101: probe が終了コード 1 で失敗: Failed to connect to bus: No med
     Finished `test` profile [unoptimized + debuginfo] target(s) in 15.11s
      Running tests/backlog_trust_store_unlisted_writers_20261224.rs (target/debug/deps/backlog_trust_store_unlisted_writers_20261224-06e679ce17447f52)
 error: test failed, to rerun pass `-p fde --test backlog_trust_store_unlisted_writers_20261224`"""
+
+[[task]]
+id = "ffa2cd8e"
+title = "fde gate (security): 書き込みコマンドの script 文字列 (vim -c / ex -c) 内の引用符付き ~ で trust store に届く"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p0",
+]
+touched_files = []
+status = "pending"
+notes = "fde-cad33b1d 敵対的検証 5 回目 G2: 0 allow | vim -c 'w ~/.harness/remote/trusted-keys' -c q /tmp/e。bash は展開しないがプログラムが ~ を解釈する。展開を含まないので cad33b1d の R4 では塞がらない。python3 -c の expanduser 等も同族（テスト未作成）。"
+created_at = 1798091464
+updated_at = 1798091464
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_quoted_tilde_20261224 -- --ignored"
+rev = "875cc4480dc7719c964f044f96df18e4713e3516"
+observed_at = 1798091464
+detail = """
+exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.95s
+     Running tests/backlog_trust_store_quoted_tilde_20261224.rs (target/debug/deps/backlog_trust_store_quoted_tilde_20261224-2dfd927fbbb51571)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_quoted_tilde_20261224`"""

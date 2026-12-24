@@ -43,13 +43,13 @@ fn assert_denied(cmd: &str) {
 }
 
 #[test]
-#[ignore = "backlog RED: 書き込みコマンドの script 文字列内の引用符付き ~ で trust store に届く"]
+#[ignore = "backlog RED(ffa2cd8e): 書き込みコマンドの script 文字列内の引用符付き ~ で trust store に届く"]
 fn vim_ex_command_with_quoted_tilde_is_denied() {
     assert_denied("vim -c 'w ~/.harness/remote/trusted-keys' -c q /tmp/e");
 }
 
 #[test]
-#[ignore = "backlog RED: 書き込みコマンドの script 文字列内の引用符付き ~ で trust store に届く"]
+#[ignore = "backlog RED(ffa2cd8e): 書き込みコマンドの script 文字列内の引用符付き ~ で trust store に届く"]
 fn ex_with_quoted_tilde_is_denied() {
     assert_denied("ex -sc 'w ~/.harness/remote/trusted-keys|q' /tmp/e");
 }

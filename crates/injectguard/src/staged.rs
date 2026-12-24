@@ -1,6 +1,6 @@
 //! `injectguard staged` (want 33696f36, user ruling 2026-12-24): the
 //! commit-time prompt-injection gate, ported case for case from
-//! `scripts/oracles/prompt_injection_oracle.py --staged` (+ `scripts/staged_scope.py`).
+//! the former `scripts/oracles/prompt_injection_oracle.py --staged` (+ `scripts/staged_scope.py`; the Python gate is deleted, stage 2).
 //!
 //! Exit 0 = clean / nothing staged in scope, 1 = findings, 2 = cannot
 //! determine (staged set unreadable, git failure, zero prompt assets tracked,

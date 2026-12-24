@@ -24,7 +24,8 @@ producing that fail-open, each found by hand:
 This script is the missing *mechanical* gate: instead of finding the next one
 by hand, it fails CI when a new instance of these shapes lands. It is modelled
 on the former `check-prompt-injection.py` gate (now `injectguard staged`; the Python
-copy is kept only as the parity-test oracle `scripts/oracles/prompt_injection_oracle.py`):
+copy was deleted in stage 2, its behaviour pinned by golden fixtures under
+crates/injectguard/tests/fixtures/staged_oracle/):
 stdlib-only, git-tracked scoping,
 `file:line` output, exit 1 on any un-allowlisted hit, and — like injectguard's
 non-UTF-8 handling — a file it cannot read is itself a finding, never silently

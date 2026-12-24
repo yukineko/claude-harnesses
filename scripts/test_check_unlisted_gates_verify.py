@@ -178,7 +178,7 @@ class T(unittest.TestCase):
                 shutil.copy2(h, self.r.hooks / h.name)
         self.abs_path()
         # prompt-injection is run_injectguard in the real pre-commit; the Python
-        # script is no longer a gate (scripts/oracles/, user-approved switch fea3dcd5e).
+        # script is deleted (stage 2, want 9bdee07d; user-approved switch fea3dcd5e).
         pre = (self.r.hooks / "pre-commit").read_text()
         self.assertRegex(pre, r"(?m)^run_injectguard[ \t]*$")
         self.assertNotRegex(pre, r"(?m)^run[ \t]+check-prompt-injection\.py")

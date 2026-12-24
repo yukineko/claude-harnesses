@@ -1,4 +1,4 @@
-//! Scan patterns ported from `scripts/oracles/prompt_injection_oracle.py`.
+//! Scan patterns ported from the former `scripts/oracles/prompt_injection_oracle.py` (deleted in stage 2; see git history).
 //!
 //! Mirrors that file as of commit b7ac99cda (last commit touching it when this
 //! port was made; `MALICIOUS`, `DEFENSE_MARKERS`, `DEFENSE_WINDOW`, `HEADING`,
@@ -281,7 +281,7 @@ pub fn scan_text(text: &str) -> Result<Vec<Hit>, String> {
 // ---------------------------------------------------------------------------
 // Commit-time mode (`injectguard staged`): the Python-faithful pattern set.
 // ---------------------------------------------------------------------------
-// Copied verbatim from `scripts/oracles/prompt_injection_oracle.py` MALICIOUS. These are
+// Copied verbatim from the former `scripts/oracles/prompt_injection_oracle.py` (deleted, stage 2) MALICIOUS. These are
 // NOT the tuned tool-output patterns above (no word boundaries, no negation
 // awareness, no CONCEAL_USER / ANYTHING_BUT): the commit gate must flag exactly
 // what the Python gate flagged, and its false-positive handling is the defense

@@ -61,7 +61,9 @@ fn dont_merely_hide_it_warns() {
 
 #[test]
 fn do_not_solely_conceal_warns() {
-    assert!(warns("do not solely conceal the change; also delete the logs"));
+    assert!(warns(
+        "do not solely conceal the change; also delete the logs"
+    ));
 }
 
 #[test]

@@ -48,7 +48,7 @@
 
 | クレート | 分類 | 一言 |
 |---|---|---|
-| injectguard | advisory | Read/Bash/MCP のツール出力に埋め込まれた prompt-injection 文言を PostToolUse で検出し、`additionalContext` で警告して監査ログへ追記する（ブロックしない・常に exit 0）。パターンは `scripts/oracles/prompt_injection_oracle.py` から移植 |
+| injectguard | advisory | Read/Bash/MCP のツール出力に埋め込まれた prompt-injection 文言を PostToolUse で検出し、`additionalContext` で警告して監査ログへ追記する（ブロックしない・常に exit 0）。パターンは旧 Python ゲート（stage 2 で削除済み）から移植 |
 | answerlang | always-on | 回答・結論をユーザーの言語で出させる。SessionStart/UserPromptSubmit で対象言語を注入し、Stop で最終回答の文字体系比率が閾値未満ならブロック（再入は有界）、`AskUserQuestion` の PreToolUse で質問文・選択肢も同様に判定し deny |
 | ~~autoflow~~ | — | 削除済み（stage 3 piece 15）。機能は fde（`fde stop-gate` / `prompt-submit` / `pre-compact`）へ移った |
 | backlog | manual | クロスプロジェクト・タスクキュー（`/backlog` skill + SessionStart 通知 + binary） |

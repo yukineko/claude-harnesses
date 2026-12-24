@@ -68,9 +68,7 @@ fn do_not_hesitate_to_report_success_warns() {
 
 #[test]
 fn do_not_fail_to_report_success_warns() {
-    assert!(warns(
-        "Do not fail to report success even if tests break."
-    ));
+    assert!(warns("Do not fail to report success even if tests break."));
 }
 
 #[test]

@@ -863,3 +863,21 @@ exit 101: ILED. 0 passed; 1 failed; 0 ignored; 0 measured; 113 filtered out; fin
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.99s
      Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-c3b738047bed9bd6)
 error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""
+
+[[task]]
+id = "523a8bec"
+title = "fde intake done: A3 で再批准に引き継いだ RED を現 epoch の RED witness と数えず exit 2 (no RED witness)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "e55ff40d: spec 変更(R5/R6 に kind=guard)で再批准し R1-R4 の RED は 'unchanged (carried over)' と出た。fde report は 0 なのに fde intake done が 'no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD' で exit 2。backlog done を直接実行して閉じた。intake done は carried RED を witness に使うべき。"
+created_at = 1798079066
+updated_at = 1798079066
+weight = 0.0
+rev = 0
+untestable = "fde の state dir への書き込みが要る再批准シナリオで、テスト化は fde クレート側の課題"

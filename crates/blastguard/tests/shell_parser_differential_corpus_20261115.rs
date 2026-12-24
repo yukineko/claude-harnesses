@@ -441,7 +441,7 @@ control!(
 );
 // #1781 / #1789 controls.
 #[test]
-#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
+#[ignore = "RED(259a5836): blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
 fn control_1781_bash_dup_fd3() {
     check_control("control_1781_bash_dup_fd3", "bash <&3", "ask", "deny");
 }

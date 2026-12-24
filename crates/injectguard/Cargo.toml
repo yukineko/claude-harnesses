@@ -2,7 +2,7 @@
 rust-version.workspace = true
 license.workspace = true
 name = "injectguard"
-version = "0.1.17"
+version = "0.1.18"
 edition = "2021"
 description = "PostToolUse prompt-injection scanner for Read, Bash and MCP tool output that warns the model through additionalContext and logs to the audit log, never blocking."
 

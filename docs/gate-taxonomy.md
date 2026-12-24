@@ -36,7 +36,7 @@
 <!-- record: 2026-10-16 rev: 36b019f7 -->
 | ゲート (スクリプト) | 分類 | トリガー種別 | 分類理由 |
 |---|---|---|---|
-| `injectguard staged`（旧 `check-prompt-injection.py`。Rust へ統合、want 33696f36・ユーザー裁定 2026-12-24。pre-commit の差し替えと Python 削除は保留中でユーザーのパッチ待ち。PostToolUse の advisory 走査は同バイナリの別モード） | 実装正しさ（是正済み。旧: 総合判断） | pre-commit（旧 CI `injectguard.yml` は GitHub Actions 禁止〈CLAUDE.md 第7節〉で撤去済み） | 正規表現によるパターン走査＋近傍行/見出しの決定論的ウィンドウ判定（`DEFENSE_WINDOW`）のみで判定する。LLM 呼び出し・主観評価は一切なく、`check-fail-open.py`（実装正しさ）と同一手法（receiver-aware パターン照合）。旧分類理由「文脈判断を伴う複合判定」は実装のアルゴリズム的性質（決定論的固定ロジック）を「複合判断」という言葉で holistic 側に誤誘導していたため是正した（詳細は下記「階層混在監査」節） |
+| `injectguard staged`（旧 `check-prompt-injection.py`。Rust へ統合、want 33696f36・ユーザー裁定 2026-12-24。pre-commit の差し替えは `fea3dcd5e` で適用済み（`injectguard staged` を実行）。Python スクリプトは stage 2 の削除までパリティテストの oracle としてのみ残る。PostToolUse の advisory 走査は同バイナリの別モード） | 実装正しさ（是正済み。旧: 総合判断） | pre-commit（旧 CI `injectguard.yml` は GitHub Actions 禁止〈CLAUDE.md 第7節〉で撤去済み） | 正規表現によるパターン走査＋近傍行/見出しの決定論的ウィンドウ判定（`DEFENSE_WINDOW`）のみで判定する。LLM 呼び出し・主観評価は一切なく、`check-fail-open.py`（実装正しさ）と同一手法（receiver-aware パターン照合）。旧分類理由「文脈判断を伴う複合判定」は実装のアルゴリズム的性質（決定論的固定ロジック）を「複合判断」という言葉で holistic 側に誤誘導していたため是正した（詳細は下記「階層混在監査」節） |
 | `check-fail-open.py`（fail-open-guard） | 実装正しさ | pre-commit（旧 CI `fail-open.yml` は GHA 禁止で撤去済み） | 既知のコードパターン（swallow-and-allow 等の構文形）を機械的に検出する静的解析 |
 | `check-doc-claims.py`（doc-claims） | 実装正しさ | pre-commit（旧 CI `doc-claims.yml` は GHA 禁止で撤去済み） | ドキュメント中の `path:line` 引用が実際のファイル内容と一致するかを機械照合する |
 | `check-test-weakening.py`（test-weakening） | テスト適合性 | pre-commit（旧 CI `test-weakening.yml` は GHA 禁止で撤去済み） | 同一 commit 内で実装とテストが変化した際、テスト側のアサーション削除等の「弱体化」を検出する |

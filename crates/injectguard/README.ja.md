@@ -115,7 +115,7 @@ tool-output モードのパターンは意図的に変更していない。
 U+017F (s), U+212A (k) の 4 つだけ。同じ範囲を Rust regex の `^(?i)<letter>$` で総当たりすると一致するのは U+017F と U+212A
 だけ（差分は U+0130/U+0131 のみ）。この「ASCII 1 文字パターンに対する大文字小文字一致」の測定範囲を超えた
 （複数文字の畳み込み等の）完全一致は主張しない。
-切替状況: `.githooks/pre-commit` の差し替えと Python スクリプトの削除はユーザーが適用する（保留中。パッチ準備済み）。
+切替状況: `fea3dcd5e` 以降 `.githooks/pre-commit` は `injectguard staged` を走らせる（`INJECTGUARD_BIN` で上書き可、バイナリが無ければ fail-closed）。Python スクリプトは stage 2（削除）までパリティテストの oracle としてのみ残る。
 
 ## 既知の制限
 

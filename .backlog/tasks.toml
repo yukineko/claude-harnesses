@@ -1114,3 +1114,23 @@ exit 101:  を作れない: probe が終了コード 1 で失敗: Failed to conn
     Finished `test` profile [unoptimized + debuginfo] target(s) in 22.09s
      Running tests/backlog_trust_store_uniq_write_20261224.rs (target/debug/deps/backlog_trust_store_uniq_write_20261224-533eb11f2909b5a5)
 error: test failed, to rerun pass `-p fde --test backlog_trust_store_uniq_write_20261224`"""
+
+[[task]]
+id = "d43b61ef"
+title = "fde gate (security): WRITERS は拒否リストで、載っていないコマンドを読み取り専用とみなす fail-open。未知のコマンドは書き込みうるとみなす許可リストへ反転する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "crates/fde/src/bashwords.rs:725-736 の doc: A command not listed here ... is treated as read-only。CLAUDE.md §3（判定不能は制限側）と逆向き。cad33b1d は uniq/sort/split/csplit を足す最小修正。反転では s8_unratified_readonly_read の読み取り許可リストとの関係、過剰 deny の範囲を決める必要がある。"
+created_at = 1798090313
+updated_at = 1798090313
+weight = 0.0
+rev = 0
+untestable = "個々の漏れ（uniq 等）はテストで再現できる（cad33b1d）が、反転の範囲（どの読み取りコマンドを許可するか・過剰 deny の受け入れ）は設計判断で、1 本のテストで決まらない"

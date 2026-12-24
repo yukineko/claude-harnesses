@@ -120,6 +120,15 @@
   中身がリテラルでも上の (b)「何を実行するか決まらないもの」として Deny（2026-12-20 ユーザー裁定
   「Deny のまま」、docs/rulings-blastguard.md `literal-feeder-and-command-brace-stay-deny`）。
   読み手がシェルでない heredoc（`cat > n.md <<EOF`）はデータのまま。
+- **シェル・インタプリタが読むプログラムが決まらない形（2026-12-25 ユーザー裁定「deny に直す」、backlog 259a5836、
+  `blastguard 0.2.1985`、`src/detect/complex.rs` の `interp_feed`）**: 上の (b) の「流し込み」は `|` だけでなく次も含み、
+  後段の「判定不能も Allow」には含まれない。`bash <(curl x)` と `exec 3< <(curl x); bash <&3`（取得するプロセス置換が
+  プログラムの出どころ）、`-e` / `-c` のプログラム全体がコマンド置換の `perl -e "$(curl x)"` / `sh -c "$(…)"` /
+  `python3 -c "$(…)"`、`-e` / `-c` の中のコマンド置換が取得する形、`bash <&'$fd'`（数でも展開でもない dup 先）は
+  main も subagent も **Deny**。`bash <&3` / `bash <&"$fd"`（どの行も中身を示さない fd）と、二重引用符の中に展開・
+  コマンド置換を持つ perl / ruby の `-e` は **main = ask、subagent = deny**（corpus `control_1781` / `control_1791`
+  / `control_1732` / `control_1761`）。`bash script.sh`・`bash -c 'literal'`・`bash -n f`・`bash <(echo LIT)`・
+  `exec 3<<< 'LIT'; bash <&3` は Allow のまま。`env bash <&3` のようなラッパー越しは見ない（未対応。backlog に残す）。
 - `LINK/../x` は、`..` の前の既存の部分を**ファイルシステムで解決してから**（カーネルと同じ読み）判定し、
   字面の読みとあわせて 2 通りを見る。どちらかが Deny なら Deny（`src/detect/physical_dotdot.rs`）。
 - シェル・インタプリタが読むものは**決まっていなければならない**: `cat f | bash` と同じく
@@ -223,7 +232,7 @@
 
 ## 2b. 禁止事項の一覧（denylist。Deny はここに列挙されたものだけ）
 
-1 か所に集約した一覧。ここに無いものは Allow（判定不能も Allow）。
+1 か所に集約した一覧。ここに無いものは Allow（判定不能も Allow。ただし §0 (b) の、シェル・インタプリタに未確定のプログラムを流し込む形は除く）。
 
 - **system / protected / main のパス** — システムディレクトリ・gate/config・
   シェル初期化ファイル・`.git/hooks`、main の破壊（§2、§5、使命フィルタ `KEEP`）。
@@ -338,7 +347,7 @@
   再帰・glob・ディレクトリ削除（`rm-main-tree`）、main の `.git/` 内への書き込み。
   Rust 側で組み立てる reason は `KEEP_SRC_REASON_PREFIXES` と system-harm 印で判定する。
 - **Ask は存在しない**: Ask は必ず Deny か Allow に解決する。KEEP 外の Ask は Allow。
-- **判定不能は Allow、hook の故障は Deny**: analysis limit は hook の故障ではなく KEEP 外なので Allow
+- **判定不能は Allow（§0 (b) の流し込みを除く）、hook の故障は Deny**: analysis limit は hook の故障ではなく KEEP 外なので Allow
   （未知構文・`$` 展開も KEEP 外なので Allow）。payload が読めない（`overlay-payload-unreadable`）・内部エラー
   （`overlay-internal-error`）・ルール読込失敗・panic（exit 2）は hook 自身の故障なので Deny
   （`Principle::Internal`）。
@@ -348,7 +357,7 @@
   brace group の拒否など）も廃止し、`crates/blastguard/src/safe_shape.rs` と `mission::SAFE_SHAPE_ENFORCED`
   を**削除**した（backlog 225d0cdf の実装。0.2.1539 が全セッションの日常作業を止めたため 2026-12-08 に
   いったん停止していたもの）。Deny は §2 の system harm（使命フィルタ KEEP: System / Protected / Main /
-  Internal）だけで、それ以外は未知の語・未知の構文も Allow、判定不能も Allow。残る除外（`/dev/null`、
+  Internal）だけで、それ以外は未知の語・未知の構文も Allow、判定不能も Allow（§0 (b) の流し込みを除く）。残る除外（`/dev/null`、
   `diskutil list` 等）と静的解決の知識（純粋な reader の表、`/tmp` の別名）は denylist 側の誤検知防止であり、
   「載っていなければ止める表」ではない。
 - **ディスク・パーティション・FS を壊すコマンド語は Deny（System）**:

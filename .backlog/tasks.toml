@@ -833,3 +833,21 @@ updated_at = 1798079066
 weight = 0.0
 rev = 0
 untestable = "fde の state dir への書き込みが要る再批准シナリオで、テスト化は fde クレート側の課題"
+
+[[task]]
+id = "19d77004"
+title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a system directory ... [system harm: refused on every request, never handed back as a question]"。別構文での再試行はしていない（スクリプトファイルに書いて実行した）。"""
+created_at = 1798133083
+updated_at = 1798133083
+weight = 0.0
+rev = 0
+untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"

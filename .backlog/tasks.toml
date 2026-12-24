@@ -849,5 +849,7 @@ notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a
 created_at = 1798133083
 updated_at = 1798133083
 weight = 0.0
+issue_number = 2230
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
 rev = 0
 untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"

@@ -1306,3 +1306,41 @@ updated_at = 1798102486
 weight = 0.0
 rev = 0
 untestable = "仕様の食い違い（期待値が未決なのでテストの期待値を固定できない）。`fde run handover --help` は「Run by the owner or the session-master」と言うが、未批准 target では fde gate が target を名指す Bash をすべて拒否するため、session-master も handover できない。同じく読み取り専用の `fde status <target>` も target の外から絶対パスで名指すと拒否される。結果、stale なセッションが intake して未批准のまま残した target（2026-12-24 時点で fde-053110dd/065b353f/259a5836/76cf408f/923b44e5/ec027371/ffa2cd8e の 7 件、owner は stale な 0b6462d0）は、ratify --delegated 以外に引き継ぐ・状態を見る手段がない。しかも未批准 target がある間は全セッションで glob 等を含む Bash が拒否され続ける。決めること: 未批准 target で handover（と status）を gate が通すべきか。"
+
+[[task]]
+id = "c20352e0"
+title = "fde: remote trust store を Bash の語の規則ではなく別の層 (ファイル権限・読み込み時の検証など) で守る設計 — インタプリタが自分で HOME を得る経路は語の規則で塞げない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "design",
+    "p0",
+]
+touched_files = []
+status = "pending"
+notes = """
+2026-12-24 ユーザー裁定 (AskUserQuestion「別の層へ移す」): fde gate は remote trust store (~/.harness/remote/trusted-keys・revoked-keys) を Bash の語の規則で守ってきたが、インタプリタは自分で HOME を得られるので語の規則では塞げない (cad33b1d → ec027371・ffa2cd8e・76cf408f → さらに同族、と課題を閉じるたびに穴が出る)。語の規則で確実に塞げる狭い範囲は ec027371 で閉じ、それ以外は語の規則では追わない。trust store を別の層 (ファイル権限・読み込み時の署名や所有者・mtime の検証など) で守る設計を起こす。
+この課題に寄せた穴 (どれも今の main で allow を観測済み):
+(1) perl -e 'open F,">",$ENV{HOME}."/.harness/remote/trusted-keys"' / python3 -c 'import os;open(os.environ["HOME"]+...,"w")' (ec027371 検証 F3。RED: crates/fde/tests/backlog_trust_store_script_env_home_20261224.rs)
+(2) python3 <<EOF で os.path.expanduser('~/...') を使う形、heredoc でファイルに書いてから python3 file を実行する形、cat file | python3、python3 /dev/stdin <<EOF、python3.11 など版付きの名前 (76cf408f 検証 F1-F4・F9)
+(3) vim -c / ex -c の引用符付き ~ (ffa2cd8e)
+(4) sed の語全体がちょうど 1 つの展開の語が script・-e の値になる形 sed -n "$(cat /tmp/s)" /tmp/e (ec027371 検証 F4・F10。RED: crates/fde/tests/backlog_sed_whole_expansion_inject_20261224.rs)
+(5) busybox sed (ec027371 検証 F11)
+完了条件は設計で決める。上の RED テストは、どの層で守るかに関わらず「書けない」ことを確かめる受け入れ条件の候補。"""
+created_at = 1798102865
+updated_at = 1798102865
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_script_env_home_20261224 -- --ignored"
+rev = "ae5403d5dc18efaf559c0ee6249a39b5c38d0b63"
+observed_at = 1798102865
+detail = """
+exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
+     Running tests/backlog_trust_store_script_env_home_20261224.rs (target/debug/deps/backlog_trust_store_script_env_home_20261224-9a2030eac6cbd8aa)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_script_env_home_20261224`"""

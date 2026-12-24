@@ -810,3 +810,21 @@ updated_at = 1798078465
 weight = 0.0
 rev = 0
 untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
+
+[[task]]
+id = "97cb92b0"
+title = "fde gate: 読むだけの git grep が remote trust store の規則で deny される（字面の誤検知の疑い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "報告 2026-12-24(隣の AEGIS セッションから relay、ユーザー了承済み): AEGIS の worktree /home/hiroyuki_nakayama/src/.aegis-worktrees/agud-rename で、読むだけの `git grep`(client が参照するサーバーのファイル名・パスを数えるもの)が fde gate に「fde: denied: the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those files. The human registers keys by typing `! backlog remote enroll ...` …」で拒否された。コマンドは trust store に触れていない。検索語に remote / key / revoke 系の語が含まれていた可能性(正確なコマンド文字列は未入手)。字面の語で判定している誤検知の疑い(0892d1db と同種)。"
+created_at = 1798078470
+updated_at = 1798078470
+weight = 0.0
+rev = 0
+untestable = "正確なコマンド文字列が未入手で再現テストを書けない"

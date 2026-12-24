@@ -62,6 +62,9 @@ struct Word {
     /// Number of `<` of the redirect operator the word follows (1 `< f`, 2 `<<` delimiter,
     /// 3 `<<<` here-string); 0 when it follows none.
     lt: u8,
+    /// Indices into `chars` of each `$` / backtick the shell expands (unquoted or
+    /// double-quoted; not single-quoted or backslash-escaped).
+    active: Vec<usize>,
 }
 
 /// Whether a word directly follows an unquoted redirect operator.
@@ -192,7 +195,13 @@ fn word_paths_at(command: &str, home: Option<&str>, depth: usize) -> Vec<WordPat
         }
     }
     let value_words = cwd::unknown_value_words(&words, &sets);
+    let mixed_words = mixed::mixed_argument_words(&words, &writes);
     for (i, w) in words.iter().enumerate() {
+        // cad33b1d R4: not parsed, so denied whatever its shape.
+        if mixed_words.contains(&i) {
+            out.push(opaque_deny(mixed::reason(&w.spelled)));
+            continue;
+        }
         let write = match w.redir {
             Redir::Out => true,
             Redir::In => false,
@@ -277,6 +286,7 @@ fn plain_word_paths(w: &Word, write: bool, home: Option<&str>) -> Vec<WordPath> 
 
 mod cwd;
 mod globs;
+mod mixed;
 mod stdin_shell;
 use cwd::{
     cwd_sets, cwd_variant_words, join_cwd, paths_in_other_cwds, relative_path_entry, Cwd, CwdSet,
@@ -732,7 +742,8 @@ const WRITERS: &[&str] = &[
     "chown", "chgrp", "rsync", "scp", "unlink", "shred", "mkfifo", "mknod", "patch", "tar",
     "unzip", "zip", "gzip", "gunzip", "bzip2", "xz", "curl", "wget", "ed", "ex", "vi", "vim",
     "nano", "sh", "bash", "zsh", "dash", "ksh", "eval", "source", ".", "xargs", "find", "python",
-    "python3", "perl", "ruby", "node", "php", "make", "cargo", "npm",
+    "python3", "perl", "ruby", "node", "php", "make", "cargo", "npm", "uniq", "sort", "split",
+    "csplit",
 ];
 
 /// For each simple command (segment) of `words`: may its arguments be
@@ -1637,6 +1648,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
         dup: bool,
         pipe_from: Option<usize>,
         lt: u8,
+        active: Vec<usize>,
     }
     fn finish(words: &mut Vec<Word>, cur: Option<Cur>, command: &str, end: usize) {
         if let Some(c) = cur {
@@ -1655,6 +1667,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 dup: c.dup,
                 pipe_from: c.pipe_from,
                 lt: c.lt,
+                active: c.active,
             });
         }
     }
@@ -1731,6 +1744,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
             dup: std::mem::replace(&mut dup_pending, false),
             pipe_from,
             lt: std::mem::take(&mut pending_lt),
+            active: Vec::new(),
         });
         match c {
             '\'' => loop {
@@ -1756,6 +1770,7 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                         if ch == '$' || ch == '`' {
                             w.expansion.get_or_insert(ch);
                             w.fixed_len.get_or_insert(w.chars.len());
+                            w.active.push(w.chars.len());
                         }
                         w.chars.push((ch, true));
                     }
@@ -1774,6 +1789,9 @@ fn lex(command: &str) -> Result<Vec<Word>, String> {
                 if "$`{".contains(c) {
                     w.expansion.get_or_insert(c);
                     w.fixed_len.get_or_insert(w.chars.len());
+                    if c != '{' {
+                        w.active.push(w.chars.len());
+                    }
                 } else if "*?[".contains(c) {
                     w.glob = true;
                     w.fixed_len.get_or_insert(w.chars.len());

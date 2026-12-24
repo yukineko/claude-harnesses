@@ -907,3 +907,42 @@ exit 101:  を作れない: probe が終了コード 1 で失敗: Failed to conn
     Finished `test` profile [unoptimized + debuginfo] target(s) in 23.16s
      Running tests/backlog_remote_gate_regex_glob_20261224.rs (target/debug/deps/backlog_remote_gate_regex_glob_20261224-65461f99fd465fc0)
 error: test failed, to rerun pass `-p fde --test backlog_remote_gate_regex_glob_20261224`"""
+
+[[task]]
+id = "065b353f"
+title = "fde stop-gate: 後続の別件の発話が「きりのいいところで止めて」の停止指示を打ち消す"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+ユーザーの「きりのいいところで止めて」の後も fde stop-gate が block し続けた (pending p-8db278ee、2026-12-24 ユーザー裁定「解消済みで閉じる・停止指示の認識は別途起票」)。
+
+観測(session a12784b8 の transcript): 文言の認識は成功していた。
+- 01:51:12Z ユーザー「きりのいいところで止めて」
+- 01:51:21Z stop-gate「the user explicitly asked to stop, so this stop is allowed ...」
+- 01:52:52Z ユーザー「不要なworktreeはけして」
+- 01:56:56Z 以降 stop-gate が block
+原因(コード読解): crates/fde/src/stop_intent.rs の last_user_signal は最新の発話 1 件だけを保持するので、後続の別件の依頼が停止指示を打ち消す。
+
+未裁定: 後続の別件の依頼の後も停止指示を有効とするか、どの発話で解除するかは仕様判断で、ユーザーは未裁定。テストは「別件の後片付けでは解除されない」を期待値に置いた(起票者の判断)。修正前に裁定が要る。
+テスト: crates/fde/tests/backlog_stop_intent_followup_20261224.rs (文言単独が停止と認識される対照は GREEN)"""
+created_at = 1798081459
+updated_at = 1798081459
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_stop_intent_followup_20261224 -- --ignored --exact stop_instruction_survives_a_followup_chore"
+rev = "eb7c37d2a95fa7b69782ace14e5c6e62460523ec"
+observed_at = 1798081459
+detail = """
+exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.77s
+     Running tests/backlog_stop_intent_followup_20261224.rs (target/debug/deps/backlog_stop_intent_followup_20261224-1781149856bf663c)
+error: test failed, to rerun pass `-p fde --test backlog_stop_intent_followup_20261224`"""

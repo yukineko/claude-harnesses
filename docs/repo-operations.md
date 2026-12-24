@@ -12,8 +12,9 @@
   - `injectguard staged`（Rust、injectguard プラグインのバイナリ。want 33696f36・ユーザー裁定 2026-12-24 で
     `scripts/check-prompt-injection.py --staged` を統合）— skills/agents/hooks/CLAUDE.md/.compass/docs
     に隠蔽・検証バイパス・egress 文言が植わっていないか staged 分のみ走査（防御 framing は除外）。
-    **切替は保留中**: `.githooks/pre-commit` の差し替えはユーザーが適用するパッチ
-    （`injectguard-switch.patch`）で行い、適用までは従来どおり Python ゲートが走る。適用後は pre-commit が
+    **切替は適用済み（`fea3dcd5e` 以降）**: `.githooks/pre-commit` は `injectguard staged` を走らせ
+    （`INJECTGUARD_BIN` で上書き可、バイナリが無ければ fail-closed で block）、Python スクリプトは
+    stage 2（削除）までパリティテストの oracle としてのみ残る。pre-commit は
     インストール済みプラグインの `bin/injectguard` を呼ぶため、`scripts/rollout-plugins.sh` で 0.1.14 以降（`staged` は 0.1.10 で初出だが、
     Python と空白クラスが一致するのは 0.1.12 から、U+0130/U+0131 の大文字小文字畳み込みが一致するのは 0.1.14 から）を稼働させておくこと
     （古いバイナリは `staged` を知らず空 stdout で終わるので hook が block する。ただし 0.1.10〜0.1.13 は `staged` を持つので hook は通してしまい、

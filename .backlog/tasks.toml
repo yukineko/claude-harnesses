@@ -1344,3 +1344,26 @@ exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No m
     Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
      Running tests/backlog_trust_store_script_env_home_20261224.rs (target/debug/deps/backlog_trust_store_script_env_home_20261224-9a2030eac6cbd8aa)
 error: test failed, to rerun pass `-p fde --test backlog_trust_store_script_env_home_20261224`"""
+
+[[task]]
+id = "b5d3b10e"
+title = "fde gate: ~/.harness/remote の保護を見直す — 信頼鍵ストアは /etc (root 所有) に移っているのに、HUMAN_ONLY は古いパスを名指しし、守るべき nonces / machine-key の守り方が未決"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "design",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798103398
+updated_at = 1798103398
+weight = 0.0
+rev = 0
+untestable = """
+設計の見直し (期待値が未決なのでテストを固定できない)。2026-12-24 のユーザー裁定で ec027371・ffa2cd8e・76cf408f・c20352e0 を cancel した後継。
+事実: 信頼鍵ストアは root 所有の /etc/harness/remote (remote_sig.rs remote_dir())。~/.harness/remote は user_remote_dir() で「NOT a trust root」。fde gate (crates/fde/src/remote_gate.rs) の HUMAN_ONLY は今も「the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only」と言い、~/.harness/remote 全体を名指す Bash を読み取りも含めて deny する (例: `ls -la ~/.harness/remote/` が deny)。
+決めること: (1) gate が ~/.harness/remote で守るべきものは何か。nonces (リプレイ防止。消せば署名済みの回答を再適用できるか) と machine-key (このマシンの秘密鍵)。(2) その守り方 (Bash の語の規則は、インタプリタが自分で HOME を得る経路で塞げないことを観測済み)。(3) HUMAN_ONLY の理由文を実態 (/etc が信頼鍵ストア) に合わせる。(4) 語の規則の家族 (cad33b1d で入った mixed-word deny など) が全 Bash に効く過剰 deny を残すか。"""

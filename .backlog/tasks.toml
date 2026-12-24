@@ -745,3 +745,27 @@ updated_at = 1798074998
 weight = 0.0
 rev = 0
 untestable = "複数セッション・複数 repo の統合事象。単体テストは pending の project 付与と同時に書く"
+
+[[task]]
+id = "65d23497"
+title = "fde push-grant: pre-push 案内に verdict の必須キー(decision=push, remote_url/ref/sha)と単独呼び出しの形が無く、試行錯誤で 3 回拒否される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+観測 2026-12-24 (fde 0.1.422): pre-push の BLOCK 案内は「premises: <FILE> is a verdict from a verifier agent other than the author (author and verifier differ), findings non-empty and all resolved, stored outside the target; record the review entry first (overwatch record-finding); the sha must equal refs/heads/main」だけを示す。
+実際の fde push-grant --delegated は追加で次を要求し、順に拒否された:
+1.「fde push-grant: refused: verdict decision is Some("ratify"), not "push"」(委任批准の verdict と decision 値が違う)
+2.「fde push-grant: refused: verdict `remote_url` does not equal the argument ...」(verdict に remote_url / ref / sha が必要。crates/fde/src/push_delegate.rs:663)
+また、`fde push-grant ... ; echo "rc=$?"` の連結は gate に「the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA`」で拒否された(gate は正しい。案内に単独呼び出しであることの明記が無い)。
+直し方: pre-push の premises 行と fde skill (f) に、verdict の必須キー(decision="push"、remote_url、ref、sha、author≠verifier、findings)と単独呼び出しの形を書く。"""
+created_at = 1798076436
+updated_at = 1798076436
+weight = 0.0
+rev = 0
+untestable = "案内文の欠落(文書と実装の食い違い)"

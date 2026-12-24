@@ -465,8 +465,9 @@ title = "check-fail-open.py:26 の docstring が移動前の check-prompt-inject
 notes = "verdict-438c R70-1 low CONFIRMED: 散文だけの古い参照で、実行経路には影響しない。Python スクリプトは 05a63e0db で scripts/oracles/prompt_injection_oracle.py に移動済み。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798119728
+drop_reason = "完了: d5f034897 と stage 2 での追従（check-fail-open.py の docstring だけ、保護ファイルを master が明示して修正）。review verdict-f7b3 push。pushed f7b3787e2"
 
 [[want]]
 id = "9bdee07d"
@@ -474,5 +475,6 @@ title = "injectguard stage 2: 突き合わせテストを fixture 化して scri
 notes = "want 33696f36 の残り。pre-commit は fea3dcd5e から injectguard staged を使っている。Python 版は parity oracle としてだけ残っている（05a63e0db）。"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "dropped"
 captured_at = 1798119728
+drop_reason = "完了: dc05d0311（突き合わせテストを Python oracle から記録した 154 件の golden fixture との比較に置き換え、oracle と test_check_prompt_injection.py を削除、injectguard 0.1.20）。review verdict-f7b3 push（fixture が oracle 出力と一致することを確認、R71-1 REFUTED）。pushed f7b3787e2、rollout 済み"

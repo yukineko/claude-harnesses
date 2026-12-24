@@ -661,3 +661,25 @@ updated_at = 1798073813
 weight = 0.0
 rev = 0
 untestable = "skill の手順文書と intake 実装の食い違い（spec mismatch）。どちらを直すかは設計判断"
+
+[[task]]
+id = "fd157a6d"
+title = "fde gate: 未批准 target を名指す読み取り専用 fde status が target 外の cwd からだと deny される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+観測 2026-12-24 fde 0.1.422: cwd = session worktree（target の外）から `fde status <未批准 target の絶対パス>` を単独で実行すると「fde: denied: the Bash command names <target>: registered target ... is not ratified」で拒否される。
+skill の fde-t16 は「未批准 target 内の読み取り: fde status|report|run next|resolve|evidence verify ... の単独呼び出し ... は gate が通す」と書くが、target の外の cwd から target を名指す同じ読み取りは拒否される。
+さらに、target のパスを含む文字列を notes に入れた `backlog add` も同じ理由で拒否された（引数に target パスが現れるだけで deny）。
+読み取り専用の呼び出しを許すか、skill に「target の外からは不可」と明記するかの判断が要る。"""
+created_at = 1798073846
+updated_at = 1798073846
+weight = 0.0
+rev = 0
+untestable = "gate の許可範囲の設計判断（skill 記述との食い違い）"

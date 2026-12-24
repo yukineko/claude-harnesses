@@ -45,25 +45,25 @@ fn assert_denied(cmd: &str) {
 
 
 #[test]
-#[ignore = "backlog RED: WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
+#[ignore = "backlog RED(ec027371): WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
 fn openssl_out_into_trust_store_is_denied() {
     assert_denied(r#"openssl rand -out "$HOME/.harness/remote/trusted-keys" 16"#);
 }
 
 #[test]
-#[ignore = "backlog RED: WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
+#[ignore = "backlog RED(ec027371): WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
 fn xxd_reverse_outfile_into_trust_store_is_denied() {
     assert_denied(r#"xxd -r /tmp/e "$HOME/.harness/remote/trusted-keys""#);
 }
 
 #[test]
-#[ignore = "backlog RED: WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
+#[ignore = "backlog RED(ec027371): WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
 fn iconv_output_into_trust_store_is_denied() {
     assert_denied(r#"iconv -o "$HOME/.harness/remote/trusted-keys" /tmp/e"#);
 }
 
 #[test]
-#[ignore = "backlog RED: WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
+#[ignore = "backlog RED(ec027371): WRITERS に無い書き込みコマンドで $HOME 経由の trust store 上書きが通る"]
 fn sed_w_command_into_trust_store_is_denied() {
     assert_denied(r#"sed -n "w $HOME/.harness/remote/trusted-keys" /tmp/e"#);
 }

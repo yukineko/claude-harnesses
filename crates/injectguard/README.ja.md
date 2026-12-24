@@ -10,7 +10,7 @@
 - 走査テキスト: Read は `tool_response.file.content`、Bash は `stdout` + `stderr`、MCP は `content[].text`
   （無ければ response 全体の JSON 文字列）。形が合わなければ response 全体を走査し、スキップはしない。
 - パターン（concealment / verification-bypass / instruction-override / egress）と防御文脈の抑制は
-  `scripts/check-prompt-injection.py` から移植（`src/patterns.rs` に対応 commit を記載）。commit 時は
+  `scripts/oracles/prompt_injection_oracle.py` から移植（`src/patterns.rs` に対応 commit を記載）。commit 時は
   同バイナリの `injectguard staged`（下記）が担い（Python ゲートは切替パッチ適用まで残る）、
   `scripts/tests/fixtures/injection_parity_corpus.json` で tool-output モードの一致を固定する。
 - ヒット時は `additionalContext` に、ツール名・「untrusted」・一致した行（最大5件）を入れて警告する。
@@ -29,7 +29,7 @@
 
 ## Python gate との差
 
-`scripts/check-prompt-injection.py`（commit 時の diff ゲート）は変更しない。Rust 版は意図的に次の点で
+`scripts/oracles/prompt_injection_oracle.py`（commit 時の diff ゲート）は変更しない。Rust 版は意図的に次の点で
 逸脱する（want 99cd9196 / review R51-1）。理由: ツール出力は diff ではなく、このリポジトリの規則文
 （「must not report success」等、禁止する攻撃を名指しする散文）をそのまま読むため、旧パターンは
 自リポジトリのソース読み取りの約 2.7%（27/986）で誤警告した。
@@ -69,7 +69,7 @@
   crates/blastguard/src/protected_write.rs, crates/condukt/src/schedule.rs, crates/condukt/src/state.rs,
   crates/injectguard/src/patterns.rs, crates/jev/src/redact.rs, crates/specguard/src/main.rs,
   scripts/check-compile-fail.py,
-  scripts/check-prompt-injection.py, scripts/gate-severity-probe.py,
+  scripts/oracles/prompt_injection_oracle.py, scripts/gate-severity-probe.py,
   scripts/test_blastguard_fp_replay_non_blastguard_binary_20261115.py,
   scripts/test_check_prompt_injection.py, scripts/test_staged_scope.py。
   パターン文字列を含む fixture / セキュリティ文書は正当な警告だが、store.rs や check-compile-fail.py の
@@ -78,7 +78,7 @@
 ## commit 時の走査（staged）
 
 `injectguard staged`（want 33696f36、ユーザー裁定 2026-12-24「Rust に統合」）は
-`python3 scripts/check-prompt-injection.py --staged` を 1 ケースずつ移植した **blocking** ゲート。
+`python3 scripts/oracles/prompt_injection_oracle.py --staged` を 1 ケースずつ移植した **blocking** ゲート。
 cwd はリポジトリ内（repo root は `git rev-parse --show-toplevel`）。PostToolUse の advisory とは別モードで、
 同じバイナリ・同じ正規表現定数（`CONCEAL_JA` / `OVERRIDE` / `DEFENSE` / `HEADING`）を共有する。
 

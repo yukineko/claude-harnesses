@@ -10,7 +10,7 @@
 
 - **prompt-injection 防御ゲート（1本）** — prompt に load される資産に改竄が植わっていないか機械検出する:
   - `injectguard staged`（Rust、injectguard プラグインのバイナリ。want 33696f36・ユーザー裁定 2026-12-24 で
-    `scripts/check-prompt-injection.py --staged` を統合）— skills/agents/hooks/CLAUDE.md/.compass/docs
+    `scripts/oracles/prompt_injection_oracle.py --staged` を統合）— skills/agents/hooks/CLAUDE.md/.compass/docs
     に隠蔽・検証バイパス・egress 文言が植わっていないか staged 分のみ走査（防御 framing は除外）。
     **切替は適用済み（`fea3dcd5e` 以降）**: `.githooks/pre-commit` は `injectguard staged` を走らせ
     （`INJECTGUARD_BIN` で上書き可、バイナリが無ければ fail-closed で block）、Python スクリプトは

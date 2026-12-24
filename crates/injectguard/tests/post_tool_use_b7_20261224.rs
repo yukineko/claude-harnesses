@@ -2,7 +2,7 @@
 //! B7 (want e645520b, user ruling 2026-12-24): `injectguard` is a PostToolUse
 //! plugin that scans Read / Bash / MCP tool output for prompt-injection
 //! phrasing, warns through `additionalContext`, logs to the B6 audit log, and
-//! NEVER blocks. Ported from scripts/check-prompt-injection.py; the shape
+//! NEVER blocks. Ported from scripts/oracles/prompt_injection_oracle.py; the shape
 //! follows the retired fetchguard (`git show 770a3cb41^:crates/fetchguard`).
 //!
 //! Interface pinned here: `injectguard post-tool-use` reads a PostToolUse JSON

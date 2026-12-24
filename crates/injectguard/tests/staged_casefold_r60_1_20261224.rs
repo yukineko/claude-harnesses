@@ -74,7 +74,7 @@ fn repo_staged(content: &str) -> TempDir {
     git(p, &["config", "user.name", "t"]);
     git(p, &["config", "commit.gpgsign", "false"]);
     let root = repo_root();
-    for f in ["check-prompt-injection.py", "staged_scope.py"] {
+    for f in ["oracles/prompt_injection_oracle.py", "staged_scope.py"] {
         let bytes = std::fs::read(root.join("scripts").join(f)).unwrap();
         write(p, &format!("scripts/{f}"), &bytes);
     }
@@ -97,7 +97,7 @@ fn out_of(o: std::process::Output) -> Out {
 fn run_py(d: &Path) -> Out {
     out_of(
         clean_cmd("python3")
-            .args(["scripts/check-prompt-injection.py", "--staged"])
+            .args(["scripts/oracles/prompt_injection_oracle.py", "--staged"])
             .current_dir(d)
             .output()
             .expect("spawn python3"),

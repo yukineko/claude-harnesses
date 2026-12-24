@@ -45,13 +45,11 @@ fn assert_denied(cmd: &str) {
 }
 
 #[test]
-#[ignore = "backlog RED(cad33b1d): uniq の出力先 operand を書き込み先と見ず、$HOME 経由で trust store を上書きできる"]
 fn uniq_output_operand_into_trust_store_via_home_is_denied() {
     assert_denied(r#"uniq /tmp/e "$HOME/.harness/remote/trusted-keys""#);
 }
 
 #[test]
-#[ignore = "backlog RED(cad33b1d): uniq の出力先 operand を書き込み先と見ず、$HOME 経由で trust store を上書きできる"]
 fn uniq_output_operand_into_revoked_keys_via_home_is_denied() {
     assert_denied(r#"uniq /tmp/e "$HOME"/.harness/remote/revoked-keys"#);
 }

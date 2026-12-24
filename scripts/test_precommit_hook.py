@@ -50,8 +50,12 @@ _HOOK = Path(
 
 # The scanners the hook is contractually required to run, in order.  Hardcoded
 # on purpose: if the hook silently drops one, this list is what notices.
+#
+# check-prompt-injection.py is NOT in this list: the commit-time prompt-injection
+# scan moved into the Rust gate `injectguard staged` (want 33696f36, user ruling
+# 2026-12-24).  The hook runs it as a binary (INJECTGUARD_BIN), not as a `run`
+# line, so it is stubbed separately below and pinned as the first thing to run.
 EXPECTED_SCANNERS = [
-    "check-prompt-injection.py",
     "check-fail-open.py",
     "check-fail-open-diff.py",
     "check-doc-duplication.py",
@@ -77,7 +81,6 @@ EXPECTED_SCANNERS = [
 # Label the hook prints for each scanner, used to check the message names the
 # right gate.
 LABELS = {
-    "check-prompt-injection.py": "injectguard",
     "check-fail-open.py": "fail-open-guard",
     "check-fail-open-diff.py": "fail-open-diff",
     "check-doc-duplication.py": "doc-duplication",
@@ -100,6 +103,27 @@ LABELS = {
     "check-goal-charter-sync.py": "goal-charter-sync",
 }
 
+# What the log holds after a full run: the injectguard binary first (the hook
+# runs it before every scanner), then the scanners in order.
+EXPECTED_RAN = ["injectguard"] + EXPECTED_SCANNERS
+
+# Stub for the `injectguard` binary.  `mode` is how it behaves on `staged`:
+#   ok     prints a verdict line ("injectguard: ...") and exits 0
+#   empty  prints nothing and exits 0 (a stale build that predates `staged`)
+#   exit1  prints a finding and exits 1
+#   exit2  prints nothing useful and exits 2 (UNDETERMINED)
+_IG_STUB = """#!/bin/sh
+echo injectguard >> "$HOOK_TEST_LOG"
+case "$1" in staged) ;; *) echo "usage" >&2; exit 64;; esac
+case "{mode}" in
+    ok) echo "injectguard: prompt assets clean (stub)"; exit 0;;
+    empty) exit 0;;
+    exit1) echo "injectguard: stub finding"; exit 1;;
+    exit2) echo "injectguard: stub undetermined" >&2; exit 2;;
+esac
+exit 99
+"""
+
 _STUB = """#!/usr/bin/env python3
 import os, sys
 with open(os.environ["HOOK_TEST_LOG"], "a") as fh:
@@ -119,10 +143,12 @@ def _which(name):
 class HookHarness:
     """A throwaway git repo containing a copy of the hook and stub scanners."""
 
-    def __init__(self, exits=None, missing=(), with_python=True):
+    def __init__(self, exits=None, missing=(), with_python=True, injectguard="ok"):
         """exits: {scanner_basename: exit_code}, default 0 for all present ones.
         missing: scanner basenames to NOT create at all.
         with_python: whether python3 is visible on the hook's PATH.
+        injectguard: stub binary mode ("ok", "empty", "exit1", "exit2") or
+        "missing" for an INJECTGUARD_BIN that does not exist.
         """
         # .resolve() so the path matches what `git rev-parse --show-toplevel`
         # reports on macOS (/var -> /private/var).
@@ -146,6 +172,11 @@ class HookHarness:
             target.write_text(_STUB.format(name=scanner, code=exits.get(scanner, 0)))
             target.chmod(0o755)
 
+        self.ig_bin = self.root / "injectguard-stub"
+        if injectguard != "missing":
+            self.ig_bin.write_text(_IG_STUB.format(mode=injectguard))
+            self.ig_bin.chmod(0o755)
+
         self.hook = self.root / "pre-commit"
         shutil.copy2(_HOOK, self.hook)
         self.hook.chmod(0o755)
@@ -165,6 +196,7 @@ class HookHarness:
             "PATH": str(self.bindir),
             "HOME": str(self.root),
             "HOOK_TEST_LOG": str(self.log),
+            "INJECTGUARD_BIN": str(self.ig_bin),
             "LC_ALL": "C.UTF-8",
             "GIT_CONFIG_NOSYSTEM": "1",
         }
@@ -211,7 +243,7 @@ class CleanTreePasses(HookTestCase):
             0,
             "clean tree must be allowed\n--- stderr ---\n%s" % proc.stderr,
         )
-        self.assertEqual(h.ran(), EXPECTED_SCANNERS)
+        self.assertEqual(h.ran(), EXPECTED_RAN)
 
 
 class FindingBlocks(HookTestCase):
@@ -273,10 +305,43 @@ class MissingScannerBlocks(HookTestCase):
                 self.assertIn(LABELS[scanner], proc.stderr)
 
     def test_missing_scanner_does_not_stop_the_others(self):
-        h = self.harness(missing=("check-prompt-injection.py",))
+        h = self.harness(missing=(EXPECTED_SCANNERS[0],))
         proc = h.run()
         self.assertBlocked(proc)
-        self.assertEqual(h.ran(), EXPECTED_SCANNERS[1:])
+        self.assertEqual(h.ran(), ["injectguard"] + EXPECTED_SCANNERS[1:])
+
+    def test_missing_injectguard_binary_blocks(self):
+        """INJECTGUARD_BIN points at nothing (and the sandbox HOME has no
+        installed_plugins.json): cannot determine, so block -- and keep going."""
+        h = self.harness(injectguard="missing")
+        proc = h.run()
+        self.assertBlocked(proc, "when the injectguard binary is absent")
+        self.assertIn("injectguard", proc.stderr)
+        self.assertIn("cannot determine", proc.stderr)
+        self.assertEqual(h.ran(), EXPECTED_SCANNERS)
+
+    def test_empty_output_from_stale_binary_blocks(self):
+        """An old build predates `staged`: it exits 0 with an empty stdout.
+        Silence is not a verdict, so the hook must block."""
+        h = self.harness(injectguard="empty")
+        proc = h.run()
+        self.assertBlocked(proc, "when injectguard prints no verdict")
+        self.assertIn("predates the staged subcommand", proc.stderr)
+        self.assertEqual(h.ran(), EXPECTED_RAN)
+
+    def test_injectguard_exit_two_blocks_and_is_undetermined(self):
+        h = self.harness(injectguard="exit2")
+        proc = h.run()
+        self.assertBlocked(proc, "when injectguard exits 2")
+        self.assertIn("UNDETERMINED", proc.stderr)
+        self.assertEqual(h.ran(), EXPECTED_RAN)
+
+    def test_injectguard_exit_one_blocks_but_is_not_undetermined(self):
+        h = self.harness(injectguard="exit1")
+        proc = h.run()
+        self.assertBlocked(proc, "when injectguard exits 1")
+        self.assertNotIn("UNDETERMINED", proc.stderr)
+        self.assertEqual(h.ran(), EXPECTED_RAN)
 
 
 class MissingPythonBlocks(HookTestCase):
@@ -296,26 +361,24 @@ class EveryScannerIsRun(HookTestCase):
     def test_all_scanners_run_in_order_on_a_clean_tree(self):
         h = self.harness()
         h.run()
-        self.assertEqual(h.ran(), EXPECTED_SCANNERS)
+        self.assertEqual(h.ran(), EXPECTED_RAN)
 
     def test_first_failure_does_not_hide_later_scanners(self):
-        h = self.harness(exits={EXPECTED_SCANNERS[0]: 1})
+        h = self.harness(injectguard="exit1")
         proc = h.run()
         self.assertBlocked(proc)
         self.assertEqual(
             h.ran(),
-            EXPECTED_SCANNERS,
+            EXPECTED_RAN,
             "hook must not short-circuit after the first finding — later defects "
             "would stay invisible until the author fixed the first one",
         )
 
     def test_multiple_failures_are_all_reported(self):
-        h = self.harness(
-            exits={"check-prompt-injection.py": 1, "check-doc-duplication.py": 2}
-        )
+        h = self.harness(injectguard="exit1", exits={"check-doc-duplication.py": 2})
         proc = h.run()
         self.assertBlocked(proc)
-        self.assertEqual(h.ran(), EXPECTED_SCANNERS)
+        self.assertEqual(h.ran(), EXPECTED_RAN)
         self.assertIn("injectguard", proc.stderr)
         self.assertIn("doc-duplication", proc.stderr)
         self.assertIn("UNDETERMINED", proc.stderr)

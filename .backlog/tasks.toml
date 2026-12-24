@@ -946,3 +946,52 @@ exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed t
     Finished `test` profile [unoptimized + debuginfo] target(s) in 18.77s
      Running tests/backlog_stop_intent_followup_20261224.rs (target/debug/deps/backlog_stop_intent_followup_20261224-1781149856bf663c)
 error: test failed, to rerun pass `-p fde --test backlog_stop_intent_followup_20261224`"""
+
+[[task]]
+id = "923b44e5"
+title = "fde gate: 連結した fde --version の拒否文が「subcommand word cannot be statically resolved」と実際の理由と違う"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = """
+未批准の fde target が登録されている状態で、Bash `cd /tmp; fde --version` が次の拒否文で拒否された(逐語):
+PreToolUse:Bash hook error: fde: denied: the Bash command runs `fde` but its subcommand word cannot be statically resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); write the subcommand literally
+`--version` はリテラルで、拒否の実際の理由は「`fde --version` の単独呼び出しでない(連結されている)」こと(crates/fde/skills/fde/SKILL.md「読み取りだけの fde 呼び出し: … `fde --version`・… の単独呼び出し … は gate が通す。… 連結・リダイレクト・環境変数の前置は従来どおり拒否される」)。拒否すること自体は正しいが、理由の文言が誤り。出所: crates/fde/src/gate.rs の fde_subcommand_unresolved による violation。"""
+created_at = 1798083594
+updated_at = 1798083594
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261224_chained_version_deny_reason -- --ignored --exact chained_fde_version_deny_reason_is_not_unresolved_subcommand"
+rev = "13cda65538b954e2cd407d7b08b93d2348b28994"
+observed_at = 1798083594
+detail = """
+exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.89s
+     Running tests/backlog_20261224_chained_version_deny_reason.rs (target/debug/deps/backlog_20261224_chained_version_deny_reason-2cc741e66d5e3cb8)
+error: test failed, to rerun pass `-p fde --test backlog_20261224_chained_version_deny_reason`"""
+
+[[task]]
+id = "1f9bdab5"
+title = "fde loop: EnterWorktree で隔離したセッションの worktree を target にすると、未批准の間 Bash・cd・subagent がすべて詰まる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測(2026-12-24、このリポジトリの /fde ループ): セッションを EnterWorktree で linked worktree に隔離し、その worktree を `fde intake` で target に登録した。すると未批准の間、(1) セッションの cwd がその worktree なので全 Bash が fde gate に拒否される(「Bash runs in <wt> inside <wt>: registered target <wt> is not ratified」)、(2) `cd /home/.../src/harness` で外に出ても、隔離のため次の呼び出しで cwd が worktree に戻される(`Shell cwd was reset to <wt>`)、(3) 隔離中は他の worktree・main への git が Claude Code に拒否される(「This session is isolated in the worktree …」)、(4) そのセッションから起動した subagent も同じ cwd・隔離を受け、同じく拒否される。抜けるには ExitWorktree が要った。fde skill は「EnterWorktree は未批准 target から抜ける手段には使わない。抜けるには cd を使う」と書くが、隔離中は cd が保たれない。"
+created_at = 1798083630
+updated_at = 1798083630
+weight = 0.0
+rev = 0
+untestable = "Claude Code 本体の worktree 隔離(cwd のリセット・git の拒否)と fde gate の相互作用で、fde のテストハーネスからは隔離を再現できない。"

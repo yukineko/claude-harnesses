@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 const REQS: &[(&str, &str)] = &[("R1", "the fixture requirement")];
 
 #[test]
-#[ignore = "backlog RED: 連結した fde --version の拒否理由が cannot be statically resolved になる"]
+#[ignore = "backlog RED(923b44e5): 連結した fde --version の拒否理由が cannot be statically resolved になる"]
 fn chained_fde_version_deny_reason_is_not_unresolved_subcommand() {
     let e = Engagement::new(REQS);
     e.begin();

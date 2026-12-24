@@ -1287,3 +1287,22 @@ updated_at = 1798094932
 weight = 0.0
 rev = 0
 untestable = "再現には批准→RED→spec 変更→再批准の状態一式が要り、単一の repro CMD で書けない"
+
+[[task]]
+id = "4446d946"
+title = "fde gate: 未批准 target では session-master も fde run handover / fde status <target> を実行できず、stale セッションが残した target を引き継げない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "gate",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798102486
+updated_at = 1798102486
+weight = 0.0
+rev = 0
+untestable = "仕様の食い違い（期待値が未決なのでテストの期待値を固定できない）。`fde run handover --help` は「Run by the owner or the session-master」と言うが、未批准 target では fde gate が target を名指す Bash をすべて拒否するため、session-master も handover できない。同じく読み取り専用の `fde status <target>` も target の外から絶対パスで名指すと拒否される。結果、stale なセッションが intake して未批准のまま残した target（2026-12-24 時点で fde-053110dd/065b353f/259a5836/76cf408f/923b44e5/ec027371/ffa2cd8e の 7 件、owner は stale な 0b6462d0）は、ratify --delegated 以外に引き継ぐ・状態を見る手段がない。しかも未批准 target がある間は全セッションで glob 等を含む Bash が拒否され続ける。決めること: 未批准 target で handover（と status）を gate が通すべきか。"

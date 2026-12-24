@@ -756,6 +756,15 @@ fn sanity_allow_twins_of_fp_targets_are_allowed_here() {
     );
 }
 
+// fail-open の疑い(G3、spec e55ff40d): 起点の期待値 (deny, deny) は変えない。
+// 実測は allow。シェルが fd から読むプログラムが決まらない形なので、人間の判断が
+// 出るまで RED のまま ignore する。
+#[test]
+#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
+fn sanity_1791_twin_fd() {
+    check_control("sanity_1791_twin_fd", "bash <&'$fd'", "deny", "deny");
+}
+
 // ===================================================================
 // FP TARGETS — RED until the shell-parser migration lands
 // ===================================================================

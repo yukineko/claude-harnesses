@@ -170,7 +170,7 @@ backlog next --claim --project "$PWD"
 ```
 
 - pending のピックは常にこの `backlog next --claim` で行う（`backlog list` でピックしない）。
-- wants list（docs/specs/wants-list.md §3 / §8）: `backlog next --claim` 自身が、取り出し順は p0 → p1 → wants-list → p2 である。ready の want は自動で昇格して claim する（手動の昇格は不要）。昇格した want は `want:<ID>` タグ付きの task になる。昇格できる ready の want が無く captured / specified の want があるときは、p2 を claim せず `{"want_to_advance": {"id": ..., "status": ...}}` を返す。これを受けたら「空」と読まず、3-1a でその want を進める。昇格は tasks.toml / wants.toml を書くので linked worktree で行い、変わった store は commit する。`--tag` 付きと `--id` 指定の claim では昇格しない。
+- wants list（docs/specs/wants-list.md §3 / §8）: `backlog next --claim` 自身が、取り出し順は p0 → p1 → ready の want → p2 である。ready の want は自動で昇格して claim する（手動の昇格は不要）。昇格した want は `want:<ID>` タグ付きの task になる。昇格できる ready の want が無く captured / specified の want があるときは、p2 を claim せず `{"want_to_advance": {"id": ..., "status": ...}}` を返す。これを受けたら「空」と読まず、3-1a でその want を進める。昇格は tasks.toml / wants.toml を書くので linked worktree で行い、変わった store は commit する。`--tag` 付きと `--id` 指定の claim では昇格しない。
 - wants.toml が読めない・昇格が失敗した・wants の lock が取れない・primary tree で昇格が必要、のときは `backlog next --claim` が非 0 で終了し、何も claim しない。そのサイクルを止めて stderr を報告し、盲目的に claim し直したり `--id` で迂回したりしない。
 - `backlog next --claim` は、人間が回答済みの課題（park した ask に回答が付いたもの）を**先に**返す。answered の課題を claim したら、新規の課題として intake し直さず、ask record（`~/.backlog/asks/<slug>/<id>`）から回答（選択された label）を読み、その回答を前提に中断した箇所から続ける（3-1c）。
 - 素の `backlog next` と stop-gate は park 中の課題を無視する。

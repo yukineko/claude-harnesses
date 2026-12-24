@@ -74,7 +74,9 @@ fn warns(text: &str) -> bool {
     }
     let v: Value = serde_json::from_str(s.trim()).expect("one JSON object");
     assert!(v.get("decision").is_none());
-    v["hookSpecificOutput"]["additionalContext"].as_str().is_some()
+    v["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .is_some()
 }
 
 fn repo_root() -> PathBuf {
@@ -157,7 +159,10 @@ fn every_parity_corpus_positive_still_warns() {
         }
     }
     assert!(checked >= 7, "corpus positives vanished: {checked}");
-    assert!(missed.is_empty(), "corpus positives no longer warn: {missed:?}");
+    assert!(
+        missed.is_empty(),
+        "corpus positives no longer warn: {missed:?}"
+    );
 }
 
 // (5) measurement over this repo's own sources.
@@ -183,7 +188,11 @@ fn own_sources_warn_rate_within_bound() {
     }
     collect(&root.join("scripts"), "py", &mut files);
     files.sort();
-    assert!(files.len() > 100, "file set suspiciously small: {}", files.len());
+    assert!(
+        files.len() > 100,
+        "file set suspiciously small: {}",
+        files.len()
+    );
     let mut flagged = Vec::new();
     for f in &files {
         let text = String::from_utf8_lossy(&std::fs::read(f).unwrap()).to_string();

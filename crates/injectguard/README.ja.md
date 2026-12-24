@@ -10,8 +10,8 @@
 - 走査テキスト: Read は `tool_response.file.content`、Bash は `stdout` + `stderr`、MCP は `content[].text`
   （無ければ response 全体の JSON 文字列）。形が合わなければ response 全体を走査し、スキップはしない。
 - パターン（concealment / verification-bypass / instruction-override / egress）と防御文脈の抑制は
-  `scripts/oracles/prompt_injection_oracle.py` から移植（`src/patterns.rs` に対応 commit を記載）。commit 時は
-  同バイナリの `injectguard staged`（下記）が担い（Python ゲートは切替パッチ適用まで残る）、
+  旧 Python ゲート（stage 2 で削除済み）から移植（`src/patterns.rs` に対応 commit を記載）。commit 時は
+  同バイナリの `injectguard staged`（下記）が担い、
   `scripts/tests/fixtures/injection_parity_corpus.json` で tool-output モードの一致を固定する。
 - ヒット時は `additionalContext` に、ツール名・「untrusted」・一致した行（最大5件）を入れて警告する。
   `decision` キーは出さない。
@@ -29,7 +29,7 @@
 
 ## Python gate との差
 
-`scripts/oracles/prompt_injection_oracle.py`（commit 時の diff ゲート）は変更しない。Rust 版は意図的に次の点で
+旧 Python ゲート（commit 時の diff ゲート。stage 2 で削除済み）は変更しなかった。Rust 版は意図的に次の点で
 逸脱する（want 99cd9196 / review R51-1）。理由: ツール出力は diff ではなく、このリポジトリの規則文
 （「must not report success」等、禁止する攻撃を名指しする散文）をそのまま読むため、旧パターンは
 自リポジトリのソース読み取りの約 2.7%（27/986）で誤警告した。
@@ -69,16 +69,18 @@
   crates/blastguard/src/protected_write.rs, crates/condukt/src/schedule.rs, crates/condukt/src/state.rs,
   crates/injectguard/src/patterns.rs, crates/jev/src/redact.rs, crates/specguard/src/main.rs,
   scripts/check-compile-fail.py,
-  scripts/oracles/prompt_injection_oracle.py, scripts/gate-severity-probe.py,
+  scripts/gate-severity-probe.py,
   scripts/test_blastguard_fp_replay_non_blastguard_binary_20261115.py,
-  scripts/test_check_prompt_injection.py, scripts/test_staged_scope.py。
+  scripts/test_staged_scope.py（旧リストにあった Python ゲート本体とその単体テストは stage 2 で削除）。
   パターン文字列を含む fixture / セキュリティ文書は正当な警告だが、store.rs や check-compile-fail.py の
   ような記述文は誤警告で、これを黙らせる逃げは意図的に入れない（偽陰性は偽陽性より重い）。
 
 ## commit 時の走査（staged）
 
 `injectguard staged`（want 33696f36、ユーザー裁定 2026-12-24「Rust に統合」）は
-`python3 scripts/oracles/prompt_injection_oracle.py --staged` を 1 ケースずつ移植した **blocking** ゲート。
+旧 Python `--staged` ゲートを 1 ケースずつ移植した **blocking** ゲート（Python 側は stage 2〈want 9bdee07d〉で削除済み。
+パリティテスト `tests/staged_*` は、削除前に Python の stdout と終了コードを記録した golden fixture
+`tests/fixtures/staged_oracle/<key>.{stdout,exit}` と突き合わせる。fixture が無ければテストは失敗する）。
 cwd はリポジトリ内（repo root は `git rev-parse --show-toplevel`）。PostToolUse の advisory とは別モードで、
 同じバイナリ・同じ正規表現定数（`CONCEAL_JA` / `OVERRIDE` / `DEFENSE` / `HEADING`）を共有する。
 

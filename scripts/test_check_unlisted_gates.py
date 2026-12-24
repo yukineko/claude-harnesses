@@ -448,8 +448,8 @@ class RealHooksSyntax(unittest.TestCase):
         pre = (SRC / ".githooks" / "pre-commit").read_text()
         self.assertRegex(pre, r"(?m)^run_injectguard[ \t]*$")
         self.assertNotRegex(pre, r"(?m)^run[ \t]+check-prompt-injection\.py")
-        # The Python script is no longer a gate: it lives under scripts/oracles/
-        # as the parity-test oracle, so the scanner needs no exception for it.
+        # The Python script is deleted (stage 2, want 9bdee07d), so the scanner
+        # needs no exception for it.
         expected = [
             "check-clippy-lints.py",  # run helper, pre-commit
             "check-test-weakening.py",  # SCANNER= variable, commit-msg

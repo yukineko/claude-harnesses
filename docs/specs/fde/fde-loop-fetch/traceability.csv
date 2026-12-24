@@ -1,0 +1,6 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test loop_fetch_worktree_20261224 r1_","失敗を確認","101","afef977158bbba0e780cc23df4d606fcb08fdca2","EV-1","374f189123abc44a9a92e18cc97d15c2c5f436b2c1b72a4edf94dded4ebd94d3",""
+"R1","cargo test -p fde --test loop_fetch_worktree_20261224 r1_","合格","0","299d66fa9e2a9f3757397ad3e421169903bdd307","EV-3","374f189123abc44a9a92e18cc97d15c2c5f436b2c1b72a4edf94dded4ebd94d3",""
+"R3","cargo test -p fde --test loop_fetch_worktree_20261224 r3_","失敗を確認","101","afef977158bbba0e780cc23df4d606fcb08fdca2","EV-2","58f93df1038ee853239e233316e7740e3a489568da53a6c573bc4daa2cc3da79",""
+"R3","cargo test -p fde --test loop_fetch_worktree_20261224 r3_","合格","0","299d66fa9e2a9f3757397ad3e421169903bdd307","EV-4","58f93df1038ee853239e233316e7740e3a489568da53a6c573bc4daa2cc3da79",""
+"R2","cargo test -p fde --test stage3_p14_loop_selfcontained --test t8_r4_docs --test stop_until_goal --test wants_order_r2_loop_skill_20261223 --test noarg_loop_r1_skill_20261223 --test stage3_p13_loop_skill --test stage3_p14_loop_meanings --test stage4_p7_loop_sources_prose","合格(失敗確認なし)","0","299d66fa9e2a9f3757397ad3e421169903bdd307","EV-5","5e0008f221bbc5ed0d12a2e060835f985c159671de613de58d1af8d2b824fd70","guard"

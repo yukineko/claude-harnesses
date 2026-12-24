@@ -121,6 +121,26 @@ backlog driver register --session-id "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
 driver の同時登録数は `~/.backlog/config.toml` の `driver_slots`（既定 2）で上限が決まる（docs/specs/fde-multiplex.md §10）。
 slot が埋まっていて register が拒否されたら、この session は driver にならない。リトライのループにせず、拒否理由を逐語で報告して終わる（エラーではなく、上限による正常な出口）。
 
+register が成功したら、origin との差を確かめる。register が拒否されたときは fetch も merge もしない。
+対象は loop を起動した project の repo（`$PWD` の repo）だけで、fde の target（顧客 repo を含む）には fetch も merge もしない。
+
+```bash
+git fetch origin
+git rev-list --left-right --count main...origin/main   # 左 = main の先行、右 = main の遅れ
+```
+
+- 遅れ（右の数）が 1 以上のときだけ、main の作業ツリー（`git worktree list` の先頭）で fast-forward だけを試みる。main の作業ツリーで許されるのは統合だけで（CLAUDE.md §8）、fast-forward なら conflict は起きない:
+
+```bash
+git -C <main-tree> merge --ff-only origin/main   # <main-tree> = git worktree list の先頭のパス
+```
+
+- 分岐していて fast-forward できないときは merge せず、先行・遅れの数を逐語で報告して loop を続ける。pull（fetch と通常の merge）も rebase も、自動ではしない。
+- main の作業ツリーの HEAD が main でないとき、merge が拒否されたとき（未 commit の変更との衝突など）は、stderr を逐語で報告し、迂回も再試行もせず loop を続ける。session-master が merge を master の queue に積んだときは、失敗ではなく queue 済みとして報告する。
+- fetch の失敗（ネットワーク・認証）は停止理由ではない。stderr を逐語で報告し、照合なしで loop を続ける。`git rev-list` が失敗したときも merge せずに報告して続ける（遅れを 0 とは読まない）。
+
+worktree の後始末の確認: `git worktree list` で worktree を一覧し、main に merge 済みで変更の無いものを削除候補として報告する。ここでは削除しない（作成直後の他セッションの worktree も merge 済みに見え、持ち主を判定できない）。自分が作ったものの削除は Step 4 で行う。
+
 ## Step 2.5 — flow-watch を Monitor で武装
 
 停滞の検知は機構で持つ。fde 自身の同梱コピーを Monitor で常駐させ、出力の各行を即座に処理する。
@@ -357,3 +377,9 @@ compass pivot-check
 
 4. サマリを報告する: 計測待ち（`awaiting-measurement` の仮説と据え置いた理由）、閉じた課題、`backlog fail` にした課題とその理由、park 中の open ask（id と質問・選択肢。逐語）、未解決・未測定（逐語）、停止した出口。
    完了後の流れ（merge・push・納品・事後レビュー）は fde skill の (f) に従う。
+5. worktree を片づけて確かめる（順序は fde skill の「deliver → forget → worktree の削除」）。
+   消してよいのは、この loop が `fde intake` で登録した target の root（target 用に作った linked worktree）のうち、`fde forget` が exit 0 で済んだものだけ。
+   それぞれ強制オプションなしの `git worktree remove <root>` で消し、最後に `git worktree list` で消えたことを確かめる。
+   - セッション自身の cwd の worktree（SessionStart の session-worktree-init.py が作るもの）は、target の root と同じでも消さず、「残した（セッションの cwd）」と報告する。
+   - forget が済んでいない target（批准前・deliver 前・park 中・circuit trip や停止で途中のもの）の worktree は消さず、「残した（理由）」として一覧で報告する。
+   - 削除に失敗したら stderr を逐語で報告し、強制オプション・ファイルの直接削除・再試行で迂回しない。`git worktree list` に既に無い（post-merge フックが merge 時に消した等）ときは、消えたと確かめた扱いにする。ブランチは消さない。

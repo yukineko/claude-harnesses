@@ -102,7 +102,7 @@ fn control_a_chore_alone_is_not_a_stop() {
 }
 
 #[test]
-#[ignore = "backlog RED: a later chore message cancels the user's explicit stop instruction"]
+#[ignore = "backlog RED(065b353f): a later chore message cancels the user's explicit stop instruction"]
 fn stop_instruction_survives_a_followup_chore() {
     let out = gate_on(&[
         human_line("きりのいいところで止めて"),

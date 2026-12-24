@@ -1134,3 +1134,33 @@ updated_at = 1798090313
 weight = 0.0
 rev = 0
 untestable = "個々の漏れ（uniq 等）はテストで再現できる（cad33b1d）が、反転の範囲（どの読み取りコマンドを許可するか・過剰 deny の受け入れ）は設計判断で、1 本のテストで決まらない"
+
+[[task]]
+id = "ec027371"
+title = "fde gate (security): WRITERS に無い書き込みコマンド (openssl -out・xxd -r・iconv -o・sed w) で $HOME 経由の trust store 上書きが通る。拒否リストを許可リストへ反転する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "fail-open",
+    "p0",
+]
+touched_files = []
+status = "pending"
+notes = "fde-cad33b1d 敵対的検証 C4。WRITERS (bashwords.rs:725-736) は拒否リストで、載っていないコマンドは読み取り専用とみなされる。d43b61ef (p1, untestable) の具体形を RED にしたもので、d43b61ef を置き換える。ほかに awk の print >、mktemp、cc -o も同族（テスト未作成）。"
+created_at = 1798090691
+updated_at = 1798090691
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_unlisted_writers_20261224 -- --ignored"
+rev = "b826ca4c1c578e4c8f01d7743a7e67e8ba09eda4"
+observed_at = 1798090691
+detail = """
+exit 101: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.11s
+     Running tests/backlog_trust_store_unlisted_writers_20261224.rs (target/debug/deps/backlog_trust_store_unlisted_writers_20261224-06e679ce17447f52)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_unlisted_writers_20261224`"""

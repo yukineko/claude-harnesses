@@ -166,7 +166,9 @@ fn bash(payload: &Value, session: Option<&str>, cwd: Option<&Path>) -> GateOut {
         st.elect(ctx.now, ctx.ttl);
         if st.is_master(me) {
             Role::Master
-        } else if is_git_merge && !st.push_in_progress() {
+        } else if is_git_merge {
+            // 2026-12-24 user ruling 「mergeはとめない」: a member's main merge
+            // is allowed even while the master runs a push.
             Role::MemberMergeAllowed
         } else if !enqueue {
             Role::MemberControl {
@@ -213,9 +215,7 @@ fn op_label(op: Op) -> &'static str {
     match op {
         Op::Push => "push (git push)",
         Op::Rollout => "rollout (scripts/rollout-plugins.sh)",
-        Op::GitMerge => {
-            "push 準備中（master の queue に push が in_progress）の main への git merge"
-        }
+        Op::GitMerge => "main への git merge",
         Op::Merge => "main を動かす操作（git merge / pull / reset 等。対象 tree の HEAD が main）",
         Op::Control => "session-master の master 専用 / 他セッション名義の CLI 呼び出し",
     }

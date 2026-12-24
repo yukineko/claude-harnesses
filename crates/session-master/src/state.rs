@@ -309,14 +309,6 @@ impl State {
         (p, ip)
     }
 
-    /// True while the master is preparing a push (kind=push, in_progress).
-    /// Member main merges are denied+queued only then (ruling 2026-12-15).
-    pub fn push_in_progress(&self) -> bool {
-        self.queue
-            .iter()
-            .any(|i| i.kind == "push" && i.status == "in_progress")
-    }
-
     /// The item the master should look at first: the in-progress one, else
     /// the oldest pending.
     pub fn head(&self) -> Option<&Item> {

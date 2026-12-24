@@ -33,8 +33,8 @@
   `sh -c`・`eval`・shell に渡る heredoc・関数本体・複合コマンドを再帰で読む（深さ上限 8）。
   `git merge`（`--continue` / `--no-ff` / `-m` を含む）は、対象 tree（cwd・`-C`・`cd`・`--git-dir`/`--work-tree`）の
   HEAD が main の場合、member でも **許可**する（2026-12-15 最終裁定「pushはmasterのみ、mergeは各sessionでやる」。
-  2026-12-13 の Deny を置換）。例外: master の queue に kind=push・status=in_progress の item がある間だけ
-  Deny し kind=merge で queue に積む（pending の push は止めない。「push 準備中」の定義は AI 判断・可逆）。
+  2026-12-13 の Deny を置換）。master の push 実行中でも止めない（2026-12-24 ユーザー裁定「mergeはとめない」。
+  push 実行中だけ Deny して queue に積んでいた例外は撤去した）。
   queue を読めない / parse できない / 対象が判定不能なら Deny（積まない。b770b76d）。許可は plain `git`
   の `merge` のみで、`pull`/`reset`/`update-ref`/`branch -f`・`hub merge`・`git-merge`・`gh pr merge` は従来どおり master 専用。
   push / rollout は master 専用のまま。

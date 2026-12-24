@@ -1085,3 +1085,32 @@ updated_at = 1798089129
 weight = 0.0
 rev = 0
 untestable = "再現テストは書けるが、datatext の許可リスト（cat/echo/printf/tee/backlog add）に git worktree lock を足すかは仕様判断。まず方針が要る"
+
+[[task]]
+id = "cad33b1d"
+title = "fde gate (security): uniq の出力先 operand を書き込み先と見ず、$HOME 経由で remote trust store (trusted-keys) を上書きできる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p0",
+]
+touched_files = []
+status = "pending"
+notes = 'fde-053110dd の敵対的検証 4 回目 P3 が稼働中の gate で allow を観測: uniq /tmp/e "$HOME/.harness/remote/trusted-keys"。uniq IN OUT は OUT に書く（検証者が scratch で uniq in1 out1 が out1 を作ることを確認）。リテラルパスなら deny（3 回目 N8）なので、展開を含む語が書き込み先として扱われないのが原因。同族: 位置引数に書き込むコマンド一般（uniq 以外は未調査）。053110dd の A1 許可リストでも uniq の位置引数を 1 個までに絞ることを勧められた。'
+created_at = 1798090065
+updated_at = 1798090065
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_uniq_write_20261224 -- --ignored"
+rev = "4310f0403352ddfbb84cb52771a387b730e44bfa"
+observed_at = 1798090065
+detail = """
+exit 101:  を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.09s
+     Running tests/backlog_trust_store_uniq_write_20261224.rs (target/debug/deps/backlog_trust_store_uniq_write_20261224-533eb11f2909b5a5)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_uniq_write_20261224`"""

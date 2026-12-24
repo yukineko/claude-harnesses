@@ -458,3 +458,21 @@ project = "/Users/yuki/src/harness"
 status = "dropped"
 captured_at = 1798068336
 drop_reason = "完了: RED cb2111527 / fix ad1de0696（fde 0.1.422、自分の driver record の project パスが無いときは判定不能として block）。R65-6 は session-master が id をそのまま保存すると確認（verdict-c51a REFUTED）。R66-1（前後空白つき id）は UUID では起きないので want にしない。pushed c51afa198、rollout 済み"
+
+[[want]]
+id = "122781ae"
+title = "check-fail-open.py:26 の docstring が移動前の check-prompt-injection.py を手本と書いている（R70-1、保護ファイルなのでユーザー承認つきで直す）"
+notes = "verdict-438c R70-1 low CONFIRMED: 散文だけの古い参照で、実行経路には影響しない。Python スクリプトは 05a63e0db で scripts/oracles/prompt_injection_oracle.py に移動済み。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798119728
+
+[[want]]
+id = "9bdee07d"
+title = "injectguard stage 2: 突き合わせテストを fixture 化して scripts/oracles/prompt_injection_oracle.py と test_check_prompt_injection.py を削除する"
+notes = "want 33696f36 の残り。pre-commit は fea3dcd5e から injectguard staged を使っている。Python 版は parity oracle としてだけ残っている（05a63e0db）。"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798119728

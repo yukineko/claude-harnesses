@@ -120105,3 +120105,44 @@ rev = "5f8d005e1a71f469d5ecaefdfa64287110f5dfc2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c56a1965"
+title = "injectguard 統合の第 2 段（want 8c98d7ab）はユーザーの patch 適用待ち: .githooks/pre-commit の差し替え patch を当てたあと Python ゲートを消す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = "verdict-a5ca R59-3 / R60-2: hook は版を検査しないので rollout（0.1.14 以上）を先に済ませること。"
+created_at = 1798061317
+updated_at = 1798119713
+weight = 0.0
+issue_number = 2228
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2228"
+issue_closed_at = 1798119716
+rev = 1
+untestable = "ユーザー裁定 2026-12-24「Rust に統合、最後の差し替えは私がやる (推奨)」。.githooks/pre-commit と scripts/check-*.py は blastguard Q4 で model が書き換えられない。patch は /private/tmp/claude-502/-Users-yuki-src-harness/efe84509-4456-48d0-98da-2662f1521e38/scratchpad/injectguard-switch.patch（6148396df で git apply --check 0、適用後 test_precommit_hook.py 18 passed、injectguard 0.1.17 を rollout 済み）。適用後に parity テストを fixture 化して Python スクリプトを消す"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "pytest"
+cmd = "python3 -m pytest scripts/test_precommit_hook.py -q"
+exit = 0
+passed = 18
+rev = "438cf2abbddefb6b2db6694afbd8f8fba3d12345"
+observed_at = 1798119681
+output_digest = "sha256:e00b95c6856afaaae53cdbfb201e78b341a621d2da2458f080f3cabd949c0106"
+excerpt = """
+............ [ 66%]
+......                                                                   [100%]
+18 passed, 60 subtests passed in 30.46s
+"""
+
+[task.closure.red]
+rev = "b177c4014a1304f5075909368e0d3912f47b58f5"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

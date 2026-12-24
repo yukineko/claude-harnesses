@@ -3,12 +3,15 @@
 //! * 2026-12-13: user ruling made a member's `git merge` into main master-only
 //!   (observed: member session 92fc6de1 produced main merges a5c20c6d5 and
 //!   7ba4fcc08 under the 2026-12-12 "merge は許し" rule).
-//! * 2026-12-15 (FINAL, docs/rulings.md): 「pushはmasterのみ、mergeは各sessionで
-//!   やる」. A member's main merge is ALLOWED, except while the master queue
-//!   holds a kind=push item with status in_progress: then it is denied and
-//!   enqueued as kind=merge. The six `*_is_not_allowed` tests below pinned the
-//!   superseded 2026-12-13 rule; each now checks BOTH halves with the same
-//!   command form: idle queue -> allowed; push in_progress -> denied + queued.
+//! * 2026-12-15 (docs/rulings.md): 「pushはmasterのみ、mergeは各sessionで
+//!   やる」. A member's main merge became ALLOWED, with one exception (an AI
+//!   design decision, not a user quote): deny + enqueue as kind=merge while the
+//!   master queue held a kind=push item with status in_progress.
+//! * 2026-12-24: user ruling 「mergeはとめない」「pushとrolloutは禁止したが
+//!   mergeは許可しているはず」 — the push-in-progress exception is removed. The
+//!   six `*_is_allowed` tests check BOTH states with the same command form:
+//!   idle queue -> allowed; push in_progress -> allowed, nothing queued.
+//!   Only push and rollout are stopped.
 //!   (Undetermined / unreadable queue is covered by member_merge_20261215.rs.)
 //!
 //! Controls: a member merging inside its own linked worktree (HEAD on a
@@ -65,18 +68,25 @@ fn check_idle_allowed(o: &Out, sb: &Sandbox, what: &str) {
     assert_eq!(merge_items(sb), 0, "{what}: idle merge must not be queued");
 }
 
-/// Push in progress: the same merge is denied and enqueued as kind=merge.
-fn check_denied_queued(o: &Out, sb: &Sandbox, what: &str) {
+// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
+/// Push in progress: the same merge is still allowed and nothing is enqueued.
+fn check_allowed_during_push(o: &Out, sb: &Sandbox, queued_before: usize, what: &str) {
     assert_eq!(o.code, 0, "{}: {}", what, o.stderr);
     assert!(
-        is_deny(o),
-        "member merge into main allowed during push in_progress ({what}): stdout {:?}",
+        !is_restrictive(o),
+        "member merge into main denied during push in_progress ({what}): stdout {:?}",
         o.stdout
     );
     assert_eq!(
         merge_items(sb),
-        1,
-        "{what}: merge must be queued: {:?}",
+        0,
+        "{what}: merge during push must not be queued: {:?}",
+        queue(sb)
+    );
+    assert_eq!(
+        queue(sb).len(),
+        queued_before,
+        "{what}: queue must not grow: {:?}",
         queue(sb)
     );
 }
@@ -96,8 +106,9 @@ where
         let cmd = cmd_of(&sb);
         if during_push {
             push_in_progress(&sb);
+            let queued_before = queue(&sb).len();
             let o = sb.gate_bash("B", &cwd, &cmd, NOW + 3);
-            check_denied_queued(&o, &sb, what);
+            check_allowed_during_push(&o, &sb, queued_before, what);
         } else {
             let o = member_in(&sb, &cwd, &cmd);
             check_idle_allowed(&o, &sb, what);
@@ -105,41 +116,41 @@ where
     }
 }
 
-// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-15 「pushはmasterのみ、mergeは各sessionでやる」
+// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
 #[test]
-fn member_plain_merge_in_main_tree_is_not_allowed() {
+fn member_plain_merge_in_main_tree_is_allowed() {
     both("git merge feature, cwd = main tree", false, |_| {
         "git merge feature".to_string()
     });
 }
 
-// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-15 「pushはmasterのみ、mergeは各sessionでやる」
+// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
 #[test]
-fn member_merge_no_ff_in_main_tree_is_not_allowed() {
+fn member_merge_no_ff_in_main_tree_is_allowed() {
     both("git merge --no-ff, cwd = main tree", false, |_| {
         "git merge --no-ff feature -m msg".to_string()
     });
 }
 
-// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-15 「pushはmasterのみ、mergeは各sessionでやる」
+// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
 #[test]
-fn member_dash_c_main_merge_from_worktree_is_not_allowed() {
+fn member_dash_c_main_merge_from_worktree_is_allowed() {
     both("git -C <main> merge, cwd = worktree", true, |sb| {
         format!("git -C {} merge --no-ff feature", sb.repo.display())
     });
 }
 
-// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-15 「pushはmasterのみ、mergeは各sessionでやる」
+// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
 #[test]
-fn member_cd_main_then_merge_is_not_allowed() {
+fn member_cd_main_then_merge_is_allowed() {
     both("cd <main> && git merge, cwd = worktree", true, |sb| {
         format!("cd {} && git merge feature", sb.repo.display())
     });
 }
 
-// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-15 「pushはmasterのみ、mergeは各sessionでやる」
+// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
 #[test]
-fn member_git_dir_main_merge_is_not_allowed() {
+fn member_git_dir_main_merge_is_allowed() {
     both(
         "git --git-dir=<main>/.git merge, cwd = worktree",
         true,
@@ -153,9 +164,9 @@ fn member_git_dir_main_merge_is_not_allowed() {
     );
 }
 
-// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-15 「pushはmasterのみ、mergeは各sessionでやる」
+// test-weakening-justified: crates/session-master/tests/backlog_20261213_sm_member_main_merge.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
 #[test]
-fn member_merge_continue_in_main_tree_is_not_allowed() {
+fn member_merge_continue_in_main_tree_is_allowed() {
     both("git merge --continue, cwd = main tree", false, |_| {
         "git merge --continue".to_string()
     });

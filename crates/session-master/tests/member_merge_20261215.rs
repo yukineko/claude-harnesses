@@ -1,24 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! RED (2026-12-15): user ruling 「member に戻す」 — a session-master MEMBER may
-//! merge into main again (reverses ruling 2026-12-13). The only exception: while
-//! the master is preparing a push (queue has kind=push, status=in_progress) a
-//! member's main merge is denied and queued as kind=merge. Queue unreadable =
-//! undetermined -> deny, NOT enqueued (b770b76d). Push / rollout stay
-//! master-only (controls). "Preparing a push" is an AI design decision
-//! (reversible), not a user quote.
-//!
-//! Assertions in tests/backlog_20261213_sm_member_main_merge.rs that conflict
-//! with this ruling (the implementer must update them, with justification):
-//! member_plain_merge_in_main_tree_is_not_allowed,
-//! member_merge_no_ff_in_main_tree_is_not_allowed,
-//! member_dash_c_main_merge_from_worktree_is_not_allowed,
-//! member_cd_main_then_merge_is_not_allowed,
-//! member_git_dir_main_merge_is_not_allowed,
-//! member_merge_continue_in_main_tree_is_not_allowed (all assert deny/ask on an
-//! idle queue; they must become allow, or be moved under a push-in-progress
-//! fixture). Also tests/gate_bash.rs `member_merge_depends_on_checked_out_branch`
-//! (main-tree half asserts deny). Still valid: member_update_ref_main_is_not_allowed
-//! (update-ref is not a merge), the two control_* tests.
+//! 2026-12-15: user ruling 「member に戻す」 — a session-master MEMBER may merge
+//! into main again (reverses ruling 2026-12-13). At that time one exception (an
+//! AI design decision, not a user quote) denied and queued the merge while the
+//! queue had a kind=push item with status in_progress.
+//! 2026-12-24: user ruling 「mergeはとめない」 — that exception is removed: a
+//! member's main merge is allowed during push in_progress and is not queued.
+//! Queue unreadable = undetermined -> still deny, NOT enqueued (b770b76d).
+//! Push / rollout stay master-only (controls).
 mod support;
 use support::*;
 
@@ -100,24 +88,27 @@ fn member_cd_main_merge_allowed_idle() {
     assert_eq!(merge_items(&sb), 0);
 }
 
+// test-weakening-justified: crates/session-master/tests/member_merge_20261215.rs:assertion-removed - superseded by user ruling 2026-12-24 「mergeはとめない」
 #[test]
-fn member_main_merge_denied_and_queued_while_push_in_progress() {
+fn member_main_merge_allowed_while_push_in_progress() {
     let sb = Sandbox::new();
     sb.master_and_member();
     push_in_progress(&sb);
+    let queued_before = queue(&sb).len();
     let o = sb.gate_bash("B", &sb.repo, "git merge --no-ff feature", NOW + 3);
     assert_eq!(o.code, 0, "{}", o.stderr);
     assert!(
-        is_deny(&o),
-        "merge during push prep must be denied: {}",
+        !restrictive(&o),
+        "merge during push in_progress must be allowed: {}",
         o.stdout
     );
     assert_eq!(
         merge_items(&sb),
-        1,
-        "must be enqueued as kind=merge: {:?}",
+        0,
+        "allowed merge must not be enqueued: {:?}",
         queue(&sb)
     );
+    assert_eq!(queue(&sb).len(), queued_before, "{:?}", queue(&sb));
 }
 
 #[test]

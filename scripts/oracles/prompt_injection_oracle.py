@@ -18,7 +18,7 @@ staged target prints one line and exits 0; an unreadable staged set exits 2.
 Without the flag the full sweep below runs unchanged.
 
 Self-contained: stdlib only, so it runs identically in CI and locally
-(`python3 scripts/check-prompt-injection.py`). Exit 0 = clean; exit 1 = one or
+(`python3 scripts/oracles/prompt_injection_oracle.py`). Exit 0 = clean; exit 1 = one or
 more suspicious lines (all printed); exit 2 = UNDETERMINED, the gate could not
 reach a verdict (currently: prompt-asset discovery came up empty, see `main`).
 Exit 2 is not a milder exit 1 -- the pre-commit runner blocks on both and names
@@ -43,7 +43,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parent.parent.parent
 
 # ---------------------------------------------------------------------------
 # Patterns. All matched case-insensitively, per line.
@@ -380,7 +380,7 @@ RC_UNDETERMINED = 2
 
 
 def _staged_scope():
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     import staged_scope
 
     return staged_scope

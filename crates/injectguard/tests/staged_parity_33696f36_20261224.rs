@@ -1,10 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Want 33696f36 (user ruling 2026-12-24): the commit-time prompt-injection
-//! gate moves from `python3 scripts/check-prompt-injection.py --staged`
+//! gate moves from `python3 scripts/oracles/prompt_injection_oracle.py --staged`
 //! (called by `.githooks/pre-commit`) into the Rust crate as the subcommand
 //! `injectguard staged`. One name, one tool.
 //!
-//! THE CONTRACT (read from scripts/check-prompt-injection.py + staged_scope.py):
+//! THE CONTRACT (read from scripts/oracles/prompt_injection_oracle.py + staged_scope.py):
 //!   * cwd = the repo root (the hook runs it there). Reads the STAGED SET with
 //!     `git diff --cached --name-only -z --no-renames`; judges only staged
 //!     paths that are tracked AND match the prompt-asset globs (CLAUDE.md,
@@ -112,7 +112,7 @@ fn new_repo() -> TempDir {
 
 fn copy_oracle(dir: &Path) {
     let root = repo_root();
-    for f in ["check-prompt-injection.py", "staged_scope.py"] {
+    for f in ["oracles/prompt_injection_oracle.py", "staged_scope.py"] {
         let bytes = std::fs::read(root.join("scripts").join(f)).unwrap();
         write(dir, &format!("scripts/{f}"), &bytes);
     }
@@ -140,7 +140,7 @@ fn stage(d: &Path, files: &[(&str, &[u8])]) {
 
 fn run_py(d: &Path) -> Out {
     let o = clean_cmd("python3")
-        .args(["scripts/check-prompt-injection.py", "--staged"])
+        .args(["scripts/oracles/prompt_injection_oracle.py", "--staged"])
         .current_dir(d)
         .output()
         .expect("spawn python3");
@@ -197,7 +197,7 @@ fn check(label: &str, d: &Path, exp: Option<Exp>) {
 /// `_added_lines_for_file` die with an uncaught UnicodeDecodeError traceback
 /// (`subprocess.run(text=True)` decoding the `git diff` output), exit 1 and no
 /// finding list at all, contradicting its own docstring ("reported as a finding
-/// ... a lossy scan"). Observed 2026-12-24 on scripts/check-prompt-injection.py.
+/// ... a lossy scan"). Observed 2026-12-24 on scripts/oracles/prompt_injection_oracle.py.
 /// The Rust port must implement the documented contract, not the crash.
 fn check_spec_only(label: &str, d: &Path, exp: Exp) {
     check_with(label, d, Some(exp), false);

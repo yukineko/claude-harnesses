@@ -448,12 +448,9 @@ class RealHooksSyntax(unittest.TestCase):
         pre = (SRC / ".githooks" / "pre-commit").read_text()
         self.assertRegex(pre, r"(?m)^run_injectguard[ \t]*$")
         self.assertNotRegex(pre, r"(?m)^run[ \t]+check-prompt-injection\.py")
-        # The Python script survives as a declared parity oracle.
-        (fx.main / "scripts" / "non-gate-oracles.json").write_text(
-            (SRC / "scripts" / "non-gate-oracles.json").read_text()
-        )
+        # The Python script is no longer a gate: it lives under scripts/oracles/
+        # as the parity-test oracle, so the scanner needs no exception for it.
         expected = [
-            "check-prompt-injection.py",  # declared oracle, replaced by run_injectguard
             "check-clippy-lints.py",  # run helper, pre-commit
             "check-test-weakening.py",  # SCANNER= variable, commit-msg
             "check-compile-fail.py",  # subshell python3 scripts/..., pre-push
@@ -463,54 +460,6 @@ class RealHooksSyntax(unittest.TestCase):
         fx.set_hooks_path("absolute")
         p = fx.check(fx.main)
         self.assertEqual(p.returncode, 0, out(p))
-
-    def _oracle_fx(self, hook_extra="run_injectguard\n", decl=True):
-        fx = Fx(self)
-        fx.add_scanner(fx.main, "check-old.py")
-        (fx.main / ".githooks" / "pre-commit").write_text(
-            hook(hook_extra.splitlines())
-        )
-        (fx.main / ".githooks" / "pre-commit").chmod(0o755)
-        if decl:
-            body = (
-                '{"oracles":[{"scanner":"check-old.py","replaced_by":"run_injectguard",'
-                '"reason":"parity oracle"}]}'
-            )
-            if decl is not True:
-                body = decl
-            (fx.main / "scripts" / "non-gate-oracles.json").write_text(body)
-        fx.set_hooks_path("absolute")
-        return fx
-
-    def test_declared_oracle_is_not_dark_while_replacement_is_called(self):
-        fx = self._oracle_fx("run check-x.py\nrun_injectguard\n")
-        fx.add_scanner(fx.main, "check-x.py")
-        p = fx.check(fx.main)
-        self.assertEqual(p.returncode, 0, out(p))
-
-    def test_undeclared_scanner_is_still_dark(self):
-        fx = self._oracle_fx("run check-x.py\nrun_injectguard\n", decl=False)
-        fx.add_scanner(fx.main, "check-x.py")
-        p = fx.check(fx.main)
-        self.assertEqual(p.returncode, 1, out(p))
-        self.assertIn("check-old.py", p.stderr)
-
-    def test_declaration_is_void_when_replacement_not_called(self):
-        # Only a comment and the function definition mention it: not a call.
-        fx = self._oracle_fx(
-            "run check-x.py\n# run_injectguard\nrun_injectguard() { :; }\n"
-        )
-        fx.add_scanner(fx.main, "check-x.py")
-        p = fx.check(fx.main)
-        self.assertEqual(p.returncode, 1, out(p))
-        self.assertIn("check-old.py", p.stderr)
-
-    def test_malformed_declaration_is_undetermined(self):
-        for bad in ("{not json", '{"oracles": 3}', '{"oracles":[{"scanner":"check-old.py"}]}'):
-            fx = self._oracle_fx("run check-x.py\nrun_injectguard\n", decl=bad)
-            fx.add_scanner(fx.main, "check-x.py")
-            p = fx.check(fx.main)
-            self.assertEqual(p.returncode, 2, out(p))
 
 
 if __name__ == "__main__":

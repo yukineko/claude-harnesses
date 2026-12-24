@@ -36,7 +36,7 @@
 <!-- record: 2026-10-16 rev: 36b019f7 -->
 | ゲート (スクリプト) | 分類 | トリガー種別 | 分類理由 |
 |---|---|---|---|
-| `injectguard staged`（旧 `check-prompt-injection.py`。Rust へ統合、want 33696f36・ユーザー裁定 2026-12-24。pre-commit の差し替えは `fea3dcd5e` で適用済み（`injectguard staged` を実行）。Python スクリプトは stage 2 の削除までパリティテストの oracle としてのみ残る。PostToolUse の advisory 走査は同バイナリの別モード） | 実装正しさ（是正済み。旧: 総合判断） | pre-commit（旧 CI `injectguard.yml` は GitHub Actions 禁止〈CLAUDE.md 第7節〉で撤去済み） | 正規表現によるパターン走査＋近傍行/見出しの決定論的ウィンドウ判定（`DEFENSE_WINDOW`）のみで判定する。LLM 呼び出し・主観評価は一切なく、`check-fail-open.py`（実装正しさ）と同一手法（receiver-aware パターン照合）。旧分類理由「文脈判断を伴う複合判定」は実装のアルゴリズム的性質（決定論的固定ロジック）を「複合判断」という言葉で holistic 側に誤誘導していたため是正した（詳細は下記「階層混在監査」節） |
+| `injectguard staged`（旧 `check-prompt-injection.py`。Rust へ統合、want 33696f36・ユーザー裁定 2026-12-24。pre-commit の差し替えは `fea3dcd5e` で適用済み（`injectguard staged` を実行）。Python スクリプトは `scripts/oracles/prompt_injection_oracle.py` へ移動し（ゲートではない・R69）、stage 2 の削除までパリティテストの oracle としてのみ残る。PostToolUse の advisory 走査は同バイナリの別モード） | 実装正しさ（是正済み。旧: 総合判断） | pre-commit（旧 CI `injectguard.yml` は GitHub Actions 禁止〈CLAUDE.md 第7節〉で撤去済み） | 正規表現によるパターン走査＋近傍行/見出しの決定論的ウィンドウ判定（`DEFENSE_WINDOW`）のみで判定する。LLM 呼び出し・主観評価は一切なく、`check-fail-open.py`（実装正しさ）と同一手法（receiver-aware パターン照合）。旧分類理由「文脈判断を伴う複合判定」は実装のアルゴリズム的性質（決定論的固定ロジック）を「複合判断」という言葉で holistic 側に誤誘導していたため是正した（詳細は下記「階層混在監査」節） |
 | `check-fail-open.py`（fail-open-guard） | 実装正しさ | pre-commit（旧 CI `fail-open.yml` は GHA 禁止で撤去済み） | 既知のコードパターン（swallow-and-allow 等の構文形）を機械的に検出する静的解析 |
 | `check-doc-claims.py`（doc-claims） | 実装正しさ | pre-commit（旧 CI `doc-claims.yml` は GHA 禁止で撤去済み） | ドキュメント中の `path:line` 引用が実際のファイル内容と一致するかを機械照合する |
 | `check-test-weakening.py`（test-weakening） | テスト適合性 | pre-commit（旧 CI `test-weakening.yml` は GHA 禁止で撤去済み） | 同一 commit 内で実装とテストが変化した際、テスト側のアサーション削除等の「弱体化」を検出する |
@@ -116,13 +116,13 @@
 
 **発見**: 分類は「総合判断」、分類理由は「プロンプト資産中の隠蔽・検証バイパス・exfiltration 文言という
 パターンを走査するが、文脈判断（防御 framing の除外等）を伴う複合判定」だった。しかし実装
-（`scripts/check-prompt-injection.py`）を読むと、判定はすべて次の決定論的な要素だけで構成されている:
+（`scripts/oracles/prompt_injection_oracle.py`）を読むと、判定はすべて次の決定論的な要素だけで構成されている:
 
-- `scripts/check-prompt-injection.py:46-76` の `MALICIOUS` — 正規表現パターンのリスト（LLM 呼び出しなし）。
-- `scripts/check-prompt-injection.py:80-87` の `DEFENSE_MARKERS` — 偽陽性抑制も同様に正規表現。
-- `scripts/check-prompt-injection.py:89` の `DEFENSE_WINDOW = 4  # lines above/below a hit to look for a defense marker`
+- `scripts/oracles/prompt_injection_oracle.py:46-76` の `MALICIOUS` — 正規表現パターンのリスト（LLM 呼び出しなし）。
+- `scripts/oracles/prompt_injection_oracle.py:80-87` の `DEFENSE_MARKERS` — 偽陽性抑制も同様に正規表現。
+- `scripts/oracles/prompt_injection_oracle.py:89` の `DEFENSE_WINDOW = 4  # lines above/below a hit to look for a defense marker`
   — 「文脈判断」の実体は固定行数ウィンドウ内の正規表現マッチという、完全に決定論的なアルゴリズム。
-- `scripts/check-prompt-injection.py:150-159` の `line_is_defended` — 見出し (`nearest_heading`) と近傍行の
+- `scripts/oracles/prompt_injection_oracle.py:150-159` の `line_is_defended` — 見出し (`nearest_heading`) と近傍行の
   `DEFENSE_MARKERS` マッチのみで判定し、主観評価・LLM 推論は一切呼んでいない。
 
 これは同じ「pre-commit / CI で駆動される静的解析＋receiver-aware な偽陽性抑制」という設計の
@@ -133,7 +133,7 @@
 呼んでいるわけではない）。
 
 **是正**: 上記「ゲート一覧」の該当行を「実装正しさ（是正済み。旧: 総合判断）」に変更し、分類理由を
-実装の逐語引用に基づいて書き換えた。**コード自体（`scripts/check-prompt-injection.py`）は変更していない**
+実装の逐語引用に基づいて書き換えた。**コード自体（`scripts/oracles/prompt_injection_oracle.py`）は変更していない**
 （判定ロジックそのものは元から正しく決定論的だったため、直すべきは taxonomy 側の記述のみ）。
 
 **統合後の状態（2026-12-24、want 33696f36）**: 上記のコード引用は Python 版のもので、判定ロジックは

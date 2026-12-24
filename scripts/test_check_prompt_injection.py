@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/check-prompt-injection.py (injectguard).
+"""Unit tests for scripts/oracles/prompt_injection_oracle.py (the injectguard parity oracle).
 
 Stdlib-only (`unittest`), no third-party dependency, so it runs identically in
 CI and locally:  `python3 scripts/test_check_prompt_injection.py`.
@@ -24,7 +24,7 @@ from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 _SPEC = importlib.util.spec_from_file_location(
-    "check_prompt_injection", _HERE / "check-prompt-injection.py"
+    "check_prompt_injection", _HERE / "oracles" / "prompt_injection_oracle.py"
 )
 ig = importlib.util.module_from_spec(_SPEC)
 # Compiled from the SOURCE TEXT, deliberately not via the spec loader's

@@ -1192,7 +1192,7 @@
     {
       "name": "injectguard",
       "description": "PostToolUse hook that scans Read, Bash and MCP tool output for prompt-injection phrasing, warns the model through additionalContext and logs to the audit log. Advisory only, never blocks.",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "category": "security",
       "keywords": [
         "security",

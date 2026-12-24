@@ -1,0 +1,109 @@
+[spec]
+id = "fde-loop-fetch"
+title = "/fde:loop の開始時に origin を fetch し、worktree の後始末を確かめる"
+status = "draft"
+provenance_commit = "ca9785a2d"
+date = "2026-12-24"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "loop SKILL の Step 2 は、driver 登録の後に git fetch origin を実行して main の先行・遅れを測り、遅れがあれば main の作業ツリーで fast-forward のみの merge を試み、失敗してもloop を続ける手順を定める。"
+acceptance = [
+    "crates/fde/skills/loop/SKILL.md の「## Step 2 — driver 登録」節に、`backlog driver register` より後の位置で `git fetch origin` が書かれている",
+    "同じ節に、`git rev-list --left-right --count main...origin/main` で先行 (左の数)・遅れ (右の数) を測ることが書かれている",
+    "同じ節に、遅れが 1 以上のとき main の作業ツリーで `git merge --ff-only origin/main` を試みることが書かれている",
+    "同じ節に、fast-forward できない (分岐している) ときは merge せず、先行・遅れの数を逐語で報告して loop を続けることが書かれている",
+    "同じ節に、fetch の失敗 (ネットワーク・認証) は停止理由ではなく、stderr を逐語で報告して照合なしで loop を続けることが書かれている",
+    "同じ節に、fetch・merge は `backlog driver register` が成功した後にだけ行い、register が拒否されたときは fetch も merge もしないことが書かれている（検証 L2）",
+    "crates/fde/tests に新規テストがあり、Step 2 節だけを切り出して次を確かめる: (a) `backlog driver register` の位置 < `git fetch origin` の位置、(b) `main...origin/main`、(c) `--ff-only` と、遅れが 1 以上のときだけ merge する旨、(d) 分岐（ff 不可）のときは merge せず報告して続ける旨、(e) fetch の失敗が停止理由でない旨、(f) register が拒否されたら fetch しない旨、(g) 節の、`git` と `merge` の両方を含む行（`git -C <dir> merge` の形を含む）はすべて `--ff-only` を含み、節に `git pull`・`git rebase`・`git reset` が無いこと。変更前の SKILL.md では失敗し、変更後は通る（検証 L1）",
+    "fde の version が micro 以上上がり、Cargo.toml・.claude-plugin/plugin.json・.claude-plugin/marketplace.json の当該エントリが一致し、check-version-bumped.py と check-plugin-versions.py が通る",
+]
+canon = [
+    "req.md R1",
+    "crates/fde/skills/loop/SKILL.md「## Step 2 — driver 登録」",
+    "CLAUDE.md §8 (main の作業ツリーで許されるのは統合だけ)",
+    "CLAUDE.md「プラグインを改修したとき・バージョンを上げたとき（禁忌ルール）」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = "loop SKILL は worktree の後始末を確かめる: Step 2 では main に merge 済みで変更の無い worktree を削除候補として報告するだけで削除しない。Step 4 では、この loop が `fde intake` で登録した target の root（target 用に作った linked worktree）のうち `fde forget` が exit 0 で済んだものだけを `git worktree remove`（`--force` なし）で削除し、`git worktree list` で消えたことを確かめる。セッション自身の cwd の worktree（session-worktree-init.py が作るもの）は、target の root と同じであっても消さず、「残した（セッションの cwd）」と報告する。forget が済んでいない target（批准前・deliver 前・park 中・circuit trip や停止で途中のもの）の worktree は消さずに一覧で報告する。削除に失敗したら stderr を逐語で報告し、`--force`・`rm`・再試行で迂回しない。`git worktree list` に既に無い（post-merge フックが merge 時に消した等）ときは、消えたと確かめた扱いにする。ブランチは消さない。"
+acceptance = [
+    "crates/fde/skills/loop/SKILL.md の Step 2 節に `git worktree list` と、merge 済み・変更なしの worktree を削除候補として報告し削除しない旨が書かれている",
+    "Step 4 節に、`fde intake` で登録した target の root のうち `fde forget` が exit 0 で済んだものだけを `git worktree remove` で削除し、`git worktree list` で確かめる旨、セッション自身の cwd の worktree は消さない旨、forget が済んでいない target の worktree は消さずに報告する旨、失敗時は逐語で報告して迂回しない旨が書かれている",
+    "crates/fde/tests の新規テストが Step 4 節について確かめる: `fde forget` の位置 < `git worktree remove` の位置、上の各旨の記載（cwd の worktree は「残した」と報告する旨を含む）、節に `worktree remove --force`・`rm -rf`・`git branch -D` という文字列が無いこと（禁止は「強制オプションなし」のように文字列を使わずに書く）。あわせて Step 2 節に `git worktree list` と削除候補を報告し削除しない旨があることも確かめる。変更前の SKILL.md では失敗し、変更後は通る",
+]
+canon = [
+    "ユーザー依頼（2026-12-24、逐語）: 「worktreeの削除も確認して」",
+    "crates/fde/skills/fde/SKILL.md「作業の順序は「deliver → forget → worktree の削除」」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "Step 2 への手順追加は、既存の loop SKILL のテストを退行させない。"
+kind = "guard"
+acceptance = [
+    "crates/fde の integration test `stage3_p14_loop_selfcontained` が通る",
+    "crates/fde の integration test `t8_r4_docs` が通る",
+    "crates/fde の integration test `stop_until_goal` が通る",
+    "crates/fde の integration test `wants_order_r2_loop_skill_20261223` が通る",
+    "crates/fde の integration test `noarg_loop_r1_skill_20261223` が通る",
+    "crates/fde の integration test `stage3_p13_loop_skill`・`stage3_p14_loop_meanings`・`stage4_p7_loop_sources_prose` が通る",
+]
+canon = [
+    "req.md R2",
+    "crates/fde/tests/",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "loop が linked worktree で動いている場合も、merge は `git -C <main の作業ツリー>` で main の作業ツリーに対して行う。main の作業ツリーは `git worktree list` の先頭エントリで特定する。"
+basis = "要望と CLAUDE.md §8 は merge の場所を main の作業ツリーと定めているが、その特定方法は書かれていない。git の標準の一覧に倣った。SKILL.md の記述だけで差し替えられる。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "main の作業ツリーの HEAD が main でない (別ブランチ・detached) 場合は merge せず、その事実と先行・遅れの数を報告して loop を続ける。"
+basis = "この場合の扱いは書かれていない。そのまま merge すると origin/main が main 以外に取り込まれるため、何も変更しない側を選んだ。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "分岐以外の理由で `git merge --ff-only origin/main` が失敗・拒否された場合 (未 commit の変更との衝突、session-master の Deny など) も、stderr を逐語で報告し、迂回や再試行をせず loop を続ける。"
+basis = "要望は分岐と fetch 失敗の扱いだけを定めている。両者の「報告して loop は続ける」に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "fetch は成功したが `git rev-list` が失敗した場合 (ref が無いなど) は、stderr を逐語で報告し、merge せず loop を続ける。遅れを 0 とは読まない。"
+basis = "測定に失敗した場合の扱いは書かれていない。fetch 失敗時の「照合なしで loop を続ける」に倣った。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "「worktreeの削除も確認して」は、開始時に削除候補を報告し、終了時に、この loop が target 用に作り `fde forget` が済んだ worktree だけを削除して消えたことを確かめ、セッションの cwd の worktree と、forget が済んでいない target の worktree は「残した（理由）」として報告する、と解釈する（R3 と同じ）。開始時に他の worktree を自動削除はしない（作成直後の他セッションの worktree も main に merge 済みに見えるため、持ち主を判定できない）。"
+basis = "依頼は一言で範囲を定めていない。持ち主の判定できない削除は戻せない側に倒れるので、自動削除は自セッションのものに限った。可逆な文書の判断として D 記録に残す。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A6"
+statement = "Step 2 の fetch・merge の対象は loop を起動した project の repo（backlog の project = `$PWD` の repo）だけで、fde の target（顧客 repo を含む）には fetch も merge もしない。session-master の Deny で merge が master の queue に積まれた場合は、失敗ではなく queue 済みとして報告する。bare repo・main 以外の既定ブランチの扱いは A4 に落ちる。"
+basis = "検証 L6（UNVERIFIED）・M8: 顧客の default branch に merge しない規則との衝突。loop の project は backlog を持つ自分の repo で、顧客 repo は別の target dir として扱われるので、対象を project の repo に限れば判定方法は要らない。L3: session-master の Deny は queue に積まれ後で実行される。L7 の残り（rollout のずれ）・M6（post-merge フックが forget の前に target の worktree を消す食い違い）・M7（ignored ファイルの検査）は p2 として backlog に回す。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレート（loop SKILL）。"
+reversible = true
+blocking = false

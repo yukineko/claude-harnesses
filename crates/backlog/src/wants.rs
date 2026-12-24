@@ -186,6 +186,48 @@ pub enum WantAction {
     },
 }
 
+/// Reduce a `want add --project` value to what is stored (see [`add`]).
+fn resolve_record_project(project: &str) -> Result<String, String> {
+    let relative = project == "." || project.starts_with("./") || project.starts_with("..");
+    let path_like = relative || project.starts_with('/') || project.starts_with('~');
+    if !path_like {
+        return Ok(project.to_string());
+    }
+    let expanded = harness_core::config::expand_tilde(project);
+    let abs = if expanded.is_absolute() {
+        expanded
+    } else {
+        match std::env::current_dir() {
+            Ok(cwd) => cwd.join(expanded),
+            Err(e) => {
+                return Err(format!(
+                    "--project {project} is relative and the current directory is unreadable: {e}"
+                ))
+            }
+        }
+    };
+    match std::fs::symlink_metadata(&abs) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !relative => {
+            return Ok(project.to_string());
+        }
+        Err(e) => {
+            return Err(format!(
+                "--project {project} resolves to {} which cannot be read: {e}",
+                abs.display()
+            ));
+        }
+        Ok(_) => {}
+    }
+    match crate::store::canonical_project_id(&abs).require() {
+        harness_core::verdict::Required::Determined(id) => Ok(id.to_string_lossy().into_owned()),
+        harness_core::verdict::Required::Blocked(undet) => Err(format!(
+            "--project {project} ({}) has no determinable repository identity: {}",
+            abs.display(),
+            undet.as_str()
+        )),
+    }
+}
+
 /// Run a `want` subcommand against the store beside `tasks_path`; returns the
 /// process exit code.
 pub fn dispatch(tasks_path: &Path, action: WantAction, now: i64) -> i32 {
@@ -234,6 +276,14 @@ pub fn dispatch(tasks_path: &Path, action: WantAction, now: i64) -> i32 {
 }
 
 /// `want add`. Returns the process exit code.
+///
+/// The recorded `project` is fixed at RECORD time (review R72-1): a path-like
+/// value (`.`, `./x`, `../repo`, `~/x`, `/abs`) is resolved against THIS
+/// process's cwd to its canonical repo identity (`store::canonical_project_id`)
+/// and the absolute path is stored. A relative path that cannot be resolved is
+/// refused (storing it would let the claiming cwd decide what it means). A bare
+/// name is stored as given; an absolute path that does not exist is stored
+/// verbatim (it is unambiguous and can only match raw).
 pub fn add(
     tasks_path: &Path,
     title: &str,
@@ -242,6 +292,14 @@ pub fn add(
     project: &str,
     now: i64,
 ) -> i32 {
+    let project = match resolve_record_project(project) {
+        Ok(p) => p,
+        Err(why) => {
+            eprintln!("want add: REFUSED, nothing written ({why})");
+            return 2;
+        }
+    };
+    let project = project.as_str();
     let path = wants_path(tasks_path);
     if let Some(p) = priority {
         if !matches!(p, "p0" | "p1" | "p2") {

@@ -602,17 +602,14 @@ enum ScopeCheck {
     Unverifiable(String),
 }
 
-/// Compare a `--project` against the project a repo store belongs to.
-///
-/// Both sides are reduced to a canonical project IDENTITY first, so a linked
-/// worktree and its main tree compare equal (`/flow` passes
-/// `--project "$PWD"` from a worktree while the store is that worktree's).
 /// Does a want's recorded `project` belong to the claim's project `effective`
 /// in a PINNED store (backlog 1c955229)? A raw string match first (bare names,
-/// already-canonical paths); otherwise a path-like value (`/abs`, `./rel`, `.`,
-/// `~/x`) is reduced to its repository identity via
+/// already-canonical paths); otherwise a path-like value (`/abs`, `~/x`) is reduced to its repository identity via
 /// [`store::canonical_project_id`] (symlinks canonicalized, a linked worktree
-/// mapped to its main tree, relative paths resolved against the claim cwd).
+/// mapped to its main tree). A stored RELATIVE path (`.`, `./x`, `../x`; a legacy
+/// row, since `want add` now records the canonical absolute path) is NEVER
+/// resolved against the claim cwd (R72-1: that would match a want recorded in
+/// another repo); it matches only by the raw comparison.
 /// Fail-closed: a path that exists but whose identity cannot be determined is
 /// treated as IN scope, so the want is handled before a lower-priority p2 can
 /// be claimed (the same side `ScopeCheck::Unverifiable` takes in the store-root
@@ -621,10 +618,7 @@ fn want_project_in_pinned_scope(want_project: &str, effective: &str) -> bool {
     if store::project_matches(want_project, effective) {
         return true;
     }
-    if !(want_project.starts_with('/')
-        || want_project.starts_with('.')
-        || want_project.starts_with('~'))
-    {
+    if !(want_project.starts_with('/') || want_project.starts_with('~')) {
         return false;
     }
     let expanded = harness_core::config::expand_tilde(want_project);
@@ -638,6 +632,11 @@ fn want_project_in_pinned_scope(want_project: &str, effective: &str) -> bool {
     }
 }
 
+/// Compare a `--project` against the project a repo store belongs to.
+///
+/// Both sides are reduced to a canonical project IDENTITY first, so a linked
+/// worktree and its main tree compare equal (`/flow` passes
+/// `--project "$PWD"` from a worktree while the store is that worktree's).
 fn check_store_scope(store_root: &std::path::Path, asked: &str) -> ScopeCheck {
     let store_identity = match store::canonical_project_id(store_root).require() {
         Required::Determined(root) => root.to_string_lossy().into_owned(),

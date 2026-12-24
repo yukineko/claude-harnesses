@@ -727,3 +727,21 @@ updated_at = 1798074392
 weight = 0.0
 rev = 0
 untestable = "複数セッションの並行が要る統合事象。単体の再現テストは marker の per-session 化と同時に書く"
+
+[[task]]
+id = "2cfe57fb"
+title = "fde pending がセッション・repo 共通のため、別 repo のセッションの stop-gate に他 repo の pending が出て誤って resolve される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測 2026-12-24: harness セッション(a12784b8)が積んだ p-048e5aaa(harness の e55ff40d の判断)が、隣の AEGIS セッション(pid 414199)の fde stop-gate に出て、ユーザーが「こちらでは何もしない」と答え resolve された。判断は未了のまま消え、harness 側で p-cc336691 として積み直した。同じく p-246a2abe / p-3a79f67a も AEGIS 側で表示されている。pending に project(repo root)を持たせ、stop-gate は自分の repo の pending だけ出すべき。"
+created_at = 1798074998
+updated_at = 1798074998
+weight = 0.0
+rev = 0
+untestable = "複数セッション・複数 repo の統合事象。単体テストは pending の project 付与と同時に書く"

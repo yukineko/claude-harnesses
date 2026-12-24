@@ -1067,3 +1067,21 @@ updated_at = 1798088468
 weight = 0.0
 rev = 0
 untestable = "検証者が経路を辿れず UNVERIFIED（target の root がセッション worktree 以外になる経路・post-merge が実際に消すか）。まず観測が要る"
+
+[[task]]
+id = "76c1c22d"
+title = "fde gate: git worktree lock --reason の引用符内の文に「fde forget」の語があると forget の呼び出しと誤認して拒否"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '2026-12-24 session 0b6462d0。git -C <main> worktree lock --reason "<forget の語を含む文>" <target> が invokes_fde_forget で拒否された。引用符内の文はデータで、fde は実行しない。理由文から語を外すと通った。'
+created_at = 1798089129
+updated_at = 1798089129
+weight = 0.0
+rev = 0
+untestable = "再現テストは書けるが、datatext の許可リスト（cat/echo/printf/tee/backlog add）に git worktree lock を足すかは仕様判断。まず方針が要る"

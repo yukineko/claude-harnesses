@@ -912,10 +912,123 @@ pub enum InterpFeed {
 fn is_program_runner(name: &str) -> bool {
     matches!(
         name,
-        "sh" | "bash" | "zsh" | "dash" | "ksh" | "perl" | "ruby" | "node" | "nodejs"
+        "sh" | "bash"
+            | "zsh"
+            | "dash"
+            | "ksh"
+            | "perl"
+            | "ruby"
+            | "node"
+            | "nodejs"
+            | "php"
+            | "source"
+            | "."
     ) || name
         .strip_prefix("python")
         .is_some_and(|v| v.chars().all(|c| c.is_ascii_digit() || c == '.'))
+}
+
+/// Index of the real command word of `argv`, looking through the wrappers `env` (assignments
+/// and options), `command`, `exec`, `nohup` and `timeout` (its options and duration). Stops at
+/// the wrapper itself when the next word is not a literal (judged elsewhere).
+fn runner_start(argv: &[ast::Word]) -> usize {
+    let mut i = 0;
+    loop {
+        let Some(name) = argv.get(i).and_then(lit).map(base) else {
+            return i;
+        };
+        let mut j = i + 1;
+        match name {
+            "env" => {
+                while let Some(w) = argv.get(j) {
+                    if is_assignment_word(w) {
+                        j += 1;
+                    } else if let Some(s) = lit(w).filter(|s| s.starts_with('-') && *s != "-S") {
+                        j += if matches!(s, "-u" | "-C" | "--unset" | "--chdir") {
+                            2
+                        } else {
+                            1
+                        };
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "command" | "nohup" => {
+                while let Some(s) = argv.get(j).and_then(lit) {
+                    if matches!(s, "-v" | "-V") {
+                        return i;
+                    }
+                    if s.starts_with('-') && s.len() > 1 {
+                        j += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "exec" => {
+                while let Some(s) = argv.get(j).and_then(lit) {
+                    if s == "-a" {
+                        j += 2;
+                    } else if s.starts_with('-') && s.len() > 1 {
+                        j += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            "timeout" => {
+                while let Some(s) = argv.get(j).and_then(lit) {
+                    if matches!(s, "-s" | "-k" | "--signal" | "--kill-after") {
+                        j += 2;
+                    } else if s.starts_with('-') && s.len() > 1 {
+                        j += 1;
+                    } else {
+                        break;
+                    }
+                }
+                j += 1; // the duration
+            }
+            _ => return i,
+        }
+        if j >= argv.len() || j == i {
+            return i;
+        }
+        i = j;
+    }
+}
+
+/// `text` with its single-quoted parts (literal for the shell) and the quote characters
+/// removed: what is left is the part of a word that the shell expands.
+fn expanded_part(text: &str) -> String {
+    let mut out = String::new();
+    let (mut sq, mut dq) = (false, false);
+    let mut it = text.chars();
+    while let Some(c) = it.next() {
+        match c {
+            '\'' if !dq => sq = !sq,
+            '"' if !sq => dq = !dq,
+            '\\' if !sq => {
+                out.push(c);
+                if let Some(n) = it.next() {
+                    out.push(n);
+                }
+            }
+            _ if sq => {}
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Is `w` (the operand of a runner) a `/dev/fd/<expansion>` path whose fd number the text
+/// does not show?
+fn is_dynamic_fd_path(w: &Word) -> bool {
+    let r = expanded_part(&w.raw);
+    let rest = r
+        .strip_prefix("/dev/fd/")
+        .or_else(|| r.strip_prefix("/proc/self/fd/"));
+    rest.is_some_and(|rest| rest.contains('$') || rest.contains('`'))
 }
 
 /// Does the command word `head` with `rest` fetch or decode opaque content?
@@ -967,13 +1080,30 @@ pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
     let mut fds: Vec<(u32, bool)> = Vec::new();
     let mut found_ask: Option<InterpFeed> = None;
     for c in &script.commands {
-        let Some(head) = c.argv.first() else {
+        let argv = c.argv.get(runner_start(&c.argv)..).unwrap_or(&[]);
+        let Some(head) = argv.first() else {
             continue;
         };
         let name = base(lit(head).unwrap_or(&head.raw));
         if is_program_runner(name) {
+            // 0. program text from `/dev/fd/<expansion>`: an fd the text does not show
+            if argv
+                .iter()
+                .skip(1)
+                .find(|w| !lit(w).is_some_and(|s| s.starts_with('-')))
+                .is_some_and(is_dynamic_fd_path)
+            {
+                // an earlier fetching fd: refused; no fd filled on this line: asked; only
+                // literal fds before it: the embedded-program judge reads those
+                if fds.iter().any(|(_, fetched)| *fetched) {
+                    return deny("実行内容が決まらない");
+                }
+                if fds.is_empty() {
+                    found_ask = found_ask.or_else(|| ask("実行内容が決まらない"));
+                }
+            }
             // 1. program text from a process substitution
-            for w in c.argv.iter().skip(1) {
+            for w in argv.iter().skip(1) {
                 if w.raw.starts_with("<(")
                     && span_fetches(&script, &w.span, Context::ProcessSubstitution)
                 {
@@ -1013,17 +1143,18 @@ pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
             // 3. program text from the `-e` / `-c` operand
             let perl_like = matches!(name, "perl" | "ruby");
             let mut i = 1;
-            while let Some(flag) = c.argv.get(i).and_then(lit) {
+            while let Some(flag) = argv.get(i).and_then(lit) {
                 if !flag.starts_with('-') || flag.starts_with("--") {
                     break;
                 }
                 let takes_program = match name {
                     "perl" | "ruby" | "node" | "nodejs" => flag.contains('e'),
                     "sh" | "bash" | "zsh" | "dash" | "ksh" => flag.contains('c'),
+                    "php" => flag == "-r",
                     _ => flag == "-c",
                 };
                 if takes_program {
-                    if let Some(p) = c.argv.get(i + 1) {
+                    if let Some(p) = argv.get(i + 1) {
                         if let Some(f) = program_operand_feed(&script, p, perl_like) {
                             match f {
                                 true => return deny("実行内容が決まらない"),
@@ -1060,10 +1191,16 @@ pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
 /// substitution, or a substitution in it fetches), `Some(false)` it is a former Ask (perl-like
 /// double-quoted program that holds an expansion), `None` it is determined text.
 fn program_operand_feed(script: &ast::Script, p: &Word, perl_like: bool) -> Option<bool> {
-    if !matches!(p.quoting, Quoting::Unquoted | Quoting::Double) {
+    if !matches!(
+        p.quoting,
+        Quoting::Unquoted | Quoting::Double | Quoting::Mixed
+    ) {
         return None;
     }
-    let inner = p.raw.trim_matches('"');
+    // the program is the concatenation of the word's quoted parts: a substitution in a
+    // double-quoted or unquoted part counts, a single-quoted part is literal
+    let inner_owned = expanded_part(&p.raw);
+    let inner = inner_owned.as_str();
     let has_cmdsub = inner.contains("$(") || inner.contains('`');
     if has_cmdsub {
         let whole = (inner.starts_with("$(") && inner.ends_with(')'))
@@ -1077,7 +1214,7 @@ fn program_operand_feed(script: &ast::Script, p: &Word, perl_like: bool) -> Opti
         return None;
     }
     // a shell variable inside the double quotes of a perl program is the shell's, not perl's
-    if perl_like && p.quoting == Quoting::Double {
+    if perl_like && matches!(p.quoting, Quoting::Double | Quoting::Mixed) {
         let b = inner.as_bytes();
         let expands = b.windows(2).any(|w| {
             w[0] == b'$' && (w[1].is_ascii_alphanumeric() || w[1] == b'_' || w[1] == b'{')

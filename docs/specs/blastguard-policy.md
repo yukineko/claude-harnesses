@@ -121,7 +121,7 @@
   「Deny のまま」、docs/rulings-blastguard.md `literal-feeder-and-command-brace-stay-deny`）。
   読み手がシェルでない heredoc（`cat > n.md <<EOF`）はデータのまま。
 - **シェル・インタプリタが読むプログラムが決まらない形（2026-12-25 ユーザー裁定「deny に直す」、backlog 259a5836、
-  `blastguard 0.2.1986`、`src/detect/complex.rs` の `interp_feed`）**: 上の (b) の「流し込み」は `|` だけでなく次も含み、
+  `blastguard 0.2.1986`（拡張 0.2.1988）、`src/detect/complex.rs` の `interp_feed`）**: 上の (b) の「流し込み」は `|` だけでなく次も含み、
   後段の「判定不能も Allow」には含まれない。`bash <(curl x)` と `exec 3< <(curl x); bash <&3`（取得するプロセス置換が
   プログラムの出どころ）、`-e` / `-c` のプログラム全体がコマンド置換の `perl -e "$(curl x)"` / `sh -c "$(…)"` /
   `python3 -c "$(…)"`、`-e` / `-c` の中のコマンド置換が取得する形、`bash <&'$fd'`（数でも展開でもない dup 先）は
@@ -129,11 +129,17 @@
   コマンド置換を持つ perl / ruby の `-e` は **main = ask、subagent = deny**（corpus `control_1781` / `control_1791`
   / `control_1732` / `control_1761`）。`bash script.sh`・`bash -c 'literal'`・`bash -n f`・`bash <(echo LIT)`・
   `exec 3<<< 'LIT'; bash <&3` は Allow のまま。
-  **まだ止めていない形（未対応。いずれも Allow のまま。review R74B-1〜4、backlog に残す）**: ラッパー越し
-  （`env` / `command` / `exec` / `nohup` / `timeout` の後ろの `bash <(curl x)`、`env bash <&3`）、一重引用符と
-  二重引用符を混ぜた `-e` / `-c`（`perl -e 'print '"$(curl x)"`、`python3 -c 'import os'"$(curl x)"`）、
-  対象外のランナー（`php -r "$(curl x)"`、`php <(curl x)`）、`source <(curl x)` / `. <(curl x)`、
-  `bash /dev/fd/$((1+2))`。対象のランナーは sh / bash / zsh / dash / ksh / perl / ruby / node / nodejs / python*。
+  **0.2.1988（backlog 1a533b12）で止めた形**: `env`（代入・オプションを読み飛ばす）/ `command` / `exec` / `nohup` /
+  `timeout`（オプションと期間を読み飛ばす）の後ろのランナー（`env bash <(curl x)`、`timeout 5 bash <(curl x)`、
+  `env bash <&3`）、一重引用符と二重引用符を混ぜた `-e` / `-c`（語を引用部の連結として読み、二重引用符・無引用の
+  部分のコマンド置換を数える。一重引用符の部分はリテラル。`perl -e 'print '"$(curl x)"`、
+  `python3 -c 'import os'"$(curl x)"`）、php（`php -r "$(curl x)"`、`php <(curl x)`）、`source <(curl x)` /
+  `. <(curl x)`、`bash /dev/fd/$((1+2))`（`/dev/fd/<展開>` を `<&$fd` と同じ dup 先として読む: 取得する fd が先にあれば
+  Deny、行のどこにも fd を満たす記述が無ければ main = ask・subagent = deny、リテラルの here-string だけなら
+  埋め込みプログラムの判定に任せて Allow）。対象のランナーは sh / bash / zsh / dash / ksh / perl / ruby / node /
+  nodejs / php / python* と `source` / `.`。
+  **まだ止めていない形（未対応。Allow のまま）**: 上の 5 種以外のラッパー（`nice` / `sudo` / `stdbuf` 等）越しのランナー、
+  リテラルの `/dev/fd/N`（`bash /dev/fd/3`）が取得する fd を指す形。
 - `LINK/../x` は、`..` の前の既存の部分を**ファイルシステムで解決してから**（カーネルと同じ読み）判定し、
   字面の読みとあわせて 2 通りを見る。どちらかが Deny なら Deny（`src/detect/physical_dotdot.rs`）。
 - シェル・インタプリタが読むものは**決まっていなければならない**: `cat f | bash` と同じく

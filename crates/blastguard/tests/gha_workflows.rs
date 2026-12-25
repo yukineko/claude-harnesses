@@ -27,7 +27,7 @@ struct Fx {
 impl Fx {
     fn new(name: &str) -> Fx {
         let root =
-            Path::new("/var/tmp").join(format!("bg-gha-workflows-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("bg-gha-workflows-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let base = std::fs::canonicalize(&root).unwrap();

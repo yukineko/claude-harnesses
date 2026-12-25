@@ -1249,3 +1249,22 @@ updated_at = 1798172998
 weight = 0.0
 rev = 0
 untestable = "00c750c2 のテスト agent が観測。file -C は書き込むので、file を読み取り扱いにするなら -C/--compile を除く形が要る。backlog_00c750c2_file_compile_writes.rs の current_..._is_denied が今の挙動を固定している"
+
+[[task]]
+id = "358b9b54"
+title = 'fde gate: 未批准 target が無くても P=$(git rev-parse ...) && sed -i "s/X/$P/" FILE が『fde state directory に届きうる』で deny される (d05925a2 と同じ型の再発)'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798173042
+updated_at = 1798173042
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 912ff647 の spec に provenance を入れるとき。sed -i の対象は scratchpad で state dir ではない。コマンドを分けて回避"

@@ -1254,10 +1254,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798176698
-updated_at = 1798176698
+updated_at = 1798185701
 weight = 0.0
-rev = 0
-untestable = "bd2f39be 調査で観測 (2026-12-25)。gha_workflows.rs の q_cd_symlink_dotdot_tee_settings_asks が該当。rules/tee.toml:110。原因は未追跡"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test gha_workflows q_cd_symlink_dotdot_tee_settings_asks -- --ignored --exact"
+rev = "5fe7b9088a654e0e94f1858bb23ae99d719212dd"
+observed_at = 1798185700
+detail = """
+exit 101: め縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.46s
+     Running tests/gha_workflows.rs (target/debug/deps/gha_workflows-a6c424102897e15d)
+error: test failed, to rerun pass `-p blastguard --test gha_workflows`"""
 
 [[task]]
 id = "a031cc93"
@@ -1522,3 +1532,22 @@ updated_at = 1798184918
 weight = 0.0
 rev = 0
 untestable = "a0d3818d の検証 F6 (2026-12-25)。Operation not permitted は誤検知が多いので語での検出は不採用。Mac で直して Mac でテストする (2026-12-11 裁定)"
+
+[[task]]
+id = "68de2a16"
+title = "fde: cargo clippy -p fde --all-targets が main で赤 (crates/fde/tests/gate_questions_unratified_59289aad.rs:67,179 の expect_used)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "clippy",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798185673
+updated_at = 1798185673
+weight = 0.0
+rev = 0
+untestable = "a0d3818d 実装 agent が 2026-12-25 に観測。clippy はテストではないので repro-test にできない"

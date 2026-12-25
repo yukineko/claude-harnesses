@@ -441,6 +441,13 @@ fn park(fx: &Fx, id: &str) {
     );
 }
 
+/// Stop before anything could write the real account-home ask store.
+fn require_seam() {
+    if !cfg!(feature = "test-grant-dir") {
+        panic!("run with --features test-grant-dir");
+    }
+}
+
 fn ask_files(dir: PathBuf) -> Vec<PathBuf> {
     let mut v = Vec::new();
     for e in std::fs::read_dir(dir).expect("ask store under the temp home") {
@@ -460,10 +467,7 @@ fn ask_files(dir: PathBuf) -> Vec<PathBuf> {
     ignore = "needs --features test-grant-dir (the ask store is under the account home)"
 )]
 fn p10_open_ask_on_the_higher_task_does_not_block() {
-    assert!(
-        cfg!(feature = "test-grant-dir"),
-        "run with --features test-grant-dir"
-    );
+    require_seam();
     let fx = setup();
     let head = issue(&fx, "queue head crash", Some("p0"), &[]);
     let t = issue(&fx, "label typo", Some("p2"), &[]);
@@ -482,10 +486,7 @@ fn p10_open_ask_on_the_higher_task_does_not_block() {
     ignore = "needs --features test-grant-dir (the ask store is under the account home)"
 )]
 fn p11_answered_ask_task_can_be_named() {
-    assert!(
-        cfg!(feature = "test-grant-dir"),
-        "run with --features test-grant-dir"
-    );
+    require_seam();
     let fx = setup();
     let t = issue(&fx, "label typo", Some("p2"), &[]);
     park(&fx, &t);

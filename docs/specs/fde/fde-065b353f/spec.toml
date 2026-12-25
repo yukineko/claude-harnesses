@@ -1,0 +1,49 @@
+[spec]
+id = "fde-065b353f"
+title = "fde stop-gate P-driver: 停止指示は後続の別件の依頼では解除せず、明示的な再開でだけ解除する"
+status = "draft"
+provenance_commit = "63ff22a75"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "stop_intent に新しい判定 (P-driver 専用) を足す: transcript の最後の compact 境界の行 (最上位の type == \"system\" かつ subtype == \"compact_boundary\" の JSON 行。生のテキストの部分文字列では探さない) より後 (無ければファイル全体) で、人間の発話のうち最後の停止指示 (今の matches_stop_pattern / is_exact_stop_answer に当たるもの。人間の発話の判定は今の last_user_signal の規則のまま) より後に、再開の行が 1 つも無ければ停止とする。再開の行は次のどちらか。(a) 人間の発話 (今の規則で人間の発話とみなす行。queued_command を含み、AskUserQuestion の回答は含まない) で、前後の空白と末尾の 1 文字の 。.!！ を除いた全体が、閉じたリスト「続けて」「続けてください」「再開して」「再開してください」「continue」「resume」のどれかと完全に一致するもの (大文字小文字は区別しない)。(b) 人間の発話の判定とは別の経路で検出する slash command の起動行: type == \"user\"、isMeta と isCompactSummary が true でない、origin が無いか kind == human、promptSource が無いか typed / queued で、content (文字列、または text ブロック) に `<command-name>X</command-name>` を含み、X が「/fde」「/fde:fde」「/fde:loop」のどれかと完全に一致するもの。この行は停止の判定には使わない (今の除外を保つ)。同じ発話が停止指示にも当たるときは停止が優先する。P-driver の停止は「この新しい判定 OR (今の user_requested_stop が true、かつその最新の発話の行より後に (a) か (b) の再開の行が無い)」とする (今の挙動で通る停止を通さなくするのは、再開の行がある場合だけ)。stop_gate の P-driver (driver_with_stop_context) だけがこの判定を使い、P-report (stop_gate.rs:312) と P-branch (p_branch.rs:163) は今の user_requested_stop (最新の発話 1 件) のまま変えない"
+acceptance = [
+    "crates/fde/tests/backlog_stop_intent_followup_20261224.rs の stop_instruction_survives_a_followup_chore から #[ignore] を外し、cargo test -p fde --test backlog_stop_intent_followup_20261224 が PASS し、出力に stop_instruction_survives_a_followup_chore ... ok が出る (変更前は FAILED)",
+    "同じファイルに次の名前のテストを足し、cargo test の出力にそれぞれが ok として出る: resume_phrase_after_chore_reblocks (停止 → 別件 → 「続けて」で block)、slash_fde_fde_after_chore_reblocks (停止 → 別件 → /fde:fde の起動行で block)、slash_fde_loop_after_chore_reblocks (同じく /fde:loop)、negated_resume_keeps_stop (停止 → 「続けないで」で停止のまま)、question_resume_keeps_stop (停止 → 「続けていい?」で停止のまま)、chore_twice_keeps_stop (停止 → 別件 → 別件で停止のまま)、stop_before_compact_boundary_expires (停止 → compact_boundary の行 → 別件で block)、p_branch_still_uses_latest_message (停止 → 別件の後、P-branch は今と同じく停止とみなさない)、slash_fde_fde_directly_after_stop_reblocks (停止 → 間に別件なしで /fde:fde の起動行で block)、stop_then_compact_boundary_without_followup_stays_stopped (停止 → compact_boundary の行 → 人間の発話なしで block しない)",
+    "slash command の起動行の fixture は、実際の transcript (/home/hiroyuki_nakayama/.claude/projects/-home-hiroyuki-nakayama-src-harness/c66ff521-c75b-4b24-b793-8230cd453818.jsonl の /fde:fde 起動行) の形 (\"type\":\"user\"、content が `<command-message>fde:fde</command-message>\\n<command-name>/fde:fde</command-name>` で始まる文字列) を写したものにし、テストのコメントに出どころを書く。compact_boundary の fixture も同じ transcript の `\"subtype\":\"compact_boundary\"` の行の形を写す",
+    "cargo test -p fde stop_intent と cargo test -p fde --test stop_gate (または P-report / P-branch を固定している既存テストファイル) が PASS し、どちらも実行件数が 1 件以上である",
+    "新しいテストのうち再開で block に戻る側 (slash_fde_fde_directly_after_stop_reblocks を含む) と compact の境界の側は、変更前の HEAD で FAILED を観測してから GREEN にする",
+]
+canon = [
+    "crates/fde/src/stop_intent.rs:371 「match last_user_signal(&text) {」",
+    "crates/fde/src/stop_intent.rs:372 「Some(s) => matches_stop_pattern(&s) || is_exact_stop_answer(&s),」",
+    "crates/fde/src/stop_intent.rs:209 「\"command-name\",」 (slash command の行は人間の発話から外される)",
+    "crates/fde/src/p_branch.rs:163-164 「if user_stop {」「return Outcome::AllowSilent;」",
+    "crates/fde/src/stop_gate.rs:312 「if user_stop && (!blocks.is_empty() || !undetermined.is_empty()) {」",
+    "crates/fde/tests/backlog_stop_intent_followup_20261224.rs:105 「#[ignore = \"backlog RED(065b353f): a later chore message cancels the user's explicit stop instruction\"]」",
+    "2026-12-25 ユーザー裁定 (AskUserQuestion、pending p-a2f0fb7f への回答「有効のまま」): 別件の依頼では解除しない。明示的な再開の指示 (「続けて」など) があったときだけ解除する",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "/fde・/fde:fde・/fde:loop の起動は loop を明示的に始める指示なので、再開に数える"
+basis = "crates/fde/skills/fde/SKILL.md「引数なしの `/fde` は loop の明示的な起動に当たる」。2026-12-25 のセッションで、ユーザーは停止の指示の後に /fde:fde を打って loop を再開した"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "停止指示の持続は P-driver だけに適用し、P-report と P-branch は最新の発話だけを見る今の挙動を保つ。見る範囲は最後の compact_boundary より後だけ"
+basis = "裁定は loop の停止の文脈で出た。P-branch は停止指示で未マージのブランチを AllowSilent で通すので、持続させると表示なしで通る範囲が広がる (検証 F6)。compact をまたいで古い停止指示が期限なく効くのを避ける (検証 F7)。どちらも制限側。測れないので判断で決めた (interventions D レコード fde-decide-eb7347b2d926)"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの stop-gate。"
+reversible = true
+blocking = false

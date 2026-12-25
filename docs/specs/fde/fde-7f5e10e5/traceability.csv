@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro","失敗を確認","101","3ce50e2199fb5492ff08624368cf6ae414061610","EV-1","16e0f0c3ee85e6ea21a0d776659c0d89df3a807f43f9a65b5a3a851deb57f28a",""
+"R1","cargo test -p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro","合格","0","2c9289f5da29b040fcc088d2087769525307b33e","EV-2","16e0f0c3ee85e6ea21a0d776659c0d89df3a807f43f9a65b5a3a851deb57f28a",""

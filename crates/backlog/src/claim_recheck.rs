@@ -11,10 +11,15 @@
 //! provably another repo's, its project identity is undetermined, or its
 //! re-run location is not a usable git checkout, that candidate is SKIPPED
 //! (never auto-cancelled) and the next candidate
-//! is considered. The claim is REFUSED (non-zero) when no claimable candidate
-//! remains and at least one candidate was skipped due to undetermined re-run
-//! location (others may have been skipped because their fix landed or they were
-//! auto-cancelled). See [`rerun_dir`].
+//! is considered. A candidate whose re-run COMPLETED but could not be
+//! determined is skipped the same way (backlog 7f5e10e5). The claim is REFUSED
+//! (non-zero) when no claimable candidate remains and at least one candidate was
+//! skipped for either reason (others may have been skipped because their fix
+//! landed or they were auto-cancelled). See [`rerun_dir`].
+//! A re-run that did NOT complete (no exit code) REFUSES the claim at once.
+//! The user ruling 2026-11-07 "Refuse the claim" applies as: an undetermined
+//! ticket is never handed out; the whole-queue refusal on the spot is for the
+//! uncompleted re-run.
 
 use crate::store::row_identity;
 use crate::{claim_ledger, evidence, live_lease_view, store, task};
@@ -344,18 +349,29 @@ fn is_p0_p1(t: &task::Task) -> bool {
 ///     candidate is considered. When the store lies in the PRIMARY working
 ///     tree (store writes refused there, backlog 1e6f00ae) nothing is written
 ///     and the claim is REFUSED, naming the candidate and the observation.
-///   - `undeterminable` (infrastructure: timeout, signal, build failure, ...):
-///     REFUSED (user ruling 2026-11-07, "Refuse the claim"): non-zero, the
-///     runner's detail in the error, nothing claimed, the row untouched.
+///   - `undeterminable`: never claimed, cancelled or read as green (user
+///     ruling 2026-11-07, "Refuse the claim": such a ticket is not handed
+///     out). How far the refusal reaches depends on whether the re-run
+///     completed (`ClassifiedRepro::exit`):
+///       * no completed run (timeout, signal to the runner, spawn failure,
+///         dirty tree, git query failure), taken as environment-wide: the
+///         whole claim is REFUSED at once: non-zero, the runner's detail in
+///         the error, nothing claimed, the row untouched;
+///       * completed run that proves nothing (e.g. test target absent here,
+///         script exit >= 128, zero tests run): only this candidate is SKIPPED
+///         with a stderr notice (id, cmd, reason), left pending, and the next
+///         candidate is considered (backlog 7f5e10e5). It is REFUSED at the
+///         end if nothing claimable remains.
 ///   - `reproduced` (RED): claimed through `claim_ledger::claim_pinned`, which
 ///     reserves ONLY this candidate. If the locked pick differs, nothing was
 ///     reserved and the round repeats, at most [`RECHECK_ATTEMPTS`] times.
 ///
 /// `Ok(None)` only when no eligible candidate remains AND none was skipped as
 /// undetermined (truly empty queue). When no claimable candidate remains and at
-/// least one candidate was skipped due to undetermined re-run location, returns
-/// Err (REFUSED) instead, because the queue is not judged empty — those
-/// candidates are pending but unverifiable.
+/// least one candidate was skipped due to an undetermined re-run location or a
+/// completed but undetermined re-run, returns Err (REFUSED) instead, because
+/// the queue is not judged empty — those candidates are pending but
+/// unverifiable.
 pub(crate) fn claim_rechecked_skipping(
     tasks_path: &Path,
     tag: Option<&str>,
@@ -513,6 +529,28 @@ pub(crate) fn claim_rechecked_skipping(
                 skip.insert(cand.id.clone());
                 continue;
             }
+            // The re-run COMPLETED but proves nothing (e.g. the filed test
+            // target is absent here): a fact about this candidate, so it is
+            // skipped and the next one considered (backlog 7f5e10e5).
+            evidence::RecheckVerdict::Undeterminable if classified.exit.is_some() => {
+                let why = format!(
+                    "the re-run completed but could not be determined (outcome {}, rev: {rev}): {}",
+                    classified.verdict.label(),
+                    rerun.detail
+                );
+                eprintln!(
+                    "backlog next --claim: NOT handing out {}: the re-run of its stored repro \
+                     could not be determined (cmd: {}): {why}. It is left pending (not \
+                     cancelled). Considering the next candidate.",
+                    cand.id, rerun.cmd
+                );
+                undetermined.push((cand.id.clone(), rerun.cmd.clone(), why));
+                skip.insert(cand.id.clone());
+                continue;
+            }
+            // No completed run (timeout, signal, spawn failure, dirty tree,
+            // git query failure): taken as environment-wide, so REFUSE at once
+            // rather than pay the same failure for every candidate.
             evidence::RecheckVerdict::Undeterminable => {
                 return Err(anyhow::anyhow!(
                     "{REFUSED}: the re-run of candidate {}'s stored repro could not be \

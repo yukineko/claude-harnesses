@@ -69,7 +69,8 @@ struct Fx {
 
 impl Fx {
     fn new(name: &str) -> Fx {
-        let root = PathBuf::from("/var/tmp").join(format!("bg-83cd-{}-{name}", std::process::id()));
+        let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("bg-83cd-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("home")).unwrap();
         std::fs::create_dir_all(root.join("proj")).unwrap();

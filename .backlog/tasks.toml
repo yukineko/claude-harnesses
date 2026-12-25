@@ -1326,3 +1326,22 @@ updated_at = 1798175582
 weight = 0.0
 rev = 0
 untestable = "83cd0f9a の検証 F2 (UNVERIFIED、実行未確認)。gh_call.rs:29 の Undetermined が rule id を持たないため KEEP で拾えない"
+
+[[task]]
+id = "90056aaa"
+title = "scripts/check-test-weakening.py: macro_rules! 内に #[test] があるテストファイルの、assert helper の条件だけを変える差分 (blastguard gha_workflows.rs の assert_gha_ask) が UNDETERMINED になり、kind が出ないので test-weakening-justified も書けず commit 不能"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "gate",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798176066
+updated_at = 1798176066
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 83cd0f9a のテスト更新で観測。差分は /tmp/claude-1000/s/878564628671/scratchpad/fde-83cd0f9a/gha_workflows.diff。ユーザー裁定 (Ask): 先に gate を直す"

@@ -120749,3 +120749,82 @@ rev = "b72ae50e4b484186b2e46fb6d17c2dbb38f6cbee"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "053110dd"
+title = "fde gate: 引用符内の正規表現 '/...[' を trust store への glob と誤認し読み取り git grep を拒否"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = '''
+fde gate が読むだけの git grep を trust store 規則で拒否する誤検知 (2026-12-24)。
+
+拒否されたコマンド(逐語):
+cd /home/hiroyuki_nakayama/src/.aegis-worktrees/agud-rename && git grep -ho 'aegis\(_\|-\)[a-z_-]*\.\(py\|sh\|service\|timer\|env\|conf\)\b' -- client | sort | uniq -c; git grep -ho '/[A-Za-z0-9/_.-]*aegis[A-Za-z0-9/_.-]*' -i -- client/aegis-vpn-core/src client/aegis-vpn-app/src-tauri/src client/tests/tauri-e2e ':!*investigations*' | sort | uniq -c | sort -rn | head -40
+
+拒否文(逐語):
+PreToolUse:Bash hook error: fde: denied: the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those files. The human registers keys by typing `! backlog remote enroll ...` in the prompt or by running it in their own terminal
+
+原因(コード読解): crates/fde/src/remote_gate.rs の glob_reaches が生のコマンドを引用符でも分割し、glob 文字を含み '/' で始まる語を glob とみなす。'/[...' の literal prefix は "/" で、area.starts_with("/") が真になる。
+最小再現: git grep -ho '/[a-z]*' -- client  (先頭の / を x/ に変えると allow)
+テスト: crates/fde/tests/backlog_remote_gate_regex_glob_20261224.rs'''
+created_at = 1798081406
+updated_at = 1798163419
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_remote_gate_regex_glob_20261224 -- --ignored --exact original_git_grep_is_allowed"
+rev = "9111b15630aa615ddd246b623c98f880a2b39325"
+observed_at = 1798081406
+detail = """
+exit 101:  を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.16s
+     Running tests/backlog_remote_gate_regex_glob_20261224.rs (target/debug/deps/backlog_remote_gate_regex_glob_20261224-65461f99fd465fc0)
+error: test failed, to rerun pass `-p fde --test backlog_remote_gate_regex_glob_20261224`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_remote_gate_regex_glob_20261224"
+exit = 0
+passed = 24
+rev = "271d8223e5e55b3f0ed6bf00b24c256d1ef1c8f7"
+observed_at = 1798163418
+output_digest = "sha256:3822152a2744e85d16c617fbb240798b9c5606b2a52dcc937e8b3b47f1da253b"
+excerpt = """
+e が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/backlog_remote_gate_regex_glob_20261224.rs (target/debug/deps/backlog_remote_gate_regex_glob_20261224-0027145fcf90c724)
+"""
+
+[task.closure.red]
+rev = "965880b28614b1c41d90e6eb9a813c29f668a36d"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

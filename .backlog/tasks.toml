@@ -1115,36 +1115,6 @@ rev = 0
 untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"
 
 [[task]]
-id = "5f8ae200"
-title = "fde gate (security): cwd.rs の unk_verb も拒否リスト方式で、OPERAND_VERBS に無いコマンド (shuf・mktemp・fallocate 等) を cwd 不明時に NoPath とする fail-open (d43b61ef と同じ型)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798167789
-updated_at = 1798168454
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers -- --ignored"
-rev = "2a5a7630beb1cd43e878be1aaa78910cb0b5cfcd"
-observed_at = 1798168444
-detail = """
-exit 101: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.61s
-     Running tests/backlog_5f8ae200_cwd_unknown_unlisted_writers.rs (target/debug/deps/backlog_5f8ae200_cwd_unknown_unlisted_writers-22e4ec8802c95bef)
-error: test failed, to rerun pass `-p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers`"""
-
-[[task]]
 id = "ec58d8d4"
 title = "fde gate: 未批准 target がある間、引数の文字列中の `!(` (例: eprintln!() を extglob の開始と読み、cd を含む Bash を deny する (過剰 deny の可能性。f231c2ff の事例)"
 project = "/home/hiroyuki_nakayama/src/harness"

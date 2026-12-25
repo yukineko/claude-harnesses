@@ -120828,3 +120828,25 @@ rev = "965880b28614b1c41d90e6eb9a813c29f668a36d"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e1191a28"
+title = "fde intake done: 再批准で引き継いだ RED (carried over) を RED witness と認めず、report 0 の target を閉じられない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798163411
+updated_at = 1798164350
+weight = 0.0
+rev = 1
+untestable = "再批准で RED を引き継いだ target が要る。053110dd で観測。逐語: fde intake done: no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD。同じ target で fde report は exit 0 (R1: RED then GREEN、RED は carried over EV-1)。report と intake done の判定が食い違う。053110dd は backlog done --test --red-rev 965880b28 で閉じた"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "c710d6d1"

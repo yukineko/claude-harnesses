@@ -1,0 +1,56 @@
+[spec]
+id = "fde-d43b61ef"
+title = "fde gate (security): 書き込みの判定を拒否リストから許可リストへ反転し、名前の分からないコマンドを書き込みうるとみなす"
+status = "draft"
+provenance_commit = "7e0614265"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "bashwords.rs の command_writes (bashwords.rs:1223) の最後の分岐 (WRITERS にも git にも sed にも当たらないコマンド。bashwords.rs:1246-1253) を反転する: コマンド名が新しい許可リスト READ_ONLY_COMMANDS にあるときだけ、書き込まない (false) と判定し、それ以外の名前はすべて書き込みうる (true) と判定する。READ_ONLY_COMMANDS は、既存の READERS (bashwords.rs:1421) から file (-C で cwd に書き出す。A2) を除いた要素に、ファイル引数へ書き込む手段を持たない次のコマンドを足した固定リストとする: echo、printf、true、false、test、[、pwd、basename、dirname、date、sleep、seq、id、whoami、uname、which、type、cut、tr、jq、cd。足すかどうか迷うもの (awk、gawk、sort、uniq、split、csplit、tee 等の、オプションやプログラムでファイルへ書けるもの) は入れない。WRITERS の分岐・git_writes・sed の in-place 判定・WRAPPERS の剥がし (peel_wrapper) は変えない。名前が展開を含むコマンドが書き込みうること (bashwords.rs:1225-1227) も変えない。READERS と READ_ONLY_COMMANDS の関係 (READERS から file を除いたもの ⊆ READ_ONLY_COMMANDS) を doc に書き、WRITERS の doc (bashwords.rs:735-739 の「A command not listed here ... is treated as read-only」) と command_writes の doc を同じ commit で、反転後の挙動に直す。"
+acceptance = [
+    "実装の agent は backlog_20261216_gate_wrapper_dollar_fp の observed_for_loop_with_timeout_claude_is_allowed の結果 (ok か・件数) を報告する。反転で落ちるなら、control と同じ扱い (読み取り専用コマンドへの置き換え・改名・コメントの修正) をテストを書く agent が行う",
+    "backlog_20261216_gate_wrapper_dollar_fp.rs の control_unwrapped_claude_with_dollar_is_allowed は、反転前の前提 (未知のコマンド claude は書き込まない) に依っていて反転後は deny になる。このテストの対照の性質 (ラッパーでないコマンドの $ を含む語は allow) を保つため、テストを書く agent が、コマンドを READ_ONLY_COMMANDS のコマンド (例: echo plugin uninstall $x@yukineko) に置き換え、テスト名を実際のコマンドに合わせて control_unwrapped_readonly_with_dollar_is_allowed に変え (削除ではなく改名。件数は保つ)、同じ commit でファイル冒頭の doc (claude plugin uninstall ... unknowncmd $x are all allowed) と guard_unknown_wrapper_and_wrapped_writer_with_dollar_stay_denied のコメント (an unlisted program is read-only) を反転後の挙動に直し、同じファイルに `claude plugin uninstall $x@yukineko` が deny になることを assert する名前付きテストを足す。allow の期待を deny に弱めるのではない (D レコード参照)",
+    "GREEN を取る前に main (backlog 858460f5 の sandbox_scope の修正 commit 2ea168bfd を含む) を fde-d43b61ef ブランチに merge する。sandbox_scope の linux::extra_write_path_under_state_dir_exits_2 の失敗は反転と無関係で、main で直っている",
+    "crates/fde/tests/backlog_d43b61ef_gate_unlisted_writers.rs の shuf_output_into_unratified_target_is_denied・mktemp_into_unratified_target_is_denied・fallocate_into_unratified_target_is_denied から #[ignore] を外し、cargo test -p fde --test backlog_d43b61ef_gate_unlisted_writers で 3 本とも ok と出る (0 件実行は不合格)",
+    "同じファイルに、名前の分からないコマンド (例: `frobnicate-x`) が同じ形 (変数を含む語で未批准 target に届きうる) で deny になること、READ_ONLY_COMMANDS のうち少なくとも echo・cut・jq が同じ形で今までどおり allow になること、許可リストに入れない awk・gawk・file (`file -C` は magic の .mgc を cwd に書き出す) が同じ形で deny になることを assert する名前付きテストを足し、ok と出る",
+    "既存テストが PASS し、各々の実行件数が 1 件以上: backlog_20261216_gate_unknown_wrapper_write_dollar_allowed、gate_writers_sort_split_20261224、backlog_trust_store_unlisted_writers_20261224、gate_mixed_word_deny_20261224、gate_n10_unresolved_words_outside_cwd、backlog_20261216_gate_wrapper_dollar_fp、backlog_20261216_gate_state_path_in_string_fp、t16_r1_fde_readonly、sandbox_scope、p_wants_r5_20261223、ask_gate_r2_20261222 (いずれも cargo test -p fde --test <名前>)",
+    "既存テストが反転で落ちた場合 (allow を期待していたコマンドが deny になる) は、テストの期待を弱めない。そのコマンドがファイル引数へ書き込む手段を持たないことをコードの根拠つきで示せるときだけ READ_ONLY_COMMANDS に足し、示せなければ実装を止めて落ちたテスト名と出力を報告する",
+]
+canon = [
+    "crates/fde/src/bashwords.rs:735-739 「/// Commands treated as write-capable ... A /// command not listed here (and not a wrapper / keyword / unresolvable /// command word) is treated as read-only, except an unknown command whose later /// argv has a WRITERS name and an unresolvable word (see `command_writes`).」",
+    "crates/fde/src/bashwords.rs:1246-1253 「} else { // Unknown command (possibly a wrapper of a writer, fde-gate-fp R5): later // argv holding a WRITERS name AND an unresolvable word is write-capable. // Deliberately narrow: an unknown command + `$` alone stays read-only. rest.iter() .any(|w| w.expansion.is_none() && WRITERS.contains(&literal(w).as_str())) && rest.iter().any(|w| w.expansion.is_some())」",
+    "crates/fde/src/bashwords.rs:1418-1421 「/// Commands that only read their file arguments (an allowlist deliberately /// smaller than \"not in [`WRITERS`]\": `sed` / `awk` can write, so they are /// absent). const READERS: &[&str] = &[」",
+    "CLAUDE.md §3 「判定不能 — IO 失敗 / ロック取得失敗 / subprocess の異常終了 / パース不能 / panic / 空集合 — は `clean` ではない。必ず `block` か `ask` に解決する。」",
+    "backlog d43b61ef title 「WRITERS は拒否リストで、載っていないコマンドを読み取り専用とみなす fail-open。未知のコマンドは書き込みうるとみなす許可リストへ反転する」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "反転で増える deny は、gate が書き込みの判定を使う場面 (未批准 target・state dir・trust store に届きうる語を持つ呼び出し) に限られ、それ以外の Bash の allow/deny は変わらない。過剰 deny は READ_ONLY_COMMANDS への追加で後から戻せる (可逆)"
+basis = "command_writes は segment_writes 経由で、届きうる語がある呼び出しの判定にだけ使われる (bashwords.rs:752 付近の doc と segment_writes の呼び出し元)。D レコード fde-decide-831ad4d1f0a9"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの gate。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "READERS の `file` は `-C`/`--compile` で cwd に .mgc を書き出すので、READ_ONLY_COMMANDS には入れない (READERS ⊆ READ_ONLY_COMMANDS の例外にする。読み取りの許可リスト READERS 側の扱いは変えない)"
+basis = "spec の基準 (ファイルへ書き込む手段を持たないものだけを許可リストに入れる) に合わせる。検証者の指摘 F1。元に戻せる"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "cd は READ_ONLY_COMMANDS に入れる (ファイルを書かず、反転前も許されていた。cd を入れるのは反転前の挙動 (cd は名前の分からないコマンドとして読み取り専用) を保つだけで、main より緩まない。cwd.rs の cwd 不明時の分類 unk_verb (cwd.rs:315-317) も OPERAND_VERBS に載らないコマンドを NoPath とする拒否リスト方式で、同じ型の fail-open が残っている。これはこの spec の範囲外とし、別の backlog 課題で直す (cd の安全性の根拠にはしない)。既存テスト gate_mixed_word_deny_20261224 の guard_git_add_lone_var・guard_git_commit_quoted_var が `cd $WT && git add $F` の allow を固定している)。cd 以外の builtin (export・read・`:`・`[[` 等) は READ_ONLY_COMMANDS に入れない。反転後、変数を含む語で未批准 target に届きうる builtin の呼び出しが deny になる過剰 deny は受け入れる (未批准 target がある間だけ。gate は cd を別の経路で扱う場合がある)"
+basis = "判定不能は制限側 (CLAUDE.md §3)。D レコード fde-decide-831ad4d1f0a9 (反転の方針) と fde-decide-db41db663d7d (cd と claude の対照の扱い) が介入台帳 ~/.interventions に記録されている。元に戻せる"
+reversible = true
+blocking = false

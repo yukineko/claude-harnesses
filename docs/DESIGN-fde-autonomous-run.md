@@ -116,7 +116,7 @@ N3（小さく、判定の誤り）→ N1 → N2 → N4 → N5 → N6。各項�
 - **実 state dir の保護**: 解消（N10 と同じ語判定を適用）。Edit/Write ツールの `$VAR` パスは未確認。
 - **`fde run next`** は PASS のみの要件を `red` と報告する（verify に合わせた）。テスト冒頭のコメントと一部食い違う。
 - **macOS の sandbox-exec 経路**は Linux では実行されず未確認（Mac で確認する）。
-- **N11（版ずれの検出）**: 実装済み（`fde skew` / gate の `gate-seen.json` marker / `fde ratify --delegated` の事前検査。配備済み plugin の実体の確認は未着手）。**N7・O レコード**は未着手。
+- **N11（版ずれの検出）**: 実装済み（`fde skew` / gate のセッションごとの `gate-seen/<session id>.json` marker / `fde ratify --delegated` の事前検査。配備済み plugin の実体の確認は未着手）。**N7・O レコード**は未着手。
 - 新版 gate で `fde ratify --delegated` が通るかは未観測（新しいセッションで確認する）。
   fde-fix1（2026-12-12）で `fde ratify --delegated --verdict FILE TARGET`（TARGET 付き）も gate が許可するようにした。
 

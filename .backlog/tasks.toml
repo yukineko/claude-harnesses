@@ -334,34 +334,6 @@ rev = 1
 untestable = "Stop payload の transcript 上で deny の後に同じ意図のコマンドが成功したかの判定は、実セッションの transcript の形に依存し、既存テスト基盤で同等の transcript を組む手段を確認していない"
 
 [[task]]
-id = "7f5e10e5"
-title = "backlog next --claim: 別マシンで未 push の repro を持つ 1 件が判定不能になるとキュー全体の claim を拒否し、自動の流れが止まる"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "backlog",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 観測: cc26864c は Mac(/Users/yuki)で起票、repro rev 76e228149 と tests/eqword_targets_r16_20261223.rs がこのマシンに無い。再実行が cargo exit 101 で判定不能となり next --claim が REFUSED。判定不能を claim しないのは正しいが、その 1 件を飛ばして次を claim する経路が無い。案: rev がローカルに無い候補は skip して理由を出す"
-created_at = 1798000341
-updated_at = 1798164772
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro -- --ignored --exact next_claim_skips_undetermined_candidate_and_claims_the_next"
-rev = "f8a3cf0c1818190de5fd79308ba41edb90b36137"
-observed_at = 1798164754
-detail = """
-exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.89s
-     Running tests/backlog_7f5e10e5_claim_skips_undetermined_repro.rs (target/debug/deps/backlog_7f5e10e5_claim_skips_undetermined_repro-3d598de0191a6530)
-error: test failed, to rerun pass `-p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro`"""
-
-[[task]]
 id = "611a3885"
 title = "P-wants: background agent の完了待ちでも毎回 block し、状況確認だけのターンを空回りさせる"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -647,39 +619,6 @@ updated_at = 1798074139
 weight = 0.0
 rev = 0
 untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
-
-[[task]]
-id = "e9239660"
-title = "fde skew: gate-seen.json がセッション共通のため、古いセッションが生きていると新しいセッションの ratify が gate-version-skew で exit 2"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = """
-観測 2026-12-24: rollout(installed_plugins.json の fde lastUpdated 2026-12-24T00:32:20Z = 0.1.422)後の 09:42 JST に起動したセッションで `fde ratify --delegated --verdict ...` が exit 2:
-「fde: gate-version-skew: gate=0.1.367 required=0.1.422: gate 0.1.367 < required 0.1.422. The running gate is older than required (or its version is unknown); run this in a NEW session (新しいセッションで実行すること) after the plugin rollout.」
-原因(推定。コード読み): crates/fde/src/skew.rs は「Every `fde gate` evaluation therefore records its own version in `<state_dir>/gate-seen.json`」で、marker がセッション共通の 1 ファイル。rollout 前の 05:55 に起動した別セッション(pid 414199、旧 gate 0.1.367 を保持)の gate 評価が marker を上書きし続け、新しいセッションの ratify が skew と判定される(last writer wins)。指示の「新しいセッションで実行」は、古いセッションが 1 つでも生きている限り効かない。
-直し方の候補: marker を session id ごとに持ち、check は呼び出し元セッションの marker を見る。
-再現: 古い fde gate のセッションと新しいセッションを並行させ、古い側で任意の Bash を実行した直後に新しい側で fde ratify --delegated。"""
-created_at = 1798074392
-updated_at = 1798164706
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test gate_seen_per_session_e9239660 -- --ignored --exact another_sessions_old_gate_does_not_skew_this_session"
-rev = "9a5711f0a936587194029b56d911c2a5c331e8d5"
-observed_at = 1798164699
-detail = """
-exit 101: ）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.85s
-     Running tests/gate_seen_per_session_e9239660.rs (target/debug/deps/gate_seen_per_session_e9239660-5aacfc27620fc6c9)
-error: test failed, to rerun pass `-p fde --test gate_seen_per_session_e9239660`"""
 
 [[task]]
 id = "2cfe57fb"
@@ -975,63 +914,6 @@ rev = 0
 untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
 
 [[task]]
-id = "c710d6d1"
-title = "fde intake done: 再批准 (A3) で引き継いだ RED を現 epoch の RED witness と数えず exit 2 で拒否する"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-24 cad33b1d で観測。fde report は 4/4 完了で RED を [carried over, recorded under ratification f1c0c6db] と表示するが、fde intake done は『no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD』で exit 2。backlog done cad33b1d --test ... --red-rev f3c48cf99 を手で呼んで閉じた。"
-created_at = 1798094932
-updated_at = 1798164698
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test intake_done_carried_red_c710d6d1 -- --ignored --exact intake_done_accepts_the_carried_red_that_report_accepts"
-rev = "9a5711f0a936587194029b56d911c2a5c331e8d5"
-observed_at = 1798164686
-detail = """
-exit 101: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.42s
-     Running tests/intake_done_carried_red_c710d6d1.rs (target/debug/deps/intake_done_carried_red_c710d6d1-52245f7132cb8725)
-error: test failed, to rerun pass `-p fde --test intake_done_carried_red_c710d6d1`"""
-
-[[task]]
-id = "4446d946"
-title = "fde gate: 未批准 target では session-master も fde run handover / fde status <target> を実行できず、stale セッションが残した target を引き継げない"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "gate",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798102486
-updated_at = 1798164785
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_4446d946_gate_handover_unratified -- --ignored --exact master_lone_handover_inside_unratified_target_is_allowed"
-rev = "f8a3cf0c1818190de5fd79308ba41edb90b36137"
-observed_at = 1798164773
-detail = """
-exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.31s
-     Running tests/backlog_4446d946_gate_handover_unratified.rs (target/debug/deps/backlog_4446d946_gate_handover_unratified-891e676d2d48d93a)
-error: test failed, to rerun pass `-p fde --test backlog_4446d946_gate_handover_unratified`"""
-
-[[task]]
 id = "b5d3b10e"
 title = "fde gate: ~/.harness/remote の保護を見直す — 信頼鍵ストアは /etc (root 所有) に移っているのに、HUMAN_ONLY は古いパスを名指しし、守るべき nonces / machine-key の守り方が未決"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1152,3 +1034,160 @@ updated_at = 1798165019
 weight = 0.0
 rev = 0
 untestable = "2026-12-25。cd /home/hiroyuki_nakayama/src/harness && grep -rn ... crates/fde/src/gate/*.rs が deny: the Bash word crates/fde/src/gate/*.rs is a glob but the command also uses cd ... registered target ... is guarded。deny は仕様どおりで、glob を使わない単独の grep で読み直した。f231c2ff (stop-gate が正しい deny にも起票を求める) の事例 4。notes への追記は stop-gate が起票と数えなかった"
+
+[[task]]
+id = "be8fa964"
+title = "fde intake done (c710d6d1 の後続): os 不明の RED (uncounted_unknown_os) を witness にしないことを確かめるテストが無い"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798165152
+updated_at = 1798165152
+weight = 0.0
+rev = 0
+untestable = "c710d6d1 の委任批准の検証 F5 (CONFIRMED、blocking ではない)。os 不明の record は schema 4 より前の台帳か取り込んだ record でしか作れず fixture が重い。§0 によりテストの完全性は後回し。fixture を作れれば --repro-test で書き直す"
+
+[[task]]
+id = "d05925a2"
+title = "fde gate: 未批准 target がある間、変数代入 S=$(...) を含む Bash が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798165937
+updated_at = 1798165937
+weight = 0.0
+rev = 0
+untestable = "2026-12-25。worktree add と S=$(git rev-parse) と sed を連ねたコマンドが「the Bash word S=$ contains $ ... the fde state directory ... is not writable by the model」で deny。仕様どおりの正しい deny で、展開を使わない単独の形に分けて実行し直した。f231c2ff (正しい deny にも起票を求める) の事例"
+
+[[task]]
+id = "0f050d97"
+title = "fde gate: intake 済み未批准 target への fde begin の再登録が deny される (正しい deny。spec は同じパスで書き換え済みのため不要だった。f231c2ff の事例)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798166066
+updated_at = 1798166066
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 7f5e10e5 の spec 改訂後、fde begin --spec <同じパス> <target> が「registered target ... is not ratified ... its spec must be ratified first」で deny。登録は spec のパスを指すので再登録は不要で、仕様どおりの正しい deny"
+
+[[task]]
+id = "a24ec7f7"
+title = "fde skew: 旧形式の gate-seen.json とセッションごとの gate-seen/<id>.json の残りを掃除する経路が無い (e9239660 の後始末)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798166247
+updated_at = 1798166247
+weight = 0.0
+rev = 0
+untestable = "e9239660 (be04e8312) で marker をセッションごとに分けた。終わったセッションの marker と旧形式のファイルが state dir に残り続ける。spec の assumption が起票を求めていた"
+
+[[task]]
+id = "96068856"
+title = "fde test: 4446d946 の gate テストに --by-ask を含む handover の allow を確かめるテストが無い (検証 F5、§0 で後回し)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798167497
+updated_at = 1798167497
+weight = 0.0
+rev = 0
+untestable = "4446d946 の委任批准の検証で CONFIRMED。allow を確かめるテストは --by-ask を含まない 2 本だけで、--by-ask の分岐を取りこぼす実装を検出できない。テストを 1 本足す"
+
+[[task]]
+id = "00c750c2"
+title = "fde gate: state dir 向けの read_only_command が READERS の file (file -C で cwd に .mgc を書く) を読み取り専用と扱っていないか未確認 (d43b61ef 検証 F3)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798167501
+updated_at = 1798167501
+weight = 0.0
+rev = 0
+untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"
+
+[[task]]
+id = "07aab68d"
+title = "fde test: run_driver の gate_still_denies_classify_and_decorated_run_next_before_ratification が「fde run next | cat must stay denied」で落ちる (読み取りのパイプは t16 で allow に変わった後の直し漏れの可能性)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-25 4446d946 の実装 agent が観測。gate.rs を変更前に戻しても同じく落ちる (既存の失敗)。SKILL は fde run next と cat 同士のパイプを未批准でも通すと書いている。テストの期待が古い可能性。最初の失敗で止まるため、> out.json・$(...)・backtick の deny はこのテストでは未確認"
+created_at = 1798167730
+updated_at = 1798167730
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test run_driver gate_still_denies_classify_and_decorated_run_next_before_ratification"
+rev = "93754b3a0f726481a257a901f7b416bfd47b24b4"
+observed_at = 1798167730
+detail = """
+exit 101: 使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
+     Running tests/run_driver.rs (target/debug/deps/run_driver-51ae2a4665491c39)
+error: test failed, to rerun pass `-p fde --test run_driver`"""
+
+[[task]]
+id = "5f8ae200"
+title = "fde gate (security): cwd.rs の unk_verb も拒否リスト方式で、OPERAND_VERBS に無いコマンド (shuf・mktemp・fallocate 等) を cwd 不明時に NoPath とする fail-open (d43b61ef と同じ型)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798167789
+updated_at = 1798167789
+weight = 0.0
+rev = 0
+untestable = "d43b61ef の検証 F1 (CONFIRMED) で発見。cwd.rs:315-317「a command that is none of the listed verbs is NoPath」。cd $X && mktemp fXXXXXX のような形が未批准 target に届きうる。RED テスト (cd $P && mktemp / shuf -o) は未作成で、端から端まで allow になるかは未観測。d43b61ef の READ_ONLY_COMMANDS に基づく許可リストへ反転するのが候補"

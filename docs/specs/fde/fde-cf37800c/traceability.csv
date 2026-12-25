@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test t15_r3_guard_display","失敗を確認","101","f97046cdd57fadd9badc39bff6a1de69c8adced6","EV-1","ebd13c7dd35dd2e7b1c090ed6d607dc6d465ab2eb69e7c7c1287eb9fca21bf15",""
+"R1","cargo test -p fde --test t15_r3_guard_display","合格","0","3f59005bd8aa1f13224f1780e9edbb0de09be054","EV-2","ebd13c7dd35dd2e7b1c090ed6d607dc6d465ab2eb69e7c7c1287eb9fca21bf15",""

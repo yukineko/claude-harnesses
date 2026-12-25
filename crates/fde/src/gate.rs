@@ -182,7 +182,8 @@
 //!      lexed as words like the rest of the command.
 //!    * Exception (user ruling 2026-11-03), Bash only: a Bash call that touches a target whose
 //!      status is `Unratified` is not a violation when its command is an exact single
-//!      `fde status|report|begin` ([`is_allowed_fde_invocation`]). plain `fde ratify` stays
+//!      `fde status|report|begin`, `fde run next` or `fde run handover --to SESSION`
+//!      (authority judged by the binary, not here) ([`is_allowed_fde_invocation`]). plain `fde ratify` stays
 //!      denied (ratification is an Ask approval then `fde ratify --by-ask`). Also covers exactly one
 //!      `hostaudit deps scan <target> [--json]` ([`is_allowed_hostaudit_deps_scan`]), a single
 //!      read-only `fde wait [TARGET] [--timeout SECS]` ([`is_allowed_fde_wait`], fde-t14 R3) and
@@ -810,6 +811,23 @@ pub fn is_allowed_push_grant(command: &str) -> bool {
     }
 }
 
+/// Whether the words after `fde run handover` are, in any order, exactly one
+/// `--to SESSION` pair, at most one `--by-ask` and at most one TARGET, where
+/// SESSION and TARGET do not start with `-` and no word contains `ratify`.
+fn is_handover_args<'a>(mut words: impl Iterator<Item = &'a str>) -> bool {
+    let is_value = |w: &str| !w.starts_with('-') && !w.contains("ratify");
+    let (mut to, mut by_ask, mut target) = (false, false, false);
+    while let Some(word) = words.next() {
+        match word {
+            "--to" if !to && words.next().is_some_and(is_value) => to = true,
+            "--by-ask" if !by_ask => by_ask = true,
+            w if !target && is_value(w) => target = true,
+            _ => return false,
+        }
+    }
+    to
+}
+
 /// `fde` subcommands the model may run via Bash while a target is unratified.
 const ALLOWED_FDE_SUBCOMMANDS: &[&str] = &["status", "report", "begin"];
 
@@ -919,7 +937,9 @@ pub fn is_allowed_delegated_ratify(command: &str) -> bool {
 ///   `command` / `exec` / `env` / `sh -c`); the second is exactly one of
 ///   `status`, `report`, `begin`, or `run` followed by exactly `next` and at
 ///   most one TARGET word that does not start with `-` (R3; `run classify`
-///   writes state and stays denied).
+///   writes state and stays denied), or `run handover` followed, in any order,
+///   by one `--to SESSION` pair, at most one `--by-ask` and at most one TARGET
+///   (backlog 4446d946: the binary, not the gate, judges who may hand over).
 /// * No later word contains `ratify` anywhere (so `fde status ratify` and a
 ///   path spelled with `ratify` in it are both denied).
 ///
@@ -940,19 +960,24 @@ pub fn is_allowed_fde_invocation(command: &str) -> bool {
     }
     match words.next() {
         Some(sub) if ALLOWED_FDE_SUBCOMMANDS.contains(&sub) => {}
-        // R3: `fde run next [TARGET]` is read-only and allowed; `fde run
-        // classify` writes state and stays denied (as does a bare `fde run`
-        // and any other word after `run`).
-        Some("run") => {
-            if words.next() != Some("next") {
-                return false;
+        // R3: `fde run next [TARGET]` is read-only and allowed. backlog
+        // 4446d946: a lone `fde run handover` is allowed too. It writes state,
+        // but only the fde binary writes it, and the binary judges who may
+        // (`owner::handover`: the owner or the session-master, or a human
+        // approval for `--by-ask`); the gate does not judge that here.
+        // `fde run classify`, a bare `fde run` and any other word after `run`
+        // stay denied.
+        Some("run") => match words.next() {
+            Some("next") => {
+                let rest: Vec<&str> = words.collect();
+                return rest.len() <= 1
+                    && rest
+                        .iter()
+                        .all(|w| !w.starts_with('-') && !w.contains("ratify"));
             }
-            let rest: Vec<&str> = words.collect();
-            return rest.len() <= 1
-                && rest
-                    .iter()
-                    .all(|w| !w.starts_with('-') && !w.contains("ratify"));
-        }
+            Some("handover") => return is_handover_args(words),
+            _ => return false,
+        },
         // User ruling 2026-12-11 (Ask is enough): `fde ratify --by-ask
         // [TARGET]` ratifies only on a human Ask approval recorded by the
         // PostToolUse hook, so the model may run it. Plain `fde ratify`

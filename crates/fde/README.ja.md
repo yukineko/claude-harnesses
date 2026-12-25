@@ -483,9 +483,9 @@ spec.toml の任意の先頭キー `dod = "<goal.toml の [[dod]] の id>"` は�
 
 ## 版ずれの検出(`fde skew`、N11)
 
-実行中のセッションの gate は起動時の版のままなので、途中で rollout しても新機能は効かない。`fde gate` は評価のたびに自分の版を `<state_dir>/gate-seen.json`(`{"version","seen_at"}`)へ書く(書けなくても判定は変えない。stderr に出すだけ)。
+実行中のセッションの gate は起動時の版のままなので、途中で rollout しても新機能は効かない。`fde gate` は評価のたびに自分の版を呼び出し元セッションごとの `<state_dir>/gate-seen/<session id>.json`(`{"version","seen_at"}`)へ書く(書けなくても判定は変えない。stderr に出すだけ)。id は PreToolUse payload の `session_id`。payload が読めない・id が無い/空/ファイル名に使えない(先頭が `.`、200 バイト超、ASCII 英数字と `-` `_` `.` 以外を含む)・非空の `CLAUDE_CODE_SESSION_ID` と食い違うときは、どの marker も書かない。CLI が読むのは `CLAUDE_CODE_SESSION_ID` のセッションの marker だけで、別セッションの gate が何を記録しても判定は変わらない。旧形式の共通 `<state_dir>/gate-seen.json` は読まず、書かず、消さない。
 
-- `fde skew [--require X.Y.Z]`(read-only): marker の版 >= 必要版(既定は CLI 自身の版)なら exit 0・stdout `fde: gate-version-ok: gate=<v> required=<r>`。未満・marker 無し/壊れ/版なし・非 semver(`1.0.0-rc1` を含む)・state dir 解決不能は exit 2・stderr `fde: gate-version-skew: ...`(gate 版〈不明は `unknown`〉・必要版・「新しいセッションで実行すること」を明示)。数値 semver 比較。
+- `fde skew [--require X.Y.Z]`(read-only): 自分のセッションの marker の版 >= 必要版(既定は CLI 自身の版)なら exit 0・stdout `fde: gate-version-ok: gate=<v> required=<r>`。未満・`CLAUDE_CODE_SESSION_ID` が無い/空/使えない(セッション外の端末を含む)・自分の marker 無し/壊れ/版なし・非 semver(`1.0.0-rc1` を含む)・state dir 解決不能は exit 2・stderr `fde: gate-version-skew: ...`(gate 版〈不明は `unknown`〉・必要版・「新しいセッションで実行すること」を明示)。数値 semver 比較。
 - `fde ratify --delegated` は実行前に同じ検査(必要版=自分の版)を行い、skew なら何も批准せず exit 2。
 - 未着手: 配備済み plugin の実体(ファイル)の確認。ここで見るのは gate が最後に記録した版だけ。
 

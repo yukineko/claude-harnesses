@@ -1,0 +1,49 @@
+[spec]
+id = "fde-7f5e10e5"
+title = "backlog next --claim: 再現の再実行が判定不能な候補 1 件でキュー全体を拒否せず、飛ばして次の候補を claim する"
+status = "draft"
+provenance_commit = "7e0614265"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "claim_recheck の候補ループで、候補の保存済み repro の再実行が RecheckVerdict::Undeterminable になり、かつ classified.exit.is_some() (再実行が完了した。evidence.rs:1221-1222 の ClassifiedRepro.exit。例: cargo exit 101 で test result が無い〈test target がローカルに無い〉、script が 128 以上で終わる〈子プロセス単位の事象なので飛ばす側に置く〉、exit 0 で 0 件実行) のとき、即座に REFUSED で終了せず、その候補を claim せずに pending のまま残し、(id, cmd, 理由) を既存の undetermined の一覧 (claim_recheck.rs:381) に積んで skip に入れ、次の候補へ進む。飛ばしたことは stderr に候補 id・cmd・理由とともに出す。次の候補が claim できればそれを claim して exit 0 で返す。claim できる候補が 1 件も残らず、undetermined が空でなければ、今の「no claimable candidate remains and the re-run of these skipped candidates could not be determined」の REFUSED (claim_recheck.rs:410、非 0) で終了する。classified.exit.is_none() の Undeterminable (再実行が完了しなかった: タイムアウト、プロセス自身へのシグナル、spawn 失敗、dirty tree・git 問い合わせ失敗) は環境全体の原因とみなし、今までどおり即座に REFUSED (非 0) で終了する (飛ばさない。全候補がタイムアウトするときに候補数 × タイムアウトの時間がかかるのを防ぐ)。Ahead::Stop (want が先に並ぶ) と pin による want の昇格は、rerun_dir で飛ばした候補と同じく既存の扱いのままとする (飛ばした候補の id・cmd・理由はその時点で stderr に出ているので消えない)。判定不能の候補を claim しない・auto-cancel しない・GREEN 扱いしないことは変えない (制限側を保つ)。claim_recheck.rs の module doc と該当関数の doc を同じ commit で、判定不能の再実行も飛ばす旨に直す。"
+acceptance = [
+    "crates/backlog/tests/backlog_7f5e10e5_claim_skips_undetermined_repro.rs の next_claim_skips_undetermined_candidate_and_claims_the_next から #[ignore] を外し、cargo test -p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro で ok と出る (0 件実行は不合格)",
+    "再実行が判定不能な候補 1 件だけなら拒否する既存テスト cargo test -p backlog --test audit_b6_claim_refuses_undetermined_repro と、識別が判定不能な候補 1 件だけなら拒否する既存テスト cargo test -p backlog --test backlog_32d9232c_claim_only_undetermined_refuses が PASS し、それぞれ実行件数が 1 件以上 (飛ばした結果 claim できる候補が残らなければ今までどおり非 0)",
+    "再実行が完了しなかった (タイムアウト等、exit code が無い) Undeterminable の候補では、後ろに claim できる候補があっても即座に非 0 で拒否し、何も claim しないことを確かめるテストを加え、PASS する (RED→GREEN でなく既存挙動の回帰ガードとして書いてよい)",
+    "7f5e10e5 のテストファイルに 2 本目の #[test] を加える: 7f5e10e5 と同じ fake cargo (exit 101、test result が無い) の候補 1 件だけで claim できる候補が無いキューで、next --claim が非 0 で終わり、stdout に id が出ず、出力に REFUSED と候補 id が出て、status が pending のまま claim されないことを確かめる。修正前は即座の REFUSED で同じく非 0 になりうるので、実装前に PASS を観測した回帰ガード (kind guard 相当) として扱い、修正後も PASS する",
+    "テストが証明しないこと: stderr の理由の文言。7f5e10e5 のテストは stderr に候補 id が出ることだけを確かめ、cmd と理由の文言は確かめない",
+    "cargo test -p backlog --test audit_b6_claim_rejects_green_repro と cargo test -p backlog --test audit_b6_claim_reruns_in_project_root が PASS し、実行件数が 1 件以上",
+]
+canon = [
+    "crates/backlog/src/claim_recheck.rs:516-525 「evidence::RecheckVerdict::Undeterminable => { return Err(anyhow::anyhow!( \"{REFUSED}: the re-run of candidate {}'s stored repro could not be determined (infrastructure; NOT auto-cancelled; ...」 (判定不能 1 件で即座に全体を拒否する)",
+    "crates/backlog/src/claim_recheck.rs:381 「let mut undetermined: Vec<(String, String, String)> = Vec::new();」",
+    "crates/backlog/src/claim_recheck.rs:406-415 「if undetermined.is_empty() { return Ok(None); } let mut msg = format!( \"{REFUSED}: no claimable candidate remains and the re-run of these skipped candidates could not be determined (they are left pending):\" );」 (飛ばした判定不能の候補を最後に拒否として報告する既存の経路)",
+    "crates/backlog/src/claim_recheck.rs:347-349 「///   - `undeterminable` (infrastructure: timeout, signal, build failure, ...): ///     REFUSED (user ruling 2026-11-07, \"Refuse the claim\"): non-zero, the ///     runner's detail in the error, nothing claimed, the row untouched.」",
+    "crates/backlog/tests/audit_b6_claim_refuses_undetermined_repro.rs:3-5 「User ruling (2026-11-07, \"Refuse the claim\"): when that re-run CANNOT BE DETERMINED the claim is refused」",
+    "backlog 7f5e10e5 notes 「判定不能を claim しないのは正しいが、その 1 件を飛ばして次を claim する経路が無い。案: rev がローカルに無い候補は skip して理由を出す」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "飛ばす対象は、再実行が完了した (ClassifiedRepro.exit が Some の) RecheckVerdict::Undeterminable の候補すべて。exit が None のものは R1 のとおり即座に拒否する。どの判定不能も claim せず pending に残し、最後に claim できる候補が無ければ今の拒否で報告するので、判定不能が黙って消えることはない"
+basis = "既存のループは別 repo・識別不能な候補を同じ undetermined 一覧で飛ばしている (claim_recheck.rs module doc 「that candidate is SKIPPED (never auto-cancelled) and the next candidate is considered」)。判定不能の再実行だけ扱いを変える理由が無い"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の backlog クレート。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "ユーザー裁定 2026-11-07 \"Refuse the claim\" の主眼は、判定不能の ticket を渡さないことにある。R1 でもそれは保たれる (判定不能の候補は渡さず pending に残し、claim できる候補が残らなければ非 0 で拒否する。完了しなかった再実行は今までどおり即座に拒否する)。doc を直すときは裁定の引用を消さず、どの範囲に適用されるかを書く"
+basis = "裁定の元の問いはリポジトリに無く、範囲は測れないので判断で決めた (元に戻せる)。事後確認のため D レコードに記録する"
+reversible = true
+blocking = false

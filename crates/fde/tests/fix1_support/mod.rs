@@ -49,7 +49,7 @@ pub struct Reg {
     keep: RefCell<Vec<Box<dyn std::any::Any>>>,
 }
 
-fn linked_worktree(branch: &str) -> (TempRepo, TempPlace, PathBuf) {
+pub fn linked_worktree(branch: &str) -> (TempRepo, TempPlace, PathBuf) {
     let main = TempRepo::new();
     let holder = TempPlace::new("fde-wt-");
     let wt = holder.path.join("wt");
@@ -77,8 +77,9 @@ impl Reg {
         assert_eq!(code(&out), Some(0), "premise: begin: {}", show(&out));
         let (_, key) = parse_resolved(&run_fde(&wt, &state.path, &["resolve"]));
         // N11: a session that has run the gate has left this marker.
+        fs::create_dir_all(state.path.join("gate-seen")).unwrap();
         fs::write(
-            state.path.join("gate-seen.json"),
+            state.path.join("gate-seen/fde-test-session.json"),
             format!(
                 "{{\"version\":\"{}\",\"seen_at\":0}}",
                 env!("CARGO_PKG_VERSION")

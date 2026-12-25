@@ -147,24 +147,25 @@ fn csv_has_kind_as_the_last_column_guard_rows_say_guard_normal_rows_empty() {
             "終了コード",
             "コミット",
             "証跡ID",
+            "要件fingerprint",
             "kind"
         ],
-        "A3: kind is appended last, the six existing columns keep their order"
+        "A3: kind is appended last, the existing columns keep their order"
     );
-    assert!(rows.iter().all(|r| r.len() == 7), "7 columns everywhere");
+    assert!(rows.iter().all(|r| r.len() == 8), "8 columns everywhere");
     let r2: Vec<&Vec<String>> = rows[1..].iter().filter(|r| r[0] == "R2").collect();
     assert!(
         !r2.is_empty(),
         "the PASS-only guard has at least one csv row: {rows:?}"
     );
     assert!(
-        r2.iter().all(|r| r[6] == "guard"),
+        r2.iter().all(|r| r[7] == "guard"),
         "every R2 row has kind guard: {r2:?}"
     );
     let r1: Vec<&Vec<String>> = rows[1..].iter().filter(|r| r[0] == "R1").collect();
     assert!(!r1.is_empty(), "premise: R1 rows exist");
     assert!(
-        r1.iter().all(|r| r[6].is_empty()),
+        r1.iter().all(|r| r[7].is_empty()),
         "normal requirement rows have an empty kind: {r1:?}"
     );
 }

@@ -56,7 +56,7 @@ pub fn env_session() -> Option<String> {
 }
 
 /// Session ids become file names: only a conservative alphabet is accepted.
-fn safe_id(s: &str) -> bool {
+pub(crate) fn safe_id(s: &str) -> bool {
     !s.starts_with('.')
         && s.len() <= 200
         && s.chars()

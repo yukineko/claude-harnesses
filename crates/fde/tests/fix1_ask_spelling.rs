@@ -38,8 +38,9 @@ fn both(
 
 fn empty_state() -> TempPlace {
     let e = TempPlace::new("fde-empty-state-");
+    std::fs::create_dir_all(e.path.join("gate-seen")).unwrap();
     std::fs::write(
-        e.path.join("gate-seen.json"),
+        e.path.join("gate-seen/fde-test-session.json"),
         format!(
             "{{\"version\":\"{}\",\"seen_at\":0}}",
             env!("CARGO_PKG_VERSION")

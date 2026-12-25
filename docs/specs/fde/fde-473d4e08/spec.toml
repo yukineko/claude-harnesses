@@ -1,0 +1,38 @@
+[spec]
+id = "fde-473d4e08"
+title = "fde テスト multisession_final の helper を、ed48e34b6 の scope 化した state の配置 (<state>/<uid>/<repo-key>/targets/<key>) に合わせる"
+status = "draft"
+provenance_commit = "183c566fc"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "crates/fde/tests/multisession_final.rs の helper B::dir (248 行付近) は、登録の置き場を ed48e34b6 より前の `<state>/targets/<key>` に決め打ちしている。これを、scope 化した後の置き場 `<state>/<uid>/<repo-key>/targets/<key>` (crates/fde/src/state.rs:34-36 の doc) を指すように直す。置き場は、fde begin の後に state の下から `targets/<key>` を探して求めるか、uid と repo-key を src と同じ規則で組み立てて求める。どちらでも、見つからない・複数見つかるときはテストを失敗させる (空の path や legacy の path に倒さない)。登録が無いことを確かめる側のテスト (begin_without_session_id_registers_nothing・begin_with_blank_session_id_registers_nothing) が、存在しない path を見て常に通る形にならないよう、無いことは次の 2 段で確かめる: (1) state の下の候補 (scope 化した `<state>/*/*/targets/<key>` と legacy の `<state>/targets/<key>`) をすべて数えて 0 件であることを assert する。(2) 既存の owner.json・registration.json が無いことの assert は消さず、列挙した各候補 (0 件なら legacy の path) に対して残す。assert の数を減らさない。テスト関数の名前と、登録があるときの owner.json・registration.json の有無と形の assert は変えない (弱めない・消さない)。実装 (crates/fde/src) は変えない。"
+acceptance = [
+    "cargo test -p fde --test multisession_final で begin_with_session_id_writes_owner_and_registration と registration_json_keeps_the_pre_change_shape_after_begin を含む全テストが ok と出る (0 件実行は不合格)",
+    "修正前は上の 2 件が FAILED (RED。registration.json written / NotFound)",
+    "begin_without_session_id_registers_nothing と begin_with_blank_session_id_registers_nothing が、修正後も ok で、かつ state の下に targets/<key> が無いことを確かめている (存在しない path の存在確認だけで通る形でない)",
+    "cargo test -p fde --test scoped_state_dbf69054_20261223 が PASS し、実行件数が 1 件以上",
+    "pre-commit の test-weakening gate が指摘を出さない",
+]
+canon = [
+    "crates/fde/tests/multisession_final.rs:247-249 「fn dir(&self) -> PathBuf { self.e.state.path.join(\"targets\").join(self.key()) }」",
+    "crates/fde/src/state.rs:34-36 「/// Directory holding all fde state for the target with `state_key`: /// `<state>/<uid>/<repo-key>/targets/<key>` (see [`scoped`]), or the legacy /// `<state>/targets/<key>` while the target is unmigrated.」",
+    "commit ed48e34b6 「fde: scope targets, evidence and logs per (user, repo) under the state dir, migrate legacy targets fail-closed, gate still sees every scope (want dbf69054, user ruling 2026-12-23)」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "製品の挙動 (begin が scope の下に登録を書く) は ed48e34b6 の裁定どおりで正しく、直すのはテストの helper だけ"
+basis = "scoped_state_dbf69054_20261223.rs が scope の下への登録を固定している。state.rs の doc も同じ配置を書く"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートのテスト。"
+reversible = true
+blocking = false

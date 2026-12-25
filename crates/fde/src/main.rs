@@ -218,7 +218,7 @@ enum Cmd {
         #[arg(long, conflicts_with_all = ["delegated", "verdict", "spec"])]
         by_ask: bool,
     },
-    /// Read-only: compare the version the running `fde gate` last recorded (`<state_dir>/gate-seen.json`) with a required version (default: this CLI's own). Exit 0 gate >= required / 2 skew or undetermined (run in a new session).
+    /// Read-only: compare the version the running `fde gate` last recorded for the calling session (`<state_dir>/gate-seen/<CLAUDE_CODE_SESSION_ID>.json`) with a required version (default: this CLI's own). Exit 0 gate >= required / 2 skew or undetermined (run in a new session).
     Skew {
         /// Required gate version (`X.Y.Z`); default: this CLI's version.
         #[arg(long)]
@@ -548,16 +548,20 @@ fn read_payload() -> Determination<String> {
 /// stderr as well. An allow whose JSON cannot be written also exits 2: exit 0
 /// must never come without the allow it stands for.
 fn run_gate() {
-    let verdict = match read_payload() {
+    let (verdict, recorded) = match read_payload() {
         Determination::Known(payload) => {
             claims::gate_heartbeat(&payload);
-            gate::evaluate(&payload)
+            let verdict = gate::evaluate(&payload);
+            (verdict, skew::record_gate_seen(&payload))
         }
-        Determination::Undetermined(why) => why.into_verdict(),
+        Determination::Undetermined(why) => (
+            why.into_verdict(),
+            Err("the payload could not be read, so the calling session is unknown".to_string()),
+        ),
     };
-    // N11: record this gate's version. Best effort: a failed write is only
-    // reported on stderr and never changes the decision above.
-    if let Err(e) = skew::record_gate_seen() {
+    // N11: `recorded` is this gate's version marker. Best effort: a failure is
+    // only reported on stderr and never changes the decision above.
+    if let Err(e) = recorded {
         let _ = writeln!(
             std::io::stderr(),
             "fde gate: could not record the gate version marker: {e}"

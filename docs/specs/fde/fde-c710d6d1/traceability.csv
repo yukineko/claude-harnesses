@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test intake_done_carried_red_c710d6d1","失敗を確認","101","1179c84e29845fc311d514a6486ba9cc89606a4b","EV-1","1a01649c4d7d2da007ca1da5798d92d82b22e2f6b79f69688699b204e43a8e4a",""
+"R1","cargo test -p fde --test intake_done_carried_red_c710d6d1","合格","0","f60ff28934ad0bdb896266aeaf68200ead9a96a6","EV-2","1a01649c4d7d2da007ca1da5798d92d82b22e2f6b79f69688699b204e43a8e4a",""

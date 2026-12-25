@@ -1531,3 +1531,23 @@ updated_at = 1798184276
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 push 前検証 F1: --base efa8b135c で rc=2、5039f6ce6 で区切ると両区間 rc=0。pre-push は呼ばないので現状 push は止まらないが、範囲検査を入れると止まる"
+
+[[task]]
+id = "b856009c"
+title = "fde evidence red (macOS): sandbox-exec の拒否 (Operation not permitted) で落ちた CMD も RED として記録される。a0d3818d の EROFS 検出は Linux 専用"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "macos",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798184918
+updated_at = 1798184918
+weight = 0.0
+rev = 0
+untestable = "a0d3818d の検証 F6 (2026-12-25)。Operation not permitted は誤検知が多いので語での検出は不採用。Mac で直して Mac でテストする (2026-12-11 裁定)"

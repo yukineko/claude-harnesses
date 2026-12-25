@@ -3,10 +3,10 @@
 //! a higher rank (p0 > p1 > want > p2 > untagged) is claimable, unless
 //! `--out-of-order <reason>` is given. Real binary, temp repo + linked
 //! worktree, isolated HOME. Spec: fde-33a86b1b acceptance P1-P11.
-//! `p1`..`p7` are RED until fixed; `p8`..`p11` are regression guards that pass
-//! before the change too.
+//! `p1`..`p7` and `p12` are RED until fixed; `p8`..`p11` are regression guards
+//! that pass before the change too.
 //!
-//! The two tests that write an ask record need the test-only account-home seam:
+//! The three tests that write an ask record need the test-only account-home seam:
 //!   cargo test -p backlog --features test-grant-dir \
 //!     --test next_claim_id_order_33a86b1b
 //! Without the feature they are reported as IGNORED (never run them then).
@@ -220,8 +220,10 @@ fn assert_named_claim(fx: &Fx, id: &str, extra: &[&str]) -> serde_json::Value {
 
 // ---------- refusals (RED) ----------
 
+/// Proves: a claimable p0 makes a flagless naming of a p2 exit 1, name the p0
+/// and change nothing.
+/// Does not prove: other rank pairs, or `--out-of-order`.
 #[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
 fn p1_p0_blocks_naming_p2() {
     let fx = setup();
     let head = issue(&fx, "queue head crash", Some("p0"), &[]);
@@ -229,42 +231,72 @@ fn p1_p0_blocks_naming_p2() {
     assert_refused(&fx, &["next", "--claim", "--id", &t], &head);
 }
 
+/// Proves: a claimable p0 makes a flagless naming of a p1 exit 1, name the p0
+/// and change nothing.
+/// Does not prove: other rank pairs, or `--out-of-order`.
 #[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
-fn p2_p0_blocks_p1_and_p2_blocks_untagged() {
+fn p2_p0_blocks_naming_p1() {
     let fx = setup();
     let head = issue(&fx, "queue head crash", Some("p0"), &[]);
     let t = issue(&fx, "slow export", Some("p1"), &[]);
     assert_refused(&fx, &["next", "--claim", "--id", &t], &head);
+}
 
+/// Proves: a claimable p2 makes a flagless naming of an untagged task exit 1,
+/// name the p2 and change nothing.
+/// Does not prove: p0 or p1 over untagged, or `--out-of-order`.
+#[test]
+fn p2_p2_blocks_naming_untagged() {
     let fx = setup();
     let head = issue(&fx, "label typo", Some("p2"), &[]);
     let t = issue(&fx, "untagged cleanup", None, &[]);
     assert_refused(&fx, &["next", "--claim", "--id", &t], &head);
 }
 
-#[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
-fn p3_want_blocks_naming_p2() {
-    for status in ["ready", "captured", "specified"] {
-        let fx = setup();
-        let t = issue(&fx, "label typo", Some("p2"), &[]);
-        let want = match status {
-            "ready" => ready(&fx, "export spreadsheet"),
-            _ => captured(&fx, "export spreadsheet"),
-        };
-        if status == "specified" {
-            patch_row(&fx, wants_path(&fx.linked), &want, |w| {
-                w.insert("status".into(), toml::Value::String("specified".into()));
-            });
-        }
-        assert_eq!(want_status(&fx, &want), status, "setup");
-        assert_refused(&fx, &["next", "--claim", "--id", &t], &want);
+/// A p2 and one want in `status`: naming the p2 is refused, naming the want.
+fn want_in_status_blocks_p2(status: &str) {
+    let fx = setup();
+    let t = issue(&fx, "label typo", Some("p2"), &[]);
+    let want = match status {
+        "ready" => ready(&fx, "export spreadsheet"),
+        _ => captured(&fx, "export spreadsheet"),
+    };
+    if status == "specified" {
+        patch_row(&fx, wants_path(&fx.linked), &want, |w| {
+            w.insert("status".into(), toml::Value::String("specified".into()));
+        });
     }
+    assert_eq!(want_status(&fx, &want), status, "setup");
+    assert_refused(&fx, &["next", "--claim", "--id", &t], &want);
 }
 
+/// Proves: a ready want makes a flagless naming of a p2 exit 1, name the want
+/// and leave wants.toml unchanged (not promoted).
+/// Does not prove: other want statuses, or wants of another project.
 #[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
+fn p3_ready_want_blocks_naming_p2() {
+    want_in_status_blocks_p2("ready");
+}
+
+/// Proves: the same for a captured want.
+/// Does not prove: other want statuses, or wants of another project.
+#[test]
+fn p3_captured_want_blocks_naming_p2() {
+    want_in_status_blocks_p2("captured");
+}
+
+/// Proves: the same for a specified want (status patched in the store).
+/// Does not prove: that `want specify` produces this row, or wants of another
+/// project.
+#[test]
+fn p3_specified_want_blocks_naming_p2() {
+    want_in_status_blocks_p2("specified");
+}
+
+/// Proves: `--tag` on the named task does not drop a p0 without that tag
+/// from the comparison.
+/// Does not prove: `--tag` without `--id`.
+#[test]
 fn p4_tag_does_not_narrow_the_comparison() {
     let fx = setup();
     let head = issue(&fx, "queue head crash", Some("p0"), &[]);
@@ -274,8 +306,12 @@ fn p4_tag_does_not_narrow_the_comparison() {
 
 // ---------- --out-of-order (RED) ----------
 
+/// Would prove: `--out-of-order` claims only the named task, and reason, skipped
+/// id and session are printed and appended to a record.
+/// Does not prove: the record's format or timestamp.
+/// Pre-fix: `--out-of-order` is an unknown argument (exit 2), so no behaviour
+/// assert of this test has been observed.
 #[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
 fn p5_out_of_order_claims_and_records_reason_and_skipped_id() {
     let fx = setup();
     let head = issue(&fx, "queue head crash", Some("p0"), &[]);
@@ -307,8 +343,12 @@ fn p5_out_of_order_claims_and_records_reason_and_skipped_id() {
     assert!(claim_files(&fx).iter().any(|(_, x)| has(x, r2)));
 }
 
+/// Would prove: an empty or blank reason is refused (exit 1) and changes
+/// nothing, while a real reason claims.
+/// Does not prove: whether a non-blank reason is sensible.
+/// Pre-fix: `--out-of-order` is an unknown argument (exit 2), so no behaviour
+/// assert of this test has been observed.
 #[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
 fn p6_blank_reason_is_refused() {
     let fx = setup();
     let head = issue(&fx, "queue head crash", Some("p0"), &[]);
@@ -332,8 +372,11 @@ fn p6_blank_reason_is_refused() {
     assert!(!leased(&fx, &head));
 }
 
+/// Would prove: when the record cannot be written, nothing is leased.
+/// Does not prove: a partially written record, or other unwritable paths.
+/// Pre-fix: `--out-of-order` is an unknown argument (exit 2), so no behaviour
+/// assert of this test has been observed.
 #[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
 fn p7_unwritable_record_means_no_claim() {
     let fx = setup();
     let head = issue(&fx, "queue head crash", Some("p0"), &[]);
@@ -372,6 +415,9 @@ fn p7_unwritable_record_means_no_claim() {
 
 // ---------- regression guards ----------
 
+/// Regression guard (passes pre-fix). Proves: another task of the same rank
+/// (p0, p2) does not stop a naming.
+/// Does not prove: the p1 and untagged ranks, or anything about refusals.
 #[test]
 fn p8_same_rank_does_not_block() {
     for prio in ["p0", "p2"] {
@@ -382,6 +428,9 @@ fn p8_same_rank_does_not_block() {
     }
 }
 
+/// Regression guard (passes pre-fix). Proves: ready and captured wants do not
+/// stop naming a p0 or p1.
+/// Does not prove: a specified want.
 #[test]
 fn p9_want_does_not_block_p0_or_p1() {
     for prio in ["p0", "p1"] {
@@ -393,6 +442,9 @@ fn p9_want_does_not_block_p0_or_p1() {
     }
 }
 
+/// Regression guard (passes pre-fix). Proves: a higher task that is leased,
+/// deferred, wontfix or already fixed in a commit does not stop a naming.
+/// Does not prove: a non-reproduced repro or another project.
 #[test]
 fn p10_leased_deferred_wontfix_or_fixed_higher_does_not_block() {
     for case in ["leased", "deferred", "wontfix", "fix-committed"] {
@@ -414,7 +466,11 @@ fn p10_leased_deferred_wontfix_or_fixed_higher_does_not_block() {
             }),
             _ => {
                 let msg = format!("fix crash (backlog {head})");
-                git(&fx.linked, &["commit", "-q", "--allow-empty", "-m", &msg]);
+                // A commit that changes no product file is not counted as a fix.
+                std::fs::create_dir_all(fx.linked.join("src")).unwrap();
+                std::fs::write(fx.linked.join("src/fix.txt"), "fixed\n").unwrap();
+                git(&fx.linked, &["add", "src/fix.txt"]);
+                git(&fx.linked, &["commit", "-q", "-m", &msg]);
             }
         }
         eprintln!("case: {case}");
@@ -461,6 +517,9 @@ fn ask_files(dir: PathBuf) -> Vec<PathBuf> {
     v
 }
 
+/// Regression guard (passes pre-fix). Proves: a higher task behind an open ask
+/// does not stop a naming.
+/// Does not prove: an answered ask (p11, p12) or an unreadable ask store.
 #[test]
 #[cfg_attr(
     not(feature = "test-grant-dir"),
@@ -480,6 +539,9 @@ fn p10_open_ask_on_the_higher_task_does_not_block() {
     assert_named_claim(&fx, &t, &[]);
 }
 
+/// Regression guard (passes pre-fix). Proves: the named task's own answered ask
+/// lets it be named despite a higher p0.
+/// Does not prove: that the exemption stops at the named task (p12).
 #[test]
 #[cfg_attr(
     not(feature = "test-grant-dir"),
@@ -503,4 +565,36 @@ fn p11_answered_ask_task_can_be_named() {
     std::fs::write(&files[0], serde_json::to_vec_pretty(&v).unwrap()).unwrap();
     issue(&fx, "queue head crash", Some("p0"), &[]);
     assert_named_claim(&fx, &t, &[]);
+}
+
+/// Proves: an answered, unconsumed ask on another task (a p0) does not remove
+/// it from the comparison: a flagless naming of a p2 exits 1, names the p0 and
+/// changes nothing; the p0 itself is still claimable by id.
+/// Does not prove: that an answered ask leaves the rank of a p2 / untagged task
+/// unraised, several answered asks, or that the real PostToolUse hook writes
+/// this record shape (the test plays the hook).
+#[test]
+#[cfg_attr(
+    not(feature = "test-grant-dir"),
+    ignore = "needs --features test-grant-dir (the ask store is under the account home)"
+)]
+fn p12_answered_ask_on_a_higher_task_still_blocks() {
+    require_seam();
+    let fx = setup();
+    let t = issue(&fx, "label typo", Some("p2"), &[]);
+    let head = issue(&fx, "queue head crash", Some("p0"), &[]);
+    park(&fx, &head);
+    let files = ask_files(fx.home.join(".backlog").join("asks"));
+    assert_eq!(
+        files.len(),
+        1,
+        "premise: the ask was written into the temp store"
+    );
+    let mut v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&files[0]).unwrap()).unwrap();
+    v["status"] = "answered".into();
+    v["answer"] = "Option A".into();
+    std::fs::write(&files[0], serde_json::to_vec_pretty(&v).unwrap()).unwrap();
+    assert_refused(&fx, &["next", "--claim", "--id", &t], &head);
+    assert_named_claim(&fx, &head, &[]);
 }

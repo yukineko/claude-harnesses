@@ -1,0 +1,84 @@
+[spec]
+id = "fde-33a86b1b"
+title = "backlog next --claim --id と fde intake --task で、上位の claim できる pending task や want があるときの指名 claim を拒否し、理由付きの --out-of-order だけで許して記録する"
+status = "draft"
+provenance_commit = "fa75085b2"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''`backlog next --claim --id X` は、X より上位の順位の対象があれば claim を拒否する。非 0 (exit 1) で、上位の id を stderr に出し、claim ledger・tasks.toml・wants.toml を変えない。順位は上から p0、p1、want、p2、タグなし (Task::priority の 0, 1, 2, 3 の間に want を挟む)。同じ順位の中の weight と created_at の差では拒否しない。上位の task として数えるのは、next が配る条件を満たすものだけ: pending、repro が reproduced、deferred でない、wontfix でない、claim と同じ project の範囲内、live lease がない、open ask がない、修正 commit が HEAD の祖先にない。repro は再実行しない。`--tag` はこの比較の範囲を狭めない。want は、X が p0/p1 でないときだけ数える: project の範囲内で status が ready・captured・specified のもの。拒否するときは want を promote しない。指名した task 自身が回答済みで未消費の ask を持つときは、拒否しない (この免除は指名した task 自身に限る。回答済みの ask を持つ別の task は、その優先度どおりに上位として数える)。store・ledger・want 一覧・ask store・git の事実のどれかが判定できないときは拒否する。X 自体が claim できない場合の既存の拒否は変えない。
+`--out-of-order <理由>` を付けたときだけ上位があっても claim する。理由が空か空白だけなら拒否する。`--claim` と `--id` の両方がない場合は usage error。実際に上位を飛び越えたときは、claim ledger と同じディレクトリ (~/.backlog/claims) の追記専用の記録に、task id、理由、飛び越えた id、session id、時刻を書き、出力の task JSON にも `out_of_order` (理由と飛び越えた id) を入れる。記録が書けなければ claim しない。上位がなければ記録しない。
+`fde intake` にも `--out-of-order <理由>` を通す: 指定があれば `backlog next --claim --id <ID> --out-of-order <理由>` を呼び、指定がなければ付けない。順位の判定は fde に重複して実装しない。backlog の拒否は今の Exit1 の経路で exit 1 になり、上位の id を含む理由がそのまま表示される。
+`next --id` (--claim なし) と `--id` なしの next の挙動は変えない。fde の loop skill と backlog の skill にフラグと使う条件を書き、backlog と fde の version を各 4 か所 (Cargo.toml・plugin.json・marketplace.json・Cargo.lock) 揃えて patch を上げる。'''
+acceptance = [
+    "テストを書く agent がテストの性質を 1 つ足す: 回答済みで未消費の ask を持つ p0 があるとき、p2 の指名 (フラグなし) は拒否される (--features test-grant-dir で実行し、修正前は FAILED なら RED、--features test-grant-dir 付きの next_claim_id_order_33a86b1b の 12 passed の件数に 1 を足して数える)",
+    "テストを書く agent が、backlog の p1〜p7 と fde の out_of_order_reason_reaches_backlog_as_one_argument から #[ignore] を外す。修正後に `cargo test -p backlog --features test-grant-dir --test next_claim_id_order_33a86b1b` が 12 passed・0 failed・0 ignored、`cargo test -p fde --test intake_out_of_order_33a86b1b` が 3 passed・0 failed・0 ignored になる (feature なしの `cargo test -p backlog --test next_claim_id_order_33a86b1b` も 0 failed)",
+    "RED の扱い: 修正前に ignore を外した状態で上の 2 本を実行し、FAILED を RED として記録する。p5・p6・p7 と fde の転送テストは修正前は `--out-of-order` が未知の引数 (exit 2) で落ち、挙動の assert は観測していない。p2 のタグなしと p3 の後半も前半の assert で止まり観測していない。テストを書く agent は p2 と p3 を性質ごとのテストに分ける (分けた分だけ上の件数を増やして報告する)。p5〜p7 と fde の転送の後半の assert は、実装後に、その assert の期待値を一時的に反転させると落ちることを実装の検証者が一度確かめて記録する (commit はしない)",
+    "旧仕様 (上位があっても指名できる) を固定する既存テスト 3 本を、別の agent (実装者ではない、テストを書く agent) が新しい仕様に合わせて直す: t17_next_claim_by_id.rs:94、want_to_advance_r1_20261223.rs:365 (control_id_claim_never_reports_want_to_advance)、next_claim_promote_r4_guard_20261223.rs:159。直し方は、上位がある状況の指名に `--out-of-order <理由>` を付けるか、指名する task を上位にする。これは D レコードの裁定 (fde-decide-7499f1500f6e) による仕様の置き換えであり、テストを弱めることには当たらない: 指名した task だけを lease する assert は `--out-of-order` の経路で残り、t17 にはフラグなしの拒否の assert を加えるので、検査は強くなる",
+    "上位の数え方: 回答済みで未消費の ask を持つ別の task は、その優先度どおりに上位として数える (回答済みであることで順位を上げない)。指名した task 自身が回答済みの ask を持つときだけ免除する",
+    "版: backlog と fde のそれぞれで、crates/<name>/Cargo.toml・crates/<name>/.claude-plugin/plugin.json・.claude-plugin/marketplace.json の当該エントリ・Cargo.lock の 4 か所が同じ新しい版になる",
+    '''cargo test -p backlog --test next_claim_id_order_33a86b1b が 0 (新規。実装していない別の agent が書く)。性質 (拒否は非 0、stderr に上位 id、ledger と store が byte 一致。CLI の parse error は拒否に数えない): P1 p0 があるとき p2 の指名を拒否する。P2 p0 があるとき p1、p2 があるときタグなし、の指名を拒否する。P3 ready の want、captured または specified の want があるとき p2 の指名を拒否し、wants.toml は変わらない。P4 `--tag` を付けても P1 は拒否する''',
+    '''同じテスト: P5 `--out-of-order <理由>` で claim でき、記録と出力に理由と飛び越えた id が残る。P6 理由が空白だけなら拒否する。P7 記録先が書けないと claim せず lease も増えない''',
+    '''同じテスト (回帰ガード。修正前も PASS でよい): P8 同じ順位の別の task があっても指名できる。P9 want があっても p0/p1 の指名はできる。P10 上位が lease 中・open ask・deferred・wontfix・修正 commit 済みだけなら指名できる。P11 回答済み ask の task は指名できる''',
+    '''cargo test -p fde --test intake_out_of_order_33a86b1b が 0 (新規。別の agent が書く)。stub の backlog で、`--out-of-order` 指定時は理由が 1 個の argv のまま渡り、未指定時は渡らないこと、backlog が上位 id を出して exit 1 のとき intake が exit 1 で何も登録せず、id が表示されること''',
+    '''修正前の RED の記録は、上の『RED の扱い』の項目に従う (挙動の assert を観測していない分はそう明記する)。コンパイル失敗は RED に数えない''',
+    '''既存の crates/backlog/tests/t17_next_claim_by_id.rs の claim_by_id_takes_only_that_task_even_when_head_is_higher_priority は、旧仕様 (p0 があっても指名できる) を固定しているので、別の agent が期待値を直す: フラグなしは拒否、`--out-of-order` 付きは指名した task だけを lease。同じファイルの他のテストは変えない。その後 cargo test -p backlog --test t17_next_claim_by_id と cargo test -p fde --test t17_r3_intake_claims_by_id が 0''',
+    '''統合後に 1 回、cargo test -p backlog が 0。他にも旧仕様に依存するテストがあれば、黙って直さず報告する''',
+    '''python3 scripts/check-plugin-versions.py と python3 scripts/check-version-bumped.py が 0''',
+    '''このテストが証明しないこと: 判定と claim の間に上位の task が追加される競合、repro を再実行すれば claim できない上位 task を数えてしまう場合の扱い、`--id` を使わない `next --tag p2` で順序を飛ばせること (今回の対象外)、理由の内容が妥当かどうか、ledger・ask store・git が判定不能になる全経路''',
+]
+canon = [
+    '''crates/backlog/src/claim_recheck.rs:388-391 「// `--id`: every other task is excluded up front, so the pick (both the」で始まり 「Some(id) => all_ids_except(tasks_path, id)?,」''',
+    '''crates/backlog/src/claim_recheck.rs:433-434 「if !is_p0_p1(&cand) {」「match below_p1.take().map(|h| h()).transpose()? {」''',
+    '''crates/backlog/src/ask.rs:256 「Some(_) => go(only, None)?,」 と :259 「for id in &plan.answered {」''',
+    '''crates/backlog/src/main.rs:1220 「let below_p1: Option<claim_recheck::BelowP1<'_>> = if tag.is_none() {」 と :1232 「(id.as_deref(), below_p1),」''',
+    '''crates/backlog/src/main.rs:1211-1215 「wants::WantStep::Promoted(id) => claim_recheck::Ahead::Claim(id),」「wants::WantStep::ToAdvance { id, status } => {」「claim_recheck::Ahead::Stop」''',
+    '''crates/backlog/src/task.rs:381 「/// Returns priority derived from tags: "p0"→0, "p1"→1, "p2"→2, none→3.」''',
+    '''crates/fde/src/intake.rs:400 「let claimed = match run_backlog(&dir, &["next", "--claim", "--id", task]) {」''',
+    '''crates/backlog/tests/t17_next_claim_by_id.rs:94 「fn claim_by_id_takes_only_that_task_even_when_head_is_higher_priority() {」''',
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "タグなしは p2 より下の順位として扱う"
+basis = "D fde-decide-7499f1500f6e は want の扱いを既存の実装に合わせると定め、既存の順序は Task::priority で p2=2、タグなし=3"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "上位の判定では repro を再実行しない。再実行すれば配れない上位 task が指名を止める場合は、その task を指名するか --out-of-order を使う"
+basis = "再実行は長い cargo test になり得て、結果によって store を書き換える (auto-cancel)。拒否する指名の claim で副作用を起こさない。止まる側に倒れる"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "fde intake にも --out-of-order を通す。判定と記録は backlog 側だけが持つ"
+basis = "通さないと、ユーザーが課題を指定して loop を回す場合に理由を付けて進む手段がない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "理由の記録は tracked な tasks.toml ではなく ~/.backlog/claims の追記専用ファイルに置く"
+basis = "claim は tracked store に何も書かない (backlog f09db5ce)。この記録はマシン内だけに残り、git には残らない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A5"
+statement = "回答済み ask の task の指名は順位に関係なく許し、--tag は上位の比較範囲を狭めない"
+basis = "ask.rs は回答済みを通常の先頭より先に配る。--tag で比較を狭めると指名の拒否を迂回できる"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の backlog と fde クレート。"
+reversible = true
+blocking = false

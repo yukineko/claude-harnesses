@@ -295,6 +295,7 @@ fde intake --task <ID> --spec <SPEC> [TARGET]
 ```
 
 `[TARGET]` の決め方は fde skill の「target の決め方」と同じ（ユーザー引数をそのまま渡す）。
+`backlog` が上位の id を示して claim を拒否した場合は、その上位の課題から進める。ユーザーがこの課題を先にやると指定したときだけ、`fde intake --task <ID> --spec <SPEC> --out-of-order "<ユーザーの指定>" [TARGET]` を使う（理由と飛び越えた id は `~/.backlog/claims` に記録される）。拒否を避けるために自分で付けない。この拒否では課題を `backlog fail` に流さない。
 exit 0 以外は理由を逐語で記録し、その課題を `backlog fail` に理由付きで流してループは続ける。
 
 ### 3-3. fde の流れで解決する（D-7）

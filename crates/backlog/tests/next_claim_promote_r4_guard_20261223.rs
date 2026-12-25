@@ -100,6 +100,10 @@ fn claimed_id(stdout: &str) -> String {
 /// Does NOT prove: anything about concurrent (racing) claim/acquire, lock
 /// expiry, or a lock taken between the check and the promotion; nor that the
 /// claim ledger holds no trace for the not-yet-existing want task.
+///
+/// The control claim names the p2 past a ready want, so it passes
+/// `--out-of-order` (33a86b1b). Pre-fix that control fails with exit 2
+/// (unknown argument); the lock refusal above it is still observed.
 #[test]
 fn held_lock_refuses_claim_and_leaves_want_and_tasks_untouched() {
     let fx = fixture();
@@ -156,7 +160,16 @@ fn held_lock_refuses_claim_and_leaves_want_and_tasks_untouched() {
     let (c, o, e) = run_as(
         &fx,
         SESSION_C,
-        &["next", "--claim", "--id", &p2, "--project", project(&fx)],
+        &[
+            "next",
+            "--claim",
+            "--id",
+            &p2,
+            "--project",
+            project(&fx),
+            "--out-of-order",
+            "control: name the p2 past the ready want",
+        ],
     );
     assert_eq!(c, 0, "control: p2 claimable after release: {o:?} {e:?}");
     assert_eq!(claimed_id(&o), p2);
@@ -204,6 +217,9 @@ fn answer_all_asks(dir: &Path) -> usize {
 /// behaviour with several answered asks; that the real PostToolUse hook writes
 /// this record shape (the test plays the hook, as `mux_claim_order.rs` does);
 /// or anything about an unreadable ask store.
+///
+/// The want is filed after the setup claim by id (33a86b1b: a ready want
+/// would refuse that claim). Passes before and after the change.
 #[test]
 #[cfg_attr(
     not(feature = "test-grant-dir"),
@@ -216,7 +232,7 @@ fn answered_ask_task_is_claimed_first_and_want_is_not_promoted() {
         "run with --features test-grant-dir"
     );
     let fx = fixture();
-    let want_id = ready_want(&fx, "ask guard want");
+    commit_scripts(&fx);
     add_p2(&fx, "older pending p2");
     let asked = add_p2(&fx, "p2 that parks");
     let (c, o, e) = run_as(&fx, SESSION_A, &["next", "--project", project(&fx)]);
@@ -264,6 +280,20 @@ fn answered_ask_task_is_claimed_first_and_want_is_not_promoted() {
         "setup: an ask record must exist"
     );
 
+    // Filed only now: a ready want outranks the p2 named by id above.
+    // `ready_want` inline: it would commit the scripts a second time.
+    let title = "ask guard want";
+    let (c, o, e) = want_add(&fx, &fx.linked, title);
+    assert_eq!(c, 0, "setup: want add: {o:?} {e:?}");
+    commit_all(&fx, "wants");
+    let want_id = want_id(&fx, title);
+    let (c, o, e) = want(
+        &fx,
+        &fx.linked,
+        &["ready", &want_id, "--repro-test", "bash tests/red.sh"],
+    );
+    assert_eq!(c, 0, "setup: want ready: {o:?} {e:?}");
+    commit_all(&fx, "ready");
     let (c, o, e) = run_as(
         &fx,
         SESSION_B,

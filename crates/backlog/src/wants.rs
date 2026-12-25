@@ -793,6 +793,17 @@ pub fn ensure_readable(tasks_path: &Path) -> Result<(), String> {
 }
 
 /// What [`promote_for_claim`] found ahead of the p2 rows.
+/// Ids of the in-scope wants that still await work (ready, captured or
+/// specified). Never promotes.
+pub fn open_ids(tasks_path: &Path, in_scope: impl Fn(&str) -> bool) -> Result<Vec<String>, String> {
+    Ok(load(&wants_path(tasks_path))?
+        .into_iter()
+        .filter(|w| [STATUS_READY, STATUS_CAPTURED, STATUS_SPECIFIED].contains(&w.status.as_str()))
+        .filter(|w| w.project.is_empty() || in_scope(&w.project))
+        .map(|w| w.id)
+        .collect())
+}
+
 pub enum WantStep {
     /// A ready want was promoted; this is its task id.
     Promoted(String),

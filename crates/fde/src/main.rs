@@ -198,6 +198,9 @@ enum Cmd {
         /// The draft spec file; must exist and live outside the target (required).
         #[arg(long)]
         spec: Option<PathBuf>,
+        /// Passed to `backlog next --claim --id` as `--out-of-order <REASON>`: claim the task although something ranked higher is claimable (use only when the user named this task first).
+        #[arg(long, allow_hyphen_values = true)]
+        out_of_order: Option<String>,
     },
     /// Ratify the registered spec of the target (content fingerprint = SHA-256 of its bytes).
     Ratify {
@@ -810,9 +813,10 @@ fn run(cmd: Cmd) -> i32 {
             target,
             task,
             spec,
+            out_of_order,
         } => match (task, spec) {
             (Some(task), Some(spec)) => with_target(target.as_deref(), |t, state| {
-                intake::run(&task, &spec, t, state)
+                intake::run(&task, &spec, out_of_order.as_deref(), t, state)
             }),
             _ => undetermined("fde intake: --task <ID> and --spec <SPEC> are both required"),
         },

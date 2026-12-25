@@ -175,6 +175,11 @@ fn load_plan(identity: &str) -> Result<Plan> {
 }
 
 /// Write `value` to `path` via a temp file in the same directory + rename.
+/// Ids with an open ask, and ids with an answered, unconsumed one.
+pub(crate) fn queue_sets(identity: &str) -> Result<(HashSet<String>, Vec<String>)> {
+    load_plan(identity).map(|p| (p.open, p.answered))
+}
+
 fn write_atomic(path: &Path, value: &serde_json::Value) -> Result<()> {
     let tmp = path.with_extension("tmp");
     let json = serde_json::to_vec_pretty(value)?;

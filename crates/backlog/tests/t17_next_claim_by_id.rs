@@ -90,6 +90,12 @@ fn add_p0(f: &Fixture, title: &str) -> String {
     id.expect("added id")
 }
 
+/// Proves: naming a task below a claimable p0 is refused without the flag (exit
+/// 1, the p0 named, ledger unchanged), and with `--out-of-order` leases only
+/// the named task (33a86b1b).
+/// Does not prove: other rank pairs, the reason check or the record.
+/// Pre-fix: fails at the flagless refusal; the `--out-of-order` half is an
+/// unknown argument (exit 2) there and is not observed.
 #[test]
 fn claim_by_id_takes_only_that_task_even_when_head_is_higher_priority() {
     let f = Fixture::new("t17-claim-id");
@@ -97,7 +103,24 @@ fn claim_by_id_takes_only_that_task_even_when_head_is_higher_priority() {
     let target = f.add("the one we want");
     assert_ne!(head, target);
 
+    let before = ledger_bytes(&f);
     let out = run_as(&f, S1, &["next", "--claim", "--id", &target]);
+    assert_eq!(out.code, 1, "must be refused: {}", out.both());
+    assert!(out.stderr.contains(&head), "{}", out.both());
+    assert_eq!(ledger_bytes(&f), before, "a refusal leases nothing");
+
+    let out = run_as(
+        &f,
+        S1,
+        &[
+            "next",
+            "--claim",
+            "--id",
+            &target,
+            "--out-of-order",
+            "the user named this task",
+        ],
+    );
     assert_eq!(out.code, 0, "claim by id must succeed: {}", out.both());
     let v: serde_json::Value = serde_json::from_str(out.stdout.trim())
         .unwrap_or_else(|e| panic!("stdout must be the task JSON ({e}): {}", out.stdout));

@@ -4,6 +4,7 @@ mod audit_open;
 mod claim_cmd;
 use claim_cmd::claim_identity;
 mod claim_ledger;
+mod claim_order;
 mod claim_recheck;
 mod closecmd;
 mod config;
@@ -171,6 +172,13 @@ enum Command {
         /// Without `--claim` it only reads.
         #[arg(long)]
         id: Option<String>,
+
+        /// Claim `--id` although something of a higher rank (p0 > p1 > want >
+        /// p2 > untagged) is claimable. Without it such a claim is REFUSED. The
+        /// reason (not blank) and the skipped ids are recorded under
+        /// ~/.backlog/claims. Use it only when the user named this task first.
+        #[arg(long, requires_all = ["claim", "id"], allow_hyphen_values = true)]
+        out_of_order: Option<String>,
     },
 
     /// Release the LIVE `next --claim` lease on a task held by THIS session
@@ -1099,7 +1107,14 @@ fn run(cli: Cli) -> Result<()> {
             claim,
             all,
             id,
+            out_of_order,
         } => {
+            if out_of_order.as_deref().is_some_and(|r| r.trim().is_empty()) {
+                return Err(anyhow::anyhow!(
+                    "backlog next --claim REFUSED (nothing was claimed): the --out-of-order \
+                     reason is blank"
+                ));
+            }
             // `next --claim` records its lease under ~/.backlog/claims and never
             // runs the issue sync, so a plain claim is allowed from the primary
             // checkout. It can write the store: an auto-cancel writes
@@ -1158,6 +1173,8 @@ fn run(cli: Cli) -> Result<()> {
             // Set by the want step of `--claim`: a captured/specified want
             // that goes before the p2 rows.
             let mut want_to_advance = None;
+            // Set when a named claim jumped over higher-ranked items.
+            let mut jump = None;
             let task = if claim {
                 // The claim is project-GLOBAL, not store-local: the store
                 // follows the checkout by design, so a claim recorded only in
@@ -1222,7 +1239,19 @@ fn run(cli: Cli) -> Result<()> {
                 } else {
                     None
                 };
-                ask::claim_rechecked(
+                if let Some(id) = id.as_deref() {
+                    let named = claim_order::Named {
+                        tasks_path: &tasks_path,
+                        id,
+                        tag: tag.as_deref(),
+                        project: effective_project.as_deref(),
+                        identity: &identity,
+                        session_id: session_id.as_deref(),
+                        store_root: location.project_root(),
+                    };
+                    jump = claim_order::check(&named, in_scope, out_of_order.as_deref())?;
+                }
+                let claimed = ask::claim_rechecked(
                     &tasks_path,
                     tag.as_deref(),
                     effective_project.as_deref(),
@@ -1230,7 +1259,11 @@ fn run(cli: Cli) -> Result<()> {
                     session_id.as_deref(),
                     location.project_root(), // row identity (claim_recheck::rerun_dir)
                     (id.as_deref(), below_p1),
-                )?
+                );
+                if let (Some(j), false) = (&jump, matches!(claimed, Ok(Some(_)))) {
+                    j.not_claimed();
+                }
+                claimed?
             } else {
                 // A pure read, but claim-aware: a task holding a live lease in
                 // the project-wide ledger (claimed in this or any other
@@ -1271,6 +1304,9 @@ fn run(cli: Cli) -> Result<()> {
                             "hashkey".to_string(),
                             serde_json::Value::String(task::hashkey(&t.title, &t.project)),
                         );
+                        if let Some(j) = &jump {
+                            obj.insert("out_of_order".to_string(), j.json());
+                        }
                         // (f7b018f8) Near-duplicate peers travel with the task
                         // a driver was just handed, in BOTH channels: this
                         // field for the driver, and the stderr notice below for

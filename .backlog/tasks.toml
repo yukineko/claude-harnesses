@@ -1145,36 +1145,6 @@ exit 101: probe が終了コード 1 で失敗: Failed to connect to bus: No med
 error: test failed, to rerun pass `-p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers`"""
 
 [[task]]
-id = "68d3f381"
-title = "fde gate: sed の w コマンド (sed 'w path') による trust store への書き込みが deny されない (backlog_trust_store_unlisted_writers_20261224 の sed_w_command_into_trust_store_is_denied が ignored のまま FAILED)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-25 d43b61ef の実装 agent が ignored の 4 件を試し、この 1 件だけ FAILED。sed の判定は d43b61ef の範囲外。ec027371 が追っているかは未確認"
-created_at = 1798168210
-updated_at = 1798168210
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_trust_store_unlisted_writers_20261224 sed_w_command_into_trust_store_is_denied -- --ignored"
-rev = "748ed48de3195ac7f6b34693fc6aedca01cdcacd"
-observed_at = 1798168210
-detail = """
-exit 101:  probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.09s
-     Running tests/backlog_trust_store_unlisted_writers_20261224.rs (target/debug/deps/backlog_trust_store_unlisted_writers_20261224-7880767a416d4838)
-error: test failed, to rerun pass `-p fde --test backlog_trust_store_unlisted_writers_20261224`"""
-
-[[task]]
 id = "ec58d8d4"
 title = "fde gate: 未批准 target がある間、引数の文字列中の `!(` (例: eprintln!() を extglob の開始と読み、cd を含む Bash を deny する (過剰 deny の可能性。f231c2ff の事例)"
 project = "/home/hiroyuki_nakayama/src/harness"

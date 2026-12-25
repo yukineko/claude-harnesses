@@ -1,0 +1,4 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","引き継ぎ","kind"
+"R1","cargo test -p fde --test backlog_remote_gate_regex_glob_20261224","失敗を確認","101","965880b28614b1c41d90e6eb9a813c29f668a36d","EV-1","f47e2c6e9187a0278ff21c2503b45a88b8dc17800e47cf1dd4149d41571990e4","引き継ぎ (批准 6a3b4e6e の失敗記録)",""
+"R1","cargo test -p fde --test backlog_remote_gate_regex_glob_20261224","合格","0","9fd0a4afb96ba6c9f31a90dc02658cc9b5d7ad8a","EV-4","f47e2c6e9187a0278ff21c2503b45a88b8dc17800e47cf1dd4149d41571990e4","",""
+"R2","cargo test -p fde --test backlog_053110dd_quoted_literal_trust_store_guard","合格(失敗確認なし)","0","9fd0a4afb96ba6c9f31a90dc02658cc9b5d7ad8a","EV-5","7edcfc09cf7bc6446efca46233f6e12608ff3e135e91f542fcd91d1c41f343a3","","guard"

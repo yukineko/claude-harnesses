@@ -1383,3 +1383,21 @@ updated_at = 1798176874
 weight = 0.0
 rev = 0
 untestable = "4e1e0dec 実装 agent が 2026-12-25 に観測。逐語: the python program text names the system path `/bin/fde` (literal scan, policy section 3)。元の文字列は <cache>/fde/<版>/bin/fde のような plugin bin のパスとみられる (スクリプト本文は未保存)"
+
+[[task]]
+id = "6d9a877f"
+title = "session-master gate: main への git merge で group lock を 3s 以内に取れず判定不能 Deny (再試行で通る一時的な競合)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "session-master",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798177130
+updated_at = 1798177130
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 に 1 回観測。同じコマンドの再実行で通った。lock の保持者は未確認"

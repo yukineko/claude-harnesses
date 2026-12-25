@@ -31,9 +31,9 @@ pub(super) use invocation::analyze_code_interpreter;
 use osascript::osascript_app_delete;
 pub(super) use osascript::osascript_program_delete;
 pub(super) use python_file::{
-    python_file_body_verdict, python_literal_text_never_runs, python_program_enters_stdin_console,
-    python_program_only_prints, python_redirect_view, python_redirect_view_with,
-    python_stdin_body_reading, python_written_program_verdict,
+    python_file_body_verdict, python_literal_text_never_runs, python_payload_gt_equals_is_operator,
+    python_program_enters_stdin_console, python_program_only_prints, python_redirect_view,
+    python_redirect_view_with, python_stdin_body_reading, python_written_program_verdict,
 };
 pub(super) use python_written_files::python_program_writes;
 pub(super) use shell_calls::python_body_segment_verdict;
@@ -890,6 +890,15 @@ pub(super) struct ProgramTextSink {
     /// redirect arm (protected path, system directory, unplaceable target)
     /// still applies.
     pub(super) redirects_are_data: bool,
+    /// True ONLY for an inline Python program ([`PythonReader::InlineEval`])
+    /// in which EVERY `>=` / `>>=` is Python operator syntax outside string
+    /// literals and comments ([`python_payload_gt_equals_is_operator`]; an untokenisable
+    /// program answers false). Only then is a `=word` redirect target found in
+    /// its text (zsh equals expansion) dropped as a Python comparison. A `>=word`
+    /// inside a literal keeps the candidate (deny): Python may print that
+    /// literal for a shell to run (`> s.sh && sh s.sh`, `| ssh host`). This
+    /// governs `=word` targets only; other targets follow `redirects_are_data`.
+    pub(super) equals_word_is_operator: bool,
     /// True ONLY when the program text being re-scanned as shell is PYTHON
     /// (a [`PythonReader`] other than `NotPython`), so it is text a shell
     /// never executes. False for a shell program (`bash <<< '…'`, `echo '…' |
@@ -1056,6 +1065,11 @@ fn interpreter_code_verdict_in_budget(
                     && !has_dynamic_code_execution(p)
                     && python_file::python_strings_never_reach_a_shell(p)
             }),
+        equals_word_is_operator: python
+            && !payloads.is_empty()
+            && payloads
+                .iter()
+                .all(|p| python_payload_gt_equals_is_operator(p, payloads)),
     };
     let program_ctx = Ctx {
         program_text_redirects: Some(&redirects),

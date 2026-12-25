@@ -869,10 +869,13 @@ fn reduced_group_alternatives(inner: &str) -> Option<Vec<String>> {
 /// [`redirect_target_candidates`] for the redirect arms of `detect_bash`, with
 /// ONE deliberate exception to "never empty" (backlog 19d77004): a target
 /// spelled `=word` found in program text proven to be Python data
-/// ([`super::interpreter::ProgramTextSink::redirects_are_data`]) yields NO
+/// ([`super::interpreter::ProgramTextSink::redirects_are_data`]) AND whose every
+/// `>=` is Python operator syntax outside string literals
+/// ([`super::interpreter::ProgramTextSink::equals_word_is_operator`]) yields NO
 /// candidate. zsh equals expansion (`>=word` -> `/usr/bin/word`) is a SHELL
 /// rule; there the `>=` is Python's comparison operator (or `>>=` augmented
-/// assignment), so no path is written. The program text is re-scanned as shell
+/// assignment), so no path is written. A `>=word` inside a string literal keeps
+/// its candidate: Python may print it for a shell to run. The program text is re-scanned as shell
 /// only when it is kept (a non-final pipeline stage is not retired to `pass`).
 /// Every other target, and every `=word` outside such program text (a real
 /// outer-shell `>=word`), goes through [`redirect_target_candidates`] unchanged.
@@ -886,7 +889,7 @@ pub(super) fn redirect_target_candidates_in(
     if raw.starts_with('=')
         && ctx
             .program_text_redirects
-            .is_some_and(|s| s.redirects_are_data)
+            .is_some_and(|s| s.redirects_are_data && s.equals_word_is_operator)
     {
         return Vec::new();
     }

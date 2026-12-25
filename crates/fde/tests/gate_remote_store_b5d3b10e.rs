@@ -4,10 +4,11 @@
 //! and regression guards for the `~/.harness/remote` write denial.
 //!
 //! Proves (real `fde gate` binary, PreToolUse payloads):
-//! - P1 (RED until fixed): for a Bash write to `trusted-keys` and for
-//!   `backlog remote enroll`, `permissionDecisionReason` names
-//!   `/etc/harness/remote` and `sudo backlog remote enroll`, and no longer
-//!   names `~/.harness/remote/trusted-keys` or `! backlog`.
+//! - P1a (Bash write to `trusted-keys`) and P1b (`backlog remote enroll`),
+//!   one test per command so each is observed on its own:
+//!   `permissionDecisionReason` names `/etc/harness/remote` and
+//!   `sudo backlog remote enroll`, and does not name
+//!   `~/.harness/remote/trusted-keys` or `! backlog`.
 //! - P2 (regression guard): Write, Edit and Bash writes (redirect, tee, cp,
 //!   rm) on nonces, machine-key, a new file and a nested file under
 //!   `~/.harness/remote` are denied with exit 2, as are `rm -rf` of the
@@ -75,31 +76,36 @@ fn assert_allowed(o: &Output, what: &str) {
     assert_eq!(code(o), Some(0), "allow exits 0: {what}");
 }
 
-#[test]
-#[ignore = "backlog b5d3b10e: RED until fixed"]
-fn p1_refusal_text_names_the_root_owned_store_and_sudo() {
-    for cmd in [
-        "echo x > ~/.harness/remote/trusted-keys",
-        "backlog remote enroll --kind answer --key-file /tmp/k.pub",
-    ] {
-        let out = bash(cmd);
-        // Premise: the refusal itself exists today; only its wording is RED.
-        assert_denied(&out, cmd);
-        let reason = field(&out, "permissionDecisionReason")
-            .expect("premise: a deny carries permissionDecisionReason");
-        for wanted in ["/etc/harness/remote", "sudo backlog remote enroll"] {
-            assert!(
-                reason.contains(wanted),
-                "{cmd}: the reason must contain `{wanted}`: {reason}"
-            );
-        }
-        for stale in ["~/.harness/remote/trusted-keys", "! backlog"] {
-            assert!(
-                !reason.contains(stale),
-                "{cmd}: the reason must not contain `{stale}`: {reason}"
-            );
-        }
+/// The deny reason for `cmd` names the root-owned store and the `sudo`
+/// enrolment, and carries neither stale phrase.
+fn assert_refusal_text(cmd: &str) {
+    let out = bash(cmd);
+    // Premise: the refusal itself exists; only its wording is under test.
+    assert_denied(&out, cmd);
+    let reason = field(&out, "permissionDecisionReason")
+        .expect("premise: a deny carries permissionDecisionReason");
+    for wanted in ["/etc/harness/remote", "sudo backlog remote enroll"] {
+        assert!(
+            reason.contains(wanted),
+            "{cmd}: the reason must contain `{wanted}`: {reason}"
+        );
     }
+    for stale in ["~/.harness/remote/trusted-keys", "! backlog"] {
+        assert!(
+            !reason.contains(stale),
+            "{cmd}: the reason must not contain `{stale}`: {reason}"
+        );
+    }
+}
+
+#[test]
+fn p1a_trusted_keys_write_refusal_names_the_root_owned_store_and_sudo() {
+    assert_refusal_text("echo x > ~/.harness/remote/trusted-keys");
+}
+
+#[test]
+fn p1b_remote_enroll_refusal_names_the_root_owned_store_and_sudo() {
+    assert_refusal_text("backlog remote enroll --kind answer --key-file /tmp/k.pub");
 }
 
 #[test]

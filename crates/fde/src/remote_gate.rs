@@ -27,10 +27,14 @@ fn remote_apply_verdict(command: &str) -> Option<Verdict> {
     None
 }
 
-const HUMAN_ONLY: &str = "the remote trust store (`~/.harness/remote/trusted-keys`, \
-    `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those \
-    files. The human registers keys by typing `! backlog remote enroll ...` in the prompt \
-    or by running it in their own terminal";
+const HUMAN_ONLY: &str = "remote trust is human-only: the model may not enroll or revoke \
+    keys. The trust store (`trusted-keys`, `revoked-keys`) is in the root-owned \
+    `/etc/harness/remote` (macOS: `/private/etc/harness/remote`); the human changes it by \
+    running `sudo backlog remote enroll ...` or `sudo backlog remote revoke ...` in their own \
+    terminal. This gate also refuses model writes (Bash writes and Write/Edit) under the \
+    account home's `~/.harness`, including the per-user state in `~/.harness/remote` (nonces, \
+    machine-key). Plain reads are not refused (a glob that may reach `~/.harness` is refused \
+    even in a read)";
 
 /// `backlog [opts] remote enroll|revoke` anywhere in `command` (text check on
 /// delimiter-split tokens: wrappers, env prefixes, absolute paths, `sh -c`,
@@ -61,12 +65,14 @@ pub(crate) fn bash_verdict(command: &str) -> Option<Verdict> {
 }
 
 /// The human-only areas of `gate::state_dir_guard`: `<fde_home>/push-human.toml`
-/// (generic state-dir verdict) and the trust store `<account home>/.harness/remote`
-/// AS A WHOLE, through the same `guard_area` machinery as `~/.fde` (removal,
-/// rename, symlink replacement, cp/rsync into it, cd-relative writes, globs,
-/// the `~/.harness` ancestor, Write/Edit on anything under it). `home` is the
-/// account home the gate already resolved, so an unset `$HOME` denies nothing
-/// unrelated; the area is the same one `harness_core::remote_sig` reads.
+/// (generic state-dir verdict) and `<account home>/.harness` AS A WHOLE, through
+/// the same `guard_area` machinery as `~/.fde` (removal, rename, symlink
+/// replacement, cp/rsync into it, cd-relative writes, globs, Write/Edit on
+/// anything under it). That area includes `.harness/remote`, the per-user remote
+/// state (`nonces`, `machine-key`, ...). It is not the trust store: that one is
+/// the root-owned `/etc/harness/remote` (`harness_core::remote_sig::remote_dir`),
+/// which this rule does not cover. `home` is the account home the gate already
+/// resolved, so an unset `$HOME` denies nothing unrelated.
 pub(crate) fn human_only_files(checked: &Checked, fde_home: &Path, home: &Path) -> Option<Verdict> {
     if let Some(v) = guard_area(checked, &fde_home.join("push-human.toml")) {
         return Some(v);

@@ -1326,3 +1326,22 @@ updated_at = 1798176066
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 83cd0f9a のテスト更新で観測。差分は /tmp/claude-1000/s/878564628671/scratchpad/fde-83cd0f9a/gha_workflows.diff。ユーザー裁定 (Ask): 先に gate を直す"
+
+[[task]]
+id = "ed41119d"
+title = 'blastguard: workflow ディレクトリの親を消す・動かす形 (rm -rf .github、mv .github /tmp/x) は is_workflow_path(".github") が偽なので 83cd0f9a の workflow 専用 rule で止まらない'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798176298
+updated_at = 1798176298
+weight = 0.0
+rev = 0
+untestable = "83cd0f9a 検証 F13 (UNVERIFIED、実行未確認)。exclude.rs:1099-1102 の判定は .github/workflows を含むパスだけ"

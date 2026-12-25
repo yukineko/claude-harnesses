@@ -359,7 +359,7 @@ use vars::{
 
 use redirect::{
     append_target_occurrences, dequoted_target_recovery, line_append_targets, line_targets,
-    physical_redirect_spelling, place_redirect_target, redirect_target_candidates,
+    physical_redirect_spelling, place_redirect_target, redirect_target_candidates_in,
     redirect_target_is_safe, redirect_target_occurrences, redirect_target_undeterminable,
     redirect_targets,
 };
@@ -1135,7 +1135,7 @@ fn detect_bash_rules_after_source(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Dec
         // place stays the raw token, keeping the pre-existing verdict (see
         // `redirect_target_candidates`).
         let raw_spelled = raw_target.clone();
-        for target in redirect_target_candidates(rcmd, seg_idx, &seg_cwds, raw_target) {
+        for target in redirect_target_candidates_in(ctx, rcmd, seg_idx, &seg_cwds, raw_target) {
             // `..` kept for the symlink resolver (see `physical_redirect_spelling`).
             let physical = physical_redirect_spelling(seg_idx, &seg_cwds, &target);
             let target = match place_redirect_target(rcmd, seg_idx, &seg_cwds, target) {
@@ -1413,7 +1413,7 @@ does not parse that body, but blastguard cannot show the program does not use it
             .and_then(|occ| occ.get(occurrence))
             .map(|(seg_idx, _)| *seg_idx);
         let raw_spelled = raw_target.clone();
-        for target in redirect_target_candidates(rcmd, seg_idx, &seg_cwds, raw_target) {
+        for target in redirect_target_candidates_in(ctx, rcmd, seg_idx, &seg_cwds, raw_target) {
             let physical = physical_redirect_spelling(seg_idx, &seg_cwds, &target);
             let target = match place_redirect_target(rcmd, seg_idx, &seg_cwds, target) {
                 Ok(placed) => placed,

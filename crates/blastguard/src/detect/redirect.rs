@@ -866,6 +866,33 @@ fn reduced_group_alternatives(inner: &str) -> Option<Vec<String>> {
     sequence_items(inner).ok().flatten()
 }
 
+/// [`redirect_target_candidates`] for the redirect arms of `detect_bash`, with
+/// ONE deliberate exception to "never empty" (backlog 19d77004): a target
+/// spelled `=word` found in program text proven to be Python data
+/// ([`super::interpreter::ProgramTextSink::redirects_are_data`]) yields NO
+/// candidate. zsh equals expansion (`>=word` -> `/usr/bin/word`) is a SHELL
+/// rule; there the `>=` is Python's comparison operator (or `>>=` augmented
+/// assignment), so no path is written. The program text is re-scanned as shell
+/// only when it is kept (a non-final pipeline stage is not retired to `pass`).
+/// Every other target, and every `=word` outside such program text (a real
+/// outer-shell `>=word`), goes through [`redirect_target_candidates`] unchanged.
+pub(super) fn redirect_target_candidates_in(
+    ctx: &Ctx<'_>,
+    cmd: &str,
+    seg_idx: Option<usize>,
+    seg_cwds: &[CwdState],
+    raw: String,
+) -> Vec<String> {
+    if raw.starts_with('=')
+        && ctx
+            .program_text_redirects
+            .is_some_and(|s| s.redirects_are_data)
+    {
+        return Vec::new();
+    }
+    redirect_target_candidates(cmd, seg_idx, seg_cwds, raw)
+}
+
 fn redirect_target_candidates_one(
     cmd: &str,
     seg_idx: Option<usize>,

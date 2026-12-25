@@ -1,646 +1,654 @@
 [[task]]
-created_at = 1797975724
 id = "3dd31016"
-issue_number = 2201
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
-notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log."
+title = "fde: g1_ test failed once during I8 fix run, passed on all reruns"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "flaky",
     "p2",
 ]
-title = "fde: g1_ test failed once during I8 fix run, passed on all reruns"
 touched_files = []
-untestable = "single non-reproducing failure; no deterministic repro yet"
+status = "pending"
+notes = "Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log."
+created_at = 1797975724
 updated_at = 1797975724
 weight = 0.0
+issue_number = 2201
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
+rev = 0
+untestable = "single non-reproducing failure; no deterministic repro yet"
 
 [[task]]
-created_at = 1797932429
 id = "4659370e"
-notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
+title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
 touched_files = []
-untestable = "Stop hook が transcript 上の複合コマンドの中の add の成否を区別できるかは、transcript fixture を組む設計を決めてからでないと観測を固定できない"
+status = "pending"
+notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
+created_at = 1797932429
 updated_at = 1797932429
 weight = 0.0
+rev = 0
+untestable = "Stop hook が transcript 上の複合コマンドの中の add の成否を区別できるかは、transcript fixture を組む設計を決めてからでないと観測を固定できない"
 
 [[task]]
-created_at = 1797932434
 id = "e43b2721"
-notes = "C2 は main の transcript と案内文付き deny だけを追う。subagent の transcript は別ファイル。reviewgate など harness_core::gate::issue_hint を使わない gate の deny も対象外。"
+title = "fde stop-gate(C2): subagent の deny と、起票手順文の付かない deny（reviewgate 等・panic 経路）を検出しない"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate(C2): subagent の deny と、起票手順文の付かない deny（reviewgate 等・panic 経路）を検出しない"
 touched_files = []
-untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"
+status = "pending"
+notes = "C2 は main の transcript と案内文付き deny だけを追う。subagent の transcript は別ファイル。reviewgate など harness_core::gate::issue_hint を使わない gate の deny も対象外。"
+created_at = 1797932434
 updated_at = 1797932434
 weight = 0.0
+rev = 0
+untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"
 
 [[task]]
-created_at = 1797932438
 id = "edf0a0ee"
-notes = "gate-block-to-issue B の実装判断。起票した課題を自動で次の処理に回すなら例外の裁定が要る。あわせて未検証の判断2点: recheck は untestable 行を cancel しない / edit --repro-test 受理で untestable 理由を消す。merge_driver と GitHub mirror が untestable を保持するかも未確認。"
+title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "backlog",
     "p2",
 ]
-title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
 touched_files = []
-untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
+status = "pending"
+notes = "gate-block-to-issue B の実装判断。起票した課題を自動で次の処理に回すなら例外の裁定が要る。あわせて未検証の判断2点: recheck は untestable 行を cancel しない / edit --repro-test 受理で untestable 理由を消す。merge_driver と GitHub mirror が untestable を保持するかも未確認。"
+created_at = 1797932438
 updated_at = 1797932438
 weight = 0.0
+rev = 0
+untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
 
 [[task]]
-created_at = 1797932443
 id = "83cd0f9a"
-notes = "orchestrator の C1 作業中に観測。原因未調査。実 HOME の配布版で再現するかも未確認。"
+title = "blastguard: 隔離 HOME で gh workflow run ci.yml が allow（CLAUDE.md §7 は Ask）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "fail-open",
     "p2",
 ]
-title = "blastguard: 隔離 HOME で gh workflow run ci.yml が allow（CLAUDE.md §7 は Ask）"
 touched_files = []
-untestable = "観測は隔離 HOME の一回だけで、再現条件（HOME・cwd・gh 設定）が特定できていない"
+status = "pending"
+notes = "orchestrator の C1 作業中に観測。原因未調査。実 HOME の配布版で再現するかも未確認。"
+created_at = 1797932443
 updated_at = 1797932443
 weight = 0.0
+rev = 0
+untestable = "観測は隔離 HOME の一回だけで、再現条件（HOME・cwd・gh 設定）が特定できていない"
 
 [[task]]
-created_at = 1797932447
 id = "5a7a24c9"
-notes = "2026-12-22、孤立 worktree（gitdir 消失）を cwd にしたまま ~/src/.harness-worktrees/<orphan> を rm -rf したら: rm: cannot determine the main checkout, so <path> cannot be placed — refusing。cwd を自 worktree に移すと通った。判定不能→deny は §3 どおりだが、対象が明らかに repo 外のときまで止めるのは誤検知候補。"
+title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "false-positive",
     "p2",
 ]
-title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
 touched_files = []
-untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
+status = "pending"
+notes = "2026-12-22、孤立 worktree（gitdir 消失）を cwd にしたまま ~/src/.harness-worktrees/<orphan> を rm -rf したら: rm: cannot determine the main checkout, so <path> cannot be placed — refusing。cwd を自 worktree に移すと通った。判定不能→deny は §3 どおりだが、対象が明らかに repo 外のときまで止めるのは誤検知候補。"
+created_at = 1797932447
 updated_at = 1797932447
 weight = 0.0
+rev = 0
+untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
 
 [[task]]
-created_at = 1797932483
 id = "df09d7e3"
-notes = "2026-12-22、cwd が main checkout のまま find /tmp -maxdepth 1 ( -name 'backlog-ce-*' ... ) -exec rm -rf {} + を実行したら: blastguard: this command deletes or moves away /home/hiroyuki_nakayama/src/harness/{}, which stands for any top-level entry of the main checkout。find の起点が /tmp で -maxdepth 1 なので main には届かない。rm -rf /tmp/backlog-ce-* では通った。"
+title = "blastguard: find /tmp -maxdepth 1 -name ... -exec rm -rf {} + の {} を cwd(main) 基準に解釈して deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "false-positive",
     "p2",
 ]
-title = "blastguard: find /tmp -maxdepth 1 -name ... -exec rm -rf {} + の {} を cwd(main) 基準に解釈して deny"
 touched_files = []
-untestable = "find の起点パスで {} の置き場を決める仕様が policy に無く、期待値（-maxdepth と起点からの到達範囲の扱い）を決める必要がある"
+status = "pending"
+notes = "2026-12-22、cwd が main checkout のまま find /tmp -maxdepth 1 ( -name 'backlog-ce-*' ... ) -exec rm -rf {} + を実行したら: blastguard: this command deletes or moves away /home/hiroyuki_nakayama/src/harness/{}, which stands for any top-level entry of the main checkout。find の起点が /tmp で -maxdepth 1 なので main には届かない。rm -rf /tmp/backlog-ce-* では通った。"
+created_at = 1797932483
 updated_at = 1797932483
 weight = 0.0
+rev = 0
+untestable = "find の起点パスで {} の置き場を決める仕様が policy に無く、期待値（-maxdepth と起点からの到達範囲の扱い）を決める必要がある"
 
 [[task]]
-created_at = 1797933310
 id = "f2ab5cfa"
-notes = "2026-12-22、ループ変数 $t の deny は変数なしで書き直し解消、fde --version の deny は別コマンドで目的を達成したが、Stop hook が両方を未起票として block。C2 は deny 後の成功した再試行を『対処済み』と数えない。さらに 'fde --version' は全語リテラルなのに『subcommand word cannot be statically resolved to a literal』で deny され、gate の誤検知候補。"
+title = "fde stop-gate(C2): 書き方を変えて解消済みの deny も未起票として Stop を block する／fde --version を非リテラルとして deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate(C2): 書き方を変えて解消済みの deny も未起票として Stop を block する／fde --version を非リテラルとして deny"
 touched_files = []
-untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
+status = "pending"
+notes = "2026-12-22、ループ変数 $t の deny は変数なしで書き直し解消、fde --version の deny は別コマンドで目的を達成したが、Stop hook が両方を未起票として block。C2 は deny 後の成功した再試行を『対処済み』と数えない。さらに 'fde --version' は全語リテラルなのに『subcommand word cannot be statically resolved to a literal』で deny され、gate の誤検知候補。"
+created_at = 1797933310
 updated_at = 1797933310
 weight = 0.0
+rev = 0
+untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
 
 [[task]]
-created_at = 1797989846
 id = "4e1e0dec"
-notes = "deny 逐語: fde: denied: Bash runs in <target> inside <target>: registered target <target> is not ratified"
+title = "fde gate: 未批准 target 内で fde status（読み取り専用）が deny される"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 未批准 target 内で fde status（読み取り専用）が deny される"
 touched_files = []
-untestable = "gate の例外設計の判断（単独 fde status を read-only 例外に含めるか、SKILL.md に外から打つと明記するか）。2026-12-23 session c80e262a で 'fde status; echo' が deny（連結付きなので単独が通るかは未確認）。fde run next 単独は許可済み"
+status = "pending"
+notes = "deny 逐語: fde: denied: Bash runs in <target> inside <target>: registered target <target> is not ratified"
+created_at = 1797989846
 updated_at = 1797989846
 weight = 0.0
+rev = 0
+untestable = "gate の例外設計の判断（単独 fde status を read-only 例外に含めるか、SKILL.md に外から打つと明記するか）。2026-12-23 session c80e262a で 'fde status; echo' が deny（連結付きなので単独が通るかは未確認）。fde run next 単独は許可済み"
 
 [[task]]
-created_at = 1797989857
 id = "33a86b1b"
-notes = ""
+title = "backlog next --claim --id X / fde intake --task X で順序（p0→p1→want→p2）より下位の task を指名 claim できる"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "backlog",
     "p1",
 ]
-title = "backlog next --claim --id X / fde intake --task X で順序（p0→p1→want→p2）より下位の task を指名 claim できる"
 touched_files = []
-untestable = "人間が特定課題を指名する用途と衝突するので、塞ぐかどうか・上書き手段の形は裁定が要る（spec next-claim-promote の対象外節、2026-12-23）"
+status = "pending"
+notes = ""
+created_at = 1797989857
 updated_at = 1797989857
 weight = 0.0
+rev = 0
+untestable = "人間が特定課題を指名する用途と衝突するので、塞ぐかどうか・上書き手段の形は裁定が要る（spec next-claim-promote の対象外節、2026-12-23）"
 
 [[task]]
-created_at = 1797990176
 id = "1e3347c6"
-notes = ""
+title = "fde skill (c)/(d): テスト agent・実装 agent の起動に model sonnet 必須と書かれていない（modelguard が deny）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde skill (c)/(d): テスト agent・実装 agent の起動に model sonnet 必須と書かれていない（modelguard が deny）"
 touched_files = []
-untestable = """手順書の記述漏れ（文書）。2026-12-23 session c80e262a で model 未指定の Agent 起動 4 件が '[modelguard] implementer spawn (subagent_type "") must use a Sonnet model (user ruling 2026-11-27); got "<none>". Pass model: "sonnet".' で deny。references/c-d-red-fix.md に model: sonnet を明記する"""
+status = "pending"
+notes = ""
+created_at = 1797990176
 updated_at = 1797990176
 weight = 0.0
+rev = 0
+untestable = """手順書の記述漏れ（文書）。2026-12-23 session c80e262a で model 未指定の Agent 起動 4 件が '[modelguard] implementer spawn (subagent_type "") must use a Sonnet model (user ruling 2026-11-27); got "<none>". Pass model: "sonnet".' で deny。references/c-d-red-fix.md に model: sonnet を明記する"""
 
 [[task]]
-created_at = 1797990978
 id = "35dfe27a"
-notes = ""
+title = "昇格が拒否される ready want が先頭にあると、drop するまで next --claim が毎回非 0 で止まる（blocked 化するか裁定）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "backlog",
     "want",
     "p2",
 ]
-title = "昇格が拒否される ready want が先頭にあると、drop するまで next --claim が毎回非 0 で止まる（blocked 化するか裁定）"
 touched_files = []
-untestable = "設計判断（spec next-claim-promote A6、2026-12-23）。停滞は制限側として受け入れ済み。want を blocked にして後続の want / p2 を進めるかは人間の裁定が要る"
+status = "pending"
+notes = ""
+created_at = 1797990978
 updated_at = 1797990978
 weight = 0.0
+rev = 0
+untestable = "設計判断（spec next-claim-promote A6、2026-12-23）。停滞は制限側として受け入れ済み。want を blocked にして後続の want / p2 を進めるかは人間の裁定が要る"
 
 [[task]]
-created_at = 1797991158
 id = "b6cb9d4d"
-notes = ""
+title = "fde gate: ~/.fde/push.toml を読むだけの Bash（cat）も state dir 名指しとして deny される（SKILL は push.toml を gate 対象外と記載）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: ~/.fde/push.toml を読むだけの Bash（cat）も state dir 名指しとして deny される（SKILL は push.toml を gate 対象外と記載）"
 touched_files = []
-untestable = "SKILL.md (f)「push.toml は gate の対象外で、モデルが書いてよい」と gate の挙動の食い違い。2026-12-23 session c80e262a で 'cat ~/.fde/push.toml; ls ~/.fde/push-human.toml' が 'fde: denied: the Bash command names /home/hiroyuki_nakayama/.fde: the fde state directory ... is not writable by the model' で deny。push.toml / push-human.toml の読み取り（と push.toml の書き込み）を例外にするか、SKILL の記載を直す"
+status = "pending"
+notes = ""
+created_at = 1797991158
 updated_at = 1797991158
 weight = 0.0
+rev = 0
+untestable = "SKILL.md (f)「push.toml は gate の対象外で、モデルが書いてよい」と gate の挙動の食い違い。2026-12-23 session c80e262a で 'cat ~/.fde/push.toml; ls ~/.fde/push-human.toml' が 'fde: denied: the Bash command names /home/hiroyuki_nakayama/.fde: the fde state directory ... is not writable by the model' で deny。push.toml / push-human.toml の読み取り（と push.toml の書き込み）を例外にするか、SKILL の記載を直す"
 
 [[task]]
-created_at = 1797991190
 id = "5a705ed1"
-notes = ""
+title = "next --claim 昇格のレビュー軽微指摘 F2-F5（wants.toml の誤テーブル名が空扱い / --help 未更新 / p タグ判定と並びの不一致 / auto-cancel の stdout 行）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "backlog",
     "want",
     "p2",
 ]
-title = "next --claim 昇格のレビュー軽微指摘 F2-F5（wants.toml の誤テーブル名が空扱い / --help 未更新 / p タグ判定と並びの不一致 / auto-cancel の stdout 行）"
 touched_files = []
-untestable = "レビュー 2026-12-23 commit 82363810f。F2 CONFIRMED: WantFile に deny_unknown_fields が無く [[wants]] が空として読まれ p2 を claim（既存挙動、影響拡大）。F3 CONFIRMED: claim の --help が tracked store を書かないと記載のまま。F4 UNVERIFIED: claim_recheck.rs:310 の any(p0|p1) と task.priority() の最初の p タグの不一致（[p2,p1]）。F5 UNVERIFIED: mirror_close_for の println closed issue が stdout に混ざる（既存）"
+status = "pending"
+notes = ""
+created_at = 1797991190
 updated_at = 1797991190
 weight = 0.0
+rev = 0
+untestable = "レビュー 2026-12-23 commit 82363810f。F2 CONFIRMED: WantFile に deny_unknown_fields が無く [[wants]] が空として読まれ p2 を claim（既存挙動、影響拡大）。F3 CONFIRMED: claim の --help が tracked store を書かないと記載のまま。F4 UNVERIFIED: claim_recheck.rs:310 の any(p0|p1) と task.priority() の最初の p タグの不一致（[p2,p1]）。F5 UNVERIFIED: mirror_close_for の println closed issue が stdout に混ざる（既存）"
 
 [[task]]
-created_at = 1797996015
 id = "fee619cd"
-issue_number = 2210
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2210"
-notes = ""
+title = "ops (human only): delete stale test push grant under ~/.fde/push-grants; set up /private/etc/harness/remote with sudo per machine; deploy relay 0.1.2 to the VPS"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "ops",
     "p2",
 ]
-title = "ops (human only): delete stale test push grant under ~/.fde/push-grants; set up /private/etc/harness/remote with sudo per machine; deploy relay 0.1.2 to the VPS"
 touched_files = []
-untestable = "manual host operations needing sudo / VPS access / deletion; only the user can perform them"
+status = "pending"
+notes = ""
+created_at = 1797996015
 updated_at = 1797996015
 weight = 0.0
+issue_number = 2210
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2210"
+rev = 0
+untestable = "manual host operations needing sudo / VPS access / deletion; only the user can perform them"
 
 [[task]]
-created_at = 1797991970
 id = "6b55d1e5"
-notes = ""
+title = "fde gate: push-grant サブコマンドの --help が deny され、さらに backlog add の引数文字列にそのコマンド名が含まれるだけでも deny される（誤検知）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: push-grant サブコマンドの --help が deny され、さらに backlog add の引数文字列にそのコマンド名が含まれるだけでも deny される（誤検知）"
 touched_files = []
-untestable = "gate の判定範囲の判断。2026-12-23 session c80e262a: (1) push-grant の --help（パイプ付き）が 'the only form the model may run is exactly one ... --delegated --verdict PATH URL REF SHA' で deny（単独で通るかは未確認）。(2) backlog add --title/--untestable の引用符付き文字列に push-grant のコマンド名を書いただけで同じ理由で deny（呼び出していないのに名指し扱い）。(3) 同 session の forget に '; echo' を連結した deny は呼び出し側の誤り（gate は正しい）"
+status = "pending"
+notes = ""
+created_at = 1797991970
 updated_at = 1797991970
 weight = 0.0
+rev = 0
+untestable = "gate の判定範囲の判断。2026-12-23 session c80e262a: (1) push-grant の --help（パイプ付き）が 'the only form the model may run is exactly one ... --delegated --verdict PATH URL REF SHA' で deny（単独で通るかは未確認）。(2) backlog add --title/--untestable の引用符付き文字列に push-grant のコマンド名を書いただけで同じ理由で deny（呼び出していないのに名指し扱い）。(3) 同 session の forget に '; echo' を連結した deny は呼び出し側の誤り（gate は正しい）"
 
 [[task]]
-created_at = 1797996608
 id = "a5882b37"
-notes = "wants-order spec 検証 F7 (UNVERIFIED)。fde は GUARD_DISABLE を見ない(grep 0 件)。届くなら wants が残る repo で子プロセスが timeout まで block されうる。crates/ctxrot/src/hooks/distill.rs:21-22"
+title = "P-wants: headless の子プロセス(ctxrot distill の claude -p)に fde の Stop hook が届くか未観測"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "P-wants: headless の子プロセス(ctxrot distill の claude -p)に fde の Stop hook が届くか未観測"
 touched_files = []
-untestable = "実際の headless claude -p を起動し hook の配線を観測する必要があり、test runner(cargo test/pytest)の中で再現できない"
+status = "pending"
+notes = "wants-order spec 検証 F7 (UNVERIFIED)。fde は GUARD_DISABLE を見ない(grep 0 件)。届くなら wants が残る repo で子プロセスが timeout まで block されうる。crates/ctxrot/src/hooks/distill.rs:21-22"
+created_at = 1797996608
 updated_at = 1797996608
 weight = 0.0
+rev = 0
+untestable = "実際の headless claude -p を起動し hook の配線を観測する必要があり、test runner(cargo test/pytest)の中で再現できない"
 
 [[task]]
-created_at = 1797997767
 id = "871b0662"
-notes = "2026-12-23 に 3 回観測: (1) 未批准 target を複合コマンドで名指し→単独 status で解消 (2) forget を echo と連結→単独で解消 (3) push 許可の取得を git fetch と連結→単独で解消。どれも gate は正しく誤用はモデル側。解消済み deny と未解消 deny を区別せず起票を要求するので、gate の不具合ではないものを起票させる圧力になる"
+title = "fde stop-gate: 正しい deny を正しい形で解消済みでも『起票されないまま残っている』で block する"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 1
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate: 正しい deny を正しい形で解消済みでも『起票されないまま残っている』で block する"
 touched_files = []
-untestable = "Stop payload の transcript 上で deny の後に同じ意図のコマンドが成功したかの判定は、実セッションの transcript の形に依存し、既存テスト基盤で同等の transcript を組む手段を確認していない"
+status = "pending"
+notes = "2026-12-23 に 3 回観測: (1) 未批准 target を複合コマンドで名指し→単独 status で解消 (2) forget を echo と連結→単独で解消 (3) push 許可の取得を git fetch と連結→単独で解消。どれも gate は正しく誤用はモデル側。解消済み deny と未解消 deny を区別せず起票を要求するので、gate の不具合ではないものを起票させる圧力になる"
+created_at = 1797997767
 updated_at = 1797999838
 weight = 0.0
+rev = 1
+untestable = "Stop payload の transcript 上で deny の後に同じ意図のコマンドが成功したかの判定は、実セッションの transcript の形に依存し、既存テスト基盤で同等の transcript を組む手段を確認していない"
 
 [[task]]
-created_at = 1798001922
 id = "611a3885"
-notes = "2026-12-23 観測: 5 agent 並行中に stop するたび P-wants が同じ want 一覧で block。spec R5 は background 中も block と定めた(裁定)。並べる作業が尽きた後は待つ以外にすることが無く、block ごとに 1 ターン消費。案: background task があり直前ターンに新規着手がある場合は block せず待ちを許す、または block 理由に『待つ間は sleep で同ターン内に待て』を出す"
+title = "P-wants: background agent の完了待ちでも毎回 block し、状況確認だけのターンを空回りさせる"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "P-wants: background agent の完了待ちでも毎回 block し、状況確認だけのターンを空回りさせる"
 touched_files = []
-untestable = "空回りのコスト(ターン数)は実セッションでしか測れず、既存テスト基盤では計測できない"
+status = "pending"
+notes = "2026-12-23 観測: 5 agent 並行中に stop するたび P-wants が同じ want 一覧で block。spec R5 は background 中も block と定めた(裁定)。並べる作業が尽きた後は待つ以外にすることが無く、block ごとに 1 ターン消費。案: background task があり直前ターンに新規着手がある場合は block せず待ちを許す、または block 理由に『待つ間は sleep で同ターン内に待て』を出す"
+created_at = 1798001922
 updated_at = 1798001922
 weight = 0.0
+rev = 0
+untestable = "空回りのコスト(ターン数)は実セッションでしか測れず、既存テスト基盤では計測できない"
 
 [[task]]
-created_at = 1798004424
 id = "5dbba811"
-notes = "2026-12-23 観測: ls ~/.fde/push-grants の後ろに grep -c を繋いだ読み取りが deny。理由は the fde state directory is not writable by the model。読み取りは書き込みではない。push grant が作られたかを確かめる手段が無い"
+title = "fde gate: state dir を ls で読むだけのコマンドを『書き込めない』理由で deny する"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "false-positive",
     "p2",
 ]
-title = "fde gate: state dir を ls で読むだけのコマンドを『書き込めない』理由で deny する"
 touched_files = []
-untestable = "観測は 1 件の実セッション deny のみ。gate テストの fixture で state dir を名指す読み取りの形を網羅できるかは未確認"
+status = "pending"
+notes = "2026-12-23 観測: ls ~/.fde/push-grants の後ろに grep -c を繋いだ読み取りが deny。理由は the fde state directory is not writable by the model。読み取りは書き込みではない。push grant が作られたかを確かめる手段が無い"
+created_at = 1798004424
 updated_at = 1798004424
 weight = 0.0
+rev = 0
+untestable = "観測は 1 件の実セッション deny のみ。gate テストの fixture で state dir を名指す読み取りの形を網羅できるかは未確認"
 
 [[task]]
-created_at = 1798005569
 id = "635742b4"
-notes = "2026-12-23 観測: cwd=~/src/.harness-worktrees(repo 外)で fde decide --question ... --chosen '... git --ext-diff ...' が deny。逐語: master 専用操作か判定不能（未知のプログラム fde が git を引数に取る（wrapper の可能性）。引数は 1 語の文字列で git の起動ではない。repo 内 cwd では同種の文で通ったかは未確認"
+title = "session-master gate: 引用符付き引数の文章中の語 git を『未知プログラムが git を引数に取る』と見なし deny"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "session-master",
     "false-positive",
     "p2",
 ]
-title = "session-master gate: 引用符付き引数の文章中の語 git を『未知プログラムが git を引数に取る』と見なし deny"
 touched_files = []
-untestable = "session-master gate のテスト基盤で引用語を含む payload を流せるかは未確認"
+status = "pending"
+notes = "2026-12-23 観測: cwd=~/src/.harness-worktrees(repo 外)で fde decide --question ... --chosen '... git --ext-diff ...' が deny。逐語: master 専用操作か判定不能（未知のプログラム fde が git を引数に取る（wrapper の可能性）。引数は 1 語の文字列で git の起動ではない。repo 内 cwd では同種の文で通ったかは未確認"
+created_at = 1798005569
 updated_at = 1798005569
 weight = 0.0
+rev = 0
+untestable = "session-master gate のテスト基盤で引用語を含む payload を流せるかは未確認"
 
 [[task]]
-created_at = 1798009764
 id = "88069972"
-notes = "5cbe5a79 push 前検証 F4（UNVERIFIED）。attachment.prompt を as_str でしか読まない。画像付き mid-turn 送信が配列になるかは未観測。"
+title = "fde stop_intent: 配列 prompt の queued_command を読まない"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop_intent: 配列 prompt の queued_command を読まない"
 touched_files = []
-untestable = "配列 prompt の queued_command が実 transcript で未観測で、記録の形が不明なため再現テストを書けない"
+status = "pending"
+notes = "5cbe5a79 push 前検証 F4（UNVERIFIED）。attachment.prompt を as_str でしか読まない。画像付き mid-turn 送信が配列になるかは未観測。"
+created_at = 1798009764
 updated_at = 1798009764
 weight = 0.0
+rev = 0
+untestable = "配列 prompt の queued_command が実 transcript で未観測で、記録の形が不明なため再現テストを書けない"
 
 [[task]]
-created_at = 1798014124
 id = "c2d4f70b"
-notes = "2026-12-23 noarg-loop で観測。fde SKILL の順序は deliver → forget → worktree 削除だが、main への merge 直後に hook が session worktree を消したため target が gone になり、証跡ありで forget に人間の Ask が要った。"
+title = "post-merge の remove-merged-worktree が fde forget より先に worktree を消し、登録 target が gone になる"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "post-merge の remove-merged-worktree が fde forget より先に worktree を消し、登録 target が gone になる"
 touched_files = []
-untestable = "git hook と fde の手順の順序の問題で、実 merge と hook の発火が要り単体の再現テストにならない"
+status = "pending"
+notes = "2026-12-23 noarg-loop で観測。fde SKILL の順序は deliver → forget → worktree 削除だが、main への merge 直後に hook が session worktree を消したため target が gone になり、証跡ありで forget に人間の Ask が要った。"
+created_at = 1798014124
 updated_at = 1798014124
 weight = 0.0
+rev = 0
+untestable = "git hook と fde の手順の順序の問題で、実 merge と hook の発火が要り単体の再現テストにならない"
 
 [[task]]
-created_at = 1798014621
 id = "6cf2dfe8"
-notes = "仮説 7f75be1e 実測（2026-12-14〜21）の明白な誤停止 4 件。secrets-exfil が --exclude の引数を受け渡しと見る。prod-destructive が文字列中の mysql をコマンドと見る。推定の誤停止（~/.ssh/config のホスト名 grep 8 件、openssl の証明書操作 4 件）は方針判断が要る。"
+title = "blastguard B2/B4: 秘密を除外する rsync --exclude=/.env と、heredoc・commit 本文中の mysql 語を deny する誤停止"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "blastguard",
     "false-positive",
     "p2",
 ]
-title = "blastguard B2/B4: 秘密を除外する rsync --exclude=/.env と、heredoc・commit 本文中の mysql 語を deny する誤停止"
 touched_files = []
-untestable = "実例は blocks.jsonl にあるが再現テストは未作成。最初の作業は blocks.jsonl の実例から RED を書くこと"
+status = "pending"
+notes = "仮説 7f75be1e 実測（2026-12-14〜21）の明白な誤停止 4 件。secrets-exfil が --exclude の引数を受け渡しと見る。prod-destructive が文字列中の mysql をコマンドと見る。推定の誤停止（~/.ssh/config のホスト名 grep 8 件、openssl の証明書操作 4 件）は方針判断が要る。"
+created_at = 1798014621
 updated_at = 1798014621
 weight = 0.0
+rev = 0
+untestable = "実例は blocks.jsonl にあるが再現テストは未作成。最初の作業は blocks.jsonl の実例から RED を書くこと"
 
 [[task]]
-created_at = 1798014888
 id = "9f9e3551"
-notes = "2026-12-23 want 3b75c67d で観測（課題 e2b034b4 は登録済み）。loop SKILL 3-1a は ignore を付ける指示を持たない。ignore を付けると repro_test（--ignored なし）が空で通るので、付ける場合は repro_test に -- --ignored が要る。promote は登録と書き戻しを不可分にするか、書き戻し不要の形を受け付けるべき。"
+title = "backlog want promote: RED テストに #[ignore = backlog RED] が無いと課題を登録した後で id 書き戻しに失敗し、want が ready のまま next --claim を塞ぐ"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "backlog",
     "fde",
     "p2",
 ]
-title = "backlog want promote: RED テストに #[ignore = backlog RED] が無いと課題を登録した後で id 書き戻しに失敗し、want が ready のまま next --claim を塞ぐ"
 touched_files = []
-untestable = "実ストアでの promote 失敗の再現は既存の backlog テストの fixture で書ける見込みだが未作成。最初の作業は RED を書くこと"
+status = "pending"
+notes = "2026-12-23 want 3b75c67d で観測（課題 e2b034b4 は登録済み）。loop SKILL 3-1a は ignore を付ける指示を持たない。ignore を付けると repro_test（--ignored なし）が空で通るので、付ける場合は repro_test に -- --ignored が要る。promote は登録と書き戻しを不可分にするか、書き戻し不要の形を受け付けるべき。"
+created_at = 1798014888
 updated_at = 1798014888
 weight = 0.0
+rev = 0
+untestable = "実ストアでの promote 失敗の再現は既存の backlog テストの fixture で書ける見込みだが未作成。最初の作業は RED を書くこと"
 
 [[task]]
-created_at = 1798015297
 id = "a354b514"
-notes = "2026-12-23 観測。sleep と ls は書き込みをしない。cd /tmp で抜ければ通る。待機のたびに deny が出て stop-gate の未起票 deny になる。"
+title = "fde gate: 未批准 target 内の cwd で、target を名指さない読み取りのみの sleep N; ls <target 外のファイル> が deny される"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "false-positive",
     "p2",
 ]
-title = "fde gate: 未批准 target 内の cwd で、target を名指さない読み取りのみの sleep N; ls <target 外のファイル> が deny される"
 touched_files = []
-untestable = "gate テストの fixture で再現できる見込みだが未作成"
+status = "pending"
+notes = "2026-12-23 観測。sleep と ls は書き込みをしない。cd /tmp で抜ければ通る。待機のたびに deny が出て stop-gate の未起票 deny になる。"
+created_at = 1798015297
 updated_at = 1798015297
 weight = 0.0
+rev = 0
+untestable = "gate テストの fixture で再現できる見込みだが未作成"
 
 [[task]]
-created_at = 1798044791
 id = "9a0ad68b"
-issue_number = 2225
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2225"
-notes = "member 78d9e3bc (not a registered driver; distill-only) is blocked every stop by P-wants listing master efe84509's 6 wants; only exits are drop/done (concealment). Gate should scope wants to the driver/claimer session. pending p-8b5c8f53."
+title = "fde stop-gate P-wants blocks non-driver member sessions (distill-only) on another session's wants"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "stop-gate",
     "p2",
 ]
-title = "fde stop-gate P-wants blocks non-driver member sessions (distill-only) on another session's wants"
 touched_files = []
-untestable = "repro needs two live sessions + session-master group; not yet modelled in a test harness"
+status = "pending"
+notes = "member 78d9e3bc (not a registered driver; distill-only) is blocked every stop by P-wants listing master efe84509's 6 wants; only exits are drop/done (concealment). Gate should scope wants to the driver/claimer session. pending p-8b5c8f53."
+created_at = 1798044791
 updated_at = 1798044791
 weight = 0.0
+issue_number = 2225
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2225"
+rev = 0
+untestable = "repro needs two live sessions + session-master group; not yet modelled in a test harness"
 
 [[task]]
-created_at = 1798049080
 id = "a90e7fbf"
-issue_number = 2226
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2226"
-notes = "deny の要旨: grant コマンドは「--delegated --verdict PATH URL REF SHA だけの単独 1 コマンド」でしか許されない（連結・引用・リダイレクト・env 前置・ラップ不可）。対処: 単独の呼び出しにし直して 6eeaa7618 の grant を書いた。同じ文字列を含む python スクリプトも同じ規則で拒否される（gate はスクリプトの中身も読む）。gate 側の不具合ではない。"
+title = "master 運用: 委任 push grant の書き込みを gate-check と同じ Bash 呼び出しに連結して fde gate に拒否された（2026-12-24、正しい拒否）"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = ["p2"]
-title = "master 運用: 委任 push grant の書き込みを gate-check と同じ Bash 呼び出しに連結して fde gate に拒否された（2026-12-24、正しい拒否）"
 touched_files = []
-untestable = "gate は正しく拒否しており再現テストで直す欠陥が無い。master の手順違反（grant は必ず単独の Bash 呼び出し）を可視化するための記録。"
+status = "pending"
+notes = "deny の要旨: grant コマンドは「--delegated --verdict PATH URL REF SHA だけの単独 1 コマンド」でしか許されない（連結・引用・リダイレクト・env 前置・ラップ不可）。対処: 単独の呼び出しにし直して 6eeaa7618 の grant を書いた。同じ文字列を含む python スクリプトも同じ規則で拒否される（gate はスクリプトの中身も読む）。gate 側の不具合ではない。"
+created_at = 1798049080
 updated_at = 1798049080
 weight = 0.0
+issue_number = 2226
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2226"
+rev = 0
+untestable = "gate は正しく拒否しており再現テストで直す欠陥が無い。master の手順違反（grant は必ず単独の Bash 呼び出し）を可視化するための記録。"
 
 [[task]]
-created_at = 1798061303
 id = "128bb295"
-issue_number = 2227
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2227"
-notes = "verbatim: fde: gate-version-skew: gate=unknown required=0.1.418: no readable gate marker .../dodc1/state/gate-seen.json: No such file or directory (os error 2). ... run this in a NEW session (新しいセッションで実行すること) after the plugin rollout."
+title = "DoD-C1 再測定（want 289815dc）は新しいセッションが要る: 隔離した FDE_STATE_DIR では gate-seen.json が書かれず fde ratify --delegated が gate-version-skew で止まる"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = ["p2"]
-title = "DoD-C1 再測定（want 289815dc）は新しいセッションが要る: 隔離した FDE_STATE_DIR では gate-seen.json が書かれず fde ratify --delegated が gate-version-skew で止まる"
 touched_files = []
-untestable = "セッションの fde gate hook は実 state dir（~/.fde）に gate-seen.json を書くので、隔離 state dir の CLI からは観測できない。模擬案件は scratchpad/dodc1/ に用意済み（toy repo・顧客テキスト・spec・questions.md）。新しいセッションを FDE_STATE_DIR を隔離先にして起動し、ratify --delegated → RED/GREEN → baseline → deliver を通して A1〜A4 を測る。A1 は部分的に PASS（questions.md の前提節は出る、ブロッキング質問の形式は未計測、evidence_quote が出ない）"
+status = "pending"
+notes = "verbatim: fde: gate-version-skew: gate=unknown required=0.1.418: no readable gate marker .../dodc1/state/gate-seen.json: No such file or directory (os error 2). ... run this in a NEW session (新しいセッションで実行すること) after the plugin rollout."
+created_at = 1798061303
 updated_at = 1798061303
 weight = 0.0
+issue_number = 2227
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2227"
+rev = 0
+untestable = "セッションの fde gate hook は実 state dir（~/.fde）に gate-seen.json を書くので、隔離 state dir の CLI からは観測できない。模擬案件は scratchpad/dodc1/ に用意済み（toy repo・顧客テキスト・spec・questions.md）。新しいセッションを FDE_STATE_DIR を隔離先にして起動し、ratify --delegated → RED/GREEN → baseline → deliver を通して A1〜A4 を測る。A1 は部分的に PASS（questions.md の前提節は出る、ブロッキング質問の形式は未計測、evidence_quote が出ない）"
 
 [[task]]
-created_at = 1798061426
 id = "7daabcd4"
-issue_number = 2229
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2229"
-notes = "session efe84509, 2026-12-24"
+title = "fde gate deny の記録（このターン 3 件）: fde push-grant を含む Bash が拒否された"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = ["p2"]
-title = "fde gate deny の記録（このターン 3 件）: fde push-grant を含む Bash が拒否された"
 touched_files = []
-untestable = 'deny 本文: "fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ..."。既存 a90e7fbf と同じ規則。迂回はしておらず、grant はすべて単独コマンドで実行した。gate の挙動は正しく、課題は記録のみ'
+status = "pending"
+notes = "session efe84509, 2026-12-24"
+created_at = 1798061426
 updated_at = 1798061426
 weight = 0.0
+issue_number = 2229
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2229"
+rev = 0
+untestable = 'deny 本文: "fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ..."。既存 a90e7fbf と同じ規則。迂回はしておらず、grant はすべて単独コマンドで実行した。gate の挙動は正しく、課題は記録のみ'
 
 [[task]]
-created_at = 1798073813
 id = "ca370e24"
+title = "fde loop: backlog next --claim 済みの課題に fde intake --task すると claim 衝突で exit 1（skill 3-1/3-2 と実装の食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
 notes = """
 観測 2026-12-24 (fde 0.1.422): loop SKILL 3-1 の手順どおり `backlog next --claim --project "$PWD"` で e55ff40d を claim した後、3-2 の `fde intake --task e55ff40d --spec ...` を実行すると exit 1:
 「fde intake: refused: task e55ff40d could not be claimed (nothing was claimed or registered): `backlog next --claim --id e55ff40d` exited 1: Error: backlog next --id e55ff40d REFUSED (nothing was claimed): task e55ff40d is not claimable here: it is not pending, is leased by another session, or is outside the --tag / --project scope」
 `backlog unclaim e55ff40d` で自セッションの lease を外してから intake すると exit 0。
 手順（skill）と実装が食い違っている: intake が自セッションの live lease を受け入れるか、skill が unclaim を手順に入れるかのどちらか。
 再現: 同一セッションで backlog next --claim → fde intake --task <同じID>。"""
+created_at = 1798073813
+updated_at = 1798073813
+weight = 0.0
+rev = 0
+untestable = "skill の手順文書と intake 実装の食い違い（spec mismatch）。どちらを直すかは設計判断"
+
+[[task]]
+id = "fd157a6d"
+title = "fde gate: 未批准 target を名指す読み取り専用 fde status が target 外の cwd からだと deny される"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde loop: backlog next --claim 済みの課題に fde intake --task すると claim 衝突で exit 1（skill 3-1/3-2 と実装の食い違い）"
 touched_files = []
-untestable = "skill の手順文書と intake 実装の食い違い（spec mismatch）。どちらを直すかは設計判断"
-updated_at = 1798073813
-weight = 0.0
-
-[[task]]
-created_at = 1798073846
-id = "fd157a6d"
+status = "pending"
 notes = """
 観測 2026-12-24 fde 0.1.422: cwd = session worktree（target の外）から `fde status <未批准 target の絶対パス>` を単独で実行すると「fde: denied: the Bash command names <target>: registered target ... is not ratified」で拒否される。
 skill の fde-t16 は「未批准 target 内の読み取り: fde status|report|run next|resolve|evidence verify ... の単独呼び出し ... は gate が通す」と書くが、target の外の cwd から target を名指す同じ読み取りは拒否される。
 さらに、target のパスを含む文字列を notes に入れた `backlog add` も同じ理由で拒否された（引数に target パスが現れるだけで deny）。
 読み取り専用の呼び出しを許すか、skill に「target の外からは不可」と明記するかの判断が要る。"""
+created_at = 1798073846
+updated_at = 1798073846
+weight = 0.0
+rev = 0
+untestable = "gate の許可範囲の設計判断（skill 記述との食い違い）"
+
+[[task]]
+id = "bab1e330"
+title = "fde gate: intake 本人の未批准 spec 差し替え fde begin --spec が target 名指しで deny される（skill 記述と食い違い）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 未批准 target を名指す読み取り専用 fde status が target 外の cwd からだと deny される"
 touched_files = []
-untestable = "gate の許可範囲の設計判断（skill 記述との食い違い）"
-updated_at = 1798073846
-weight = 0.0
-
-[[task]]
-created_at = 1798074139
-id = "bab1e330"
+status = "pending"
 notes = """
 観測 2026-12-24 fde 0.1.422: intake した本人のセッション(未批准・evidence 0 件)が、target の外の cwd から `fde begin --spec <同じ spec パス> <target の絶対パス>` を実行すると「fde: denied: the Bash command names <target>: registered target ... is not ratified ... ratify it by delegation with `fde ratify --delegated --verdict <file>`」で拒否される。
 fde skill「backlog タスクから始める」は「intake した本人のセッションが、未批准かつ evidence の records が 0 件の間に `fde begin --spec 新spec` を打つと spec だけが差し替わる」と書くが、gate がその呼び出し形を許していない(target の外からでは名指しが要り、名指すと deny)。
 fd157a6d(読み取り専用 fde status の deny)と同じ種類: gate の例外リストに intake 本人の begin 差し替えが無い。"""
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-rev = 0
-status = "pending"
-tags = [
-    "fde",
-    "p2",
-]
-title = "fde gate: intake 本人の未批准 spec 差し替え fde begin --spec が target 名指しで deny される（skill 記述と食い違い）"
-touched_files = []
-untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
+created_at = 1798074139
 updated_at = 1798074139
 weight = 0.0
+rev = 0
+untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
 
 [[task]]
-created_at = 1798074998
 id = "2cfe57fb"
-notes = "観測 2026-12-24: harness セッション(a12784b8)が積んだ p-048e5aaa(harness の e55ff40d の判断)が、隣の AEGIS セッション(pid 414199)の fde stop-gate に出て、ユーザーが「こちらでは何もしない」と答え resolve された。判断は未了のまま消え、harness 側で p-cc336691 として積み直した。同じく p-246a2abe / p-3a79f67a も AEGIS 側で表示されている。pending に project(repo root)を持たせ、stop-gate は自分の repo の pending だけ出すべき。"
+title = "fde pending がセッション・repo 共通のため、別 repo のセッションの stop-gate に他 repo の pending が出て誤って resolve される"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde pending がセッション・repo 共通のため、別 repo のセッションの stop-gate に他 repo の pending が出て誤って resolve される"
 touched_files = []
-untestable = "複数セッション・複数 repo の統合事象。単体テストは pending の project 付与と同時に書く"
+status = "pending"
+notes = "観測 2026-12-24: harness セッション(a12784b8)が積んだ p-048e5aaa(harness の e55ff40d の判断)が、隣の AEGIS セッション(pid 414199)の fde stop-gate に出て、ユーザーが「こちらでは何もしない」と答え resolve された。判断は未了のまま消え、harness 側で p-cc336691 として積み直した。同じく p-246a2abe / p-3a79f67a も AEGIS 側で表示されている。pending に project(repo root)を持たせ、stop-gate は自分の repo の pending だけ出すべき。"
+created_at = 1798074998
 updated_at = 1798074998
 weight = 0.0
+rev = 0
+untestable = "複数セッション・複数 repo の統合事象。単体テストは pending の project 付与と同時に書く"
 
 [[task]]
-created_at = 1798076436
 id = "65d23497"
+title = "fde push-grant: pre-push 案内に verdict の必須キー(decision=push, remote_url/ref/sha)と単独呼び出しの形が無く、試行錯誤で 3 回拒否される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
 notes = """
 観測 2026-12-24 (fde 0.1.422): pre-push の BLOCK 案内は「premises: <FILE> is a verdict from a verifier agent other than the author (author and verifier differ), findings non-empty and all resolved, stored outside the target; record the review entry first (overwatch record-finding); the sha must equal refs/heads/main」だけを示す。
 実際の fde push-grant --delegated は追加で次を要求し、順に拒否された:
@@ -648,287 +656,287 @@ notes = """
 2.「fde push-grant: refused: verdict `remote_url` does not equal the argument ...」(verdict に remote_url / ref / sha が必要。crates/fde/src/push_delegate.rs:663)
 また、`fde push-grant ... ; echo "rc=$?"` の連結は gate に「the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA`」で拒否された(gate は正しい。案内に単独呼び出しであることの明記が無い)。
 直し方: pre-push の premises 行と fde skill (f) に、verdict の必須キー(decision="push"、remote_url、ref、sha、author≠verifier、findings)と単独呼び出しの形を書く。"""
+created_at = 1798076436
+updated_at = 1798076436
+weight = 0.0
+rev = 0
+untestable = "案内文の欠落(文書と実装の食い違い)"
+
+[[task]]
+id = "0892d1db"
+title = "fde gate: 引数の文字列に push 許可コマンド名の 2 語が並ぶだけで deny される（字面の誤検知）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde push-grant: pre-push 案内に verdict の必須キー(decision=push, remote_url/ref/sha)と単独呼び出しの形が無く、試行錯誤で 3 回拒否される"
 touched_files = []
-untestable = "案内文の欠落(文書と実装の食い違い)"
-updated_at = 1798076436
-weight = 0.0
-
-[[task]]
-created_at = 1798076465
-id = "0892d1db"
+status = "pending"
 notes = """
 観測 2026-12-24 fde 0.1.422: Bash の引数(git commit -m の本文、backlog add --notes の本文)の中に "fde" と "push-grant" の 2 語が並んでいるだけで、gate が「fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ...」で拒否する。引用された引数の中身は呼び出しではない。-F ファイルや $(cat file) に移すと通る(このメモ自体も 2 回拒否された)。
 期待: コマンド語の位置にある fde push-grant だけを対象にし、引用された引数の文字列は判定しない。"""
+created_at = 1798076465
+updated_at = 1798076465
+weight = 0.0
+rev = 0
+untestable = "gate の語判定の範囲の設計判断"
+
+[[task]]
+id = "ff81623c"
+title = "fde: target.toml の置き場所を確かめる手段が無い（state dir の読み取り ls も deny、skill は旧パスを案内）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 引数の文字列に push 許可コマンド名の 2 語が並ぶだけで deny される（字面の誤検知）"
 touched_files = []
-untestable = "gate の語判定の範囲の設計判断"
-updated_at = 1798076465
-weight = 0.0
-
-[[task]]
-created_at = 1798078465
-id = "ff81623c"
+status = "pending"
 notes = """
 観測 2026-12-24 fde 0.1.422: 人間に target.toml(extra_write_paths)を書いてもらった後、それが置かれたかを確かめるための読み取りだけの `ls <scoped state dir>/targets/<key>/` が「fde: denied: the Bash command names <state dir>: the fde state directory ... is not writable by the model ...」で拒否された(書き込みではない)。Read ツールでは読めた(File does not exist を返す)。
 加えて、target.toml の置き場所が (user, repo) scoped(<state>/1000/harness-4d6ecdea/targets/<key>/)に移っているのに、skill(b2・fde-t16)は `<state_dir>/targets/<state_key>/target.toml` と旧パスを書いており、案内を誤らせた(人間に誤パスへ書かせた)。
 直し方: (1) fde が target.toml の実パスと読めた内容を出すサブコマンド(例 `fde status` に target.toml の path と sandbox 設定を表示)を持つ、(2) skill の target.toml のパス記述を scoped 配置に合わせる、(3) 読み取り専用の ls/cat を state dir に許す。"""
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-rev = 0
-status = "pending"
-tags = [
-    "fde",
-    "p2",
-]
-title = "fde: target.toml の置き場所を確かめる手段が無い（state dir の読み取り ls も deny、skill は旧パスを案内）"
-touched_files = []
-untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
+created_at = 1798078465
 updated_at = 1798078465
 weight = 0.0
+rev = 0
+untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
 
 [[task]]
-created_at = 1798078470
 id = "97cb92b0"
-notes = "報告 2026-12-24(隣の AEGIS セッションから relay、ユーザー了承済み): AEGIS の worktree /home/hiroyuki_nakayama/src/.aegis-worktrees/agud-rename で、読むだけの `git grep`(client が参照するサーバーのファイル名・パスを数えるもの)が fde gate に「fde: denied: the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those files. The human registers keys by typing `! backlog remote enroll ...` …」で拒否された。コマンドは trust store に触れていない。検索語に remote / key / revoke 系の語が含まれていた可能性(正確なコマンド文字列は未入手)。字面の語で判定している誤検知の疑い(0892d1db と同種)。"
+title = "fde gate: 読むだけの git grep が remote trust store の規則で deny される（字面の誤検知の疑い）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 読むだけの git grep が remote trust store の規則で deny される（字面の誤検知の疑い）"
 touched_files = []
-untestable = "正確なコマンド文字列が未入手で再現テストを書けない"
+status = "pending"
+notes = "報告 2026-12-24(隣の AEGIS セッションから relay、ユーザー了承済み): AEGIS の worktree /home/hiroyuki_nakayama/src/.aegis-worktrees/agud-rename で、読むだけの `git grep`(client が参照するサーバーのファイル名・パスを数えるもの)が fde gate に「fde: denied: the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those files. The human registers keys by typing `! backlog remote enroll ...` …」で拒否された。コマンドは trust store に触れていない。検索語に remote / key / revoke 系の語が含まれていた可能性(正確なコマンド文字列は未入手)。字面の語で判定している誤検知の疑い(0892d1db と同種)。"
+created_at = 1798078470
 updated_at = 1798078470
 weight = 0.0
+rev = 0
+untestable = "正確なコマンド文字列が未入手で再現テストを書けない"
 
 [[task]]
-created_at = 1798079066
 id = "523a8bec"
-notes = "e55ff40d: spec 変更(R5/R6 に kind=guard)で再批准し R1-R4 の RED は 'unchanged (carried over)' と出た。fde report は 0 なのに fde intake done が 'no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD' で exit 2。backlog done を直接実行して閉じた。intake done は carried RED を witness に使うべき。"
+title = "fde intake done: A3 で再批准に引き継いだ RED を現 epoch の RED witness と数えず exit 2 (no RED witness)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde intake done: A3 で再批准に引き継いだ RED を現 epoch の RED witness と数えず exit 2 (no RED witness)"
 touched_files = []
-untestable = "fde の state dir への書き込みが要る再批准シナリオで、テスト化は fde クレート側の課題"
+status = "pending"
+notes = "e55ff40d: spec 変更(R5/R6 に kind=guard)で再批准し R1-R4 の RED は 'unchanged (carried over)' と出た。fde report は 0 なのに fde intake done が 'no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD' で exit 2。backlog done を直接実行して閉じた。intake done は carried RED を witness に使うべき。"
+created_at = 1798079066
 updated_at = 1798079066
 weight = 0.0
+rev = 0
+untestable = "fde の state dir への書き込みが要る再批准シナリオで、テスト化は fde クレート側の課題"
 
 [[task]]
-created_at = 1798080221
 id = "a62cd725"
-notes = "e55ff40d の後始末で 'fde forget <target> 2>&1 | tail -3; echo rc' が deny。理由は 'not exactly fde forget [TARGET]'。単独形で再実行して成功(gate が示す許可形)。deny 文言の冒頭が 'human-only' と読めるため、deliver 済みなら単独形で通る旨を先に出すと誤読が減る。"
+title = "fde gate: fde forget にパイプを付けた呼び出しが deny — 単独形を要求する既存規則どおり(記録のみ)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: fde forget にパイプを付けた呼び出しが deny — 単独形を要求する既存規則どおり(記録のみ)"
 touched_files = []
-untestable = "gate の挙動は正しく、課題は deny 文言の分かりやすさのみ"
+status = "pending"
+notes = "e55ff40d の後始末で 'fde forget <target> 2>&1 | tail -3; echo rc' が deny。理由は 'not exactly fde forget [TARGET]'。単独形で再実行して成功(gate が示す許可形)。deny 文言の冒頭が 'human-only' と読めるため、deliver 済みなら単独形で通る旨を先に出すと誤読が減る。"
+created_at = 1798080221
 updated_at = 1798080221
 weight = 0.0
+rev = 0
+untestable = "gate の挙動は正しく、課題は deny 文言の分かりやすさのみ"
 
 [[task]]
-created_at = 1798083630
 id = "1f9bdab5"
-notes = "観測(2026-12-24、このリポジトリの /fde ループ): セッションを EnterWorktree で linked worktree に隔離し、その worktree を `fde intake` で target に登録した。すると未批准の間、(1) セッションの cwd がその worktree なので全 Bash が fde gate に拒否される(「Bash runs in <wt> inside <wt>: registered target <wt> is not ratified」)、(2) `cd /home/.../src/harness` で外に出ても、隔離のため次の呼び出しで cwd が worktree に戻される(`Shell cwd was reset to <wt>`)、(3) 隔離中は他の worktree・main への git が Claude Code に拒否される(「This session is isolated in the worktree …」)、(4) そのセッションから起動した subagent も同じ cwd・隔離を受け、同じく拒否される。抜けるには ExitWorktree が要った。fde skill は「EnterWorktree は未批准 target から抜ける手段には使わない。抜けるには cd を使う」と書くが、隔離中は cd が保たれない。"
+title = "fde loop: EnterWorktree で隔離したセッションの worktree を target にすると、未批准の間 Bash・cd・subagent がすべて詰まる"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde loop: EnterWorktree で隔離したセッションの worktree を target にすると、未批准の間 Bash・cd・subagent がすべて詰まる"
 touched_files = []
-untestable = "Claude Code 本体の worktree 隔離(cwd のリセット・git の拒否)と fde gate の相互作用で、fde のテストハーネスからは隔離を再現できない。"
+status = "pending"
+notes = "観測(2026-12-24、このリポジトリの /fde ループ): セッションを EnterWorktree で linked worktree に隔離し、その worktree を `fde intake` で target に登録した。すると未批准の間、(1) セッションの cwd がその worktree なので全 Bash が fde gate に拒否される(「Bash runs in <wt> inside <wt>: registered target <wt> is not ratified」)、(2) `cd /home/.../src/harness` で外に出ても、隔離のため次の呼び出しで cwd が worktree に戻される(`Shell cwd was reset to <wt>`)、(3) 隔離中は他の worktree・main への git が Claude Code に拒否される(「This session is isolated in the worktree …」)、(4) そのセッションから起動した subagent も同じ cwd・隔離を受け、同じく拒否される。抜けるには ExitWorktree が要った。fde skill は「EnterWorktree は未批准 target から抜ける手段には使わない。抜けるには cd を使う」と書くが、隔離中は cd が保たれない。"
+created_at = 1798083630
 updated_at = 1798083630
 weight = 0.0
+rev = 0
+untestable = "Claude Code 本体の worktree 隔離(cwd のリセット・git の拒否)と fde gate の相互作用で、fde のテストハーネスからは隔離を再現できない。"
 
 [[task]]
-created_at = 1798087587
 id = "aca5eec9"
-notes = "2026-12-24 session 0b6462d0。fde の state dir を grep -rl で読もうとしたら、拒否文が the fde state directory ... is not writable by the model だった。読み取りでも書き込みの理由が出るので、読めない理由が分からない。また backlog add の notes に state dir のパス文字列を含めるだけでも拒否される（データとしての言及）。"
+title = "fde gate: state dir の読み取り (grep -rl) の拒否文が not writable と書き込みの理由を示す"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: state dir の読み取り (grep -rl) の拒否文が not writable と書き込みの理由を示す"
 touched_files = []
-untestable = "挙動は設計どおり（skill: state dir を Bash で直接覗かない）。改善要望は拒否文の文言だけで、どの文言が正しいかは仕様判断"
+status = "pending"
+notes = "2026-12-24 session 0b6462d0。fde の state dir を grep -rl で読もうとしたら、拒否文が the fde state directory ... is not writable by the model だった。読み取りでも書き込みの理由が出るので、読めない理由が分からない。また backlog add の notes に state dir のパス文字列を含めるだけでも拒否される（データとしての言及）。"
+created_at = 1798087587
 updated_at = 1798087587
 weight = 0.0
+rev = 0
+untestable = "挙動は設計どおり（skill: state dir を Bash で直接覗かない）。改善要望は拒否文の文言だけで、どの文言が正しいかは仕様判断"
 
 [[task]]
-created_at = 1798087713
 id = "df3a799d"
-notes = "2026-12-24 session 0b6462d0。ls と wc で fde-specs 配下の specs/*.toml を見ようとして拒否。リテラルパスで回避（Read を使用）。glob の literal prefix が登録 target のどれとも重ならないなら展開して判定できる余地がある。"
+title = "fde gate: 未批准 target がある間、target と無関係な絶対パスの glob（spec 置き場の specs/*.toml）も判定不能で拒否される"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 未批准 target がある間、target と無関係な絶対パスの glob（spec 置き場の specs/*.toml）も判定不能で拒否される"
 touched_files = []
-untestable = "仕様どおりの拒否（a-understand: 引用符外のグロブは判定不能で deny）。緩めるかは設計判断で、テストで決まる問いではない"
+status = "pending"
+notes = "2026-12-24 session 0b6462d0。ls と wc で fde-specs 配下の specs/*.toml を見ようとして拒否。リテラルパスで回避（Read を使用）。glob の literal prefix が登録 target のどれとも重ならないなら展開して判定できる余地がある。"
+created_at = 1798087713
 updated_at = 1798087713
 weight = 0.0
+rev = 0
+untestable = "仕様どおりの拒否（a-understand: 引用符外のグロブは判定不能で deny）。緩めるかは設計判断で、テストで決まる問いではない"
 
 [[task]]
-created_at = 1798088035
 id = "4ac2de0d"
-notes = "2026-12-24 session 0b6462d0。python3 -c で TOML を確かめてから && で fde begin --spec <spec> <未批准 target> を実行したら、拒否文が its spec must be ratified first: ratify it by delegation ... だった。同じ fde begin を単独で実行すると通った。同じセッションで変数 $F を使った printf/sed も拒否されたが、それは文書どおりの拒否（展開を含む語）で正しい。"
+title = "fde gate: 連結した fde begin の拒否文が「先に批准せよ」と示すが、実際は単独呼び出しなら通る（923b44e5 と同族）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 連結した fde begin の拒否文が「先に批准せよ」と示すが、実際は単独呼び出しなら通る（923b44e5 と同族）"
 touched_files = []
-untestable = "拒否は正しく、問題は文言だけ。どの文言が正しいかは 923b44e5 の修正方針（理由ごとに文言を分ける）と合わせて決める仕様判断"
+status = "pending"
+notes = "2026-12-24 session 0b6462d0。python3 -c で TOML を確かめてから && で fde begin --spec <spec> <未批准 target> を実行したら、拒否文が its spec must be ratified first: ratify it by delegation ... だった。同じ fde begin を単独で実行すると通った。同じセッションで変数 $F を使った printf/sed も拒否されたが、それは文書どおりの拒否（展開を含む語）で正しい。"
+created_at = 1798088035
 updated_at = 1798088035
 weight = 0.0
+rev = 0
+untestable = "拒否は正しく、問題は文言だけ。どの文言が正しいかは 923b44e5 の修正方針（理由ごとに文言を分ける）と合わせて決める仕様判断"
 
 [[task]]
-created_at = 1798088468
 id = "3f3d9c83"
-notes = "fde-loop-fetch 検証 2 回目 M6。.githooks/post-merge の remove-merged-worktree.py は merge したブランチの worktree を消す。fde SKILL (f) の順序 deliver → commit → merge → push-grant → push → forget では forget より前に消える可能性。M7: ignored ファイルの検査を remove-merged-worktree.py と揃える件も同じく p2。"
+title = "fde: post-merge フックが main への merge 時に target の worktree を消し、forget の前に root が gone になる（deliver → forget → worktree 削除の順序と食い違い）"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde: post-merge フックが main への merge 時に target の worktree を消し、forget の前に root が gone になる（deliver → forget → worktree 削除の順序と食い違い）"
 touched_files = []
-untestable = "検証者が経路を辿れず UNVERIFIED（target の root がセッション worktree 以外になる経路・post-merge が実際に消すか）。まず観測が要る"
+status = "pending"
+notes = "fde-loop-fetch 検証 2 回目 M6。.githooks/post-merge の remove-merged-worktree.py は merge したブランチの worktree を消す。fde SKILL (f) の順序 deliver → commit → merge → push-grant → push → forget では forget より前に消える可能性。M7: ignored ファイルの検査を remove-merged-worktree.py と揃える件も同じく p2。"
+created_at = 1798088468
 updated_at = 1798088468
 weight = 0.0
+rev = 0
+untestable = "検証者が経路を辿れず UNVERIFIED（target の root がセッション worktree 以外になる経路・post-merge が実際に消すか）。まず観測が要る"
 
 [[task]]
-created_at = 1798089129
 id = "76c1c22d"
-notes = '2026-12-24 session 0b6462d0。git -C <main> worktree lock --reason "<forget の語を含む文>" <target> が invokes_fde_forget で拒否された。引用符内の文はデータで、fde は実行しない。理由文から語を外すと通った。'
+title = "fde gate: git worktree lock --reason の引用符内の文に「fde forget」の語があると forget の呼び出しと誤認して拒否"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: git worktree lock --reason の引用符内の文に「fde forget」の語があると forget の呼び出しと誤認して拒否"
 touched_files = []
-untestable = "再現テストは書けるが、datatext の許可リスト（cat/echo/printf/tee/backlog add）に git worktree lock を足すかは仕様判断。まず方針が要る"
+status = "pending"
+notes = '2026-12-24 session 0b6462d0。git -C <main> worktree lock --reason "<forget の語を含む文>" <target> が invokes_fde_forget で拒否された。引用符内の文はデータで、fde は実行しない。理由文から語を外すと通った。'
+created_at = 1798089129
 updated_at = 1798089129
 weight = 0.0
+rev = 0
+untestable = "再現テストは書けるが、datatext の許可リスト（cat/echo/printf/tee/backlog add）に git worktree lock を足すかは仕様判断。まず方針が要る"
 
 [[task]]
-created_at = 1798093037
 id = "bfcd056d"
-notes = "2026-12-24 session 0b6462d0。grep -rn ... crates/*/hooks/hooks.json の glob を fde gate が deny（cmdstyle の『unquoted globs を使わない』に反した、正しい deny）。stop-gate は同じ deny 2 件を起票対象として block した。正しい deny を毎回起票させると backlog が雑音で埋まる。"
+title = "fde stop-gate: モデルの記法違反に対する正しい gate deny も「起票されないまま残っている」として stop を block する"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde stop-gate: モデルの記法違反に対する正しい gate deny も「起票されないまま残っている」として stop を block する"
 touched_files = []
-untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
+status = "pending"
+notes = "2026-12-24 session 0b6462d0。grep -rn ... crates/*/hooks/hooks.json の glob を fde gate が deny（cmdstyle の『unquoted globs を使わない』に反した、正しい deny）。stop-gate は同じ deny 2 件を起票対象として block した。正しい deny を毎回起票させると backlog が雑音で埋まる。"
+created_at = 1798093037
 updated_at = 1798093037
 weight = 0.0
+rev = 0
+untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
 
 [[task]]
-created_at = 1798103398
 id = "b5d3b10e"
-notes = ""
+title = "fde gate: ~/.harness/remote の保護を見直す — 信頼鍵ストアは /etc (root 所有) に移っているのに、HUMAN_ONLY は古いパスを名指しし、守るべき nonces / machine-key の守り方が未決"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "security",
     "design",
     "p1",
 ]
-title = "fde gate: ~/.harness/remote の保護を見直す — 信頼鍵ストアは /etc (root 所有) に移っているのに、HUMAN_ONLY は古いパスを名指しし、守るべき nonces / machine-key の守り方が未決"
 touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798103398
+updated_at = 1798103398
+weight = 0.0
+rev = 0
 untestable = """
 設計の見直し (期待値が未決なのでテストを固定できない)。2026-12-24 のユーザー裁定で ec027371・ffa2cd8e・76cf408f・c20352e0 を cancel した後継。
 事実: 信頼鍵ストアは root 所有の /etc/harness/remote (remote_sig.rs remote_dir())。~/.harness/remote は user_remote_dir() で「NOT a trust root」。fde gate (crates/fde/src/remote_gate.rs) の HUMAN_ONLY は今も「the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only」と言い、~/.harness/remote 全体を名指す Bash を読み取りも含めて deny する (例: `ls -la ~/.harness/remote/` が deny)。
 決めること: (1) gate が ~/.harness/remote で守るべきものは何か。nonces (リプレイ防止。消せば署名済みの回答を再適用できるか) と machine-key (このマシンの秘密鍵)。(2) その守り方 (Bash の語の規則は、インタプリタが自分で HOME を得る経路で塞げないことを観測済み)。(3) HUMAN_ONLY の理由文を実態 (/etc が信頼鍵ストア) に合わせる。(4) 語の規則の家族 (cad33b1d で入った mixed-word deny など) が全 Bash に効く過剰 deny を残すか。"""
-updated_at = 1798103398
-weight = 0.0
 
 [[task]]
-created_at = 1798133083
 id = "19d77004"
-issue_number = 2230
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
-notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a system directory ... [system harm: refused on every request, never handed back as a question]"。別構文での再試行はしていない（スクリプトファイルに書いて実行した）。"""
+title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "false-positive",
     "p2",
 ]
-title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
 touched_files = []
-untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"
+status = "pending"
+notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a system directory ... [system harm: refused on every request, never handed back as a question]"。別構文での再試行はしていない（スクリプトファイルに書いて実行した）。"""
+created_at = 1798133083
 updated_at = 1798133083
 weight = 0.0
+issue_number = 2230
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
+rev = 0
+untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"
 
 [[task]]
-created_at = 1798160035
 id = "f231c2ff"
+title = "fde stop-gate: 同ターン内に単独形で再実行して成功した正しい gate deny も起票を要求する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
 notes = """
 観測 (2026-12-25, session c66ff521, fde 0.1.429): モデルが `git rev-parse main; fde push-grant --delegated ...; echo` を送り、gate が正しく deny (連結のため)。同じターン内で `fde push-grant --delegated --verdict PATH URL REF SHA` の単独形で再実行して成功し、push も完了した。それでも fde stop-gate は「このターンの gate deny 1 件が、起票されないまま残っている」で停止を block した。正しい deny が同ターンに許可された形で解消された場合でも起票を要求するので、起票が意味のない記録になる。期待: 同じサブコマンドが同ターン内で許可形として成功したら、その deny は解消済みとして数えない (または deny の文言に正しく従った再試行を検出する)。仕様判断を含むので untestable で起票。
 
@@ -937,257 +945,305 @@ notes = """
 事例 3 (2026-12-25): 053110dd が未批准の間に、別の worktree での版 bump で "$PWD" を使い、fde gate が正しく deny した (展開の語は未批准 target がある間は拒否される)。絶対パスで実行し直した。これも起票を求められる正しい deny の例。
 
 事例 4 (2026-12-25): 未批准 target が 4 つある間に cd と glob (crates/fde/src/gate/*.rs) を含む読み取りの grep を打ち、fde gate が正しく deny した (glob と cd の組み合わせは判定不能で制限側)。glob の無い単独の grep で読み直した。"""
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-rev = 3
-status = "pending"
-tags = [
-    "fde",
-    "p2",
-]
-title = "fde stop-gate: 同ターン内に単独形で再実行して成功した正しい gate deny も起票を要求する"
-touched_files = []
-untestable = "解消済みとみなす条件が仕様判断 (未裁定)"
+created_at = 1798160035
 updated_at = 1798165001
 weight = 0.0
+rev = 3
+untestable = "解消済みとみなす条件が仕様判断 (未裁定)"
 
 [[task]]
-created_at = 1798162662
 id = "a0754e25"
-notes = 'fde-053110dd の仮定 A3 で残した誤検知 (2026-12-25)。remote_gate の glob_reaches は、二重引用符で囲んだ regex (例: git grep -ho "/[a-z]*" -- client) を、今も trust store への glob とみなして deny する。053110dd の修正で精密に判定するのは、単引用符だけを使い、許可表 (cd・ls・cat・wc・uniq・sort・head・tail・grep・git grep の読み取りオプション) に当たるコマンドだけ。二重引用符の中は ${...} の入れ子などシェルの規則が複雑で、精密に再現できないため deny 側に残した (検証 F9)。直すなら crate::bashwords の字句解析を再利用する案を検討する。制限側に倒れた誤検知なので p2。'
+title = "fde gate trust store: 二重引用符で囲んだ regex を glob とみなして読み取り git grep を拒否する (053110dd の A3 で残した誤検知)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate trust store: 二重引用符で囲んだ regex を glob とみなして読み取り git grep を拒否する (053110dd の A3 で残した誤検知)"
 touched_files = []
-untestable = "053110dd の修正 (未 merge) の後でないと、正しい RED を書けない。修正後に repro を付ける"
+status = "pending"
+notes = 'fde-053110dd の仮定 A3 で残した誤検知 (2026-12-25)。remote_gate の glob_reaches は、二重引用符で囲んだ regex (例: git grep -ho "/[a-z]*" -- client) を、今も trust store への glob とみなして deny する。053110dd の修正で精密に判定するのは、単引用符だけを使い、許可表 (cd・ls・cat・wc・uniq・sort・head・tail・grep・git grep の読み取りオプション) に当たるコマンドだけ。二重引用符の中は ${...} の入れ子などシェルの規則が複雑で、精密に再現できないため deny 側に残した (検証 F9)。直すなら crate::bashwords の字句解析を再利用する案を検討する。制限側に倒れた誤検知なので p2。'
+created_at = 1798162662
 updated_at = 1798162662
 weight = 0.0
+rev = 0
+untestable = "053110dd の修正 (未 merge) の後でないと、正しい RED を書けない。修正後に repro を付ける"
 
 [[task]]
-created_at = 1798163952
 id = "59146913"
-notes = ""
+title = "fde remote_gate: 053110dd の精密経路で、git grep の単引用符付き pathspec (git 自身が glob 展開する) が trust store の候補から外れる"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde remote_gate: 053110dd の精密経路で、git grep の単引用符付き pathspec (git 自身が glob 展開する) が trust store の候補から外れる"
 touched_files = []
-untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pathspec は git が glob として解釈するので、単引用符の中の * でも trust store に届きうる。ただし git grep は repo の外を読まないので実際に届く配置があるかは未観測。読み取りのみ。届く配置が見つかれば --repro-test で書き直す"
+status = "pending"
+notes = ""
+created_at = 1798163952
 updated_at = 1798163952
 weight = 0.0
+rev = 0
+untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pathspec は git が glob として解釈するので、単引用符の中の * でも trust store に届きうる。ただし git grep は repo の外を読まないので実際に届く配置があるかは未観測。読み取りのみ。届く配置が見つかれば --repro-test で書き直す"
 
 [[task]]
-created_at = 1798165019
 id = "15727b1a"
-notes = ""
+title = "fde gate: 未批准 target がある間、cd と glob を含む読み取りの grep が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 未批准 target がある間、cd と glob を含む読み取りの grep が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
 touched_files = []
-untestable = "2026-12-25。cd /home/hiroyuki_nakayama/src/harness && grep -rn ... crates/fde/src/gate/*.rs が deny: the Bash word crates/fde/src/gate/*.rs is a glob but the command also uses cd ... registered target ... is guarded。deny は仕様どおりで、glob を使わない単独の grep で読み直した。f231c2ff (stop-gate が正しい deny にも起票を求める) の事例 4。notes への追記は stop-gate が起票と数えなかった"
+status = "pending"
+notes = ""
+created_at = 1798165019
 updated_at = 1798165019
 weight = 0.0
+rev = 0
+untestable = "2026-12-25。cd /home/hiroyuki_nakayama/src/harness && grep -rn ... crates/fde/src/gate/*.rs が deny: the Bash word crates/fde/src/gate/*.rs is a glob but the command also uses cd ... registered target ... is guarded。deny は仕様どおりで、glob を使わない単独の grep で読み直した。f231c2ff (stop-gate が正しい deny にも起票を求める) の事例 4。notes への追記は stop-gate が起票と数えなかった"
 
 [[task]]
-created_at = 1798165152
 id = "be8fa964"
-notes = ""
+title = "fde intake done (c710d6d1 の後続): os 不明の RED (uncounted_unknown_os) を witness にしないことを確かめるテストが無い"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde intake done (c710d6d1 の後続): os 不明の RED (uncounted_unknown_os) を witness にしないことを確かめるテストが無い"
 touched_files = []
-untestable = "c710d6d1 の委任批准の検証 F5 (CONFIRMED、blocking ではない)。os 不明の record は schema 4 より前の台帳か取り込んだ record でしか作れず fixture が重い。§0 によりテストの完全性は後回し。fixture を作れれば --repro-test で書き直す"
+status = "pending"
+notes = ""
+created_at = 1798165152
 updated_at = 1798165152
 weight = 0.0
+rev = 0
+untestable = "c710d6d1 の委任批准の検証 F5 (CONFIRMED、blocking ではない)。os 不明の record は schema 4 より前の台帳か取り込んだ record でしか作れず fixture が重い。§0 によりテストの完全性は後回し。fixture を作れれば --repro-test で書き直す"
 
 [[task]]
-created_at = 1798165937
 id = "d05925a2"
-notes = ""
+title = "fde gate: 未批准 target がある間、変数代入 S=$(...) を含む Bash が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 未批准 target がある間、変数代入 S=$(...) を含む Bash が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
 touched_files = []
-untestable = "2026-12-25。worktree add と S=$(git rev-parse) と sed を連ねたコマンドが「the Bash word S=$ contains $ ... the fde state directory ... is not writable by the model」で deny。仕様どおりの正しい deny で、展開を使わない単独の形に分けて実行し直した。f231c2ff (正しい deny にも起票を求める) の事例"
+status = "pending"
+notes = ""
+created_at = 1798165937
 updated_at = 1798165937
 weight = 0.0
+rev = 0
+untestable = "2026-12-25。worktree add と S=$(git rev-parse) と sed を連ねたコマンドが「the Bash word S=$ contains $ ... the fde state directory ... is not writable by the model」で deny。仕様どおりの正しい deny で、展開を使わない単独の形に分けて実行し直した。f231c2ff (正しい deny にも起票を求める) の事例"
 
 [[task]]
-created_at = 1798166066
 id = "0f050d97"
-notes = ""
+title = "fde gate: intake 済み未批准 target への fde begin の再登録が deny される (正しい deny。spec は同じパスで書き換え済みのため不要だった。f231c2ff の事例)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: intake 済み未批准 target への fde begin の再登録が deny される (正しい deny。spec は同じパスで書き換え済みのため不要だった。f231c2ff の事例)"
 touched_files = []
-untestable = "2026-12-25 7f5e10e5 の spec 改訂後、fde begin --spec <同じパス> <target> が「registered target ... is not ratified ... its spec must be ratified first」で deny。登録は spec のパスを指すので再登録は不要で、仕様どおりの正しい deny"
+status = "pending"
+notes = ""
+created_at = 1798166066
 updated_at = 1798166066
 weight = 0.0
+rev = 0
+untestable = "2026-12-25 7f5e10e5 の spec 改訂後、fde begin --spec <同じパス> <target> が「registered target ... is not ratified ... its spec must be ratified first」で deny。登録は spec のパスを指すので再登録は不要で、仕様どおりの正しい deny"
 
 [[task]]
-created_at = 1798166247
 id = "a24ec7f7"
-notes = ""
+title = "fde skew: 旧形式の gate-seen.json とセッションごとの gate-seen/<id>.json の残りを掃除する経路が無い (e9239660 の後始末)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde skew: 旧形式の gate-seen.json とセッションごとの gate-seen/<id>.json の残りを掃除する経路が無い (e9239660 の後始末)"
 touched_files = []
-untestable = "e9239660 (be04e8312) で marker をセッションごとに分けた。終わったセッションの marker と旧形式のファイルが state dir に残り続ける。spec の assumption が起票を求めていた"
+status = "pending"
+notes = ""
+created_at = 1798166247
 updated_at = 1798166247
 weight = 0.0
+rev = 0
+untestable = "e9239660 (be04e8312) で marker をセッションごとに分けた。終わったセッションの marker と旧形式のファイルが state dir に残り続ける。spec の assumption が起票を求めていた"
 
 [[task]]
-created_at = 1798167497
 id = "96068856"
-notes = ""
+title = "fde test: 4446d946 の gate テストに --by-ask を含む handover の allow を確かめるテストが無い (検証 F5、§0 で後回し)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde test: 4446d946 の gate テストに --by-ask を含む handover の allow を確かめるテストが無い (検証 F5、§0 で後回し)"
 touched_files = []
-untestable = "4446d946 の委任批准の検証で CONFIRMED。allow を確かめるテストは --by-ask を含まない 2 本だけで、--by-ask の分岐を取りこぼす実装を検出できない。テストを 1 本足す"
+status = "pending"
+notes = ""
+created_at = 1798167497
 updated_at = 1798167497
 weight = 0.0
+rev = 0
+untestable = "4446d946 の委任批准の検証で CONFIRMED。allow を確かめるテストは --by-ask を含まない 2 本だけで、--by-ask の分岐を取りこぼす実装を検出できない。テストを 1 本足す"
 
 [[task]]
-created_at = 1798167501
 id = "00c750c2"
-notes = ""
+title = "fde gate: state dir 向けの read_only_command が READERS の file (file -C で cwd に .mgc を書く) を読み取り専用と扱っていないか未確認 (d43b61ef 検証 F3)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "security",
     "p2",
 ]
-title = "fde gate: state dir 向けの read_only_command が READERS の file (file -C で cwd に .mgc を書く) を読み取り専用と扱っていないか未確認 (d43b61ef 検証 F3)"
 touched_files = []
-untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"
+status = "pending"
+notes = ""
+created_at = 1798167501
 updated_at = 1798167501
 weight = 0.0
+rev = 0
+untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"
 
 [[task]]
-created_at = 1798167789
 id = "5f8ae200"
-notes = ""
+title = "fde gate (security): cwd.rs の unk_verb も拒否リスト方式で、OPERAND_VERBS に無いコマンド (shuf・mktemp・fallocate 等) を cwd 不明時に NoPath とする fail-open (d43b61ef と同じ型)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 1
-status = "pending"
 tags = [
     "fde",
     "security",
     "fail-open",
     "p1",
 ]
-title = "fde gate (security): cwd.rs の unk_verb も拒否リスト方式で、OPERAND_VERBS に無いコマンド (shuf・mktemp・fallocate 等) を cwd 不明時に NoPath とする fail-open (d43b61ef と同じ型)"
 touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798167789
 updated_at = 1798168454
 weight = 0.0
+rev = 1
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers -- --ignored"
+rev = "2a5a7630beb1cd43e878be1aaa78910cb0b5cfcd"
+observed_at = 1798168444
 detail = """
 exit 101: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 10.61s
      Running tests/backlog_5f8ae200_cwd_unknown_unlisted_writers.rs (target/debug/deps/backlog_5f8ae200_cwd_unknown_unlisted_writers-22e4ec8802c95bef)
 error: test failed, to rerun pass `-p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers`"""
-observed_at = 1798168444
-outcome = "reproduced"
-rev = "2a5a7630beb1cd43e878be1aaa78910cb0b5cfcd"
 
 [[task]]
-created_at = 1798168210
 id = "68d3f381"
-notes = "2026-12-25 d43b61ef の実装 agent が ignored の 4 件を試し、この 1 件だけ FAILED。sed の判定は d43b61ef の範囲外。ec027371 が追っているかは未確認"
+title = "fde gate: sed の w コマンド (sed 'w path') による trust store への書き込みが deny されない (backlog_trust_store_unlisted_writers_20261224 の sed_w_command_into_trust_store_is_denied が ignored のまま FAILED)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "security",
     "fail-open",
     "p1",
 ]
-title = "fde gate: sed の w コマンド (sed 'w path') による trust store への書き込みが deny されない (backlog_trust_store_unlisted_writers_20261224 の sed_w_command_into_trust_store_is_denied が ignored のまま FAILED)"
 touched_files = []
+status = "pending"
+notes = "2026-12-25 d43b61ef の実装 agent が ignored の 4 件を試し、この 1 件だけ FAILED。sed の判定は d43b61ef の範囲外。ec027371 が追っているかは未確認"
+created_at = 1798168210
 updated_at = 1798168210
 weight = 0.0
+rev = 0
 
 [task.repro]
+outcome = "reproduced"
 cmd = "cargo test -p fde --test backlog_trust_store_unlisted_writers_20261224 sed_w_command_into_trust_store_is_denied -- --ignored"
+rev = "748ed48de3195ac7f6b34693fc6aedca01cdcacd"
+observed_at = 1798168210
 detail = """
 exit 101:  probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.09s
      Running tests/backlog_trust_store_unlisted_writers_20261224.rs (target/debug/deps/backlog_trust_store_unlisted_writers_20261224-7880767a416d4838)
 error: test failed, to rerun pass `-p fde --test backlog_trust_store_unlisted_writers_20261224`"""
-observed_at = 1798168210
-outcome = "reproduced"
-rev = "748ed48de3195ac7f6b34693fc6aedca01cdcacd"
 
 [[task]]
-created_at = 1798168511
 id = "ec58d8d4"
-notes = ""
+title = "fde gate: 未批准 target がある間、引数の文字列中の `!(` (例: eprintln!() を extglob の開始と読み、cd を含む Bash を deny する (過剰 deny の可能性。f231c2ff の事例)"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "fde",
     "p2",
 ]
-title = "fde gate: 未批准 target がある間、引数の文字列中の `!(` (例: eprintln!() を extglob の開始と読み、cd を含む Bash を deny する (過剰 deny の可能性。f231c2ff の事例)"
 touched_files = []
-untestable = "2026-12-25 5f8ae200 のテスト agent が sed -i で eprintln!( を含む行を足そうとして「uses cd and an extglob opener (!(, @(, +()」で deny。引用符内の文字列でも extglob とみなしているかは未確認 (推定)。Edit で回避"
+status = "pending"
+notes = ""
+created_at = 1798168511
 updated_at = 1798168511
 weight = 0.0
+rev = 0
+untestable = "2026-12-25 5f8ae200 のテスト agent が sed -i で eprintln!( を含む行を足そうとして「uses cd and an extglob opener (!(, @(, +()」で deny。引用符内の文字列でも extglob とみなしているかは未確認 (推定)。Edit で回避"
+
+[[task]]
+id = "146dadd3"
+title = "fde gate: cwd 不明時、NoPath のビルド・実行系 (cargo --target-dir d、python3 -m venv d、npm --prefix d) が operand で名指ししたパスに書く既知の穴"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798168696
+updated_at = 1798168696
+weight = 0.0
+rev = 0
+untestable = "5f8ae200 の検証 F3 で CONFIRMED。cwd.rs の NoPath の設計 (267-268) の引き継ぎで、5f8ae200 では塞がない"
+
+[[task]]
+id = "d3103f2d"
+title = "fde gate: intake 済み未批准 target への fde begin --spec が deny される (0f050d97 と同じ事例の再発。5f8ae200 で同じパスの spec を書き換えた後に打った。SKILL の『intake した本人・未批准・records 0 なら spec を差し替えられる』と gate の deny が食い違う)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798168826
+updated_at = 1798168826
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 5f8ae200。registered spec は同じパスなので begin は不要で、fde ratify --delegated で通った。SKILL の記述と gate のどちらを直すかは未決"
+
+[[task]]
+id = "912ff647"
+title = "fde gate: 引用符の無い展開を含む sed の入力ファイル名 (sed -n p $F で F='-i /path') が getopt の並べ替えでオプションに化け、in-place 書き込みを見逃す残余"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798168832
+updated_at = 1798168832
+weight = 0.0
+rev = 0
+untestable = "68d3f381 の検証 H1 (UNVERIFIED。sed の並べ替えは未観測)。gate_readonly_words が引用符の無い $F を allow に固定しているので、塞ぐなら既存仕様の変更になる"

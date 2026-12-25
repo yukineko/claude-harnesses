@@ -1238,3 +1238,22 @@ updated_at = 1798173732
 weight = 0.0
 rev = 0
 untestable = "912ff647 の実装 agent が気づいた (実行では未確認)。912ff647 の spec では対象外として doc に書く"
+
+[[task]]
+id = "18560609"
+title = "fde gate: fde forget をパイプ (| grep | tail) 付きで呼ぶと『human-only』と deny され、単独呼び出しなら通る。理由文が『単独呼び出しでない』ことを主因として示さず誤誘導する (f756bea6 と同型)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798174323
+updated_at = 1798174323
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 912ff647/146dadd3 の後始末で 2 回。単独で再実行して通った。同ターンに未批准 target の cwd から fde decide を打って deny された件 (自分の操作ミス、gate は正しい) と、146dadd3 の実装 agent が for t in ...; do cargo test --test $t の $t で deny された件 (未批准 target がある間の正しい deny) もこの記録に含める"

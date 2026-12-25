@@ -334,34 +334,6 @@ rev = 1
 untestable = "Stop payload の transcript 上で deny の後に同じ意図のコマンドが成功したかの判定は、実セッションの transcript の形に依存し、既存テスト基盤で同等の transcript を組む手段を確認していない"
 
 [[task]]
-id = "7f5e10e5"
-title = "backlog next --claim: 別マシンで未 push の repro を持つ 1 件が判定不能になるとキュー全体の claim を拒否し、自動の流れが止まる"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "backlog",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 観測: cc26864c は Mac(/Users/yuki)で起票、repro rev 76e228149 と tests/eqword_targets_r16_20261223.rs がこのマシンに無い。再実行が cargo exit 101 で判定不能となり next --claim が REFUSED。判定不能を claim しないのは正しいが、その 1 件を飛ばして次を claim する経路が無い。案: rev がローカルに無い候補は skip して理由を出す"
-created_at = 1798000341
-updated_at = 1798164772
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro -- --ignored --exact next_claim_skips_undetermined_candidate_and_claims_the_next"
-rev = "f8a3cf0c1818190de5fd79308ba41edb90b36137"
-observed_at = 1798164754
-detail = """
-exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.89s
-     Running tests/backlog_7f5e10e5_claim_skips_undetermined_repro.rs (target/debug/deps/backlog_7f5e10e5_claim_skips_undetermined_repro-3d598de0191a6530)
-error: test failed, to rerun pass `-p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro`"""
-
-[[task]]
 id = "611a3885"
 title = "P-wants: background agent の完了待ちでも毎回 block し、状況確認だけのターンを空回りさせる"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -647,39 +619,6 @@ updated_at = 1798074139
 weight = 0.0
 rev = 0
 untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
-
-[[task]]
-id = "e9239660"
-title = "fde skew: gate-seen.json がセッション共通のため、古いセッションが生きていると新しいセッションの ratify が gate-version-skew で exit 2"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = """
-観測 2026-12-24: rollout(installed_plugins.json の fde lastUpdated 2026-12-24T00:32:20Z = 0.1.422)後の 09:42 JST に起動したセッションで `fde ratify --delegated --verdict ...` が exit 2:
-「fde: gate-version-skew: gate=0.1.367 required=0.1.422: gate 0.1.367 < required 0.1.422. The running gate is older than required (or its version is unknown); run this in a NEW session (新しいセッションで実行すること) after the plugin rollout.」
-原因(推定。コード読み): crates/fde/src/skew.rs は「Every `fde gate` evaluation therefore records its own version in `<state_dir>/gate-seen.json`」で、marker がセッション共通の 1 ファイル。rollout 前の 05:55 に起動した別セッション(pid 414199、旧 gate 0.1.367 を保持)の gate 評価が marker を上書きし続け、新しいセッションの ratify が skew と判定される(last writer wins)。指示の「新しいセッションで実行」は、古いセッションが 1 つでも生きている限り効かない。
-直し方の候補: marker を session id ごとに持ち、check は呼び出し元セッションの marker を見る。
-再現: 古い fde gate のセッションと新しいセッションを並行させ、古い側で任意の Bash を実行した直後に新しい側で fde ratify --delegated。"""
-created_at = 1798074392
-updated_at = 1798164706
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test gate_seen_per_session_e9239660 -- --ignored --exact another_sessions_old_gate_does_not_skew_this_session"
-rev = "9a5711f0a936587194029b56d911c2a5c331e8d5"
-observed_at = 1798164699
-detail = """
-exit 101: ）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.85s
-     Running tests/gate_seen_per_session_e9239660.rs (target/debug/deps/gate_seen_per_session_e9239660-5aacfc27620fc6c9)
-error: test failed, to rerun pass `-p fde --test gate_seen_per_session_e9239660`"""
 
 [[task]]
 id = "2cfe57fb"

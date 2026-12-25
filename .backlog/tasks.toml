@@ -1114,30 +1114,6 @@ untestable = """
 決めること: (1) gate が ~/.harness/remote で守るべきものは何か。nonces (リプレイ防止。消せば署名済みの回答を再適用できるか) と machine-key (このマシンの秘密鍵)。(2) その守り方 (Bash の語の規則は、インタプリタが自分で HOME を得る経路で塞げないことを観測済み)。(3) HUMAN_ONLY の理由文を実態 (/etc が信頼鍵ストア) に合わせる。(4) 語の規則の家族 (cad33b1d で入った mixed-word deny など) が全 Bash に効く過剰 deny を残すか。"""
 
 [[task]]
-id = "e947d7cd"
-title = "fde gate: 人間が [fde-forget <key>] の Ask に「削除する」と答えた後の forget の --by-ask 呼び出しも deny され、未批准の stale target を外せない"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "gate",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = """
-2026-12-24 観測 (稼働版 fde 0.1.429)。AskUserQuestion で 3 問 (各問に `[irreversible: delete] [fde-forget <state_key>]`、選択肢 `削除する` / `残す`) を出し、人間が 3 問とも `削除する` を選んだ。その直後に gate の案内どおり `fde forget --by-ask /home/hiroyuki_nakayama/src/.harness-worktrees/fde-ec027371` (ffa2cd8e・76cf408f も同形・単独呼び出し) を実行したが、3 件とも同じ文言で deny: 「the Bash command invokes `fde forget`, which is human-only ... after the answer `削除する`, run `fde forget --by-ask [TARGET]`」。拒否理由は承認の有無を区別しないので、ask-record が承認を記録しなかったのか (質問文の先頭に [irreversible: delete] がある・1 回の呼び出しに 3 問ある、が候補)、gate が --by-ask の承認を見ていないのかは判定できない。影響: stale セッションが残した未批准 target (fde-053110dd/065b353f/259a5836/923b44e5 と上の 3 件) を外せず、全セッションで glob 等を含む Bash が拒否され続ける。関連: 4446d946。
-追記: この起票の backlog add 自体も、題名に「fde forget --by-ask」という文字列を含めたため gate に同じ文言で deny された (コマンド文字列の部分一致による誤検知)。
-追記 (同日): このセッションが session-c66ff521 worktree から intake した証跡ゼロの target fde-b0a12208 でも、単独の forget 呼び出しが同じ文言で deny され (gate の言う『登録元のプロジェクトから・証跡ゼロ』の例外に当たるはずの形)、続けて [fde-forget 637d71a5…] の Ask に人間が『削除する』と答えた後の --by-ask も deny された。外す手段が無く、fde stop-gate は『このセッションの target が未完了』で停止を止め続ける (ユーザーの停止指示があっても)。"""
-created_at = 1798103588
-updated_at = 1798103812
-weight = 0.0
-rev = 1
-untestable = """
-2026-12-24 観測 (稼働版 fde 0.1.429)。AskUserQuestion で 3 問 (各問に `[irreversible: delete] [fde-forget <state_key>]`、選択肢 `削除する` / `残す`) を出し、人間が 3 問とも `削除する` を選んだ。その直後に gate の案内どおり `fde forget --by-ask /home/hiroyuki_nakayama/src/.harness-worktrees/fde-ec027371` (ffa2cd8e・76cf408f も同形・単独呼び出し) を実行したが、3 件とも同じ文言で deny: 「the Bash command invokes `fde forget`, which is human-only ... after the answer `削除する`, run `fde forget --by-ask [TARGET]`」。拒否理由は承認の有無を区別しないので、ask-record が承認を記録しなかったのか (質問文の先頭に [irreversible: delete] がある・1 回の呼び出しに 3 問ある、が候補)、gate が --by-ask の承認を見ていないのかは判定できない。影響: stale セッションが残した未批准 target (fde-053110dd/065b353f/259a5836/923b44e5 と上の 3 件) を外せず、全セッションで glob 等を含む Bash が拒否され続ける。関連: 4446d946。
-追記: この起票の backlog add 自体も、題名に「fde forget --by-ask」という文字列を含めたため gate に同じ文言で deny された (コマンド文字列の部分一致による誤検知)。"""
-
-[[task]]
 id = "19d77004"
 title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
 project = "/Users/yuki/src/harness"

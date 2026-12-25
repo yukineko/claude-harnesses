@@ -1247,3 +1247,21 @@ updated_at = 1798168832
 weight = 0.0
 rev = 0
 untestable = "68d3f381 の検証 H1 (UNVERIFIED。sed の並べ替えは未観測)。gate_readonly_words が引用符の無い $F を allow に固定しているので、塞ぐなら既存仕様の変更になる"
+
+[[task]]
+id = "599ce9c6"
+title = "fde test: gate_questions_unratified_59289aad.rs の 67・179 行目で clippy expect_used (cargo clippy -p fde --all-targets が red。5f8ae200 の実装 agent が発見)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798169283
+updated_at = 1798169283
+weight = 0.0
+rev = 0
+untestable = "clippy の lint 違反。テストではなく clippy で再現する"

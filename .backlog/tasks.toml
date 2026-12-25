@@ -975,34 +975,6 @@ rev = 0
 untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
 
 [[task]]
-id = "c710d6d1"
-title = "fde intake done: 再批准 (A3) で引き継いだ RED を現 epoch の RED witness と数えず exit 2 で拒否する"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-24 cad33b1d で観測。fde report は 4/4 完了で RED を [carried over, recorded under ratification f1c0c6db] と表示するが、fde intake done は『no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD』で exit 2。backlog done cad33b1d --test ... --red-rev f3c48cf99 を手で呼んで閉じた。"
-created_at = 1798094932
-updated_at = 1798164698
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test intake_done_carried_red_c710d6d1 -- --ignored --exact intake_done_accepts_the_carried_red_that_report_accepts"
-rev = "9a5711f0a936587194029b56d911c2a5c331e8d5"
-observed_at = 1798164686
-detail = """
-exit 101: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.42s
-     Running tests/intake_done_carried_red_c710d6d1.rs (target/debug/deps/intake_done_carried_red_c710d6d1-52245f7132cb8725)
-error: test failed, to rerun pass `-p fde --test intake_done_carried_red_c710d6d1`"""
-
-[[task]]
 id = "4446d946"
 title = "fde gate: 未批准 target では session-master も fde run handover / fde status <target> を実行できず、stale セッションが残した target を引き継げない"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1134,3 +1106,39 @@ updated_at = 1798163952
 weight = 0.0
 rev = 0
 untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pathspec は git が glob として解釈するので、単引用符の中の * でも trust store に届きうる。ただし git grep は repo の外を読まないので実際に届く配置があるかは未観測。読み取りのみ。届く配置が見つかれば --repro-test で書き直す"
+
+[[task]]
+id = "15727b1a"
+title = "fde gate: 未批准 target がある間、cd と glob を含む読み取りの grep が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798165019
+updated_at = 1798165019
+weight = 0.0
+rev = 0
+untestable = "2026-12-25。cd /home/hiroyuki_nakayama/src/harness && grep -rn ... crates/fde/src/gate/*.rs が deny: the Bash word crates/fde/src/gate/*.rs is a glob but the command also uses cd ... registered target ... is guarded。deny は仕様どおりで、glob を使わない単独の grep で読み直した。f231c2ff (stop-gate が正しい deny にも起票を求める) の事例 4。notes への追記は stop-gate が起票と数えなかった"
+
+[[task]]
+id = "be8fa964"
+title = "fde intake done (c710d6d1 の後続): os 不明の RED (uncounted_unknown_os) を witness にしないことを確かめるテストが無い"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798165152
+updated_at = 1798165152
+weight = 0.0
+rev = 0
+untestable = "c710d6d1 の委任批准の検証 F5 (CONFIRMED、blocking ではない)。os 不明の record は schema 4 より前の台帳か取り込んだ record でしか作れず fixture が重い。§0 によりテストの完全性は後回し。fixture を作れれば --repro-test で書き直す"

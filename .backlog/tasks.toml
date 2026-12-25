@@ -1421,3 +1421,22 @@ updated_at = 1798177751
 weight = 0.0
 rev = 0
 untestable = "83cd0f9a 実装 agent が 2026-12-25 に観測。逐語: `rmdir =>`: zsh expands the unquoted `=>` to the PATH program's path。heredoc 本文は未保存"
+
+[[task]]
+id = "22b7a79c"
+title = "fde evidence red: sandbox の読み取り専用 FS (/var/tmp 等) による panic でも RED として記録される (83cd0f9a の RED は全 36 件が ReadOnlyFilesystem で落ちていた)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798177960
+updated_at = 1798177960
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 観測。83cd0f9a の RED (eb300e454) と GREEN 再試行で Os code 30 ReadOnlyFilesystem。ruling 2026-12-14 (環境依存の失敗は切り分ける) に関わる。RED の出力に環境由来の失敗が含まれるかを fde が見ていない"

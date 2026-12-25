@@ -1504,3 +1504,21 @@ updated_at = 1798183339
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 bd2f39be: RED at 4291f0962 は Fx::new の /var/tmp create_dir_all が os error 30 で全件 panic。83cd0f9a に続き 2 例目。既存の起票 (RED が sandbox の読み取り専用 FS でも記録される件) と重複なら統合する"
+
+[[task]]
+id = "08483608"
+title = "fde deliver: 環境由来で無効だった RED (83cd0f9a の eb300e454、bd2f39be の 4291f0962。どちらも sandbox の /var/tmp が読み取り専用) が traceability.csv に注記なしで残る"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798183891
+updated_at = 1798183891
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 push 前検証 F1/F2 と bd2f39be。有効な RED はそれぞれ 0f9ba7879 と 2700659ba。納品記録に無効な RED を表す手段が無い"

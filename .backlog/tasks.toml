@@ -1570,3 +1570,22 @@ updated_at = 1798186013
 weight = 0.0
 rev = 0
 untestable = "603d7111 の検証 F2 (2026-12-25、検証者が実測)。2026-12-08 使命フィルタ裁定 (判定不能は Deny の根拠にならない) の範囲内かは未確認"
+
+[[task]]
+id = "a1340fe9"
+title = "blastguard: 既存テスト 8 件が main (c070a2a66 時点) で失敗。deny 期待が allow のもの (echo x | tee {W}/.githooks/*、テスト HOME の rm -f ~/.claude/settings.json) を含む (s6_6_tee_retire_20261120・backlog_20261128_detector_symlink_dotdot_protected_config・cd_rest_dotdot_guard・protected_write_cwd_20261211)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798187416
+updated_at = 1798187416
+weight = 0.0
+rev = 0
+untestable = "603d7111 実装 agent が修正前後で同名の失敗を観測 (2026-12-25)。裁定 (2026-12-10 .claude allow、12-22 ~/.claude 本体 deny) で期待が古いのか本物の fail-open かは未仕分け"

@@ -244,8 +244,38 @@ impl B {
     fn key(&self) -> String {
         parse_resolved(&self.run(Some("sess-a"), &["resolve"])).1
     }
-    fn dir(&self) -> PathBuf {
+    /// The pre-scoping location `<state>/targets/<key>`.
+    fn legacy_dir(&self) -> PathBuf {
         self.e.state.path.join("targets").join(self.key())
+    }
+    /// Every existing `<state>/*/*/targets/<key>` and `<state>/targets/<key>`.
+    fn candidates(&self) -> Vec<PathBuf> {
+        let key = self.key();
+        let mut found = Vec::new();
+        for user in fs::read_dir(&self.e.state.path).unwrap() {
+            let user = user.unwrap();
+            if user.file_name() == "targets" || !user.file_type().unwrap().is_dir() {
+                continue;
+            }
+            for repo in fs::read_dir(user.path()).unwrap() {
+                let c = repo.unwrap().path().join("targets").join(&key);
+                if c.try_exists().unwrap() {
+                    found.push(c);
+                }
+            }
+        }
+        let legacy = self.legacy_dir();
+        if legacy.try_exists().unwrap() {
+            found.push(legacy);
+        }
+        found
+    }
+    /// The one scoped directory `fde begin` registered; panics otherwise.
+    fn dir(&self) -> PathBuf {
+        let mut found = self.candidates();
+        assert_eq!(found.len(), 1, "exactly one target dir: {found:?}");
+        assert_ne!(found[0], self.legacy_dir(), "the target dir must be scoped");
+        found.remove(0)
     }
     fn begin(&self, session: Option<&str>) -> Output {
         self.run(session, &["begin", "--spec", self.e.spec_str()])
@@ -264,12 +294,20 @@ fn begin_without_session_id_registers_nothing() {
         "begin with no session id must refuse: {}",
         show(&o)
     );
-    let d = b.dir();
-    assert!(!d.join("owner.json").exists(), "no owner.json");
-    assert!(
-        !d.join("registration.json").exists(),
-        "no registration.json"
-    );
+    let found = b.candidates();
+    assert_eq!(found.len(), 0, "no target dir: {found:?}");
+    let checked = if found.is_empty() {
+        vec![b.legacy_dir()]
+    } else {
+        found
+    };
+    for d in checked {
+        assert!(!d.join("owner.json").exists(), "no owner.json");
+        assert!(
+            !d.join("registration.json").exists(),
+            "no registration.json"
+        );
+    }
 }
 
 #[test]
@@ -283,12 +321,20 @@ fn begin_with_blank_session_id_registers_nothing() {
             "begin with blank session id {blank:?} must refuse: {}",
             show(&o)
         );
-        let d = b.dir();
-        assert!(!d.join("owner.json").exists(), "no owner.json ({blank:?})");
-        assert!(
-            !d.join("registration.json").exists(),
-            "no registration.json ({blank:?})"
-        );
+        let found = b.candidates();
+        assert_eq!(found.len(), 0, "no target dir ({blank:?}): {found:?}");
+        let checked = if found.is_empty() {
+            vec![b.legacy_dir()]
+        } else {
+            found
+        };
+        for d in checked {
+            assert!(!d.join("owner.json").exists(), "no owner.json ({blank:?})");
+            assert!(
+                !d.join("registration.json").exists(),
+                "no registration.json ({blank:?})"
+            );
+        }
     }
 }
 
@@ -358,7 +404,8 @@ fn registration_json_keeps_the_pre_change_shape_after_begin() {
 #[test]
 fn owner_json_write_failure_registers_nothing() {
     let b = B::new();
-    let d = b.dir();
+    // Planted before begin, so no scoped dir exists yet: the unmigrated location.
+    let d = b.legacy_dir();
     fs::create_dir_all(d.join("owner.json")).unwrap(); // a directory in the way
     let o = b.begin(Some("sess-a"));
     assert_ne!(
@@ -376,7 +423,8 @@ fn owner_json_write_failure_registers_nothing() {
 #[test]
 fn a_leftover_owner_json_without_registration_is_overwritten_by_begin() {
     let b = B::new();
-    let d = b.dir();
+    // Planted before begin, so no scoped dir exists yet: the unmigrated location.
+    let d = b.legacy_dir();
     fs::create_dir_all(&d).unwrap();
     fs::write(
         d.join("owner.json"),

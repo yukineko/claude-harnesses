@@ -1054,25 +1054,6 @@ rev = 0
 untestable = "4446d946 の委任批准の検証で CONFIRMED。allow を確かめるテストは --by-ask を含まない 2 本だけで、--by-ask の分岐を取りこぼす実装を検出できない。テストを 1 本足す"
 
 [[task]]
-id = "00c750c2"
-title = "fde gate: state dir 向けの read_only_command が READERS の file (file -C で cwd に .mgc を書く) を読み取り専用と扱っていないか未確認 (d43b61ef 検証 F3)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798167501
-updated_at = 1798167501
-weight = 0.0
-rev = 0
-untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"
-
-[[task]]
 id = "ec58d8d4"
 title = "fde gate: 未批准 target がある間、引数の文字列中の `!(` (例: eprintln!() を extglob の開始と読み、cd を含む Bash を deny する (過剰 deny の可能性。f231c2ff の事例)"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1230,3 +1211,41 @@ updated_at = 1798170821
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 33a86b1b のテスト agent が観測。再実行 209 回で 0 件。負荷が原因かは未確認"
+
+[[task]]
+id = "46272c14"
+title = "fde gate: 外の cwd からの単なる読み取り file <state>/x と cd <state> && file x が deny (同じ形の cat は allow)。file が READ_ONLY_COMMANDS に無いための過剰 deny の可能性"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798172998
+updated_at = 1798172998
+weight = 0.0
+rev = 0
+untestable = "00c750c2 のテスト agent が観測。file -C は書き込むので、file を読み取り扱いにするなら -C/--compile を除く形が要る。backlog_00c750c2_file_compile_writes.rs の current_..._is_denied が今の挙動を固定している"
+
+[[task]]
+id = "358b9b54"
+title = 'fde gate: 未批准 target が無くても P=$(git rev-parse ...) && sed -i "s/X/$P/" FILE が『fde state directory に届きうる』で deny される (d05925a2 と同じ型の再発)'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798173042
+updated_at = 1798173042
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 912ff647 の spec に provenance を入れるとき。sed -i の対象は scratchpad で state dir ではない。コマンドを分けて回避"

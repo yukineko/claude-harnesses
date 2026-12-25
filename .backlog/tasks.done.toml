@@ -121735,3 +121735,26 @@ rev = "270ce0bdb7e2c3b5088b1025dd320891955f2867"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "00c750c2"
+title = "fde gate: state dir 向けの read_only_command が READERS の file (file -C で cwd に .mgc を書く) を読み取り専用と扱っていないか未確認 (d43b61ef 検証 F3)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "再現せず: file -C / --compile は state dir・未批准 target の cwd で既に deny (READ_ONLY_COMMANDS に file が無いので segment_writes が書き込みと判定し、read_only_command が成り立たない)。回帰ガード crates/fde/tests/backlog_00c750c2_file_compile_writes.rs (12 passed) を main に入れた (a5723db69)。RED は観測していない"
+created_at = 1798167501
+updated_at = 1798172995
+weight = 0.0
+rev = 1
+untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"
+
+[task.closure]
+reason = "discard"
+discard_reason = "再現せず: file -C / --compile は state dir・未批准 target の cwd で既に deny (READ_ONLY_COMMANDS に file が無いので segment_writes が書き込みと判定し、read_only_command が成り立たない)。回帰ガード crates/fde/tests/backlog_00c750c2_file_compile_writes.rs (12 passed) を main に入れた (a5723db69)。RED は観測していない"

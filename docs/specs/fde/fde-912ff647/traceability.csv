@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test backlog_912ff647_sed_unquoted_filename --test gate_readonly_words --test backlog_68d3f381_sed_script_writes","失敗を確認","101","d7b505a74cfdfc63bb5b6f77ae3431688c7b50c9","EV-2","57cb713bc8211c7382184403f1b1d5c25cf388e5643536892624a5ebb0e90f43",""
+"R1","cargo test -p fde --test backlog_912ff647_sed_unquoted_filename --test gate_readonly_words --test backlog_68d3f381_sed_script_writes","合格","0","a7e3fad53ac71c1783e7c9f62fcd9678b594a12f","EV-3","57cb713bc8211c7382184403f1b1d5c25cf388e5643536892624a5ebb0e90f43",""

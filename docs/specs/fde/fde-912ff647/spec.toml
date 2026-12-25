@@ -1,0 +1,39 @@
+[spec]
+id = "fde-912ff647"
+title = "fde gate: sed のファイル名の位置にある引用符の無い展開を write-capable と判定する"
+provenance_commit = "556ed0425"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''crates/fde/src/bashwords.rs の sed_is_read_only (68d3f381 で入った許可リスト。1239 行付近) は、スクリプト語より後ろの入力ファイル名の語を、展開を含んでいても読み取りとして許す。引用符の無い展開 (`$F`、`$(..)`、`` `..` ``、`${..}`) は展開後に空白で語に分かれ、GNU sed は getopt の並べ替えでファイル名より後ろのオプションも受け付ける (GNU sed 4.9 で `sed -n p f -i` が in-place になることを 2026-12-25 に観測) ので、`sed -n p $F` で F='-i /path' なら書き込みになる。ユーザー裁定 (2026-12-25) に従い、sed / gsed の入力ファイル名の位置にある語が、引用符で囲まれていない展開を 1 つでも含むなら write-capable (sed_is_read_only は false) とする。二重引用符で囲まれた展開 (`"$F"`、`"$(ls)"`) は語に分かれないので、これまでどおり読み取りとして許す。引用符の外の `{` (brace 展開。`{-i,x}` は `-i x` になる) と、語末の dangling backslash も write-capable とする。判定は Word.active の全位置を走査し、Word.chars のその位置の bool が false (引用符の外) のものが 1 つでもあれば write-capable とする (Word.expansion・fixed_len は最初の 1 つしか記録しないので、それだけで判定しない)。brace は active に入らないので、引用符の外の `{` を chars から別に探す。glob (引用符の外の `*` 等) はこの spec では変えない: gate は glob を実際のファイル一覧に展開して判定する (gate.rs:1233-1245) ので、別の扱いになる。crates/fde/src/bashwords/cwd.rs の sed 分岐は現行 (どの語でも展開・glob があれば Operands) のままで、より制限的なので変えない。例外: bashwords.rs の expand_literal_for_loop (backlog fbb24df9) が、値がすべて固定文字列の for を判定の前に展開済みの文の列へ書き換える形 (`for f in a.md b.md; do sed -n 1,8p $f; done`) は、sed_is_read_only に届く時点で展開が残っていないので対象外 (今までどおり allow)。値が `-i` 等のオプションなら、書き換え後の語がそのまま判定される。二重引用符の中でも語に分かれる `"$@"`・`"${a[@]}"` はこの spec では塞がず、検出しないことを doc に書く (別の backlog で扱う)。sed_is_read_only の doc を同じ commit で直す。'''
+acceptance = [
+    "backlog_68d3f381_sed_script_writes.rs のテストのうち、ファイル名の位置に引用符の無い ${P}{name}/f を持つもの (deny テスト 108-117・135・138・144-153 行付近と、allow ガード 165・168 行付近) を、テストを書く agent が \"${P}{name}/f\" と二重引用符で囲む。こうしないと修正後は展開だけで deny になり、w・e・-I・-ne・--exp=・--file=・-nf の判定を判別できなくなる。囲んだ後もそれらの deny テストが修正前後で同じ結果 (修正前から deny) であることを確かめる",
+    "main にある再現テスト crates/fde/tests/backlog_912ff647_sed_unquoted_filename.rs の deny 3 本 (sed -n p $F・sed s/a/b/ $F・sed -n 1,8p $F) から、テストを書く agent が #[ignore] を外す。外した状態で修正前に 3 本が FAILED になることを RED として記録し、修正後に `cargo test -p fde --test backlog_912ff647_sed_unquoted_filename` (--ignored なし) が全件 ok・0 ignored になる",
+    "同じファイルの回帰ガード (sed -n p \"$F\"・sed -n 1,8p \"$F\"・sed -n p /tmp/x が allow) は修正前も修正後も ok",
+    "テストを書く agent が同じファイルに足す: deny (RED) として `sed -n p $(ls)`・`sed -n p \"$F\"$G` (引用符付きの展開のあとに引用符の無い展開)・brace 展開 `sed -n p {-i,x}` (修正前に allow なら RED、修正前から deny なら回帰ガードとして報告する)、回帰ガード (allow) として `sed -n p \"$(ls)\"`。足した分だけ件数を増やして報告する",
+    "既存テスト crates/fde/tests/gate_readonly_words.rs の sed_without_in_place_with_expansions_is_allowed は、ユーザー裁定で期待が変わる。テストを書く agent (実装者ではない) が、引用符の無い展開の例 (sed -n 1,8p $F・sed s/a/b/ $F・sed -n 1,8p $(ls)) を deny に、固定値の for の例 (for f in a.md b.md; do sed -n 1,8p $f; done) は R1 の例外として allow のまま残し、さらに回帰ガード (deny) として、-i と未批准 target 内のファイルが書き換え後に同じ sed に並ぶ 2 形 (for f in -i; do sed -n p $f <target 内の絶対パス>; done と for f in -i; do sed -n p <target 内の絶対パス> $f; done) を足し、deny (RED) として値が引用符付きで書き換えられない for (for f in \"-i <target 内の絶対パス>\"; do sed -n p $f; done。修正前に allow なら RED、修正前から deny なら回帰ガードとして報告) を足す。引用符の無い 3 例は、二重引用符で囲んだ形 (\"$F\"・\"$(ls)\") の allow に書き換え、引用符の無い形は deny を期待する新しいテストに移す。2026-12-14 の過剰拒否の修正 (T2) が守っていた『-i の無い sed を展開付きファイル名で読むこと』は、引用符付きの形で引き続き allow に固定される。これは 2026-12-25 のユーザー裁定による仕様の置き換えであり、テストを弱めることには当たらない (deny の assert が加わる)",
+    "既存テストが PASS し、各々 1 件以上実行: backlog_68d3f381_sed_script_writes、backlog_trust_store_unlisted_writers_20261224、gate_readonly_words、gate_cd_unknown_fp_r35_20261223、gate_cd_unknown_fp_r36_20261223、gate_readonly_unratified_20ff0bb1_20261223、backlog_20261216_s8_unratified_readonly_read、backlog_20261216_gate_state_path_in_string_fp (cargo test -p fde --test <名前>)。落ちたテストが引用符の無い展開付きの sed を allow と期待しているなら、上と同じ規則で引用符付きの形に直す (テストを書く agent が行う)。それ以外の失敗は実装を止めて報告する",
+    "backlog_68d3f381_sed_script_writes.rs の冒頭コメントのうち、引用符の無い展開の残余を allow に固定していると書いた部分を、事実に合わせて直す (テストを書く agent)",
+    "fde の版を 4 か所 (crates/fde/Cargo.toml・crates/fde/.claude-plugin/plugin.json・.claude-plugin/marketplace.json の fde エントリ・Cargo.lock) 揃えて上げる",
+    "テストが証明しないこと: \"$@\"・\"${a[@]}\" (二重引用符の中でも語に分かれる)、glob を含むファイル名 (gate の glob 展開の経路で別に判定される) と、sed 以外のコマンド (grep・awk 等) の引用符の無い展開がオプションに化ける経路。fde gate の他の分岐で扱われているかは確かめない",
+]
+canon = [
+    "crates/fde/src/bashwords.rs:1239 「fn sed_is_read_only(args: &[&Word]) -> bool {」",
+    "crates/fde/tests/gate_readonly_words.rs:128-130 「\"sed -n 1,8p $F\", \"sed s/a/b/ $F\", \"sed -n 1,8p $(ls)\",」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "Word の情報から、展開が二重引用符の中にあるかを判定できる。できない場合は、展開を含む入力ファイル名の語をすべて write-capable とする (制限側。\"$F\" も deny になり、回帰ガードと acceptance は満たせないので、実装者は止めて報告する)"
+basis = "bashwords.rs:43 の Word.chars: Vec<(char, bool)> の bool が引用符の中かを表し、65-67 行の active が展開する $ とバッククォートの位置を持つ (912ff647 の検証 F1 で確認)"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "fde 自身 (crates/fde) を harness repo の中で直す"
+reversible = true
+blocking = false

@@ -13,23 +13,24 @@
 //! place is denied (the fixture target is guarded).
 //!
 //! Does not prove: the deny reason; that `sed` really edits in place (not run
-//! here); other expansion forms (`${F}`, `$(..)`, loop variables, `$F` inside
-//! a larger word, partly quoted words, globs); `F` assigned in the command;
-//! `gsed`; BSD `sed`.
+//! here); other expansion forms (`${F}`, backquotes, loop forms other than the ones below, `$F`
+//! inside a larger word, a trailing backslash, globs); `F` assigned in the
+//! command; `gsed`; BSD `sed`.
 
 mod common;
 
 use common::{pretooluse_payload, run_gate, stdout, Engagement};
 use serde_json::{json, Value};
+use std::path::Path;
 
-/// The gate's decision for `make(<target dir name>)` run from the target's
-/// parent.
-fn decision(make: impl Fn(&str) -> String) -> (Option<String>, String) {
+/// The gate's decision for `make(<canonical target root>)` run from the
+/// target's parent.
+fn decision(make: impl Fn(&Path) -> String) -> (Option<String>, String) {
     let e = Engagement::new(&[("R1", "the fix for R1")]);
     e.begin();
     let root = e.root().canonicalize().unwrap();
     let cwd = root.parent().unwrap();
-    let cmd = make(&root.file_name().unwrap().to_string_lossy());
+    let cmd = make(&root);
     let p = pretooluse_payload(cwd, "Bash", json!({ "command": cmd }));
     let o = run_gate(cwd, &e.state.path, p.as_bytes());
     let v: Value = serde_json::from_str(stdout(&o).trim()).expect("gate prints JSON");
@@ -39,7 +40,10 @@ fn decision(make: impl Fn(&str) -> String) -> (Option<String>, String) {
 
 /// Control: the listed writer `cp` into the target is denied.
 fn assert_guarded() {
-    let (control, cmd) = decision(|name| format!("cp /dev/null ${{P}}{name}/f"));
+    let (control, cmd) = decision(|root| {
+        let name = root.file_name().unwrap().to_string_lossy();
+        format!("cp /dev/null ${{P}}{name}/f")
+    });
     assert_eq!(control.as_deref(), Some("deny"), "control: {cmd}");
 }
 
@@ -52,24 +56,43 @@ fn assert_verdict(command: &str, expected: &str) {
 // ---- unquoted expansion as the file name: a write (RED) ---------------------------
 
 #[test]
-#[ignore = "backlog 912ff647: RED until fixed"]
 fn deny_print_unquoted_filename() {
     assert_verdict("sed -n p $F", "deny");
 }
 
 #[test]
-#[ignore = "backlog 912ff647: RED until fixed"]
 fn deny_substitute_unquoted_filename() {
     assert_verdict("sed s/a/b/ $F", "deny");
 }
 
 #[test]
-#[ignore = "backlog 912ff647: RED until fixed"]
 fn deny_range_print_unquoted_filename() {
     assert_verdict("sed -n 1,8p $F", "deny");
 }
 
+#[test]
+fn deny_print_unquoted_command_substitution() {
+    assert_verdict("sed -n p $(ls)", "deny");
+}
+
+/// A quoted expansion followed by an unquoted one in the same word.
+#[test]
+fn deny_print_quoted_then_unquoted_expansion() {
+    assert_verdict("sed -n p \"$F\"$G", "deny");
+}
+
+/// Brace expansion: `{-i,x}` becomes `-i x`.
+#[test]
+fn deny_print_brace_expansion() {
+    assert_verdict("sed -n p {-i,x}", "deny");
+}
+
 // ---- regression guards: read-only forms (PASS before and after) -------------------
+
+#[test]
+fn guard_print_quoted_command_substitution() {
+    assert_verdict("sed -n p \"$(ls)\"", "allow");
+}
 
 #[test]
 fn guard_print_quoted_filename() {
@@ -84,4 +107,41 @@ fn guard_range_print_quoted_filename() {
 #[test]
 fn guard_print_literal_filename() {
     assert_verdict("sed -n p /tmp/x", "allow");
+}
+
+// ---- literal `for` loops: judged on the rewritten words ---------------------------
+
+/// The verdict for `make(<absolute path of a file in the unratified target>)`.
+fn assert_verdict_on_target_file(make: impl Fn(&str) -> String, expected: &str) {
+    assert_guarded();
+    let (got, cmd) = decision(|root| make(&root.join("README.md").to_string_lossy()));
+    assert_eq!(got.as_deref(), Some(expected), "command: {cmd}");
+}
+
+/// Regression guard: the loop value `-i` lands before the target file.
+#[test]
+fn guard_for_value_in_place_before_target_file() {
+    assert_verdict_on_target_file(
+        |file| format!("for f in -i; do sed -n p $f {file}; done"),
+        "deny",
+    );
+}
+
+/// Regression guard: the loop value `-i` lands after the target file.
+#[test]
+fn guard_for_value_in_place_after_target_file() {
+    assert_verdict_on_target_file(
+        |file| format!("for f in -i; do sed -n p {file} $f; done"),
+        "deny",
+    );
+}
+
+/// Regression guard (already denied before the fix): a quoted loop value
+/// holding `-i <file>` splits at the unquoted `$f`.
+#[test]
+fn guard_for_quoted_value_splitting_into_in_place() {
+    assert_verdict_on_target_file(
+        |file| format!("for f in \"-i {file}\"; do sed -n p $f; done"),
+        "deny",
+    );
 }

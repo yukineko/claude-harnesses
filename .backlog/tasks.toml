@@ -1268,3 +1268,22 @@ updated_at = 1798173567
 weight = 0.0
 rev = 0
 untestable = "912ff647 の検証 F10 (軽微)。コマンド末尾でしか起きない稀な形"
+
+[[task]]
+id = "de4422ca"
+title = 'fde gate: sed -n p "$@" / "${a[@]}" は二重引用符の中でも語に分かれ、-i が入りうるが sed_is_read_only は読み取り扱い'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798173732
+updated_at = 1798173732
+weight = 0.0
+rev = 0
+untestable = "912ff647 の実装 agent が気づいた (実行では未確認)。912ff647 の spec では対象外として doc に書く"

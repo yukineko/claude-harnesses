@@ -1228,3 +1228,22 @@ updated_at = 1798168826
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 5f8ae200。registered spec は同じパスなので begin は不要で、fde ratify --delegated で通った。SKILL の記述と gate のどちらを直すかは未決"
+
+[[task]]
+id = "912ff647"
+title = "fde gate: 引用符の無い展開を含む sed の入力ファイル名 (sed -n p $F で F='-i /path') が getopt の並べ替えでオプションに化け、in-place 書き込みを見逃す残余"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798168832
+updated_at = 1798168832
+weight = 0.0
+rev = 0
+untestable = "68d3f381 の検証 H1 (UNVERIFIED。sed の並べ替えは未観測)。gate_readonly_words が引用符の無い $F を allow に固定しているので、塞ぐなら既存仕様の変更になる"

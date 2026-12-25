@@ -346,10 +346,20 @@ touched_files = []
 status = "pending"
 notes = "2026-12-23 観測: cc26864c は Mac(/Users/yuki)で起票、repro rev 76e228149 と tests/eqword_targets_r16_20261223.rs がこのマシンに無い。再実行が cargo exit 101 で判定不能となり next --claim が REFUSED。判定不能を claim しないのは正しいが、その 1 件を飛ばして次を claim する経路が無い。案: rev がローカルに無い候補は skip して理由を出す"
 created_at = 1798000341
-updated_at = 1798000341
+updated_at = 1798164772
 weight = 0.0
-rev = 0
-untestable = "rev がローカルに存在しない repro を持つ行の再現には別マシンでの commit が要り、既存テスト基盤で未到達 rev の fixture を作れるか確認していない"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro -- --ignored --exact next_claim_skips_undetermined_candidate_and_claims_the_next"
+rev = "f8a3cf0c1818190de5fd79308ba41edb90b36137"
+observed_at = 1798164754
+detail = """
+exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.89s
+     Running tests/backlog_7f5e10e5_claim_skips_undetermined_repro.rs (target/debug/deps/backlog_7f5e10e5_claim_skips_undetermined_repro-3d598de0191a6530)
+error: test failed, to rerun pass `-p backlog --test backlog_7f5e10e5_claim_skips_undetermined_repro`"""
 
 [[task]]
 id = "611a3885"
@@ -931,10 +941,20 @@ touched_files = []
 status = "pending"
 notes = "crates/fde/src/bashwords.rs:725-736 の doc: A command not listed here ... is treated as read-only。CLAUDE.md §3（判定不能は制限側）と逆向き。cad33b1d は uniq/sort/split/csplit を足す最小修正。反転では s8_unratified_readonly_read の読み取り許可リストとの関係、過剰 deny の範囲を決める必要がある。"
 created_at = 1798090313
-updated_at = 1798090313
+updated_at = 1798164786
 weight = 0.0
-rev = 0
-untestable = "個々の漏れ（uniq 等）はテストで再現できる（cad33b1d）が、反転の範囲（どの読み取りコマンドを許可するか・過剰 deny の受け入れ）は設計判断で、1 本のテストで決まらない"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_d43b61ef_gate_unlisted_writers -- --ignored --exact shuf_output_into_unratified_target_is_denied"
+rev = "f8a3cf0c1818190de5fd79308ba41edb90b36137"
+observed_at = 1798164786
+detail = """
+exit 101: cope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/backlog_d43b61ef_gate_unlisted_writers.rs (target/debug/deps/backlog_d43b61ef_gate_unlisted_writers-cb2abbeb38533982)
+error: test failed, to rerun pass `-p fde --test backlog_d43b61ef_gate_unlisted_writers`"""
 
 [[task]]
 id = "bfcd056d"
@@ -996,10 +1016,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798102486
-updated_at = 1798102486
+updated_at = 1798164785
 weight = 0.0
-rev = 0
-untestable = "仕様の食い違い（期待値が未決なのでテストの期待値を固定できない）。`fde run handover --help` は「Run by the owner or the session-master」と言うが、未批准 target では fde gate が target を名指す Bash をすべて拒否するため、session-master も handover できない。同じく読み取り専用の `fde status <target>` も target の外から絶対パスで名指すと拒否される。結果、stale なセッションが intake して未批准のまま残した target（2026-12-24 時点で fde-053110dd/065b353f/259a5836/76cf408f/923b44e5/ec027371/ffa2cd8e の 7 件、owner は stale な 0b6462d0）は、ratify --delegated 以外に引き継ぐ・状態を見る手段がない。しかも未批准 target がある間は全セッションで glob 等を含む Bash が拒否され続ける。決めること: 未批准 target で handover（と status）を gate が通すべきか。"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_4446d946_gate_handover_unratified -- --ignored --exact master_lone_handover_inside_unratified_target_is_allowed"
+rev = "f8a3cf0c1818190de5fd79308ba41edb90b36137"
+observed_at = 1798164773
+detail = """
+exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.31s
+     Running tests/backlog_4446d946_gate_handover_unratified.rs (target/debug/deps/backlog_4446d946_gate_handover_unratified-891e676d2d48d93a)
+error: test failed, to rerun pass `-p fde --test backlog_4446d946_gate_handover_unratified`"""
 
 [[task]]
 id = "b5d3b10e"

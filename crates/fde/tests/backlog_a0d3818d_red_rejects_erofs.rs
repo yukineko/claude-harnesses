@@ -8,8 +8,9 @@
 //! tests (removing the `#[ignore]` attributes together with the fix excepted).
 //!
 //! Contract under test (spec fde-a0d3818d R1): when `fde evidence red` CMD
-//! exits non-zero and its output contains `Read-only file system` or
-//! `os error 30`, nothing is recorded and fde exits 2. GREEN is unaffected.
+//! exits non-zero and its output contains `read-only file system` (any case),
+//! `EROFS` or `os error 30`, nothing is recorded and fde exits 2. GREEN is
+//! unaffected.
 //!
 //! The CMDs build the marker words with `printf` so that the words appear
 //! only in CMD's OUTPUT, never in the CMD text itself.
@@ -60,7 +61,6 @@ fn assert_red_refused(cmd: &str, marker: &str, what: &str) {
 }
 
 #[test]
-#[ignore = "backlog a0d3818d: evidence red records EROFS failures as RED"]
 fn red_with_read_only_file_system_on_stderr_is_refused() {
     assert_red_refused(
         "printf 'touch: x: Read-only %s system\\n' file >&2; exit 1",
@@ -70,12 +70,29 @@ fn red_with_read_only_file_system_on_stderr_is_refused() {
 }
 
 #[test]
-#[ignore = "backlog a0d3818d: evidence red records EROFS failures as RED"]
 fn red_with_os_error_30_on_stdout_is_refused() {
     assert_red_refused(
         "printf 'Os { code: 30 } (os %s 30)\\n' error; exit 1",
         "os error 30",
         "RED with `os error 30` output only",
+    );
+}
+
+#[test]
+fn red_with_node_style_lowercase_erofs_is_refused() {
+    assert_red_refused(
+        "printf \"Error: E%s: read-only %s system, open '/var/tmp/x'\\n\" ROFS file >&2; exit 1",
+        "Error: EROFS: read-only file system, open '/var/tmp/x'",
+        "RED with Node-style EROFS output",
+    );
+}
+
+#[test]
+fn red_with_go_style_lowercase_message_is_refused() {
+    assert_red_refused(
+        "printf 'open /var/tmp/x: read-only %s system\\n' file >&2; exit 1",
+        "open /var/tmp/x: read-only file system",
+        "RED with Go-style lowercase output",
     );
 }
 

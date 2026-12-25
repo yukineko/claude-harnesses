@@ -1,0 +1,37 @@
+[spec]
+id = "fde-a0d3818d"
+title = "fde evidence red: 読み取り専用 FS への書き込みで落ちた CMD を RED として記録しない"
+provenance_commit = "main"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''`fde evidence red` は CMD を sandbox (Linux では `bwrap --ro-bind / /` に許可した場所だけ書き込み可。crates/fde/src/evidence.rs:99-139) で実行し、終了コードが非 0 なら RED として記録する (evidence.rs:1349-1351 `Kind::Red => code != 0`)。そのため、CMD が sandbox の外 (例 `/var/tmp`) に書こうとして EROFS で落ちた場合も RED になる。実例: bd2f39be の 4291f0962 は 83 件全件が `Os { code: 30, kind: ReadOnlyFilesystem, message: "Read-only file system" }` で panic したのに RED として受理された。83cd0f9a の eb300e454 は 36 件中 34 件が EROFS で、本物の assertion 失敗 1 件と成功 1 件を含む (検証者が bwrap の読み取り専用 root で再実行して観測。fde の sandbox そのものではない)。これは環境の失敗であって、コードの欠陥を示す RED ではない (CLAUDE.md §3: 判定不能は制限側。§2 (b): 落ちることを確認していないテストは何も証明しない)。
+直し方: `fde evidence red` は、CMD が非 0 で終わり、かつその出力 (stdout または stderr の全体) に、大文字小文字を無視した `read-only file system`、または `EROFS`、または `os error 30` が含まれるとき、RED を記録せず判定不能 (exit 2) で終わる (Rust・coreutils は `Read-only file system`、Node は `EROFS: read-only file system`、Go は小文字)。本物の失敗が混ざっていても、語が 1 つでもあれば RED 全体を拒否する (環境の失敗を含む RED は何を示すか決められないため)。stderr には、sandbox の読み取り専用 FS に書こうとして落ちた可能性があるので RED にしないこと、書き込み先を TMPDIR (実行ごとの専用 dir) か target の中に変えることを書き、CMD の出力の末尾を転送する。
+`fde evidence green` と `pass` の扱いは変えない (非 0 なら今までどおり violation)。
+検出語は Linux (bwrap) 用である。macOS の sandbox-exec の拒否は `Operation not permitted` になるが、この語は権限のテストなどで普通に出るので RED の検出語にはしない (baseline.rs の CONFINEMENT_DENIAL_TRACES とは共有しない)。macOS は対象外とし、別の backlog に記録する。
+exit 2 は固定の prefix を持たないので、`fde run classify` は今までどおり undetermined (ask) に分類する。それでよい (環境を直すのは人間か coordinator の判断)。'''
+acceptance = [
+    "新しいテスト (crates/fde/tests/ 配下) が、出力に `Read-only file system` を含んで非 0 で終わる CMD (例: `/bin/sh -c 'echo \"Read-only file system (os error 30)\" >&2; exit 101'`) の `fde evidence red` が exit 2 で、evidence の記録が増えないことを確かめる",
+    "同じく `os error 30` だけを含む出力でも exit 2 で記録しないことを確かめる",
+    "同じく Node 形式の `EROFS: read-only file system` (小文字) だけを含む出力でも exit 2 で記録しないことを確かめる",
+    "同じく Go 形式の `open /var/tmp/x: read-only file system` (小文字のみ。EROFS も os error 30 も含まない) だけを含む出力でも exit 2 で記録しないことを確かめる (大文字小文字を無視することの単独の確認)",
+    "対照: 出力にその語を含まない非 0 の CMD は、今までどおり exit 0 で RED が記録されることを確かめる",
+    "対照: 同じ語を出力して exit 0 で終わる CMD の `fde evidence green` は、今までどおり GREEN が記録されることを確かめる",
+    "テストが証明しないこと: 語とストリームの組のうちテストしていないもの (`Read-only file system` を stdout に出す形など) と、出力の末尾 16 KiB より前にだけ語がある大きな出力、記録済みの無効な RED (eb300e454・4291f0962。backlog 08483608) が直らないこと、他の台帳から取り込んだ RED (evidence import) の出力を再検査しないこと (取り込み経路は読んでいない)、非 C locale で翻訳された strerror、拒否時の stderr の文面 (理由・書き込み先の直し方・出力の末尾の転送。statement は求めるが assert しない)、本物の EROFS (語は printf で模擬)、語を出さずに EROFS で落ちる CMD (出力を握りつぶすテスト)、他の環境由来の失敗 (ネットワーク・権限・ディスク満杯) の検出、macOS の sandbox-exec での挙動 (対象外)",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "harness repo の fde crate を直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "EROFS の検出は出力の文字列で行う。書き込みと無関係にその語を出力する CMD (EROFS の処理を検査するテスト、失敗メッセージに語を含むテスト) は、修正後の fde では RED を取れない。回避するには、出力にその語が出ないようにテストの文面を変える必要がある。このタスク自身の RED テストもその例 (panic 文に語が出る) なので、RED は修正前の fde で記録し、修正後に取り直すことはできない。crates 配下でこの語を含む .rs は baseline.rs・今回の RED テスト・コメント 2 件だけ (検証者の grep、2026-12-25)。他の project での頻度は測っていない"
+basis = "sandbox の外への書き込みかどうかを CMD の外から観測する手段が無い。誤って RED にするより判定不能に倒す (CLAUDE.md §3)"
+reversible = true
+blocking = false

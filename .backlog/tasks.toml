@@ -1283,3 +1283,22 @@ updated_at = 1798169449
 weight = 0.0
 rev = 0
 untestable = "2026-12-25。gate は正しく働いた。stop-gate が deny の起票を求めるための記録。同じ事例が続くなら skill の手順に例を足す"
+
+[[task]]
+id = "8950f006"
+title = "blastguard: git -C WT checkout -- . が pathspec に .githooks を含むとして deny される (変更ファイルを列挙した git restore は通る)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798169733
+updated_at = 1798169733
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 5f8ae200 の未 commit 実装を退避するとき。対象 worktree で .githooks は未変更。広い pathspec を判定不能として deny する設計どおりかは未確認"

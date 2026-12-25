@@ -26,9 +26,6 @@ pub mod class {
     /// cp / mv / install / ln の宛先 (または mv の移動元) の protected / system 分類。
     pub const DEST_DENY: &str = "dest_deny";
     pub const DEST_ASK: &str = "dest_ask";
-    /// GitHub Actions の workflow ファイル (`.github/workflows/`) の書き込み・移動・削除
-    /// (`protected_write::workflow_deny` が観測する)。
-    pub const WORKFLOW_FILE: &str = "workflow_file";
     /// 再帰 `cp` の着地点が管理された場所と確定できない (場所モデル)。
     pub const LANDING_DENY: &str = "landing_deny";
     pub const LANDING_ASK: &str = "landing_ask";

@@ -1458,3 +1458,22 @@ updated_at = 1798180067
 weight = 0.0
 rev = 0
 untestable = "df09d7e3 実装 agent が修正前でも落ちることを観測 (2026-12-25)。失敗理由は未整理、fail-open/false-positive の内訳は未確認。7 件の起票と同じく nightly の仕分け (91c57b3a) と重複していないか未照合"
+
+[[task]]
+id = "5a14370e"
+title = "blastguard: find -exec {} の起点緩和 (df09d7e3) は hook 判定時点の実体で起点を見るため、同じ行の先行コマンドで /tmp 側の起点を main への symlink に差し替える形が allow になりうる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798180973
+updated_at = 1798180973
+weight = 0.0
+rev = 0
+untestable = "push 前検証 F6 (2026-12-25、コード読みのみ・未実行)。main_delete.rs の canonicalize(point) は判定時点。再現テストを書いて確かめる"

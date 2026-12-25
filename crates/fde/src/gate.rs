@@ -207,6 +207,7 @@ mod push_toml;
 mod questions_out;
 mod readlist;
 mod readonly;
+mod subcheck;
 mod transfer;
 
 /// Tools whose path is in `tool_input.file_path`.
@@ -1431,8 +1432,12 @@ enum FdeSub {
     /// The first non-option word, statically resolved.
     Verb(String),
     /// A word before (or as) the subcommand cannot be resolved (`$v`,
-    /// `$(...)`, backticks, a glob), or there is no subcommand word at all.
+    /// `$(...)`, backticks, a glob), or there is no subcommand word at all
+    /// (except the [`FdeSub::ReadonlyFlag`] form).
     Unresolved,
+    /// No subcommand word, and the only word after `fde` is one of
+    /// `--version` / `-V` / `--help` / `-h`.
+    ReadonlyFlag,
 }
 
 /// When the simple command `words` runs `fde` (basename `fde` or `fde-*`) as
@@ -1499,40 +1504,11 @@ fn fde_subcommand(words: &[Option<String>]) -> Option<FdeSub> {
                 None => return Some(FdeSub::Unresolved),
             }
         }
-        Some(FdeSub::Unresolved)
-    }
-}
-
-/// B1: true when `command` invokes the fde binary but the subcommand cannot be
-/// statically resolved to a literal: a `$` / `$(...)` / backtick / glob word
-/// before or as the subcommand, no subcommand word, or a command that does not
-/// lex (unterminated quote) yet names an `fde` word. Denied for every verb: a
-/// hidden verb could be `push-grant` or `ask-record`.
-///
-/// A here-document body is data when its consumer does not interpret it, so a
-/// body line like `fde $x` is not an invocation (R2 of fde-gate-fp). The
-/// bodies that [`crate::heredoc::strip_inert_bodies`] removes (every quoted
-/// body, and an unquoted body with no `$(` / backtick) are dropped from this
-/// check only if the remaining command is fully resolved and names no
-/// shell-like consumer ([`SHELL_CONSUMERS`]: `bash <<'EOF'` runs its body).
-/// Otherwise the whole text is judged as before, bodies included.
-fn fde_subcommand_unresolved(command: &str) -> bool {
-    let inert = crate::heredoc::strip_inert_bodies(command);
-    let command = if inert != command && crate::textwords::bodies_are_data(&inert) {
-        inert.as_str()
-    } else {
-        command
-    };
-    match crate::bashwords::simple_commands(command) {
-        Some(cmds) => cmds
-            .iter()
-            .any(|words| fde_subcommand(words) == Some(FdeSub::Unresolved)),
-        None => {
-            let is_delim = |c: char| c.is_whitespace() || "<>|;&()'\"`".contains(c);
-            command.split(is_delim).any(|w| {
-                let b = w.rsplit('/').next().unwrap_or("");
-                b == "fde" || b.starts_with("fde-")
-            })
+        match &words[i + 1..] {
+            [Some(f)] if matches!(f.as_str(), "--version" | "-V" | "--help" | "-h") => {
+                Some(FdeSub::ReadonlyFlag)
+            }
+            _ => Some(FdeSub::Unresolved),
         }
     }
 }
@@ -1605,17 +1581,8 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
                  characters only, nothing chained, quoted, redirected, env-prefixed or wrapped)",
             );
         }
-        // B1: a command that runs fde with an unresolvable subcommand word
-        // (`fde $v`, `fde $(echo push-grant)`, a glob, an unterminated quote)
-        // could be any verb, so it is denied.
-        // fde-t16 R1: the exact read-only forms (`fde --version` ...) have no
-        // subcommand word but cannot name a verb either.
-        if !readonly::is_allowed_fde_readonly(command) && fde_subcommand_unresolved(command) {
-            return Verdict::violation(
-                "the Bash command runs `fde` but its subcommand word cannot be statically \
-                 resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); \
-                 write the subcommand literally",
-            );
+        if let Some(v) = subcheck::verdict(command) {
+            return v;
         }
     }
     // `fde ask-record` / `fde remote-apply`: not Bash-callable, target or not.

@@ -7,7 +7,7 @@
 //!
 //! Contract under test:
 //!   1. every `fde gate` evaluation records its own version
-//!      (`env!("CARGO_PKG_VERSION")`) in `<state_dir>/gate-seen.json` as
+//!      (`env!("CARGO_PKG_VERSION")`) in `<state_dir>/gate-seen/<session id>.json` as
 //!      `{"version":"x.y.z","seen_at":<epoch>}`; a failed write never changes the
 //!      gate's allow/deny decision.
 //!   2. `fde skew [--require R]` (read-only) compares the marker's gate version
@@ -97,7 +97,9 @@ impl Fx {
     }
 
     fn marker(&self) -> PathBuf {
-        self.state.path.join("gate-seen.json")
+        let dir = self.state.path.join("gate-seen");
+        fs::create_dir_all(&dir).unwrap();
+        dir.join(format!("{}.json", common::TEST_SESSION_ID))
     }
 
     fn write_marker_version(&self, v: &str) {
@@ -115,7 +117,9 @@ impl Fx {
     }
 
     fn gate(&self, tool: &str, input: Value) -> Output {
-        let payload = pretooluse_payload(&self.wt, tool, input);
+        // The gate's session is the one `run_fde` passes to the CLI.
+        let payload = pretooluse_payload(&self.wt, tool, input)
+            .replace("fde-hook-gate-test", common::TEST_SESSION_ID);
         run_gate(&self.neutral.path, &self.state.path, payload.as_bytes())
     }
 
@@ -204,7 +208,7 @@ fn gate_records_own_version_in_state_dir_marker() {
     );
     let raw = fs::read_to_string(fx.marker()).unwrap_or_else(|e| {
         panic!(
-            "gate must write <state_dir>/gate-seen.json ({e}); state: {:?}",
+            "gate must write <state_dir>/gate-seen/<session id>.json ({e}); state: {:?}",
             snapshot_files(&fx.state.path).keys().collect::<Vec<_>>()
         )
     });
@@ -453,7 +457,7 @@ fn gate_decisions_are_the_same_with_or_without_marker_write() {
         show(&allow1)
     );
 
-    // marker を書けない状況 (gate-seen.json がディレクトリ) でも判定は同じ。
+    // marker を書けない状況 (gate-seen/<session id>.json がディレクトリ) でも判定は同じ。
     let _ = fs::remove_file(fx.marker());
     fs::create_dir_all(fx.marker()).unwrap();
     let deny2 = fx.gate_write_in_target();

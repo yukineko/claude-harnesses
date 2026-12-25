@@ -181,11 +181,12 @@ impl Fx {
         let (_, key) = parse_resolved(&run_fde(&fx.wt, &fx.state.path, &["resolve"]));
         fx.state_key = key;
         // N11: `fde ratify --delegated` refuses unless a gate of the current
-        // version has been seen for this state dir (gate-seen.json). A real
+        // version has been seen for this state dir (gate-seen/<session id>.json). A real
         // session always has run the gate before any Bash call; this fixture
         // models that session, so seed the marker the gate would have written.
+        fs::create_dir_all(fx.state.path.join("gate-seen")).unwrap();
         fs::write(
-            fx.state.path.join("gate-seen.json"),
+            fx.state.path.join("gate-seen/fde-test-session.json"),
             format!(
                 "{{\"version\":\"{}\",\"seen_at\":0}}",
                 env!("CARGO_PKG_VERSION")

@@ -118,11 +118,17 @@ Details (Japanese): [README.ja.md](README.ja.md); workflow:
 
 ## Version skew detection (`fde skew`, N11)
 
-Every `fde gate` evaluation records its own version in `<state_dir>/gate-seen.json`
-(`{"version","seen_at"}`; a failed write never changes the decision). `fde skew [--require X.Y.Z]`
-(read-only) exits 0 with `fde: gate-version-ok: gate=<v> required=<r>` when the recorded gate version
-is >= the required one (default: the CLI's own), else exits 2 with `fde: gate-version-skew: ...`
-(marker missing/corrupt/non-semver counts as skew; the message says to run in a new session).
+Every `fde gate` evaluation records its own version per calling session, in
+`<state_dir>/gate-seen/<session id>.json` (`{"version","seen_at"}`; a failed write never changes the
+decision). The gate takes the id from the payload's `session_id` and writes no marker when the payload
+is unreadable, the id is missing/blank/not usable as a file name (leading `.`, over 200 bytes, or
+anything but ASCII alphanumerics and `-` `_` `.`), or a non-blank `CLAUDE_CODE_SESSION_ID` differs
+from it. `fde skew [--require X.Y.Z]` (read-only) reads only the marker of `CLAUDE_CODE_SESSION_ID`
+and exits 0 with `fde: gate-version-ok: gate=<v> required=<r>` when that version is >= the required one
+(default: the CLI's own), else exits 2 with `fde: gate-version-skew: ...` (no usable
+`CLAUDE_CODE_SESSION_ID`, e.g. outside a session, or a missing/corrupt/non-semver marker counts as
+skew; the message says to run in a new session). What another session's gate records does not change
+the answer. The older shared `<state_dir>/gate-seen.json` is not read, written or removed.
 `fde ratify --delegated` runs the same check first and ratifies nothing on skew. Not done: verifying
 the deployed plugin files themselves.
 

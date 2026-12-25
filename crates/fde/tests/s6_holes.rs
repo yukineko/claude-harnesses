@@ -133,8 +133,9 @@ impl Fx {
         let spec_dir = TempPlace::new("fde-spec-");
         let spec = spec_dir.path.join("spec.toml");
         fs::write(&spec, spec_toml("s6-holes", reqs)).unwrap();
+        fs::create_dir_all(state.path.join("gate-seen")).unwrap();
         fs::write(
-            state.path.join("gate-seen.json"),
+            state.path.join("gate-seen/fde-test-session.json"),
             format!(
                 "{{\"version\":\"{}\",\"seen_at\":0}}",
                 env!("CARGO_PKG_VERSION")

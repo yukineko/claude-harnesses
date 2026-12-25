@@ -49,7 +49,7 @@ pub struct Reg {
     keep: RefCell<Vec<Box<dyn std::any::Any>>>,
 }
 
-fn linked_worktree(branch: &str) -> (TempRepo, TempPlace, PathBuf) {
+pub fn linked_worktree(branch: &str) -> (TempRepo, TempPlace, PathBuf) {
     let main = TempRepo::new();
     let holder = TempPlace::new("fde-wt-");
     let wt = holder.path.join("wt");

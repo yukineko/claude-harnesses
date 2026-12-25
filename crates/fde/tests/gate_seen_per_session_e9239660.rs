@@ -9,6 +9,7 @@
 //! (`{"version","seen_at"}` in `gate-seen.json`).
 
 mod common;
+mod fix1_support;
 
 use std::fs;
 use std::io::Write;
@@ -67,7 +68,11 @@ fn gate_as_a(e: &Engagement) {
 
 #[test]
 fn another_sessions_old_gate_does_not_skew_this_session() {
-    let e = Engagement::new(&[("R1", "first")]);
+    // Delegated ratification accepts only a linked worktree as the target.
+    let (main, _wt_holder, wt) = fix1_support::linked_worktree("e9239660-skew");
+    let mut e = Engagement::new(&[("R1", "first")]);
+    e.repo = main;
+    e.repo.root = wt;
     e.begin();
     let (_, key) = parse_resolved(&as_a(&e, &["resolve"]));
     let target_state = target_dir_of(&e.state.path, &key);

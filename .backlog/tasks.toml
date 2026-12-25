@@ -1478,3 +1478,22 @@ updated_at = 1798178222
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 fde-83cd0f9a worktree で観測。逐語: git checkout disarms a protected gate/config path (crates/blastguard/rules) without writing to it。同じ変更は Edit ツールで行った"
+
+[[task]]
+id = "63d591ec"
+title = "blastguard: mission 周りの既存テスト 7 件が main で失敗 (measured_fp_common_arithmetic_and_cleanup_traps_stay_allow・control_plain_push_stays_allow・control_wrapped_plain_push_stays_allow・deny_reason_offers_the_bang_line・partition_tools_are_deny・system_target_fileops_denied_by_engine_rule_with_id・subtree_later_deny_not_hidden_by_earlier_ask)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798178237
+updated_at = 1798178237
+weight = 0.0
+rev = 0
+untestable = "83cd0f9a 実装 agent が修正前 eb300e454 でも落ちることを観測 (2026-12-25)。fail-open/false-positive の分類は未確認 (deny 期待と allow 期待が混在)。既知の起票との重複は未照合"

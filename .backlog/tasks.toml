@@ -1265,3 +1265,21 @@ updated_at = 1798169283
 weight = 0.0
 rev = 0
 untestable = "clippy の lint 違反。テストではなく clippy で再現する"
+
+[[task]]
+id = "f756bea6"
+title = "運用: fde ratify --delegated と fde status を ; で連結し、ratify 前の判定で deny された (正しい deny。SKILL の『ratify は単独で呼ぶ』を守らなかった操作ミス。5f8ae200 の再批准)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798169449
+updated_at = 1798169449
+weight = 0.0
+rev = 0
+untestable = "2026-12-25。gate は正しく働いた。stop-gate が deny の起票を求めるための記録。同じ事例が続くなら skill の手順に例を足す"

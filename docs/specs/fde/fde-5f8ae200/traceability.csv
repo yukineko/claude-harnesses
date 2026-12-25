@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers --test backlog_5f8ae200_builtin_redirect --test gate_cd_unknown_fp_r35_20261223","失敗を確認","101","d83a9bb3c3d4fe1b7cc3684297e6aab35a4f076c","EV-2","c8291bf864d3bcdb0f9443eea1ea48d054d05ba4d099843bb3470e24067692b7",""
+"R1","cargo test -p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers --test backlog_5f8ae200_builtin_redirect --test gate_cd_unknown_fp_r35_20261223","合格","0","965609dbf1ff4cf52aec232bd7d2571908ebdeb7","EV-3","c8291bf864d3bcdb0f9443eea1ea48d054d05ba4d099843bb3470e24067692b7",""

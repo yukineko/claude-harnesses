@@ -264,8 +264,11 @@ pub(super) fn paths_in_other_cwds(
 /// not a path, so only verbs that delete / write / move entries make a word a write path).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum UnkVerb {
-    /// Writes no filesystem entry named by a word (cargo, git add/commit/merge, npm, make,
-    /// python3 / bash running a script, ls, cat ...).
+    /// The words of this command are not taken as write paths: a [`NOPATH_COMMANDS`] name, a
+    /// git subcommand such as add / commit / merge, or one of [`unk_verb`]'s own branches with
+    /// no writing flag. This does not mean the command writes nothing: the build and run tools
+    /// in the list can write a path an operand names (`cargo --target-dir d`,
+    /// `python3 -m venv d`, `npm --prefix d`), a known gap of this class.
     NoPath,
     /// Deletes / writes / moves the entries its operands name: every relative non-option
     /// operand after the command word is a write path.
@@ -312,9 +315,31 @@ const OPERAND_VERBS: &[&str] = &[
     "unzip", "zip", "gzip", "gunzip", "bzip2", "xz", "ed", "ex", "vi", "vim", "nano", "xargs",
 ];
 
+/// Commands that neither [`OPERAND_VERBS`] nor a branch of [`unk_verb`] covers and whose
+/// operands are not write paths under an unknown cwd.
+const NOPATH_EXTRA: &[&str] = &["cargo", "npm", "python3", "bash", "sh", "for"];
+
+/// The allow list of the unknown-cwd rule: every [`READ_ONLY_COMMANDS`] entry (concatenated
+/// here, so the two cannot drift) plus [`NOPATH_EXTRA`]. A name outside it is `Operands`.
+/// Known exceptions, not closed here: `cargo --target-dir d`, `python3 -m venv d` and
+/// `npm --prefix d` write a path an operand names, and stay `NoPath`.
+const NOPATH_COMMANDS: [&str; READ_ONLY_COMMANDS.len() + NOPATH_EXTRA.len()] = {
+    let mut out = [""; READ_ONLY_COMMANDS.len() + NOPATH_EXTRA.len()];
+    let mut i = 0;
+    while i < out.len() {
+        out[i] = if i < READ_ONLY_COMMANDS.len() {
+            READ_ONLY_COMMANDS[i]
+        } else {
+            NOPATH_EXTRA[i - READ_ONLY_COMMANDS.len()]
+        };
+        i += 1;
+    }
+    out
+};
+
 /// Classify one command for the unknown-cwd rule. An unresolvable command word, an unparsable
-/// wrapper or git prefix is write-capable (fail closed); a command that is none of the listed
-/// verbs is `NoPath`.
+/// wrapper or git prefix is write-capable (fail closed). A command that is none of the listed
+/// verbs and has no branch of its own is `Operands` unless it is in [`NOPATH_COMMANDS`].
 fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
     let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
     let plain = |w: &Word| w.expansion.is_none() && !w.glob;
@@ -384,14 +409,16 @@ fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
         "git" => git_unk_verb(rest),
         _ => {
             // Unknown command (possibly a wrapper of a writer, fde-gate-fp R5): later argv
-            // holding a WRITERS name AND an unresolvable word is write-capable.
+            // holding a WRITERS name AND an unresolvable word is write-capable, even for a
+            // NOPATH_COMMANDS name. Otherwise only that list is `NoPath`.
             let names_writer = rest
                 .iter()
                 .any(|w| plain(w) && WRITERS.contains(&literal(w).as_str()));
-            if names_writer && rest.iter().any(|w| w.expansion.is_some()) {
-                UnkVerb::Operands
-            } else {
+            let wraps_writer = names_writer && rest.iter().any(|w| w.expansion.is_some());
+            if !wraps_writer && NOPATH_COMMANDS.contains(&name) {
                 UnkVerb::NoPath
+            } else {
+                UnkVerb::Operands
             }
         }
     }

@@ -1,0 +1,42 @@
+[spec]
+id = "fde-5f8ae200"
+title = "fde gate: cwd.rs の unk_verb (cwd 不明時の分類) を許可リストに反転し、名前の分からないコマンドは operand を書き込み先とみなす"
+status = "draft"
+provenance_commit = "be36a77d1"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "crates/fde/src/bashwords/cwd.rs の unk_verb (cwd が分からないときの 1 コマンドの分類) は、OPERAND_VERBS に無く個別分岐にも当たらないコマンドを UnkVerb::NoPath とする拒否リスト方式で、shuf -o・mktemp・fallocate のような書き込むコマンドを見逃す (cwd.rs:315-317)。これを反転する。`_` 分岐 (名前の分からないコマンド) では、まず既存の「後続の語に WRITERS の名前と展開語が両方あれば Operands」(cwd.rs:383-390、fde-gate-fp R5) の判定を先に行い、当たらなかったときだけ、名前が NOPATH_COMMANDS にあれば NoPath、無ければ Operands とする。NOPATH_COMMANDS は次の固定リストとする: bashwords.rs の READ_ONLY_COMMANDS の全要素 (d43b61ef。cd を含む) に、cargo・npm・python3・bash・sh と、シェル組み込み export・pushd・popd・set・unset・local・read・exit・`:` とループの見出し for を足したもの (make は cwd 不明時の allow を固定する既存テストが無いので入れない)。OPERAND_VERBS・WRAPPERS の剥がし (unk_peel)・名前の展開の分岐・sed・perl・find・curl/wget 等の既存の個別分岐は変えない。UnkVerb::NoPath の doc と unk_verb の doc を同じ commit で反転後の挙動に直し、NOPATH_COMMANDS と READ_ONLY_COMMANDS の関係を書く。doc には、NOPATH_COMMANDS のビルド・実行系が operand で名指ししたパスに書く既知の例外 (cargo --target-dir d、python3 -m venv d、npm --prefix d) があり、それは既存の NoPath の穴として引き継ぐ (この spec では塞がない) ことを明記し、「書かない」と断定しない。 あわせて d43b61ef による回帰を直す: bashwords.rs の READ_ONLY_COMMANDS に、ファイルを書く手段を持たないシェル組み込み export・pushd・popd・set・unset・local・read・exit・`:` を足す (d43b61ef で command_writes が許可リスト外を write-capable にしたため、`export PATH=\"$PWD/target/debug:$PATH\"`・`pushd $WT; cargo build; popd` が混ざった語・展開の deny に当たり、gate_cd_unknown_fp_r35_20261223 の 3 件が main で FAILED になっている。2026-12-25 に session ブランチ (main と同じコード) で 18 passed・3 failed を観測)。 リダイレクト (> 等) による書き込みは command_writes とは別の経路で判定されるので、組み込みを READ_ONLY_COMMANDS に入れてもリダイレクトの deny は変わらない。"
+acceptance = [
+    "回帰ガード (cwd が分かる呼び出し): `export PATH=\"$PWD/x:$PATH\"` が allow になる (テストを書く agent が backlog_5f8ae200_builtin_redirect.rs に足す。修正前は FAILED なら RED として同じ要件で記録する)",
+    "gate_cd_unknown_fp_r35_20261223 の pushd_unknown_cargo_build_allowed・export_path_virtual_env_allowed・export_path_pwd_target_allowed は修正前に FAILED (main の回帰。RED として同じ要件で記録する)、修正後に `cargo test -p fde --test gate_cd_unknown_fp_r35_20261223` が 21 passed・0 failed になる。回帰ガード: `export X=1 > <target>/f` のようにリダイレクトで target に書く組み込みは deny のまま (テストを書く agent が backlog_5f8ae200_cwd_unknown_unlisted_writers.rs ではなく新しいファイル crates/fde/tests/backlog_5f8ae200_builtin_redirect.rs に足し、修正前も修正後も PASS・1 件以上)",
+    "main にある再現テスト crates/fde/tests/backlog_5f8ae200_cwd_unknown_unlisted_writers.rs の deny 4 本 (mktemp・shuf -o・fallocate・frobnicate-x) から、テストを書く agent が #[ignore] を外す。修正前に ignore を外した状態で 4 本が FAILED であることを RED として記録し、修正後に `cargo test -p fde --test backlog_5f8ae200_cwd_unknown_unlisted_writers` (--ignored なし) で 9 passed・0 ignored になる",
+    "同じファイルの回帰ガード 3 本 (cwd 不明時の cargo test -p fde・ls f・cat f の allow) は修正前も修正後も ok",
+    "テストを書く agent が同じファイル crates/fde/tests/backlog_5f8ae200_cwd_unknown_unlisted_writers.rs に回帰ガードを足す: cwd 不明時の `export FOO=bar`・`sh -c 'git status'` が allow のまま (修正前も PASS)",
+    "既存テストが PASS し、各々の実行件数が 1 件以上: gate_cd_unknown_fp_r35_20261223、gate_cd_unknown_fp_r36_20261223、gate_stdin_glob_split_r37_impl_20261223、gate_n10_unresolved_words_outside_cwd、gate_mixed_word_deny_20261224、backlog_d43b61ef_gate_unlisted_writers、backlog_20261216_gate_wrapper_dollar_fp、t16_r1_fde_readonly、run_driver、sandbox_scope (いずれも cargo test -p fde --test <名前>。存在しない名前は grep で実名を探す)",
+    "既存テストが反転で落ちた場合 (allow を期待していたコマンドが deny になる) は、テストの期待を弱めない。そのコマンドを NOPATH_COMMANDS に足してよいのは、cwd 不明時の allow を既存テストが固定していて、かつ operand で名指ししたパスに書かないか、書く場合は既知の例外として doc に明記できるときだけ。そうでなければ実装を止めて落ちたテスト名と出力を報告する",
+    "テストが証明しないこと: NOPATH_COMMANDS のビルド・実行系が内部で書くファイルと、既知の例外 (cargo --target-dir・python3 -m venv・npm --prefix) による名指しパスへの書き込み。これらは既存の NoPath の穴として残る (別の backlog で扱う)",
+]
+canon = [
+    "crates/fde/src/bashwords/cwd.rs:315-317 「/// Classify one command for the unknown-cwd rule. An unresolvable command word, an unparsable /// wrapper or git prefix is write-capable (fail closed); a command that is none of the listed /// verbs is `NoPath`.」",
+    "crates/fde/src/bashwords/cwd.rs:267-268 「/// Writes no filesystem entry named by a word (cargo, git add/commit/merge, npm, make, /// python3 / bash running a script, ls, cat ...).」",
+    "crates/fde/src/bashwords/cwd.rs:309-313 「const OPERAND_VERBS: &[&str] = &[ \"rm\", \"rmdir\", ... \"xargs\", ];」 (shuf・mktemp・fallocate を含まない)",
+    "backlog d43b61ef の検証 F1 (CONFIRMED) 「cwd.rs の unk_verb にも同じ fail-open (載っていないコマンドは NoPath) がある」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "unk_verb の反転で増える deny は cwd 不明時に限られる。READ_ONLY_COMMANDS への組み込み 9 個 (export・pushd・popd・set・unset・local・read・exit・`:`) の追加は、cwd が分かる呼び出しも含めて、それらの引数を書き込み先と見なさなくなり、混ざった語の deny からも外す (d43b61ef より前の挙動に戻す緩和。組み込みはファイル引数に書く手段を持たない。リダイレクトは bashwords.rs:205-208 と cwd.rs:771 の別経路で判定されるので deny のまま)。元に戻せる"
+basis = "unk_verb は unknown-cwd 規則の分類にだけ使われる (cwd.rs の呼び出し元)。判定不能は制限側 (CLAUDE.md §3)。D レコード fde-decide-831ad4d1f0a9 (d43b61ef の反転の方針) と同じ考え方。元に戻せる"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレート。"
+reversible = true
+blocking = false

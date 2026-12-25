@@ -8,6 +8,11 @@
 //!
 //! Each test states what it proves and what it does not. None proves the whole
 //! allow list.
+//!
+//! The `export` and `sh -c` guards prove: the two samples `export FOO=bar` and
+//! `sh -c 'git status'` stay allowed under an unknown cwd, so a fix that treats
+//! unknown names as writers must not catch them. They do not prove: that other
+//! builtins or shells are allowed, or that a write inside `sh -c` is denied.
 
 mod common;
 
@@ -63,7 +68,6 @@ fn assert_allowed(cmd: &str) {
 /// denied. Does not prove: other options of `mktemp` (`-p`, `--tmpdir`), or the
 /// template-less form.
 #[test]
-#[ignore = "backlog 5f8ae200: RED until unk_verb is inverted"]
 fn mktemp_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && mktemp fXXXXXX");
 }
@@ -72,7 +76,6 @@ fn mktemp_under_unknown_cwd_is_denied() {
 /// denied. Does not prove: the attached spellings (`-of`, `--output=f`), or
 /// that the denial comes from the `-o` word rather than another operand.
 #[test]
-#[ignore = "backlog 5f8ae200: RED until unk_verb is inverted"]
 fn shuf_output_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && shuf -e x -o f");
 }
@@ -80,7 +83,6 @@ fn shuf_output_under_unknown_cwd_is_denied() {
 /// Proves: under an unknown cwd, `fallocate` on a relative file is denied.
 /// Does not prove: other options of `fallocate`.
 #[test]
-#[ignore = "backlog 5f8ae200: RED until unk_verb is inverted"]
 fn fallocate_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && fallocate -l 1 f");
 }
@@ -89,7 +91,6 @@ fn fallocate_under_unknown_cwd_is_denied() {
 /// when it has a relative operand. Does not prove: that every unknown name is
 /// (one sample), or anything about names given by expansion.
 #[test]
-#[ignore = "backlog 5f8ae200: RED until unk_verb is inverted"]
 fn unknown_command_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && frobnicate-x f");
 }
@@ -113,4 +114,18 @@ fn ls_under_unknown_cwd_is_allowed() {
 #[test]
 fn cat_under_unknown_cwd_is_allowed() {
     assert_allowed("cd $X && cat f");
+}
+
+/// Regression guard. Proves: `export FOO=bar` stays allowed under an unknown
+/// cwd. Does not prove: other shell builtins.
+#[test]
+fn export_under_unknown_cwd_is_allowed() {
+    assert_allowed("cd $X && export FOO=bar");
+}
+
+/// Regression guard. Proves: `sh -c 'git status'` stays allowed under an unknown
+/// cwd. Does not prove: other scripts passed to `sh -c`, or other shells.
+#[test]
+fn sh_c_git_status_under_unknown_cwd_is_allowed() {
+    assert_allowed("cd $X && sh -c 'git status'");
 }

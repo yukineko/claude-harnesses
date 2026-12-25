@@ -1226,3 +1226,57 @@ exit 101: いため縮退（同時 rustc 数 1・scope なし）: systemd-run �
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.81s
      Running tests/sandbox_scope.rs (target/debug/deps/sandbox_scope-a38d1d59eea937eb)
 error: test failed, to rerun pass `-p fde --test sandbox_scope`"""
+
+[[task]]
+id = "d05925a2"
+title = "fde gate: 未批准 target がある間、変数代入 S=$(...) を含む Bash が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798165937
+updated_at = 1798165937
+weight = 0.0
+rev = 0
+untestable = "2026-12-25。worktree add と S=$(git rev-parse) と sed を連ねたコマンドが「the Bash word S=$ contains $ ... the fde state directory ... is not writable by the model」で deny。仕様どおりの正しい deny で、展開を使わない単独の形に分けて実行し直した。f231c2ff (正しい deny にも起票を求める) の事例"
+
+[[task]]
+id = "0f050d97"
+title = "fde gate: intake 済み未批准 target への fde begin の再登録が deny される (正しい deny。spec は同じパスで書き換え済みのため不要だった。f231c2ff の事例)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798166066
+updated_at = 1798166066
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 7f5e10e5 の spec 改訂後、fde begin --spec <同じパス> <target> が「registered target ... is not ratified ... its spec must be ratified first」で deny。登録は spec のパスを指すので再登録は不要で、仕様どおりの正しい deny"
+
+[[task]]
+id = "a24ec7f7"
+title = "fde skew: 旧形式の gate-seen.json とセッションごとの gate-seen/<id>.json の残りを掃除する経路が無い (e9239660 の後始末)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798166247
+updated_at = 1798166247
+weight = 0.0
+rev = 0
+untestable = "e9239660 (be04e8312) で marker をセッションごとに分けた。終わったセッションの marker と旧形式のファイルが state dir に残り続ける。spec の assumption が起票を求めていた"

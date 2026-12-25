@@ -1103,6 +1103,11 @@ doc = "docs/specs/blastguard.md"
 reason = "SUBSET.md 'Python programs (S5)' 'Undetermined': the closed name tables (stdlib, safe modules, read-only calls, dangerous builtins, harmless dunders, exec / fs-method / file-writer names, plain subprocess keywords), each with its restrictive default."
 
 [[spec]]
+path = "crates/blastguard/src/detect/tee_physical.rs"
+doc = "docs/specs/blastguard.md"
+reason = "bullet 'symlink の dir に cd した後の tee ../x は物理的な着地先で判定する (backlog 603d7111)': only a relative tee target with .. under a symlinked cwd is re-placed at the canonical path, only on lines whose commands are all in the read-only allowlist and carry no assignment/PATH=/CDPATH/printf -v/command substitution; protected/system/command_config landings stay Deny."
+
+[[spec]]
 path = "crates/blastguard/src/detect/tee.rs"
 doc = "docs/specs/blastguard.md"
 reason = "known_allow bullet 'S6-6 — 旧 tee arm (detect/tee.rs::analyze_tee)': the legacy tee reading moved out of detect.rs; known_allow true → Allow, else the legacy verdict; a glob word is not counted as an absent target, and own-worktree command-running config appends are Ask (fail-open fixes 2026-11-20)."

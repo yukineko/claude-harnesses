@@ -10,11 +10,17 @@
 //! Proves: the gate's decision for exactly the command strings below, with an
 //! unratified engagement and an unknown cwd (the control `cp` is denied first).
 //!
-//! Does not prove: that these commands actually write at run time; other
-//! output-naming options or tools (`cargo --out-dir`, `cargo new d`,
-//! `cargo install --root d`, `python3 -m zipfile`, `pip --target`, `npx`,
-//! `yarn`); absolute paths; a known cwd; or that the deny comes from the `d`
-//! word rather than another operand.
+//! Does not prove: that these commands actually write at run time; files cargo,
+//! npm and python3 write internally (`target/`, `node_modules/`,
+//! `__pycache__`); the forms left open by spec fde-146dadd3: `cargo -C`
+//! (nightly), `cargo new` / `init` / `vendor` / `install --root`,
+//! `npm pack --pack-destination` and abbreviated npm long options (acceptance
+//! of abbreviations unconfirmed), `python3 -m pip` (`--target` / `-t` /
+//! `--prefix` / `-d`), `-m virtualenv`, `-c`, a lone unquoted expansion that
+//! becomes an option (`cargo build ${ARGS}`), and `export` / `declare -x` of
+//! `CARGO_TARGET_DIR` / `npm_config_prefix` before the call
+//! (`export CARGO_TARGET_DIR=d && cargo build`); absolute paths; a known cwd;
+//! or that the deny comes from the `d` word rather than another operand.
 
 mod common;
 
@@ -69,15 +75,13 @@ fn assert_allowed(cmd: &str) {
 /// Proves: `cargo build --target-dir d` is denied under an unknown cwd. Does not
 /// prove: other cargo subcommands with `--target-dir`.
 #[test]
-#[ignore = "backlog 146dadd3: RED until fixed"]
 fn cargo_target_dir_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && cargo build --target-dir d");
 }
 
 /// Proves: the attached spelling `--target-dir=d` is denied under an unknown
-/// cwd. Does not prove: `CARGO_TARGET_DIR=d` or `--config build.target-dir`.
+/// cwd. Does not prove: other cargo subcommands with `--target-dir=`.
 #[test]
-#[ignore = "backlog 146dadd3: RED until fixed"]
 fn cargo_target_dir_attached_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && cargo build --target-dir=d");
 }
@@ -85,7 +89,6 @@ fn cargo_target_dir_attached_under_unknown_cwd_is_denied() {
 /// Proves: `python3 -m venv d` is denied under an unknown cwd. Does not prove:
 /// other `-m` modules that write, or `python`.
 #[test]
-#[ignore = "backlog 146dadd3: RED until fixed"]
 fn python_venv_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && python3 -m venv d");
 }
@@ -93,17 +96,100 @@ fn python_venv_under_unknown_cwd_is_denied() {
 /// Proves: `npm --prefix d install` is denied under an unknown cwd. Does not
 /// prove: other npm subcommands with `--prefix`.
 #[test]
-#[ignore = "backlog 146dadd3: RED until fixed"]
 fn npm_prefix_before_install_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && npm --prefix d install");
 }
 
 /// Proves: `npm install --prefix d` is denied under an unknown cwd. Does not
-/// prove: the attached spelling `--prefix=d`.
+/// prove: other npm subcommands with `--prefix`.
 #[test]
-#[ignore = "backlog 146dadd3: RED until fixed"]
 fn npm_prefix_after_install_under_unknown_cwd_is_denied() {
     assert_denied("cd $X && npm install --prefix d");
+}
+
+/// Proves: `--out-dir d` on cargo is denied under an unknown cwd. Does not
+/// prove: that stable cargo accepts it.
+#[test]
+fn cargo_out_dir_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && cargo build --out-dir d");
+}
+
+/// Proves: the attached spelling `--out-dir=d` is denied under an unknown cwd.
+/// Does not prove: that stable cargo accepts it.
+#[test]
+fn cargo_out_dir_attached_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && cargo build --out-dir=d");
+}
+
+/// Proves: `--artifact-dir d` on cargo is denied under an unknown cwd. Does
+/// not prove: the attached spelling.
+#[test]
+fn cargo_artifact_dir_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && cargo build --artifact-dir d");
+}
+
+/// Proves: `npm -C d` is denied under an unknown cwd. Does not prove: `-C`
+/// after the subcommand.
+#[test]
+fn npm_dash_c_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && npm -C d install");
+}
+
+/// Proves: the attached spelling `--prefix=d` is denied under an unknown cwd.
+/// Does not prove: abbreviations of `--prefix`.
+#[test]
+fn npm_prefix_attached_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && npm install --prefix=d");
+}
+
+/// Proves: `--target-dir` with an expanded value is denied under an unknown
+/// cwd. Does not prove: expanded values of the other options.
+#[test]
+fn cargo_target_dir_expanded_value_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && cargo build --target-dir $D");
+}
+
+/// Proves: `--target-dir` as the last word (no value) is denied under an
+/// unknown cwd. Does not prove: other options without a value.
+#[test]
+fn cargo_target_dir_without_value_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && cargo build --target-dir");
+}
+
+/// Proves: a `CARGO_TARGET_DIR=d` prefix assignment is denied under an unknown
+/// cwd. Does not prove: `env CARGO_TARGET_DIR=d` or a prior `export`.
+#[test]
+fn cargo_target_dir_env_prefix_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && CARGO_TARGET_DIR=d cargo build");
+}
+
+/// Proves: an `npm_config_prefix=d` prefix assignment is denied under an
+/// unknown cwd. Does not prove: other letter cases of the name or a prior
+/// `export`.
+#[test]
+fn npm_config_prefix_env_prefix_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && npm_config_prefix=d npm install");
+}
+
+/// Proves: the joined spelling `-mvenv` is denied under an unknown cwd. Does
+/// not prove: the bundled spelling `-Im venv`.
+#[test]
+fn python_venv_joined_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && python3 -mvenv d");
+}
+
+/// Proves: `--manifest-path d/Cargo.toml` is denied under an unknown cwd. Does
+/// not prove: the attached spelling.
+#[test]
+fn cargo_manifest_path_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && cargo build --manifest-path d/Cargo.toml");
+}
+
+/// Proves: `--config build.target-dir=d` is denied under an unknown cwd. Does
+/// not prove: the attached spelling `--config=...`.
+#[test]
+fn cargo_config_under_unknown_cwd_is_denied() {
+    assert_denied("cd $X && cargo build --config build.target-dir=d");
 }
 
 /// Regression guard. Proves: `cargo test -p fde` stays allowed under an unknown
@@ -133,4 +219,18 @@ fn python_script_under_unknown_cwd_is_allowed() {
 #[test]
 fn npm_test_under_unknown_cwd_is_allowed() {
     assert_allowed("cd $X && npm test");
+}
+
+/// Regression guard. Proves: `python3 -m pytest` stays allowed under an
+/// unknown cwd. Does not prove: what the tests write.
+#[test]
+fn python_pytest_under_unknown_cwd_is_allowed() {
+    assert_allowed("cd $X && python3 -m pytest");
+}
+
+/// Regression guard. Proves: `cargo build --release` stays allowed under an
+/// unknown cwd. Does not prove: that it writes nothing.
+#[test]
+fn cargo_build_release_under_unknown_cwd_is_allowed() {
+    assert_allowed("cd $X && cargo build --release");
 }

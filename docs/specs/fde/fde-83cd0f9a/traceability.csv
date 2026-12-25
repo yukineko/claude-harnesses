@@ -1,0 +1,4 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p blastguard --test backlog_83cd0f9a_gh_workflow_run_isolated_home","失敗を確認","101","eb300e454fe41dfef8cf61bdb1c4dd3eb0e61d56","EV-1","5fb4cafc46fcfd95226e1fc65fee9d8560282a5e1c5cd95a999f1fe7c39cbc45",""
+"R1","cargo test -p blastguard --test backlog_83cd0f9a_gh_workflow_run_isolated_home","失敗を確認","101","0f9ba78799d3b0d0deec70ac56678d12fbcff6c2","EV-2","5fb4cafc46fcfd95226e1fc65fee9d8560282a5e1c5cd95a999f1fe7c39cbc45",""
+"R1","cargo test -p blastguard --test backlog_83cd0f9a_gh_workflow_run_isolated_home","合格","0","219095be92e46294b0b1e027f3d052395e70dff0","EV-3","5fb4cafc46fcfd95226e1fc65fee9d8560282a5e1c5cd95a999f1fe7c39cbc45",""

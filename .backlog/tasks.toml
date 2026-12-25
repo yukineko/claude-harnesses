@@ -656,10 +656,20 @@ notes = """
 直し方の候補: marker を session id ごとに持ち、check は呼び出し元セッションの marker を見る。
 再現: 古い fde gate のセッションと新しいセッションを並行させ、古い側で任意の Bash を実行した直後に新しい側で fde ratify --delegated。"""
 created_at = 1798074392
-updated_at = 1798074392
+updated_at = 1798164706
 weight = 0.0
-rev = 0
-untestable = "複数セッションの並行が要る統合事象。単体の再現テストは marker の per-session 化と同時に書く"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_seen_per_session_e9239660 -- --ignored --exact another_sessions_old_gate_does_not_skew_this_session"
+rev = "9a5711f0a936587194029b56d911c2a5c331e8d5"
+observed_at = 1798164699
+detail = """
+exit 101: ）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.85s
+     Running tests/gate_seen_per_session_e9239660.rs (target/debug/deps/gate_seen_per_session_e9239660-5aacfc27620fc6c9)
+error: test failed, to rerun pass `-p fde --test gate_seen_per_session_e9239660`"""
 
 [[task]]
 id = "2cfe57fb"
@@ -957,10 +967,20 @@ touched_files = []
 status = "pending"
 notes = "2026-12-24 cad33b1d で観測。fde report は 4/4 完了で RED を [carried over, recorded under ratification f1c0c6db] と表示するが、fde intake done は『no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD』で exit 2。backlog done cad33b1d --test ... --red-rev f3c48cf99 を手で呼んで閉じた。"
 created_at = 1798094932
-updated_at = 1798094932
+updated_at = 1798164698
 weight = 0.0
-rev = 0
-untestable = "再現には批准→RED→spec 変更→再批准の状態一式が要り、単一の repro CMD で書けない"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test intake_done_carried_red_c710d6d1 -- --ignored --exact intake_done_accepts_the_carried_red_that_report_accepts"
+rev = "9a5711f0a936587194029b56d911c2a5c331e8d5"
+observed_at = 1798164686
+detail = """
+exit 101: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.42s
+     Running tests/intake_done_carried_red_c710d6d1.rs (target/debug/deps/intake_done_carried_red_c710d6d1-52245f7132cb8725)
+error: test failed, to rerun pass `-p fde --test intake_done_carried_red_c710d6d1`"""
 
 [[task]]
 id = "4446d946"

@@ -1307,3 +1307,22 @@ exit 101: め縮退（同時 rustc 数 1・scope なし）: systemd-run で scop
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.20s
      Running tests/gha_workflows.rs (target/debug/deps/gha_workflows-657a63c64102b72c)
 error: test failed, to rerun pass `-p blastguard --test gha_workflows`"""
+
+[[task]]
+id = "60c70696"
+title = 'blastguard: 引数が読めない GHA の gh 呼び出し (gh workflow "$S" ...、gh -R "$R" workflow run) は rule id の付かない Ask になり、mission フィルタの後に allow になりうる'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798175582
+updated_at = 1798175582
+weight = 0.0
+rev = 0
+untestable = "83cd0f9a の検証 F2 (UNVERIFIED、実行未確認)。gh_call.rs:29 の Undetermined が rule id を持たないため KEEP で拾えない"

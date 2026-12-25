@@ -1082,3 +1082,21 @@ updated_at = 1798163411
 weight = 0.0
 rev = 0
 untestable = "再批准で RED を引き継いだ target が要る。053110dd で観測。逐語: fde intake done: no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD。同じ target で fde report は exit 0 (R1: RED then GREEN、RED は carried over EV-1)。report と intake done の判定が食い違う。053110dd は backlog done --test --red-rev 965880b28 で閉じた"
+
+[[task]]
+id = "59146913"
+title = "fde remote_gate: 053110dd の精密経路で、git grep の単引用符付き pathspec (git 自身が glob 展開する) が trust store の候補から外れる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798163952
+updated_at = 1798163952
+weight = 0.0
+rev = 0
+untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pathspec は git が glob として解釈するので、単引用符の中の * でも trust store に届きうる。ただし git grep は repo の外を読まないので実際に届く配置があるかは未観測。読み取りのみ。届く配置が見つかれば --repro-test で書き直す"

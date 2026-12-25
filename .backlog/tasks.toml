@@ -1459,3 +1459,22 @@ updated_at = 1798178065
 weight = 0.0
 rev = 0
 untestable = "83cd0f9a テスト agent が 2026-12-25 に観測。逐語: the Bash command uses `cd` and an extglob opener (`!(`, `@(`, `+(`)"
+
+[[task]]
+id = "da6dbb2f"
+title = "blastguard: worktree 内の git checkout REV -- crates/blastguard/rules を protected path の disarm として deny (fde の RED 取り直しで実装を一時的に戻す操作)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798178222
+updated_at = 1798178222
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 fde-83cd0f9a worktree で観測。逐語: git checkout disarms a protected gate/config path (crates/blastguard/rules) without writing to it。同じ変更は Edit ツールで行った"

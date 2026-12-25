@@ -115,12 +115,18 @@ fn mutations_ask_through_every_wrapper() {
             let out = f.run(&cmd);
             // 2026-12-11 (policy section 0): the `$` ban is gone and Ask is abolished. `eval` runs
             // unreadable text and is Deny (rule (b)); every other wrapped form is Allow.
-            let want = if cmd.starts_with("eval ") {
+            // 2026-12-25 (83cd0f9a, CLAUDE.md section 7): GitHub Actions mutations are
+            // mission rules, so they are Deny in every form, with the Actions reason.
+            let gha = inner.starts_with("gh workflow ") || inner.contains("/actions/");
+            let want = if cmd.starts_with("eval ") || gha {
                 "deny"
             } else {
                 "allow"
             };
-            if decision(&out) != want {
+            let reason = out.to_lowercase();
+            let reason_ok =
+                !gha || (reason.contains("explicit") && reason.contains("github actions"));
+            if decision(&out) != want || !reason_ok {
                 bad.push(format!("{cmd:?} => {} (want {want})", decision(&out)));
             }
         }

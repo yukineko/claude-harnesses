@@ -1150,3 +1150,21 @@ updated_at = 1798160035
 weight = 0.0
 rev = 0
 untestable = "解消済みとみなす条件が仕様判断 (未裁定)"
+
+[[task]]
+id = "a0754e25"
+title = "fde gate trust store: 二重引用符で囲んだ regex を glob とみなして読み取り git grep を拒否する (053110dd の A3 で残した誤検知)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'fde-053110dd の仮定 A3 で残した誤検知 (2026-12-25)。remote_gate の glob_reaches は、二重引用符で囲んだ regex (例: git grep -ho "/[a-z]*" -- client) を、今も trust store への glob とみなして deny する。053110dd の修正で精密に判定するのは、単引用符だけを使い、許可表 (cd・ls・cat・wc・uniq・sort・head・tail・grep・git grep の読み取りオプション) に当たるコマンドだけ。二重引用符の中は ${...} の入れ子などシェルの規則が複雑で、精密に再現できないため deny 側に残した (検証 F9)。直すなら crate::bashwords の字句解析を再利用する案を検討する。制限側に倒れた誤検知なので p2。'
+created_at = 1798162662
+updated_at = 1798162662
+weight = 0.0
+rev = 0
+untestable = "053110dd の修正 (未 merge) の後でないと、正しい RED を書けない。修正後に repro を付ける"

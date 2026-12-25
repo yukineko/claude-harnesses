@@ -26,14 +26,17 @@
 //! Deny: a `.git` that cannot be statted, or `git check-ignore` that does not run to an answer,
 //! on an operand that is a candidate. A program longer than `program_limit` is not read.
 
+use crate::deletion::is_system_path;
 use crate::detect::expand::{policy_commands, PolicyCmd, WordVal};
 use crate::project_policy::{
-    basename, hook_env, known, repo_roots, shell_c_script, views, MAX_SHELL_C_DEPTH,
+    basename, find_exec_clauses, hook_env, known, repo_roots, shell_c_script, views,
+    MAX_SHELL_C_DEPTH,
 };
 use crate::protected_write::{after_cd, after_wrapper, resolve};
 use harness_core::verdict::Determination;
 use serde::Deserialize;
 use std::cell::OnceCell;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -133,6 +136,8 @@ fn protected_main(dir: &Path) -> bool {
 struct Roots<'a> {
     cwd: &'a str,
     cell: OnceCell<(Option<PathBuf>, Vec<PathBuf>)>,
+    /// A `~name` word was spelled out before the parse, so the raw words no longer show the `~`.
+    tilde_expanded: bool,
 }
 
 impl<'a> Roots<'a> {
@@ -140,6 +145,7 @@ impl<'a> Roots<'a> {
         Roots {
             cwd,
             cell: OnceCell::new(),
+            tilde_expanded: false,
         }
     }
 
@@ -201,9 +207,10 @@ pub fn deny(cmd: &str, cwd: &str) -> Option<String> {
     if !named.into_iter().any(|n| bare.contains(n.as_str())) {
         return None;
     }
-    let cmd = expand_tilde_users(cmd);
-    let cmd = cmd.as_str();
-    let roots = Roots::new(cwd);
+    let expanded = expand_tilde_users(cmd);
+    let mut roots = Roots::new(cwd);
+    roots.tilde_expanded = expanded != cmd;
+    let cmd = expanded.as_str();
     if let Some(r) = check_line(cmd, Some(cwd.to_string()), t, &roots, 0) {
         return Some(r);
     }
@@ -281,6 +288,7 @@ fn check_line(
     let mut dir = cwd;
     for (ci, c) in cmds.iter().enumerate() {
         let vs = views(&c.argv);
+        let clauses = exec_clauses(&vs, c, roots);
         let mut view_dir = dir.clone();
         for (i, v) in vs.iter().enumerate() {
             if i > 0 {
@@ -294,7 +302,12 @@ fn check_line(
             } else {
                 Vec::new()
             };
-            if let Some(hit) = check_view(v, view_dir.as_deref(), &feed, t, roots, depth) {
+            let clause = enclosing_clause(&clauses, c, v);
+            let spelled = clause.and_then(|_| spell_climbing_words(c, v));
+            let judged = spelled.as_deref().unwrap_or(v);
+            if let Some(hit) =
+                check_view(judged, view_dir.as_deref(), &feed, t, roots, depth, clause)
+            {
                 return Some(hit);
             }
             if depth < MAX_SHELL_C_DEPTH {
@@ -345,10 +358,11 @@ fn check_view(
     t: &Table,
     roots: &Roots,
     depth: usize,
+    clause: Option<Clause>,
 ) -> Option<String> {
     let name = basename(known(v.first()?)?);
     if let Some(inner) = strip_runner(t, v) {
-        return check_view(inner, dir, feed, t, roots, depth);
+        return check_view(inner, dir, feed, t, roots, depth, clause);
     }
     let args = &v[1..];
     if t.interpreters.iter().any(|i| name.starts_with(i.as_str())) {
@@ -368,7 +382,159 @@ fn check_view(
         // an unknown kind in the table is a bug the unit test catches; not judged here
         _ => Vec::new(),
     };
+    let mut targets = targets;
+    if let Some(clause) = clause {
+        // `{}/..` names a directory above the match: where it lands is not determined.
+        if let Some(x) = targets
+            .iter()
+            .find(|x| x.raw.contains("{}") && x.raw.split('/').any(|p| p == ".."))
+        {
+            return Some(reason(
+                &x.raw,
+                "climbs out of the path `find` matched, so where it lands is not determined",
+            ));
+        }
+        // A `find` inside a clause keeps its `{}` start point: its own flags decide.
+        if clause == Clause::UnderStartPoints && d.kind != "find" {
+            targets.retain(|x| x.raw != "{}");
+        }
+    }
     judge_all(&targets, dir, t, roots)
+}
+
+// ---------------------------------------------------------------- find -exec clauses
+
+/// Where a `{}` of a `find -exec` / `-execdir` / `-ok` / `-okdir` clause can point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Clause {
+    /// Every enclosing `find` only reaches paths under start points clear of the protected roots.
+    UnderStartPoints,
+    /// Not shown: `{}` is judged like any other relative word.
+    Unconfined,
+}
+
+/// The `argv` index range of each exec clause of the `find`s in `vs`, with whether that `find`'s
+/// start points confine its `{}`.
+fn exec_clauses(vs: &[&[WordVal]], c: &PolicyCmd, roots: &Roots) -> Vec<(Range<usize>, bool)> {
+    let mut out = Vec::new();
+    for v in vs {
+        if v.first().and_then(known).map(basename) != Some("find") {
+            continue;
+        }
+        let found = find_exec_clauses(v);
+        if found.is_empty() {
+            continue;
+        }
+        let confined = start_points_confine(v, &found, c, roots);
+        for clause in found {
+            if let Some(at) = argv_index(c, clause) {
+                out.push((at..at + clause.len(), confined));
+            }
+        }
+    }
+    out
+}
+
+/// The position in `c.argv` where the sub-slice `v` starts.
+fn argv_index(c: &PolicyCmd, v: &[WordVal]) -> Option<usize> {
+    let first = v.first()?;
+    c.argv.iter().position(|w| std::ptr::eq(w, first))
+}
+
+fn enclosing_clause(
+    clauses: &[(Range<usize>, bool)],
+    c: &PolicyCmd,
+    v: &[WordVal],
+) -> Option<Clause> {
+    let at = argv_index(c, v)?;
+    let mut enclosing = clauses.iter().filter(|(r, _)| r.contains(&at)).peekable();
+    enclosing.peek()?;
+    Some(if enclosing.all(|(_, confined)| *confined) {
+        Clause::UnderStartPoints
+    } else {
+        Clause::Unconfined
+    })
+}
+
+/// `v` with each `{}` word that has a `..` element given its unquoted source text: the parser reads
+/// `{}/../x` as a brace pattern with no value, which the deleters would skip. `None` when `v` has
+/// no such word.
+fn spell_climbing_words(c: &PolicyCmd, v: &[WordVal]) -> Option<Vec<WordVal>> {
+    let at = argv_index(c, v)?;
+    let mut out = v.to_vec();
+    let mut changed = false;
+    for (word, raw) in out.iter_mut().zip(c.argv_raw.iter().skip(at)) {
+        let text = raw.replace(['\'', '"', '\\'], "");
+        if known(word).is_none() && text.contains("{}") && text.split('/').any(|p| p == "..") {
+            *word = WordVal::Known(text);
+            changed = true;
+        }
+    }
+    changed.then_some(out)
+}
+
+/// Every start point of the `find` view `v` is a literal absolute path whose real location is
+/// neither a system path, nor in the home or a main checkout, nor a parent of one, and the `find`
+/// follows no symlink. Anything not shown is `false`.
+fn start_points_confine(
+    v: &[WordVal],
+    clauses: &[&[WordVal]],
+    c: &PolicyCmd,
+    roots: &Roots,
+) -> bool {
+    if roots.tilde_expanded || roots.home().is_none() {
+        return false;
+    }
+    let in_clause = |w: &WordVal| {
+        clauses
+            .iter()
+            .any(|cl| cl.iter().any(|x| std::ptr::eq(x, w)))
+    };
+    let follows_or_unknown = v[1..]
+        .iter()
+        .filter(|w| !in_clause(w))
+        .any(|w| known(w).is_none_or(|x| x == "-L" || x == "-follow"));
+    if follows_or_unknown {
+        return false;
+    }
+    let mut points = v[1..]
+        .iter()
+        .skip_while(|w| matches!(known(w), Some("-H" | "-P")))
+        .take_while(
+            |w| !matches!(known(w), Some(x) if is_flag(x) || matches!(x, "(" | "!" | ")" | ",")),
+        )
+        .peekable();
+    points.peek().is_some()
+        && points.all(|w| {
+            let Some(raw) = argv_index(c, std::slice::from_ref(w)).and_then(|i| c.argv_raw.get(i))
+            else {
+                return false;
+            };
+            known(w).is_some_and(|p| clear_start_point(p, raw, roots))
+        })
+}
+
+fn clear_start_point(point: &str, raw: &str, roots: &Roots) -> bool {
+    let expands = |s: &str| s.contains(['*', '?', '[', '{', '}', '~']);
+    if !point.starts_with('/')
+        || point.split('/').any(|p| p == "..")
+        || expands(point)
+        || expands(raw)
+        || raw.contains(['$', '`'])
+    {
+        return false;
+    }
+    let Ok(real) = std::fs::canonicalize(point) else {
+        return false;
+    };
+    let under_root = roots
+        .home()
+        .into_iter()
+        .chain(roots.mains().iter().map(PathBuf::as_path))
+        .any(|r| real.starts_with(r));
+    !under_root
+        && roots.inside(&real).is_none()
+        && real.to_str().is_some_and(|r| !is_system_path(r))
 }
 
 fn judge_all(targets: &[Target], dir: Option<&str>, t: &Table, roots: &Roots) -> Option<String> {

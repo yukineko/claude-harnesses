@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p blastguard --test backlog_df09d7e3_find_exec_start_path","失敗を確認","101","45d45467cef7371d44ee2816d07214988d2ebac8","EV-1","a3a1cd9ca423676ba0ab2bf16a8acd967546c675d09041bd3d94bf0bab0698f0",""
+"R1","cargo test -p blastguard --test backlog_df09d7e3_find_exec_start_path","合格","0","814175ca17028877f0b42efb6616249886544613","EV-2","a3a1cd9ca423676ba0ab2bf16a8acd967546c675d09041bd3d94bf0bab0698f0",""

@@ -847,7 +847,7 @@ pub(crate) fn views(argv: &[WordVal]) -> Vec<&[WordVal]> {
 
 /// The command words of each `-exec` / `-execdir` / `-ok` / `-okdir` clause of a `find`, up to its
 /// `;` or `+` terminator (an unterminated clause runs to the end).
-fn find_exec_clauses(w: &[WordVal]) -> Vec<&[WordVal]> {
+pub(crate) fn find_exec_clauses(w: &[WordVal]) -> Vec<&[WordVal]> {
     let mut out = Vec::new();
     let mut i = 1;
     while i < w.len() {

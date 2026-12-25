@@ -1,0 +1,37 @@
+[spec]
+id = "fde-07aab68d"
+title = "fde テスト run_driver の deny 一覧から、want 20ff0bb1 で allow になった読み取りパイプ `fde run next | cat` を、書き込むパイプ `fde run next | tee x` に置き換える"
+status = "draft"
+provenance_commit = "c4989217e"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "crates/fde/tests/run_driver.rs の gate_still_denies_classify_and_decorated_run_next_before_ratification (826 行付近) の deny 一覧にある `\"fde run next | cat\"` は、d1af10ea5 (want 20ff0bb1: 未批准 target 内の読み取り専用 Bash を gate が通す。fde status|report|run next と ls cat head tail grep rg wc の単独呼び出しとそれら同士だけのパイプを許す) 以降 allow が仕様なので、テストの期待が古い。この要素を、書き込むコマンドへのパイプ `\"fde run next | tee x\"` (tee は WRITERS にあり、パイプは読み取りコマンド同士でないので deny のまま) に置き換える。一覧の他の要素、assert (!allowed と exit 2) とテスト関数の名前は変えない。件数は減らさない。実装 (crates/fde/src) は変えない。"
+acceptance = [
+    "cargo test -p fde --test run_driver で gate_still_denies_classify_and_decorated_run_next_before_ratification を含む全テストが ok と出る (0 件実行は不合格)",
+    "修正前は同じテストが「\"fde run next | cat\" must stay denied」で FAILED (RED)",
+    "置き換え後の一覧の要素数は修正前と同じで、`fde run next > out.json`・`$(touch x)`・backtick・素の `fde run` の各要素が残り、すべて deny (exit 2) と確かめられる (修正前は最初の失敗で止まり確かめられていなかった)",
+    "pre-commit の test-weakening gate が指摘を出さない",
+]
+canon = [
+    "crates/fde/tests/run_driver.rs:818 「\"fde run next | cat\".to_string(),」 と :826 「assert!(!allowed(&out), \"{cmd:?} must stay denied: {}\", show(&out));」",
+    "commit d1af10ea5 「fde 0.1.374: want 20ff0bb1 未批准 target 内の読み取り専用 Bash を gate が通す」",
+    "crates/fde/skills/fde/SKILL.md 「未批准 target 内の読み取り: `fde status|report|run next|resolve|evidence verify`・`ls` `cat` `head` `tail` `grep` `rg` `wc` の単独呼び出しと、それら同士だけのパイプ `|` は gate が通す」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "`fde run next | cat` の allow は want 20ff0bb1 の裁定どおりで正しく、直すのはテストの期待だけ"
+basis = "SKILL.md と d1af10ea5 が読み取りパイプの allow を定めている。4446d946 の実装 agent が gate.rs を戻しても同じく落ちることを観測した (既存の失敗)"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートのテスト。"
+reversible = true
+blocking = false

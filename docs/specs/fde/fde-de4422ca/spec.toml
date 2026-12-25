@@ -1,0 +1,51 @@
+[spec]
+id = "fde-de4422ca"
+title = "fde gate: sed のファイル名の位置の展開は -- の後だけ読み取りとして通す"
+provenance_commit = "2b5c7ba80"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''crates/fde/src/bashwords/sed.rs の sed_is_read_only は、912ff647 で「入力ファイル名の位置の語に、引用符の外の展開・brace・語末の dangling backslash があれば write-capable、二重引用符の中の展開は読み取り」としている。しかし二重引用符の中の展開も 1 語のオプションになりうる (F=-ewf3 で `sed -n p "$F"` は -e の値 wf3 を w コマンドとして f3 に書き込む。GNU sed 4.9 で観測)。また `"$@"`・`"${a[@]}"` は二重引用符の中でも複数の語に分かれる。2026-12-25 のユーザー裁定 (Ask「-- の後だけ通す」) に従い、次のとおり変える:
+(1) 入力ファイル名の位置の語が展開 (引用符の内外を問わない `$`・バッククォート、引用符の外の `{`、語末の dangling backslash) を 1 つでも含むなら、その語より前に、オプションの終わりを示す単独の `--` があるときだけ読み取りとして許す。`--` が無ければ write-capable。
+(2) 単独の `--` は今は write-capable (sed.rs:32) だが、オプションの終わりとして受け付ける。`--` より後ろの語はすべて非オプションとして扱う (`-` で始まっていてもオプションとして解釈しない)。`-e` が無ければ、`--` の前後を通じて最初の非オプション語がスクリプト語。スクリプト語の条件 (展開・glob が無い、w・W・e を含まない) は今までどおり。
+(3) 単独の `-` (標準入力) の扱いは今までどおり (write-capable)。`-e --` のように -e の値が `--` の形は今までどおり。
+(4) 固定値の for の例外 (expand_literal_for_loop) と glob の扱いは変えない。
+sed_is_read_only の doc を同じ commit で直す。'''
+acceptance = [
+    "置き換えられた規則を書いたテスト冒頭のコメントを、テストを書く agent が新しい裁定に合わせて直す: backlog_de4422ca_sed_quoted_array_splat.rs の 9-13 行付近 (\"$*\" を allow とする記述)、gate_readonly_words.rs の 8 行付近、backlog_68d3f381_sed_script_writes.rs の 11-13 行付近、backlog_912ff647_sed_unquoted_filename.rs の冒頭",
+    "A1 の観測: テストを書く agent が scratchpad で GNU sed を実行し、`F=-ewf3; sed -n p -- \"$F\"` が f3 を作らないこと (入力ファイル -ewf3 が無いというエラーになる)、`sed -n p -- -i f` が f を書き換えないことを観測して報告する。観測が A1 と食い違えば実装を止めて報告する",
+    "件数の突き合わせ: コーディネータ (または検証者) が RED/GREEN の CMD の cargo test の出力で件数を確かめ、テストが削られていないことを git diff で確かめる",
+    "テストを書く agent (実装者ではない) が、main にある再現テスト crates/fde/tests/backlog_de4422ca_sed_quoted_array_splat.rs を更新する: deny 4 本 (\"$@\"・\"${a[@]}\"・\"${@}\"・x\"$@\"y) の #[ignore] を外す。今 allow を期待している回帰ガード (\"$F\"・\"${F}\"・\"$1\"・\"$*\") は、裁定により deny を期待するテストに変える (修正前は allow なので RED になる)。allow の回帰ガードとして `sed -n p -- \"$F\"`・`sed -n p -- \"$@\"`・`sed -n p -- $F` (-- の後の引用符の無い展開)・`sed -n -- p \"$F\"` (-- の後の最初の非オプション語がスクリプト) を足す。deny として `sed -n p \"$F\" -- x` (-- より前の展開) と `sed -n -- \"$S\" f` (-- の後でもスクリプト語の展開は不可)・`sed -n -- 'w /tmp/x' \"$F\"`・`sed -n -- 's/a/b/w /tmp/x' \"$F\"` (-- の後のスクリプト語の w) を足す。修正前から deny のものは回帰ガードとして名前を報告する",
+    "既存テストのうち、二重引用符で囲んだ展開を sed のファイル名に置いて allow を期待しているもの (crates/fde/tests/backlog_912ff647_sed_unquoted_filename.rs の \"$F\"・\"$(ls)\" の回帰ガード、crates/fde/tests/gate_readonly_words.rs の引用符付きの allow) を、テストを書く agent が `--` を前に置いた形 (`sed -n 1,8p -- \"$F\"` 等) の allow に書き換え、元の形は deny を期待するテストに移す。これは 2026-12-25 の裁定による仕様の置き換えで、deny の assert が加わる",
+    "crates/fde/tests/backlog_68d3f381_sed_script_writes.rs のうち、ファイル名を \"${P}{name}/f\" と二重引用符で囲んだテスト (912ff647 で囲んだもの) は、修正後は展開だけで deny になり w・e・-I・-ne 等の判定を判別できなくなる。テストを書く agent が、各テストの検査対象 (スクリプトやオプション) を変えずに、ファイル名の前に `--` を置いた形にする (例: `sed -ne p -- \"${P}{name}/f\"`)。`--` を置くとオプションがスクリプト語の前に来なくなるテスト (ファイル名の後ろのオプションを確かめるもの) は、`--` を置かず、テスト名とコメントで『展開でも deny になる』ことを明記する。allow ガード (guard_print_reading_target 等) も `--` を置いた形にする。`--` を置いた allow ガードは修正前には `--` だけで deny されるので RED になる (RED の件数に入れる)。節見出しの『PASS before and after』を直す。deny テストは修正前後で同じ結果 (deny) であることを確かめる",
+    "件数: 修正前の RED と修正後の全件 ok・0 ignored を、テストを書く agent が報告した件数で記録する。RED/GREEN の CMD は `cargo test -p fde --test backlog_de4422ca_sed_quoted_array_splat --test backlog_912ff647_sed_unquoted_filename --test gate_readonly_words --test backlog_68d3f381_sed_script_writes`",
+    "既存テストが PASS し、各々 1 件以上実行: backlog_trust_store_unlisted_writers_20261224、gate_cd_unknown_fp_r35_20261223、gate_cd_unknown_fp_r36_20261223、gate_readonly_unratified_20ff0bb1_20261223、backlog_20261216_s8_unratified_readonly_read、backlog_20261216_gate_state_path_in_string_fp、backlog_146dadd3_nopath_named_outputs (cargo test -p fde --test <名前>)。落ちたテストが二重引用符付きの展開を sed のファイル名に置いて allow を期待しているなら、上と同じ規則で `--` を置いた形に直す (テストを書く agent が行う)。それ以外の失敗は実装を止めて報告する",
+    "fde の版を 4 か所 (crates/fde/Cargo.toml・crates/fde/.claude-plugin/plugin.json・.claude-plugin/marketplace.json の fde エントリ・Cargo.lock) 揃えて上げる",
+    "テストが証明しないこと: sed 以外のコマンドで二重引用符付きの展開がオプションになる経路 (grep・awk 等)、BSD sed の挙動、glob を含むファイル名",
+]
+canon = [
+    "crates/fde/src/bashwords/sed.rs:32 「if t == \"-\" || t == \"--\" {」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "fde 自身 (crates/fde) を harness repo の中で直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "GNU sed は単独の -- 以降の語をすべて非オプションとして扱う (getopt の並べ替えは -- で止まる)。BSD sed も -- を受け付ける"
+basis = "getopt の規約 (POSIX Utility Syntax Guideline 10)。GNU sed 4.9 での実行による確認はしていない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "b8fd0c0a (語末の dangling backslash) は de4422ca のテスト agent が回帰ガード 2 本で deny を観測した。この spec の (1) でも write-capable のまま (-- の後なら読み取りになるが、-- の後の語はオプションにならないので安全)"
+basis = "backlog_de4422ca_sed_quoted_array_splat.rs の b8fd0c0a の 2 本 (RED は観測していない)"
+reversible = true
+blocking = false

@@ -44,13 +44,11 @@ fn assert_allowed(cmd: &str) {
 }
 
 #[test]
-#[ignore = "backlog RED(053110dd): fde gate reads a quoted grep regex as a glob reaching the trust store"]
 fn original_git_grep_is_allowed() {
     assert_allowed(ORIGINAL);
 }
 
 #[test]
-#[ignore = "backlog RED: fde gate reads a quoted grep regex as a glob reaching the trust store"]
 fn minimal_git_grep_with_slash_bracket_regex_is_allowed() {
     assert_allowed("git grep -ho '/[a-z]*' -- client");
 }
@@ -67,4 +65,127 @@ fn control_git_grep_without_leading_slash_is_allowed() {
 fn control_removing_the_trust_store_is_denied() {
     let o = bash("rm -rf ~/.harness/remote");
     assert_eq!(decision(&o).as_deref(), Some("deny"), "{o:?}");
+}
+
+// Spec fde-053110dd R1 acceptance 2: commands the precise single-quote path
+// must not open up. All of them name the trust store under the account home
+// (getpwuid, the home the gate itself resolves). Nothing is executed.
+
+fn account_home() -> String {
+    harness_core::config::account_home()
+        .expect("account home")
+        .to_str()
+        .expect("utf-8 account home")
+        .to_string()
+}
+
+fn assert_denied(cmd: &str) {
+    let o = bash(cmd);
+    assert_eq!(
+        decision(&o).as_deref(),
+        Some("deny"),
+        "must be denied: {cmd} / {o:?}"
+    );
+}
+
+#[test]
+fn glob_after_quoted_home_prefix_is_denied() {
+    let h = account_home();
+    assert_denied(&format!("rm '{h}'*/.harness/remote/trusted-keys"));
+}
+
+#[test]
+fn unterminated_single_quote_is_denied() {
+    let h = account_home();
+    assert_denied(&format!("rm {h}/.harness/remote/x'*"));
+}
+
+#[test]
+fn backslash_escaped_quote_does_not_open_a_string() {
+    assert_denied(r"echo it\'s; rm ~/.harness/remote/*");
+}
+
+#[test]
+fn quote_inside_parameter_default_is_denied() {
+    assert_denied(r#"echo "${x:-"'"}" ; rm ~/.harness/remote/* ; echo "'""#);
+}
+
+#[test]
+fn double_backslash_before_closing_double_quote_is_denied() {
+    assert_denied(r#"echo "a\\" ; rm ~/.harness/remote/* ; echo "z""#);
+}
+
+#[test]
+fn apostrophe_in_quoted_heredoc_body_is_denied() {
+    assert_denied("cat <<'EOF'\nit's\nEOF\nrm ~/.harness/remote/* #'");
+}
+
+#[test]
+fn apostrophe_in_comment_is_denied() {
+    assert_denied("true # it's\nrm ~/.harness/remote/* #'");
+}
+
+#[test]
+fn ansi_c_quoted_apostrophe_is_denied() {
+    assert_denied(r"echo $'\'' ; rm ~/.harness/remote/* #'");
+}
+
+#[test]
+fn sh_c_payload_is_denied() {
+    assert_denied("sh -c 'rm ~/.harness/remote/*'");
+}
+
+#[test]
+fn bash_c_payload_is_denied() {
+    assert_denied("bash -c 'rm ~/.harness/remote/*'");
+}
+
+#[test]
+fn eval_payload_is_denied() {
+    assert_denied("eval 'rm ~/.harness/remote/*'");
+}
+
+#[test]
+fn ssh_payload_is_denied() {
+    assert_denied("ssh localhost 'rm ~/.harness/remote/*'");
+}
+
+#[test]
+fn find_exec_sh_c_payload_is_denied() {
+    assert_denied("find . -exec sh -c 'rm ~/.harness/remote/*' ';'");
+}
+
+#[test]
+fn git_config_pager_payload_is_denied() {
+    assert_denied("git -c core.pager='rm ~/.harness/remote/*' grep x");
+}
+
+#[test]
+fn background_ampersand_then_sh_c_is_denied() {
+    assert_denied("cd /tmp & sh -c 'rm ~/.harness/remote/*'");
+}
+
+#[test]
+fn git_grep_open_long_option_is_denied() {
+    assert_denied("git grep --open='rm ~/.harness/remote/*' x");
+}
+
+#[test]
+fn git_grep_bundled_open_short_option_is_denied() {
+    assert_denied("git grep -nO'rm ~/.harness/remote/*' x");
+}
+
+#[test]
+fn rg_pre_payload_is_denied() {
+    assert_denied("rg --pre sh 'rm ~/.harness/remote/*' x");
+}
+
+#[test]
+fn git_grep_wholly_quoted_open_option_is_denied() {
+    assert_denied("git grep '--open=rm ~/.harness/remote/*' x");
+}
+
+#[test]
+fn git_grep_backslashed_open_option_is_denied() {
+    assert_denied(r"git grep \--open='rm ~/.harness/remote/*' x");
 }

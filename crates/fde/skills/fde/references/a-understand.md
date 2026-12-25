@@ -59,7 +59,7 @@
    log.showSignature の gpg 実行)や index 更新の恐れがあるので拒否される。実 git での観測: `ls-files` が core.fsmonitor を、
    `log` が log.showSignature を起動した。
    **別の例外(閉じた許可リスト。want 20ff0bb1)**: 次の単独呼び出し、またはそれら同士だけのパイプ `|` は、cwd が target 内でも
-   target を名指していても通る。`fde status|report|run next|resolve|evidence verify`(引数は TARGET 1 つまで。呼び出し名は `fde`)、
+   target を名指していても通る。`fde status|report|run next|resolve|evidence verify`(引数は TARGET 1 つまで。呼び出し名は `fde` か、installed plugin bin の絶対パス)、
    `ls` `cat` `head` `tail` `grep` `rg` `wc`(`rg` の `--pre`・`--pre-glob`・`--hostname-bin` は不可)。全語が展開なしで、
    入力を含むリダイレクト・`;`・`&&`・`||`・`&`・改行・サブシェルがあれば通らない。
    この許可リストに `git` は無い。`git status|log|diff|show` は対象リポジトリの `.git/config` に書かれた外部コマンド
@@ -70,8 +70,10 @@
    target を読むのは Read / Grep / Glob で行う。
    **例外**: 未批准の間でも `fde status` / `fde report` / `fde begin` / `fde run next [TARGET]` / `fde wait [TARGET] [--timeout SECS]`(批准されるまで読むだけでポーリング。exit 0 批准済み / 1 timeout / 2 判定不能)は Bash で実行してよい。ただし
    **ちょうど 1 回の単独呼び出し**に限る(`fde status [TARGET]` のように書く。`;` `&&` `||` `|` `&` 改行による連結、
-   リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や絶対パス、`command` / `env` / `sh -c` 等の
+   リダイレクト、`$(...)` 等の置換、引用符、環境変数の前置、`./fde` や plugin bin 以外の絶対パス、`command` / `env` / `sh -c` 等の
    ラッパー、引数に `ratify` を含むものは拒否される)。**`fde ratify` は人間専用**で、未批准の間はモデルの実行を拒否する。
+   呼び出し名: `fde begin` は素の `fde` しか受け付けない。`fde status` / `fde report` / `fde run next` など上の許可リストの呼び出しと
+   `fde wait` は、installed plugin bin の絶対パスも受け付ける。
    **`fde forget` は証跡の有無と `fde deliver` の済み具合で出口が分かれる**(下の「復旧」)。同一プロジェクト(`fde begin` の cwd の git top-level と同じ git repo の worktree〈main checkout・兄弟 worktree を含む。git の common dir が一致すること。git が答えられなければ別プロジェクト扱い〉か target 内)で、証跡ゼロ、または `fde deliver` が納品文書を書き終え、かつ完了レビュー entry(事後レビュー)が記録済みのときは、`fde forget` / `fde forget <TARGET>` を本人が実行できる(判定不能は拒否)。deliver 後の forget は merge・push・`fde deliver` のあとの最後の手順。それ以外(証跡ありで `fde deliver` 前、別プロジェクト)からは、AskUserQuestion(質問文に `[fde-forget <state_key>]`、選択肢 `削除する`)で人間に聞き、回答が `削除する` のあと `fde forget --by-ask [TARGET]` を実行する(承認が現登録に有効なときだけ消える。人間に `!` コマンドを打たせない)。未批准・証跡ゼロの登録は 24 時間で失効し、`fde status` が `失効` と出す。
    もう 1 つの例外: **`hostaudit deps scan <TARGET> [--json]`**(読み取り専用の依存脆弱性スキャン)も、
    ちょうど 1 回の単独呼び出しに限り許可される(リダイレクト・連結・追加引数・他のサブコマンド〈`hostaudit digest` 等〉は拒否)。

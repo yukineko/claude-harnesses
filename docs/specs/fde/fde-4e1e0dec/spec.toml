@@ -1,0 +1,34 @@
+[spec]
+id = "fde-4e1e0dec"
+title = "fde gate: 未批准 target 内の読み取りの fde 呼び出しを、plugin bin の絶対パスの呼び出し名でも通す"
+provenance_commit = "e27bb723f"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''crates/fde/src/gate/readlist.rs の allowed_call は、未批准 target 内で単独に通す読み取りの fde 呼び出し (`fde status|report|resolve`・`fde run next`・`fde evidence verify`) を、呼び出し名が素の `fde` のときだけ受け付ける (readlist.rs:106 「["fde", "status" | "report" | "resolve", rest @ ..]」)。一方、readonly.rs の is_allowed_fde_readonly (`--version` 等) は呼び出し名に installed plugin bin の絶対パスも受け付ける (readonly.rs:31 「(*cmd == "fde" || is_installed_fde_bin(cmd))」)。SKILL.md は `--version` 等について plugin bin の fde を絶対パスで呼ぶ経路を示しており、plugin bin を絶対パスで呼ぶ運用があるので、同じ呼び出しが呼び出し名の書き方だけで deny になる。allowed_call の fde の分岐は、呼び出し名が `fde` か、is_installed_fde_bin が真の絶対パスのときに同じく通す。それ以外の条件 (引数は 0 か 1 個、`-` で始まる引数と `ratify` は拒否、展開・リダイレクト・連結は不可) は変えない。is_installed_fde_bin でない絶対パス (例 /tmp/fde) は今までどおり拒否する。同じ commit で、crates/fde/skills/fde/references/a-understand.md (62 行付近「呼び出し名は `fde`」と 71-73 行付近の status/report/begin の例外)、SKILL.md の「未批准 target 内の読み取り」節、readlist.rs の module doc を実挙動に合わせて直す (begin は素の fde だけ、status/report 等の許可リストは plugin bin の絶対パスも通る、と区別して書く)。'''
+acceptance = [
+    "crates/fde/tests/backlog_4e1e0dec_status_in_unratified_target.rs の ignore を外した全テストが ok (plugin cache の絶対パスで呼ぶ `fde status` が allow)",
+    "テストを書く agent が同じファイルに、plugin bin の絶対パスで呼ぶ `report`・`run next`・`resolve`・`evidence verify` の allow と、is_installed_fde_bin でない絶対パス (`/tmp/fde status`) の deny、plugin bin の絶対パスでも `status --force`・`status ratify` の deny を足す。さらに deny: HOME の外にある実在ファイル <tmp>/.claude/plugins/cache/yukineko/fde/0.0.1/bin/fde の status、HOME の cache 内の別 plugin (yukineko/other/0.0.1/bin/fde) の status、実在しない版のパスの status、plugin bin の絶対パスでの `status > out`・`status; touch x`・引数 2 個。allow: plugin bin の絶対パス + TARGET 引数、`<bin> status | cat`",
+    "既存の crates/fde/tests/gate_readonly_unratified_20ff0bb1_20261223.rs と backlog_20261216_s8_unratified_readonly_read.rs が全件 ok のまま",
+    "テストが証明しないこと: 稼働中 (rollout 済み) の版の挙動、target のサブディレクトリを cwd にした場合、偽の launcher を gate に判定させるだけで実行はしないこと、symlink の launcher、cache に残る古い版の status 等に書き込みの副作用が無いこと、`~`・`$HOME`・`${CLAUDE_PLUGIN_ROOT}` の綴りや引用符つきのパス (R1 の後も deny のまま。`${CLAUDE_PLUGIN_ROOT}/bin/fde status` は deny)、複数 target・gone の target、plugin cache への偽 fde の配置を別の gate が防ぐか",
+]
+canon = [
+    "crates/fde/src/gate/readlist.rs:106 「[\"fde\", \"status\" | \"report\" | \"resolve\", rest @ ..]」",
+    "crates/fde/src/gate/readonly.rs:31 「(*cmd == \"fde\" || is_installed_fde_bin(cmd))」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "fde 自身 (crates/fde) を harness repo の中で直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "backlog に記録された deny (呼び出し名の書き方は記録に無い) は、plugin bin の絶対パスでの呼び出しによるものとみなす。素の fde では再現しなかった"
+basis = "4e1e0dec のテスト agent: 素の fde の 6 形は allow、plugin cache の絶対パスの status だけ deny を観測 (e27bb723f)。原因は推定で、報告された事象そのものの再現ではない (連結・リダイレクトでも同じ deny 文になりうる)"
+reversible = true
+blocking = false

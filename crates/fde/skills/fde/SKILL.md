@@ -297,7 +297,7 @@ target が顧客の repo(自分の repo の main に merge して終わりでは
 
 読み取りだけの fde 呼び出し: 未批准 target があっても、`fde --version`・`fde -V`・`fde --help`・`fde -h`・`fde help` の単独呼び出し(引数はこの 1 語だけ。呼び出し名は PATH の `fde` か plugin bin の絶対パス)は gate が通す。`fde help ratify` や連結・リダイレクト・環境変数の前置は従来どおり拒否される。fde の版や使い方を確かめるのに登録や批准は要らない。
 
-未批准 target 内の読み取り: `fde status|report|run next|resolve|evidence verify`・`ls` `cat` `head` `tail` `grep` `rg` `wc` の単独呼び出しと、それら同士だけのパイプ `|` は gate が通す(`git status|log|diff|show` は外部コマンドを実行しうるので含まない。展開・リダイレクト・連結は不可。詳細と限界は `references/a-understand.md`)。
+未批准 target 内の読み取り: `fde status|report|run next|resolve|evidence verify`・`ls` `cat` `head` `tail` `grep` `rg` `wc` の単独呼び出しと、それら同士だけのパイプ `|` は gate が通す(`git status|log|diff|show` は外部コマンドを実行しうるので含まない。展開・リダイレクト・連結は不可。呼び出し名は、`fde begin` が素の `fde` のみ、`fde status|report` などの上の許可リストと `fde wait` は plugin bin の絶対パスも可。詳細と限界は `references/a-understand.md`)。
 
 未批准 target から抜ける: cwd が未批准 target の中でも、`cd <絶対パス>` の単独呼び出し(引数は 1 つ、オプション・引用符・`.`/`..` の要素なし)は、そのパスが実在するディレクトリで、解決した結果が登録済みのどの target・state dir・push-grants の中でもなければ通る(例 `cd /tmp`)。抜けたあとの cwd は target の外なので、続く呼び出しはその cwd と語で判定される。EnterWorktree はセッション全体を別の worktree に隔離する操作なので、未批准 target から抜ける手段には使わない。抜けるには `cd` を使う。`cd /tmp` で repo の外に出ても、SendMessage は session-master の gate が判定し、`main` 宛てと自セッションの subagent(agentId)宛てなら通り、それ以外は Deny される(0.1.340〜。それまでは repo の外からの SendMessage はすべて Deny だった)。
 

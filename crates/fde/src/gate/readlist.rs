@@ -6,7 +6,10 @@
 //! - [`closed_readonly`] (want 20ff0bb1): the whole command is one allowlisted
 //!   call, or allowlisted calls joined only by single `|`. The list is
 //!   `fde status|report|run next|resolve|evidence verify` (at most one TARGET),
-//!   `ls cat head tail grep rg wc`.
+//!   `ls cat head tail grep rg wc`. The `fde` command word of these calls is
+//!   the bare `fde` or the absolute path of the installed plugin binary
+//!   (`is_installed_fde_bin`), as for `fde wait`. `fde begin` is not on this
+//!   list and is allowed only as the bare `fde`.
 //!
 //! [`closed_readonly`] lexes strictly: anything it does not know (redirect of
 //! either direction, `;`, `&`, `||`, `|&`, newline, subshell, `$`, backtick,
@@ -18,7 +21,7 @@
 //! `diff.external`, textconv drivers, pager). Only the narrower `git` forms of
 //! the S8 judgment pass.
 
-use super::Checked;
+use super::{is_installed_fde_bin, Checked};
 
 /// Whether the call passes for a determined-unratified target (see the module doc).
 pub(super) fn passes_unratified<R, E>(reason: &Result<R, E>, checked: &Checked) -> bool {
@@ -103,9 +106,11 @@ fn allowed_call(words: &[String]) -> bool {
             let name = a.split('=').next().unwrap_or(a);
             matches!(name, "--pre" | "--pre-glob" | "--hostname-bin")
         }),
-        ["fde", "status" | "report" | "resolve", rest @ ..]
-        | ["fde", "run", "next", rest @ ..]
-        | ["fde", "evidence", "verify", rest @ ..] => {
+        [cmd, "status" | "report" | "resolve", rest @ ..]
+        | [cmd, "run", "next", rest @ ..]
+        | [cmd, "evidence", "verify", rest @ ..]
+            if *cmd == "fde" || is_installed_fde_bin(cmd) =>
+        {
             // A `ratify` smuggled into the arguments stays refused.
             matches!(rest, [] | [_]) && !rest.iter().any(|t| t.starts_with('-') || *t == "ratify")
         }

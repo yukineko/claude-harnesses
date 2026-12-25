@@ -1219,3 +1219,21 @@ updated_at = 1798166247
 weight = 0.0
 rev = 0
 untestable = "e9239660 (be04e8312) で marker をセッションごとに分けた。終わったセッションの marker と旧形式のファイルが state dir に残り続ける。spec の assumption が起票を求めていた"
+
+[[task]]
+id = "96068856"
+title = "fde test: 4446d946 の gate テストに --by-ask を含む handover の allow を確かめるテストが無い (検証 F5、§0 で後回し)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798167497
+updated_at = 1798167497
+weight = 0.0
+rev = 0
+untestable = "4446d946 の委任批准の検証で CONFIRMED。allow を確かめるテストは --by-ask を含まない 2 本だけで、--by-ask の分岐を取りこぼす実装を検出できない。テストを 1 本足す"

@@ -1277,3 +1277,33 @@ updated_at = 1798174323
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 912ff647/146dadd3 の後始末で 2 回。単独で再実行して通った。同ターンに未批准 target の cwd から fde decide を打って deny された件 (自分の操作ミス、gate は正しい) と、146dadd3 の実装 agent が for t in ...; do cargo test --test $t の $t で deny された件 (未批准 target がある間の正しい deny) もこの記録に含める"
+
+[[task]]
+id = "bd2f39be"
+title = "blastguard: gha_workflows.rs の GHA 以外の 29 件が main で失敗 (.claude/settings.json への symlink・chain 経由の Bash/Edit/Write が allow 等 17 件、githooks の ask 期待が deny 12 件)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "security",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798175542
+updated_at = 1798175542
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test gha_workflows"
+rev = "1ce5fd06a46e32d56a15953ceb69e8b844d92e75"
+observed_at = 1798175542
+detail = """
+exit 101: め縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.20s
+     Running tests/gha_workflows.rs (target/debug/deps/gha_workflows-657a63c64102b72c)
+error: test failed, to rerun pass `-p blastguard --test gha_workflows`"""

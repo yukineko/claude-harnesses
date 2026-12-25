@@ -1101,3 +1101,21 @@ updated_at = 1798162662
 weight = 0.0
 rev = 0
 untestable = "053110dd の修正 (未 merge) の後でないと、正しい RED を書けない。修正後に repro を付ける"
+
+[[task]]
+id = "e1191a28"
+title = "fde intake done: 再批准で引き継いだ RED (carried over) を RED witness と認めず、report 0 の target を閉じられない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798163411
+updated_at = 1798163411
+weight = 0.0
+rev = 0
+untestable = "再批准で RED を引き継いだ target が要る。053110dd で観測。逐語: fde intake done: no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD。同じ target で fde report は exit 0 (R1: RED then GREEN、RED は carried over EV-1)。report と intake done の判定が食い違う。053110dd は backlog done --test --red-rev 965880b28 で閉じた"

@@ -82,7 +82,7 @@ pub fn expand_equals_line(cmd: &str) -> Option<String> {
 
 mod budget;
 mod complex;
-pub use complex::{complex_form, has_mixed_script_word, program_has_verb};
+pub use complex::{complex_form, has_mixed_script_word, interp_feed, program_has_verb, InterpFeed};
 
 /// The inline programs (`-c` / `-e` text) of an interpreter command, for [`crate::main_delete`].
 pub(crate) fn interpreter_programs<'a>(

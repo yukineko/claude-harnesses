@@ -377,6 +377,25 @@ class Gate:
     layer: str  # "pre-commit" | "commit-msg"
 
 
+# The hook's `run_injectguard` step (user-approved switch fea3dcd5e) is not a
+# `run check-*.py` line: it runs the installed injectguard binary's `staged`
+# subcommand.  The probe models it as a Gate whose scanner is this sentinel.
+INJECTGUARD_SCANNER = "injectguard-bin"
+
+
+def injectguard_bin() -> str | None:
+    """Same discovery as the hook's run_injectguard: INJECTGUARD_BIN, else the installed plugin."""
+    override = os.environ.get("INJECTGUARD_BIN")
+    if override:
+        return override if os.access(override, os.X_OK) else None
+    try:
+        reg = json.loads((Path.home() / ".claude" / "plugins" / "installed_plugins.json").read_text(encoding="utf-8"))
+        cand = Path(reg["plugins"]["injectguard@yukineko"][0]["installPath"]) / "bin" / "injectguard"
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+    return str(cand) if os.access(cand, os.X_OK) else None
+
+
 def parse_hook_gates(tree: Path) -> list[Gate]:
     hook = tree / ".githooks" / "pre-commit"
     try:
@@ -387,6 +406,8 @@ def parse_hook_gates(tree: Path) -> list[Gate]:
         Gate(m[2], m[1], m[3].split(), "pre-commit")
         for m in re.finditer(r"^run\s+(check-[\w.-]+\.py)\s+([\w-]+)([^\n]*)$", text, re.M)
     ]
+    if re.search(r"^run_injectguard[ \t]*$", text, re.M):
+        gates.append(Gate("injectguard", INJECTGUARD_SCANNER, ["staged"], "pre-commit"))
     if not gates:
         raise ProbeError(f"{hook} has no `run <scanner> <label>` lines; nothing determinate to probe")
     return gates
@@ -404,7 +425,20 @@ def run_cmd(argv: list[str], cwd: Path, timeout: int, stdin: str | None = None) 
     return proc.returncode, (proc.stdout + proc.stderr)[-1500:]
 
 
+def run_injectguard_gate(tree: Path, g: Gate) -> tuple[int | None, str]:
+    """Mirror run_injectguard: no binary or a binary with no verdict line cannot determine => block."""
+    binary = injectguard_bin()
+    if binary is None:
+        return None, "no executable injectguard binary (INJECTGUARD_BIN / installed plugin): cannot determine"
+    rc, out = run_cmd([binary, *g.args], tree, SCANNER_TIMEOUT)
+    if rc == 0 and "injectguard:" not in out:
+        return 1, "the binary printed no verdict line (predates `staged`?): " + out[-300:]
+    return rc, out
+
+
 def run_scanner(tree: Path, g: Gate, msg_file: Path) -> tuple[int | None, str]:
+    if g.scanner == INJECTGUARD_SCANNER:
+        return run_injectguard_gate(tree, g)
     path = tree / "scripts" / g.scanner
     if not path.is_file():
         # Mirrors the hooks: a missing scanner blocks ("cannot determine").

@@ -443,8 +443,14 @@ class RealHooksSyntax(unittest.TestCase):
             if src.is_file():
                 shutil.copy2(src, fx.main / ".githooks" / name)
                 (fx.main / ".githooks" / name).chmod(0o755)
+        # pre-commit runs injectguard through run_injectguard, no longer through
+        # `run check-prompt-injection.py` (user-approved switch fea3dcd5e).
+        pre = (SRC / ".githooks" / "pre-commit").read_text()
+        self.assertRegex(pre, r"(?m)^run_injectguard[ \t]*$")
+        self.assertNotRegex(pre, r"(?m)^run[ \t]+check-prompt-injection\.py")
+        # The Python script is deleted (stage 2, want 9bdee07d), so the scanner
+        # needs no exception for it.
         expected = [
-            "check-prompt-injection.py",  # run helper, pre-commit
             "check-clippy-lints.py",  # run helper, pre-commit
             "check-test-weakening.py",  # SCANNER= variable, commit-msg
             "check-compile-fail.py",  # subshell python3 scripts/..., pre-push

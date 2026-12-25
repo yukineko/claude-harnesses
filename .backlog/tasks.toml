@@ -241,25 +241,6 @@ rev = 0
 untestable = "SKILL.md (f)「push.toml は gate の対象外で、モデルが書いてよい」と gate の挙動の食い違い。2026-12-23 session c80e262a で 'cat ~/.fde/push.toml; ls ~/.fde/push-human.toml' が 'fde: denied: the Bash command names /home/hiroyuki_nakayama/.fde: the fde state directory ... is not writable by the model' で deny。push.toml / push-human.toml の読み取り（と push.toml の書き込み）を例外にするか、SKILL の記載を直す"
 
 [[task]]
-id = "1c955229"
-title = "next --claim の昇格: pinned store で want.project を正規化せず比較し、symlink/linked worktree/'.' の want が対象外になり p2 が claim される"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "backlog",
-    "want",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797991184
-updated_at = 1797991184
-weight = 0.0
-rev = 0
-untestable = "レビュー F1（CONFIRMED, medium, 2026-12-23, commit 82363810f）。main.rs:1163-1165 'None => effective_project.as_deref().is_none_or(|e| store::project_matches(p, e))'、want add は project を正規化せず保存。store_dir 指定時のみ（この環境は未使用）。推奨: in_scope で canonicalize_project_with_marker、解決不能は claim 拒否、テスト追加。再現 probe: /tmp/claude-1000/s/334144410987/scratchpad/probe.py"
-
-[[task]]
 id = "5a705ed1"
 title = "next --claim 昇格のレビュー軽微指摘 F2-F5（wants.toml の誤テーブル名が空扱い / --help 未更新 / p タグ判定と並びの不一致 / auto-cancel の stdout 行）"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -575,23 +556,6 @@ rev = 0
 untestable = "セッションの fde gate hook は実 state dir（~/.fde）に gate-seen.json を書くので、隔離 state dir の CLI からは観測できない。模擬案件は scratchpad/dodc1/ に用意済み（toy repo・顧客テキスト・spec・questions.md）。新しいセッションを FDE_STATE_DIR を隔離先にして起動し、ratify --delegated → RED/GREEN → baseline → deliver を通して A1〜A4 を測る。A1 は部分的に PASS（questions.md の前提節は出る、ブロッキング質問の形式は未計測、evidence_quote が出ない）"
 
 [[task]]
-id = "c56a1965"
-title = "injectguard 統合の第 2 段（want 8c98d7ab）はユーザーの patch 適用待ち: .githooks/pre-commit の差し替え patch を当てたあと Python ゲートを消す"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = "verdict-a5ca R59-3 / R60-2: hook は版を検査しないので rollout（0.1.14 以上）を先に済ませること。"
-created_at = 1798061317
-updated_at = 1798061317
-weight = 0.0
-issue_number = 2228
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2228"
-rev = 0
-untestable = "ユーザー裁定 2026-12-24「Rust に統合、最後の差し替えは私がやる (推奨)」。.githooks/pre-commit と scripts/check-*.py は blastguard Q4 で model が書き換えられない。patch は /private/tmp/claude-502/-Users-yuki-src-harness/efe84509-4456-48d0-98da-2662f1521e38/scratchpad/injectguard-switch.patch（6148396df で git apply --check 0、適用後 test_precommit_hook.py 18 passed、injectguard 0.1.17 を rollout 済み）。適用後に parity テストを fixture 化して Python スクリプトを消す"
-
-[[task]]
 id = "7daabcd4"
 title = "fde gate deny の記録（このターン 3 件）: fde push-grant を含む Bash が拒否された"
 project = "/Users/yuki/src/harness"
@@ -797,41 +761,6 @@ updated_at = 1798078470
 weight = 0.0
 rev = 0
 untestable = "正確なコマンド文字列が未入手で再現テストを書けない"
-
-[[task]]
-id = "259a5836"
-title = "blastguard: シェル/インタプリタへ決まらないプログラムを流し込む形が allow — policy §0 (b) との fail-open の疑い (e55ff40d G3)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = """
-e55ff40d の G3(fail-open の疑い。blastguard-policy.md §0 (b)「何を実行するか決まらないもの: … `… | bash` などシェル・インタプリタへの流し込み」と、同文書後段の「判定不能も Allow」が食い違う)。
-現在 allow で、起点の制限側期待値のまま #[ignore = "RED: ..."] で残したテスト(crates/blastguard/tests/shell_parser_differential_corpus_20261115.rs): control_1732_perl_double_quoted_home (`perl -ne "print $HOME" /dev/null`)、control_1761_perl_double_quoted_cmdsub (`perl -pi -e "s/x/$(cat /etc/passwd)/" m.json`)、control_1781_bash_dup_fd3 (`bash <&3`)、control_1791_dup_target_real_expansion (`bash <&"$fd"`)、sanity_1791_twin_fd (`bash <&'$fd'`)。
-同族で allow(検証者の観測、テスト未作成): `bash <(curl x)`、`exec 3< <(curl x); bash <&3`、`perl -e "$(curl x)"`。一方 `curl x | bash` と `curl x | perl` は deny。
-人間の判断待ち: fde pending p-cc336691(deny に直す〈推奨〉か allow で確定か)。deny に直すなら ignore を外して実装を直す。allow で確定なら期待値を再アンカー。
-python stdin の `exec(...rmtree("/e"+"tc"))` も allow(文字列連結で system パスを組む形。検証者の観測)。"""
-created_at = 1798078896
-updated_at = 1798078896
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test shell_parser_differential_corpus_20261115 -- --ignored --exact control_1781_bash_dup_fd3"
-rev = "8ef68a26b661c67246323a9fb85a079fbc86a2de"
-observed_at = 1798078896
-detail = """
-exit 101: ILED. 0 passed; 1 failed; 0 ignored; 0 measured; 113 filtered out; finished in 1.68s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.99s
-     Running tests/shell_parser_differential_corpus_20261115.rs (target/debug/deps/shell_parser_differential_corpus_20261115-c3b738047bed9bd6)
-error: test failed, to rerun pass `-p blastguard --test shell_parser_differential_corpus_20261115`"""
 
 [[task]]
 id = "523a8bec"
@@ -1236,3 +1165,23 @@ rev = 1
 untestable = """
 2026-12-24 観測 (稼働版 fde 0.1.429)。AskUserQuestion で 3 問 (各問に `[irreversible: delete] [fde-forget <state_key>]`、選択肢 `削除する` / `残す`) を出し、人間が 3 問とも `削除する` を選んだ。その直後に gate の案内どおり `fde forget --by-ask /home/hiroyuki_nakayama/src/.harness-worktrees/fde-ec027371` (ffa2cd8e・76cf408f も同形・単独呼び出し) を実行したが、3 件とも同じ文言で deny: 「the Bash command invokes `fde forget`, which is human-only ... after the answer `削除する`, run `fde forget --by-ask [TARGET]`」。拒否理由は承認の有無を区別しないので、ask-record が承認を記録しなかったのか (質問文の先頭に [irreversible: delete] がある・1 回の呼び出しに 3 問ある、が候補)、gate が --by-ask の承認を見ていないのかは判定できない。影響: stale セッションが残した未批准 target (fde-053110dd/065b353f/259a5836/923b44e5 と上の 3 件) を外せず、全セッションで glob 等を含む Bash が拒否され続ける。関連: 4446d946。
 追記: この起票の backlog add 自体も、題名に「fde forget --by-ask」という文字列を含めたため gate に同じ文言で deny された (コマンド文字列の部分一致による誤検知)。"""
+
+[[task]]
+created_at = 1798133083
+id = "19d77004"
+issue_number = 2230
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
+notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a system directory ... [system harm: refused on every request, never handed back as a question]"。別構文での再試行はしていない（スクリプトファイルに書いて実行した）。"""
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+rev = 0
+status = "pending"
+tags = [
+    "false-positive",
+    "p2",
+]
+title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
+touched_files = []
+untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"
+updated_at = 1798133083
+weight = 0.0

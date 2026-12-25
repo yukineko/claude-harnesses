@@ -602,6 +602,39 @@ enum ScopeCheck {
     Unverifiable(String),
 }
 
+/// Does a want's recorded `project` belong to the claim's project `effective`
+/// in a PINNED store (backlog 1c955229)? A raw string match first (bare names,
+/// already-canonical paths); otherwise a stored absolute path (`/abs`) is reduced to its repository identity via
+/// [`store::canonical_project_id`] (symlinks canonicalized, a linked worktree
+/// mapped to its main tree). A stored RELATIVE path (`.`, `./x`, `../x`; a legacy
+/// row, since `want add` now records the canonical absolute path) is NEVER
+/// resolved against the claim cwd (R72-1: that would match a want recorded in
+/// another repo); it matches only by the raw comparison. Likewise a legacy
+/// stored `~...` is never expanded with the claimer's HOME (R73-1; `want add`
+/// now expands `~` at record time).
+/// Fail-closed: a path that exists but whose identity cannot be determined is
+/// treated as IN scope, so the want is handled before a lower-priority p2 can
+/// be claimed (the same side `ScopeCheck::Unverifiable` takes in the store-root
+/// arm). A path that is provably absent cannot be this repo and only matches raw.
+fn want_project_in_pinned_scope(want_project: &str, effective: &str) -> bool {
+    if store::project_matches(want_project, effective) {
+        return true;
+    }
+    // No tilde expansion here (R73-1): the claimer's HOME must never
+    // reinterpret a stored value. A legacy stored `~...` matches only raw.
+    if !want_project.starts_with('/') {
+        return false;
+    }
+    match std::fs::symlink_metadata(want_project) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return false,
+        _ => {}
+    }
+    match store::canonical_project_id(std::path::Path::new(want_project)).require() {
+        Required::Determined(id) => store::project_matches(&id.to_string_lossy(), effective),
+        Required::Blocked(_) => true,
+    }
+}
+
 /// Compare a `--project` against the project a repo store belongs to.
 ///
 /// Both sides are reduced to a canonical project IDENTITY first, so a linked
@@ -1165,7 +1198,7 @@ fn run(cli: Cli) -> Result<()> {
                     Some(root) => !matches!(check_store_scope(root, p), ScopeCheck::Mismatch(_)),
                     None => effective_project
                         .as_deref()
-                        .is_none_or(|e| store::project_matches(p, e)),
+                        .is_none_or(|e| want_project_in_pinned_scope(p, e)),
                 };
                 let mut promote = || {
                     let step = wants::promote_for_claim(&tasks_path, in_scope).map_err(|why| {

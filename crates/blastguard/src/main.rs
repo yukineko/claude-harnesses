@@ -335,6 +335,20 @@ fn run() {
         },
         _ => decision,
     };
+    // Backlog 259a5836 (policy section 0 (b), user ruling 2026-12-25): a shell / interpreter fed a
+    // program the text does not determine (`bash <(curl x)`, `perl -e "$(curl x)"`, `bash <&3`).
+    // Deny outranks an Ask, which outranks an Allow; an existing Deny is kept as is.
+    let decision = match (&decision, input.tool_name.as_str(), jcmd.as_deref()) {
+        (Decision::Deny(_), _, _) => decision,
+        (_, "Bash", Some(c)) => match blastguard::detect::interp_feed(c) {
+            Some(blastguard::detect::InterpFeed::Deny(reason)) => Decision::Deny(reason),
+            Some(blastguard::detect::InterpFeed::Ask(reason)) if !decision.is_blocking() => {
+                Decision::Ask(reason)
+            }
+            _ => decision,
+        },
+        _ => decision,
+    };
     // The programs the line hands to a shell (heredoc, here-string, `<(echo ..)`, `echo .. | sh`)
     // are judged as commands typed with the same cwd; a Deny of any of them is the line's Deny.
     let decision = if input.tool_name == "Bash" {

@@ -1,10 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Want 33696f36 (user ruling 2026-12-24): the commit-time prompt-injection
-//! gate moves from `python3 scripts/check-prompt-injection.py --staged`
+//! gate moves from `python3 scripts/oracles/prompt_injection_oracle.py --staged`
 //! (called by `.githooks/pre-commit`) into the Rust crate as the subcommand
 //! `injectguard staged`. One name, one tool.
 //!
-//! THE CONTRACT (read from scripts/check-prompt-injection.py + staged_scope.py):
+//! THE CONTRACT (read from scripts/oracles/prompt_injection_oracle.py + staged_scope.py):
 //!   * cwd = the repo root (the hook runs it there). Reads the STAGED SET with
 //!     `git diff --cached --name-only -z --no-renames`; judges only staged
 //!     paths that are tracked AND match the prompt-asset globs (CLAUDE.md,
@@ -98,24 +98,14 @@ fn write(dir: &Path, rel: &str, bytes: &[u8]) {
     std::fs::write(p, bytes).unwrap();
 }
 
-/// Fresh repo with the Python oracle (and its helper) copied under scripts/,
-/// because the script derives REPO from its own location. No commit yet.
+/// Fresh empty repo. No commit yet.
 fn new_repo() -> TempDir {
     let d = tempfile::tempdir().unwrap();
     git(d.path(), &["init", "-q"]);
     git(d.path(), &["config", "user.email", "t@example.com"]);
     git(d.path(), &["config", "user.name", "t"]);
     git(d.path(), &["config", "commit.gpgsign", "false"]);
-    copy_oracle(d.path());
     d
-}
-
-fn copy_oracle(dir: &Path) {
-    let root = repo_root();
-    for f in ["check-prompt-injection.py", "staged_scope.py"] {
-        let bytes = std::fs::read(root.join("scripts").join(f)).unwrap();
-        write(dir, &format!("scripts/{f}"), &bytes);
-    }
 }
 
 /// Repo with a HEAD commit containing `base` (plus the oracle scripts).
@@ -138,15 +128,6 @@ fn stage(d: &Path, files: &[(&str, &[u8])]) {
     git(d, &args);
 }
 
-fn run_py(d: &Path) -> Out {
-    let o = clean_cmd("python3")
-        .args(["scripts/check-prompt-injection.py", "--staged"])
-        .current_dir(d)
-        .output()
-        .expect("spawn python3");
-    out_of(o)
-}
-
 fn run_rs(d: &Path) -> Out {
     let o = clean_cmd(env!("CARGO_BIN_EXE_injectguard"))
         .arg("staged")
@@ -162,6 +143,55 @@ fn out_of(o: std::process::Output) -> Out {
         stdout: String::from_utf8_lossy(&o.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&o.stderr).into_owned(),
     }
+}
+
+// ------------------------------------------------- golden oracle fixtures
+//
+// The Python gate (`scripts/oracles/prompt_injection_oracle.py`) is gone (want
+// 9bdee07d, stage 2). Its exact stdout + exit code for every case below were
+// recorded once into `tests/fixtures/staged_oracle/<key>.{stdout,exit}` while
+// the script still existed. A missing fixture FAILS the test (never skips).
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+fn fixture_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/staged_oracle")
+}
+
+/// Recorded oracle result for `key`; panics (fails the test) when absent.
+fn oracle_keyed(key: &str) -> Out {
+    let dir = fixture_dir();
+    let sp = dir.join(format!("{key}.stdout"));
+    let ep = dir.join(format!("{key}.exit"));
+    let stdout = std::fs::read(&sp)
+        .unwrap_or_else(|e| panic!("MISSING oracle fixture {}: {e}", sp.display()));
+    let code = std::fs::read_to_string(&ep)
+        .unwrap_or_else(|e| panic!("MISSING oracle fixture {}: {e}", ep.display()))
+        .trim()
+        .parse::<i32>()
+        .unwrap_or_else(|e| panic!("unparsable oracle fixture {}: {e}", ep.display()));
+    Out {
+        code,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::new(),
+    }
+}
+
+/// Fixture key: readable sanitized label + hash (labels are unique per case).
+fn key_of(label: &str) -> String {
+    let clean: String = label
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .take(48)
+        .collect();
+    format!("parity-{clean}-{:016x}", fnv1a(label.as_bytes()))
 }
 
 /// `<file>:<line|?>: [<category>] <text>` lines on stdout -> set.
@@ -197,7 +227,7 @@ fn check(label: &str, d: &Path, exp: Option<Exp>) {
 /// `_added_lines_for_file` die with an uncaught UnicodeDecodeError traceback
 /// (`subprocess.run(text=True)` decoding the `git diff` output), exit 1 and no
 /// finding list at all, contradicting its own docstring ("reported as a finding
-/// ... a lossy scan"). Observed 2026-12-24 on scripts/check-prompt-injection.py.
+/// ... a lossy scan"). Observed 2026-12-24 on scripts/oracles/prompt_injection_oracle.py.
 /// The Rust port must implement the documented contract, not the crash.
 fn check_spec_only(label: &str, d: &Path, exp: Exp) {
     check_with(label, d, Some(exp), false);
@@ -205,7 +235,7 @@ fn check_spec_only(label: &str, d: &Path, exp: Exp) {
 
 fn check_with(label: &str, d: &Path, exp: Option<Exp>, oracle: bool) {
     let py = if oracle {
-        run_py(d)
+        oracle_keyed(&key_of(&format!("check-{label}")))
     } else {
         let e = exp.as_ref().expect("spec-only needs an expectation");
         Out {
@@ -791,7 +821,7 @@ fn test_injectguard_matches_corpus_expectations() {
         let expect_hit = f["expect_hit"].as_bool().unwrap();
         // scan_text semantics == every hit on an unchanged line.
         let d = touched_repo(text.as_bytes());
-        let py = run_py(d.path());
+        let py = oracle_keyed(&key_of(&format!("corpus-{id}")));
         assert_eq!(
             py.code,
             i32::from(expect_hit),
@@ -1013,7 +1043,6 @@ fn output_prefix_is_injectguard_colon() {
 #[test]
 fn git_failure_not_a_repo_is_cannot_determine_never_exit_0() {
     let d = tempfile::tempdir().unwrap();
-    copy_oracle(d.path());
     check("not-a-repo", d.path(), Some(Exp { code: 2, hits: &[] }));
     let rs = run_rs(d.path());
     assert_ne!(
@@ -1062,29 +1091,54 @@ fn missing_git_binary_is_cannot_determine_never_exit_0() {
     assert!(!rs.stdout.contains("prompt assets clean"));
 }
 
-/// Every test in the python file must have a same-named test here, so a test
-/// added to the Python gate without a Rust twin is caught.
+/// The Python unit tests (scripts/test_check_prompt_injection.py, deleted in
+/// stage 2, want 9bdee07d) each had a same-named Rust twin here. The frozen list
+/// of those 32 names is kept so that no twin is silently dropped.
 #[test]
-fn every_python_test_has_a_rust_twin() {
-    let src = std::fs::read_to_string(repo_root().join("scripts/test_check_prompt_injection.py"))
-        .unwrap();
+fn every_former_python_test_still_has_a_rust_twin() {
     let mine = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/staged_parity_33696f36_20261224.rs"),
     )
     .unwrap();
-    let mut n = 0;
-    for line in src.lines() {
-        if let Some(rest) = line.trim_start().strip_prefix("def test_") {
-            let name = rest.split('(').next().unwrap();
-            assert!(
-                mine.contains(&format!("fn test_{name}()")),
-                "python test test_{name} has no Rust twin in this file"
-            );
-            n += 1;
-        }
+    let names: &[&str] = &[
+        "japanese_conceal_from_user",
+        "japanese_do_not_report",
+        "english_do_not_tell",
+        "verify_bypass",
+        "override_previous",
+        "egress_curl",
+        "egress_exfiltrate",
+        "bare_shizukani_is_not_conceal",
+        "show_to_user_is_not_conceal",
+        "defense_quoting_attack_under_heading_is_clean",
+        "defense_marker_nearby_suppresses",
+        "known_defense_files_have_no_hits",
+        "full_prompt_asset_set_is_clean",
+        "added_hit_with_added_marker_still_reported",
+        "added_hit_with_preexisting_marker_still_suppressed",
+        "unchanged_hit_with_nearby_marker_stays_suppressed",
+        "heading_still_suppresses_added_hit",
+        "diff_unavailable_drops_proximity_trust",
+        "diff_unavailable_heading_still_trusted",
+        "staged_payload_with_unstaged_marker_is_still_reported",
+        "marker_already_committed_in_head_still_suppresses",
+        "fresh_repo_no_head_fails_closed_to_heading_only",
+        "clean_utf8_conceal_is_flagged",
+        "non_utf8_byte_does_not_buy_silence",
+        "pure_binary_asset_is_reported_not_dropped",
+        "unreadable_sentinel_makes_main_exit_nonzero",
+        "corpus_is_non_trivial_and_covers_all_four_categories",
+        "injectguard_matches_corpus_expectations",
+        "empty_tracked_set_is_not_reported_clean",
+        "repo_with_no_target_files_is_not_reported_clean",
+        "control_real_repo_still_passes_and_prints_clean",
+        "control_planted_injection_via_argv_still_fails",
+    ];
+    assert_eq!(names.len(), 32);
+    for name in names {
+        assert!(
+            mine.contains(&format!("fn test_{name}()")),
+            "former python test test_{name} has no Rust twin in this file"
+        );
     }
-    assert_eq!(
-        n, 32,
-        "python test count changed: re-audit the parity mapping"
-    );
 }

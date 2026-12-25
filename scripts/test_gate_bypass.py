@@ -181,6 +181,21 @@ class GateHarness:
             cargo.chmod(0o755)
         self.env["PATH"] = str(stub_bin) + os.pathsep + self.env["PATH"]
 
+        # .githooks/pre-commit runs the installed `injectguard staged` binary
+        # (fea3dcd5e) and blocks fail-closed when it cannot find one. This
+        # harness's throwaway HOME has no installed_plugins.json, so provide a
+        # stub that behaves like a clean run: a verdict line and exit 0. It does
+        # not log to GATE_TEST_LOG, so ran() still lists only the scanners.
+        ig = self.ig_stub = stub_bin / "injectguard"
+        ig.write_text(
+            '#!/bin/sh\n'
+            'case "$1" in staged) ;; *) exit 64;; esac\n'
+            'echo "injectguard: prompt assets clean (stub)"\n'
+            'exit 0\n'
+        )
+        ig.chmod(0o755)
+        self.env["INJECTGUARD_BIN"] = str(ig)
+
         self._run([_which("git"), "init", "-q", "-b", "main", str(self.root)], cwd=None)
 
         (self.root / ".githooks").mkdir()
@@ -718,7 +733,11 @@ class MergeCommits(GateTestCase):
     def test_a_red_gate_blocks_a_merge_commit(self):
         h = self.harness()
         self._merge_setup(h)
-        h.set_stub("check-prompt-injection.py", 1)
+        # The prompt-injection gate is now the injectguard binary (fea3dcd5e):
+        # turn its stub into a finding (exit 1) instead of a scanner stub.
+        h.ig_stub.write_text(
+            '#!/bin/sh\necho "injectguard: stub finding"\nexit 1\n'
+        )
         proc = h.git("merge", "--no-ff", "-m", "merge feat", "feat", check=False)
         self.assertNotEqual(
             proc.returncode, 0, "a red gate must stop a merge commit too"

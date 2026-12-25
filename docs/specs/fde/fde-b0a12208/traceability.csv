@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test remote_trust_gate","失敗を確認","101","79ad5241d28d91440f9be2fa451f5b68d33c3be2","EV-1","e9fe2413b5657061295651367b36012df23e8f71eeddfa6f543c6e855ffe72d5",""
+"R1","cargo test -p fde --test remote_trust_gate","合格","0","d926ee0ea98f1442f54382c1e3ff99b20a7e7283","EV-2","e9fe2413b5657061295651367b36012df23e8f71eeddfa6f543c6e855ffe72d5",""

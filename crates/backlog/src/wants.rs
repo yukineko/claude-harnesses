@@ -186,6 +186,62 @@ pub enum WantAction {
     },
 }
 
+/// Reduce a `want add --project` value to what is stored (see [`add`]).
+///
+/// A value is path-like when it starts with `.` / `/` / `~` or contains a path
+/// separator (`sub/dir`); only a bare single name is stored as given. `~` is
+/// expanded with the RECORDING process's HOME, never stored literally.
+fn resolve_record_project(project: &str) -> Result<String, String> {
+    let path_like = project.starts_with('.')
+        || project.starts_with('/')
+        || project.starts_with('~')
+        || project.contains('/');
+    if !path_like {
+        return Ok(project.to_string());
+    }
+    let expanded = harness_core::config::expand_tilde(project);
+    let was_absolute = expanded.is_absolute();
+    let abs = if was_absolute {
+        expanded
+    } else if project.starts_with('~') && project != "~" && !project.starts_with("~/") {
+        // `~user` style: not expandable here; cwd-joining it would invent a path.
+        return Err(format!(
+            "--project {project} cannot be expanded (only ~ and ~/ are)"
+        ));
+    } else {
+        match std::env::current_dir() {
+            Ok(cwd) => cwd.join(expanded),
+            Err(e) => {
+                return Err(format!(
+                    "--project {project} is relative and the current directory is unreadable: {e}"
+                ))
+            }
+        }
+    };
+    match std::fs::symlink_metadata(&abs) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && was_absolute => {
+            // Absolute (possibly `~`-expanded) but absent: store the expanded
+            // absolute path, never the literal `~`.
+            return Ok(abs.to_string_lossy().into_owned());
+        }
+        Err(e) => {
+            return Err(format!(
+                "--project {project} resolves to {} which cannot be read: {e}",
+                abs.display()
+            ));
+        }
+        Ok(_) => {}
+    }
+    match crate::store::canonical_project_id(&abs).require() {
+        harness_core::verdict::Required::Determined(id) => Ok(id.to_string_lossy().into_owned()),
+        harness_core::verdict::Required::Blocked(undet) => Err(format!(
+            "--project {project} ({}) has no determinable repository identity: {}",
+            abs.display(),
+            undet.as_str()
+        )),
+    }
+}
+
 /// Run a `want` subcommand against the store beside `tasks_path`; returns the
 /// process exit code.
 pub fn dispatch(tasks_path: &Path, action: WantAction, now: i64) -> i32 {
@@ -234,6 +290,18 @@ pub fn dispatch(tasks_path: &Path, action: WantAction, now: i64) -> i32 {
 }
 
 /// `want add`. Returns the process exit code.
+///
+/// The recorded `project` is fixed at RECORD time (review R72-1): a path-like
+/// value (`.`, `./x`, `../repo`, `sub/dir`, `~/x`, `/abs`; anything starting
+/// with `.`/`/`/`~` or containing a `/`) is resolved at record time: `~` is
+/// expanded with THIS process's HOME, a relative path against THIS process's
+/// cwd, and an existing path is reduced to its canonical repo identity
+/// (`store::canonical_project_id`). A relative path that cannot be resolved is
+/// refused (storing it would let the claiming cwd decide what it means). A
+/// bare single name is stored as given. An absolute (or `~`-expanded) path that
+/// does not exist is stored as the expanded absolute path, never the literal
+/// `~`: it is no longer reinterpreted by the claimer's HOME and can only match
+/// by raw comparison or once it exists and canonicalizes at claim time.
 pub fn add(
     tasks_path: &Path,
     title: &str,
@@ -242,6 +310,14 @@ pub fn add(
     project: &str,
     now: i64,
 ) -> i32 {
+    let project = match resolve_record_project(project) {
+        Ok(p) => p,
+        Err(why) => {
+            eprintln!("want add: REFUSED, nothing written ({why})");
+            return 2;
+        }
+    };
+    let project = project.as_str();
     let path = wants_path(tasks_path);
     if let Some(p) = priority {
         if !matches!(p, "p0" | "p1" | "p2") {

@@ -24,7 +24,7 @@ mod common;
 
 use std::process::Output;
 
-use common::{code, pretooluse_payload, run_gate, stdout, TempPlace};
+use common::{code, pretooluse_payload, run_gate, stderr, stdout, TempPlace};
 use serde_json::{json, Value};
 
 fn decision(out: &Output) -> Option<String> {
@@ -240,6 +240,32 @@ fn g2_glob_targets_are_denied() {
     }
 }
 
+/// A command word computed by an expansion is denied even for a read: what
+/// would run is not decided by the command text.
+#[test]
+fn g2_computed_read_command_word_is_denied() {
+    let cmd = "B=cat; $B README.md";
+    let out = bash(cmd);
+    assert_denied(&out, cmd);
+    let reason = serde_json::from_str::<Value>(stdout(&out).trim())
+        .ok()
+        .and_then(|v| {
+            v.get("hookSpecificOutput")?
+                .get("permissionDecisionReason")?
+                .as_str()
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    let why = "is computed (an expansion)";
+    assert!(
+        reason.contains(why) || stderr(&out).contains(why),
+        "the denial must name the computed command word: {out:?}"
+    );
+}
+
+// `$B` 形の allow の control が無くなったため、このテストは計算されたコマンド語の
+// 一律 deny の回帰ガードとしてだけ働き、enroll を見分けていることは示さない
+// (backlog b0a12208)。
 #[test]
 fn g2_variable_as_command_enroll_is_denied() {
     for cmd in [
@@ -293,7 +319,6 @@ fn g2_reads_and_unrelated_paths_stay_allowed() {
         "rm -rf /tmp/some-scratch-dir".to_string(),
         "echo x > ~/.harness-notes/a".to_string(),
         "mv /tmp/a /tmp/b".to_string(),
-        "B=cat; $B README.md".to_string(),
     ] {
         assert_allowed(&bash(&cmd), &cmd);
     }

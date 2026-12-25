@@ -76,7 +76,7 @@ class PrecommitTiming(HookTestCase):
             self.assertEqual(p.get("rc"), 0, p)
 
     def test_blocking_run_still_logs_with_nonzero_exit(self):
-        h, log = self.timed_harness(exits={EXPECTED_SCANNERS[0]: 1})
+        h, log = self.timed_harness(injectguard="exit1")
         proc = h.run()
         self.assertNotEqual(proc.returncode, 0, "control: a finding must block")
         lines = self._lines(log)

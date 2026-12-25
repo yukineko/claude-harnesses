@@ -1439,3 +1439,22 @@ updated_at = 1798178237
 weight = 0.0
 rev = 0
 untestable = "83cd0f9a 実装 agent が修正前 eb300e454 でも落ちることを観測 (2026-12-25)。fail-open/false-positive の分類は未確認 (deny 期待と allow 期待が混在)。既知の起票との重複は未照合"
+
+[[task]]
+id = "71978d22"
+title = "blastguard: 既存テスト 22 件が main (45d45467c 時点) で失敗 (backlog_20261128_sequential_interpreter_programs_budget・depth_limit_fail_open・py_heredoc_failopen_probe_20261108・system_harm_mark_rules_migrated_red_20261203・verifier_3de4729f_r5_20261128・verifier_badf720d_r2_plain_20261212・verify_92f4a28d_r21_drop_variants 等)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798180067
+updated_at = 1798180067
+weight = 0.0
+rev = 0
+untestable = "df09d7e3 実装 agent が修正前でも落ちることを観測 (2026-12-25)。失敗理由は未整理、fail-open/false-positive の内訳は未確認。7 件の起票と同じく nightly の仕分け (91c57b3a) と重複していないか未照合"

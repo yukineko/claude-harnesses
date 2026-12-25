@@ -1054,35 +1054,6 @@ rev = 0
 untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
 
 [[task]]
-id = "b0a12208"
-title = "fde tests: remote_trust_gate g2 が main で RED — d09306e0 (7274637c1) で計算されたコマンド語を deny にした際、B=cat; $B README.md の allow 期待を置き直し忘れた"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "stale-test",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "cad33b1d の R3 回帰ガードで発見。理由文: the Bash command word `$B` is computed (an expansion)。deny は d09306e0 の意図どおりで、テスト側の期待が古い。"
-created_at = 1798094071
-updated_at = 1798094071
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test remote_trust_gate g2_reads_and_unrelated_paths_stay_allowed"
-rev = "59c63bc13f3909eaebf8773645b9624c12e9ebfa"
-observed_at = 1798094071
-detail = """
-exit 101: 退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
-     Running tests/remote_trust_gate.rs (target/debug/deps/remote_trust_gate-5920a3eb96374c5c)
-error: test failed, to rerun pass `-p fde --test remote_trust_gate`"""
-
-[[task]]
 id = "c710d6d1"
 title = "fde intake done: 再批准 (A3) で引き継いだ RED を現 epoch の RED witness と数えず exit 2 で拒否する"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1167,21 +1138,21 @@ untestable = """
 追記: この起票の backlog add 自体も、題名に「fde forget --by-ask」という文字列を含めたため gate に同じ文言で deny された (コマンド文字列の部分一致による誤検知)。"""
 
 [[task]]
-created_at = 1798133083
 id = "19d77004"
-issue_number = 2230
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
-notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a system directory ... [system harm: refused on every request, never handed back as a question]"。別構文での再試行はしていない（スクリプトファイルに書いて実行した）。"""
+title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
 project = "/Users/yuki/src/harness"
 project_unresolved = false
-rev = 0
-status = "pending"
 tags = [
     "false-positive",
     "p2",
 ]
-title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
 touched_files = []
-untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"
+status = "pending"
+notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a system directory ... [system harm: refused on every request, never handed back as a question]"。別構文での再試行はしていない（スクリプトファイルに書いて実行した）。"""
+created_at = 1798133083
 updated_at = 1798133083
 weight = 0.0
+issue_number = 2230
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
+rev = 0
+untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"

@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p blastguard --test backlog_603d7111_tee_symlink_physical -- --include-ignored","失敗を確認","101","c070a2a66fe0d515adff4ca03f1af3490c49c8fe","EV-1","ac5b08160ecbae5022e04709647fc5e83270c42563302088f46c6b8e9f6a6010",""
+"R1","cargo test -p blastguard --test backlog_603d7111_tee_symlink_physical -- --include-ignored","合格","0","13482b8ecc22c13817cf14693a3c2a9a011fa4e2","EV-2","ac5b08160ecbae5022e04709647fc5e83270c42563302088f46c6b8e9f6a6010",""

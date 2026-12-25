@@ -1210,3 +1210,21 @@ updated_at = 1798168696
 weight = 0.0
 rev = 0
 untestable = "5f8ae200 の検証 F3 で CONFIRMED。cwd.rs の NoPath の設計 (267-268) の引き継ぎで、5f8ae200 では塞がない"
+
+[[task]]
+id = "d3103f2d"
+title = "fde gate: intake 済み未批准 target への fde begin --spec が deny される (0f050d97 と同じ事例の再発。5f8ae200 で同じパスの spec を書き換えた後に打った。SKILL の『intake した本人・未批准・records 0 なら spec を差し替えられる』と gate の deny が食い違う)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798168826
+updated_at = 1798168826
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 5f8ae200。registered spec は同じパスなので begin は不要で、fde ratify --delegated で通った。SKILL の記述と gate のどちらを直すかは未決"

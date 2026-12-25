@@ -1198,19 +1198,19 @@ touched_files = []
 status = "pending"
 notes = "2026-12-25 調査: (a) .claude/settings.json への書き込み allow は 2026-12-10 裁定「.claude以下の処理はallowでいい」どおり (exclude.rs:88-90 PROTECTED_GLOBS が .claude/** を外す)。テストの期待を allow に直す。q_cd redirect/append と r_cd は .githooks に差し替え。githooks 11 件は deny と理由で確認。symlink loop 2 件は allow。q_cd tee は別課題。83cd0f9a の merge 後に同じファイルを直す"
 created_at = 1798175542
-updated_at = 1798176680
+updated_at = 1798181048
 weight = 0.0
-rev = 1
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
 cmd = "cargo test -p blastguard --test gha_workflows"
-rev = "1ce5fd06a46e32d56a15953ceb69e8b844d92e75"
-observed_at = 1798175542
+rev = "41599a6a2f87322266b02df526561e6c8283c4d6"
+observed_at = 1798181029
 detail = """
 exit 101: め縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.20s
-     Running tests/gha_workflows.rs (target/debug/deps/gha_workflows-657a63c64102b72c)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running tests/gha_workflows.rs (target/debug/deps/gha_workflows-7162ccaa97464f04)
 error: test failed, to rerun pass `-p blastguard --test gha_workflows`"""
 
 [[task]]

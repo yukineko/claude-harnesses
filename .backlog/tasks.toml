@@ -93,35 +93,6 @@ rev = 0
 untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
 
 [[task]]
-id = "df09d7e3"
-title = "blastguard: find /tmp -maxdepth 1 -name ... -exec rm -rf {} + の {} を cwd(main) 基準に解釈して deny"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-22、cwd が main checkout のまま find /tmp -maxdepth 1 ( -name 'backlog-ce-*' ... ) -exec rm -rf {} + を実行したら: blastguard: this command deletes or moves away /home/hiroyuki_nakayama/src/harness/{}, which stands for any top-level entry of the main checkout。find の起点が /tmp で -maxdepth 1 なので main には届かない。rm -rf /tmp/backlog-ce-* では通った。"
-created_at = 1797932483
-updated_at = 1798177258
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_df09d7e3_find_exec_start_path -- --ignored"
-rev = "869298c3e6a4695dc65d18d0b68b33d507118f62"
-observed_at = 1798177208
-detail = """
-exit 101: を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 50.89s
-     Running tests/backlog_df09d7e3_find_exec_start_path.rs (target/debug/deps/backlog_df09d7e3_find_exec_start_path-aa81d534590a6a0a)
-error: test failed, to rerun pass `-p blastguard --test backlog_df09d7e3_find_exec_start_path`"""
-
-[[task]]
 id = "f2ab5cfa"
 title = "fde stop-gate(C2): 書き方を変えて解消済みの deny も未起票として Stop を block する／fde --version を非リテラルとして deny"
 project = "/home/hiroyuki_nakayama/src/harness"

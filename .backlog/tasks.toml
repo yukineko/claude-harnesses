@@ -1237,3 +1237,22 @@ updated_at = 1798167497
 weight = 0.0
 rev = 0
 untestable = "4446d946 の委任批准の検証で CONFIRMED。allow を確かめるテストは --by-ask を含まない 2 本だけで、--by-ask の分岐を取りこぼす実装を検出できない。テストを 1 本足す"
+
+[[task]]
+id = "00c750c2"
+title = "fde gate: state dir 向けの read_only_command が READERS の file (file -C で cwd に .mgc を書く) を読み取り専用と扱っていないか未確認 (d43b61ef 検証 F3)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798167501
+updated_at = 1798167501
+weight = 0.0
+rev = 0
+untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"

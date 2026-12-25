@@ -1435,8 +1435,17 @@ const READERS: &[&str] = &[
     "sha256sum",
 ];
 
-/// The names `command_writes` classifies as not writing: commands with no means
-/// of writing to a file argument. Every other name (apart from `git`, `sed` and
+/// The names `command_writes` classifies as not writing: commands taken to have
+/// no means of writing to a file argument, including the shell builtins that only
+/// change shell state (`export`, `pushd`, `popd`, `set`, `unset`, `local`,
+/// `read`, `exit`, `:`). The list is a judgment about each name, not a proof
+/// that a call changes nothing: the builtins change variables, options or the
+/// cwd, which can change what a later command does, and an output redirect on
+/// any of these names writes its target (redirects are judged separately, not by
+/// this list). The unknown-cwd rule builds `NOPATH_COMMANDS` (`cwd.rs`) from
+/// every entry here plus build / run tools that have known exceptions
+/// (`cargo --target-dir d`, `python3 -m venv d`, `npm --prefix d` write a named
+/// path). Every other name (apart from `git`, `sed` and
 /// the peeled wrappers) is write-capable. This is [`READERS`] without `file`
 /// (`file -C` writes a `.mgc` into the cwd), plus commands that only print,
 /// test or filter. A command that can write through an option or a program
@@ -1477,6 +1486,15 @@ const READ_ONLY_COMMANDS: &[&str] = &[
     "tr",
     "jq",
     "cd",
+    "export",
+    "pushd",
+    "popd",
+    "set",
+    "unset",
+    "local",
+    "read",
+    "exit",
+    ":",
 ];
 
 /// The simple commands of `command` as lists of words with quotes and

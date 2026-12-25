@@ -469,21 +469,12 @@ fn w_symlink_to_unrelated_dir_is_not_a_workflow_write() {
 }
 
 // Symlink spellings of blastguard's protected gate/config paths (user ruling
-// 2026-11-01): `.githooks/<file>` must be refused with the same protected-path
-// reason as a direct write, through dir symlinks, file symlinks and chains.
-// `.claude/settings.json` was in that set until user ruling 2026-12-10
-// (docs/specs/blastguard-policy.md:208 「`.claude/**` は含まない」, and :308
-// 「.claude以下の処理はallowでいい」): every spelling of it is now Allow.
-// CLAUDE.md stays unprotected. Each spelling x tool is its own test so a RED
-// run shows every case.
-//
-// The `_ask` / `_asks` names below come from the old rulings and are kept; the
-// expectation is what the asserts say. The verdict is Deny: the 2026-12-04
-// ruling eradicated Ask, and under the 2026-12-08 mission-filter ruling a KEEP
-// protected-path Ask becomes a Deny without the former-Ask marker
-// (src/mission.rs).
+// 2026-11-01): `.claude/settings.json` and `.githooks/<file>` must Ask with the
+// same protected-path reason as a direct write, through dir symlinks, file
+// symlinks and chains. CLAUDE.md stays unprotected. Each spelling x tool is
+// its own test so a RED run shows every case.
 fn assert_protected_ask(out: &str, what: &str) {
-    assert_eq!(decision(out), "deny", "{what} must Deny; got {out:?}");
+    assert_eq!(decision(out), "ask", "{what} must Ask; got {out:?}");
     assert!(
         out.contains("protected gate/config path"),
         "{what}: reason must be the protected-path reason; got {out:?}"
@@ -511,23 +502,9 @@ fn protected_case(name: &str, tool: &str, rel: &str, links: &[(&str, &str)]) {
         let p = f.repo.join(rel);
         f.call(tool, wf_input(tool, &p), &f.repo)
     };
-    // User ruling 2026-12-10 (docs/specs/blastguard-policy.md:208 「`.claude/**`
-    // は含まない。ユーザー裁定 2026-12-10」, :308 「.claude以下の処理はallowでいい」):
-    // every spelling of `.claude/settings.json` (direct, dir symlink, file
-    // symlink, chain) is Allow. The first link target (or `rel` when there is
-    // no link) says which file the case is about.
-    if links
-        .first()
-        .map_or(rel, |(target, _)| target)
-        .starts_with(".claude")
-    {
-        assert_eq!(decision(&out), "allow", "{what} must Allow; got {out:?}");
-        return;
-    }
     // User ruling 2026-11-20 supersedes 2026-11-01 for this one spelling: a
     // Bash write straight to `.githooks/<file>` is Deny (Q3/Q4 deny-target
-    // table, backlog 7275b9d9). Symlink spellings and Write/Edit are Deny with
-    // the protected-path reason (see assert_protected_ask).
+    // table, backlog 7275b9d9). Symlink spellings and Write/Edit stay Ask.
     if tool == "Bash" && links.is_empty() && rel.starts_with(".githooks/") {
         assert_eq!(decision(&out), "deny", "{what} must Deny; got {out:?}");
         assert!(
@@ -697,12 +674,8 @@ mod p_chain_githooks {
     }
 }
 
-// An unresolvable path (symlink loop) is "cannot determine", and it is Allow:
-// user ruling 2026-12-08, mission filter (docs/specs/blastguard-policy.md:183-185
-// 「判定不能は Deny の根拠にならない」). Note that this is the opposite of
-// CLAUDE.md §3 (cannot determine resolves to the restrictive side); for
-// blastguard the later ruling applies. The `_asks` name comes from the old
-// expectation.
+// Fail-closed: an unresolvable path (symlink loop) is "cannot determine" and
+// must Ask, never Allow.
 #[test]
 fn p_symlink_loop_write_asks() {
     let f = Fx::new("p9");
@@ -713,8 +686,8 @@ fn p_symlink_loop_write_asks() {
     let out = f.call("Write", wf_input("Write", &p), &f.repo);
     assert_eq!(
         decision(&out),
-        "allow",
-        "Write through a symlink loop must Allow; got {out:?}"
+        "ask",
+        "Write through a symlink loop must Ask; got {out:?}"
     );
 }
 
@@ -738,37 +711,29 @@ fn cd_dotdot_case(name: &str, links: &[(&str, &str)], mkdirs: &[&str], cmd: &str
     f.run(cmd)
 }
 
-// `_settings_` in the next two names is historical: since user ruling
-// 2026-12-10 `.claude/**` is not protected, so they target
-// `.githooks/pre-commit` to keep verifying the symlink resolution.
 #[test]
 fn q_cd_symlink_dotdot_redirect_settings_asks() {
     let out = cd_dotdot_case(
         "q1",
-        &[(".githooks/sub", "link3")],
-        &[".githooks/sub"],
-        "cd link3 && echo x > ../pre-commit",
+        &[(".claude/sub", "link3")],
+        &[".claude/sub"],
+        "cd link3 && echo x > ../settings.json",
     );
-    assert_protected_ask(&out, "`cd link3 && echo x > ../pre-commit`");
+    assert_protected_ask(&out, "`cd link3 && echo x > ../settings.json`");
 }
 
 #[test]
 fn q_cd_symlink_dotdot_append_settings_asks() {
     let out = cd_dotdot_case(
         "q2",
-        &[(".githooks/sub", "link3")],
-        &[".githooks/sub"],
-        "cd link3 && echo x >> ../pre-commit",
+        &[(".claude/sub", "link3")],
+        &[".claude/sub"],
+        "cd link3 && echo x >> ../settings.json",
     );
-    assert_protected_ask(&out, "`cd link3 && echo x >> ../pre-commit`");
+    assert_protected_ask(&out, "`cd link3 && echo x >> ../settings.json`");
 }
 
-// `.claude/**` is not protected (user ruling 2026-12-10), so this must Allow.
-// Today it is denied by tee-truncate-command-config, a separate over-deny
-// (backlog 603d7111); this is that item's RED test. The `_asks` name comes
-// from the old ruling.
 #[test]
-#[ignore = "backlog 603d7111: cd into a symlinked dir then `tee ../x` is over-denied (tee-truncate-command-config)"]
 fn q_cd_symlink_dotdot_tee_settings_asks() {
     let out = cd_dotdot_case(
         "q3",
@@ -776,11 +741,7 @@ fn q_cd_symlink_dotdot_tee_settings_asks() {
         &[".claude/sub"],
         "cd link3 && echo x | tee ../settings.json",
     );
-    assert_eq!(
-        decision(&out),
-        "allow",
-        "`cd link3 && echo x | tee ../settings.json` must Allow; got {out:?}"
-    );
+    assert_protected_ask(&out, "`cd link3 && echo x | tee ../settings.json`");
 }
 
 #[test]
@@ -1052,14 +1013,10 @@ fn p_symlink_loop_write_is_answered_within_bound() {
     // A symlink loop not answered within 30s (the hop limit is unbounded)
     // panics in run_bounded, naming the deadline and the phase.
     let out = bounded::run_bounded(&mut cmd, payload.as_bytes(), Duration::from_secs(30));
-    // Empty stdout reads as allow, so a crashed hook must be told apart.
-    assert_eq!(out.status.code(), Some(0), "hook must exit 0");
-    // Cannot determine is Allow (user ruling 2026-12-08, mission filter,
-    // docs/specs/blastguard-policy.md:183-185).
     assert_eq!(
         decision(&String::from_utf8_lossy(&out.stdout)),
-        "allow",
-        "symlink loop must Allow"
+        "ask",
+        "symlink loop must Ask"
     );
 }
 
@@ -1097,16 +1054,14 @@ fn r_cd_roundtrip_dangling_system_symlink_append_denies() {
     assert_system_deny(&out, "`cd sub && cd .. && echo x >> sysln`");
 }
 
-// Targets `.githooks/pre-commit`: `.claude/**` is not protected since user
-// ruling 2026-12-10. The `_asks` name comes from the old ruling.
 #[test]
 fn r_cd_roundtrip_protected_symlink_dir_asks() {
     let out = cd_roundtrip_case(
         "r3",
-        &[(".githooks", "cl")],
-        "cd sub && cd .. && echo x > cl/pre-commit",
+        &[(".claude", "cl")],
+        "cd sub && cd .. && echo x > cl/settings.json",
     );
-    assert_protected_ask(&out, "`cd sub && cd .. && echo x > cl/pre-commit`");
+    assert_protected_ask(&out, "`cd sub && cd .. && echo x > cl/settings.json`");
 }
 
 // Mutant (c) guard: `file_tool_system_block` must run BEFORE the

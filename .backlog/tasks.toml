@@ -1515,3 +1515,22 @@ updated_at = 1798181432
 weight = 0.0
 rev = 0
 untestable = "bd2f39be の検証 F9 (2026-12-25)。loop は ELOOP で害が無いと静的に読んだだけ。他の判定不能経路は未観測"
+
+[[task]]
+id = "a0d3818d"
+title = "fde evidence: sandbox の /var/tmp が読み取り専用のまま RED を記録できてしまう (bd2f39be で 2 度目。RED の全件が ReadOnlyFilesystem で落ちても RED として受理)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798183339
+updated_at = 1798183339
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 bd2f39be: RED at 4291f0962 は Fx::new の /var/tmp create_dir_all が os error 30 で全件 panic。83cd0f9a に続き 2 例目。既存の起票 (RED が sandbox の読み取り専用 FS でも記録される件) と重複なら統合する"

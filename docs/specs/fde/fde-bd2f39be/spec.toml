@@ -1,0 +1,44 @@
+[spec]
+id = "fde-bd2f39be"
+title = "blastguard: gha_workflows.rs の GHA 以外の 29 件を現行の裁定に合わせる"
+provenance_commit = "efa8b135c"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''crates/blastguard/tests/gha_workflows.rs の GHA 以外の 29 件は main で落ちる。原因は実装ではなくテストの期待が古いこと (bd2f39be の調査、2026-12-25):
+(a) `.claude/settings.json` への書き込み (直接・dir symlink・file symlink・chain、Bash/Edit/Write) が allow になる 15 件 (p_*_settings 12 件・q_cd_symlink_dotdot_{append,redirect}_settings_asks・r_cd_roundtrip_protected_symlink_dir_asks) は、保護対象から `.claude/**` を外したユーザー裁定 2026-12-10 (docs/specs/blastguard-policy.md:208 「`.claude/**` は含まない。ユーザー裁定 2026-12-10」、exclude.rs:88-90 PROTECTED_GLOBS) どおりの挙動。
+(b) `.githooks` への書き込みが ask 期待で deny になる 11 件 (p_*_githooks) は、2026-12-04 の裁定 (Ask の根絶) と 2026-12-08 の使命フィルタ裁定 (KEEP の protected-path の Ask は印の無い Deny になる。mission.rs:105) どおり。
+(c) symlink loop への Write の 2 件 (p_symlink_loop_write_asks・p_symlink_loop_write_is_answered_within_bound) は allow で、2026-12-08 の使命フィルタ裁定 (docs/specs/blastguard-policy.md:183-185「判定不能は Deny の根拠にならない」) どおり。protected_call.rs:636-637 の docstring「the answer is Ask, never Allow」は実挙動と食い違うが、この spec は src を変えないので別の backlog に記録する。
+(d) q_cd_symlink_dotdot_tee_settings_asks は、symlink の dir に cd してから tee ../ すると tee-truncate-command-config で deny になる別の過剰 deny (backlog 603d7111)。
+テストを書く agent が次のとおり直す (実装 src/rules は変えない):
+(a) p_*_settings 12 件は allow を期待し、2026-12-10 の裁定を引用するコメントを付ける。q_cd_symlink_dotdot_{append,redirect}_settings_asks と r_cd_roundtrip_protected_symlink_dir_asks は、symlink の解決を検証し続けるため、対象を `.githooks/pre-commit` に差し替えて deny (理由に protected gate/config path) を期待する。
+settings の 12 件は protected_case が settings と githooks の両方で assert_protected_ask を呼ぶ (gha_workflows.rs:516) ので、settings 用の allow 分岐か macro を足してよい。
+(b) assert_protected_ask の期待値の文字列を ask から deny に変える (assert の置き換えはしない。check-test-weakening のため)。理由の確かめは残す。コメントに 2026-12-04 と 2026-12-08 の両方を書く。
+(c) symlink loop の 2 件は allow を期待し、2026-12-08 の裁定と、判定不能が Allow になる (CLAUDE.md §3 と逆向き) ことをコメントに明記する。p_symlink_loop_write_is_answered_within_bound の時間上限の確かめは残し、終了コード 0 の assert を足す (stdout が空でも allow と読まれるため)。
+(d) q_cd_symlink_dotdot_tee_settings_asks は期待を allow に直したうえで `#[ignore = "backlog 603d7111: ..."]` を付け、603d7111 の RED テストにする。
+assert_gha_ask・decision()・GHA の 15 件は変えない。'''
+acceptance = [
+    "cargo test -p blastguard --test gha_workflows が 82 passed; 0 failed; 1 ignored (総数 83 は不変。ignored は q_cd_symlink_dotdot_tee_settings_asks)",
+    "書き換えてよいのは、(a)〜(d) のテストと assert_protected_ask の期待値、q_cd append/redirect と r_cd の fixture (link 先・mkdir・コマンド)、settings 用の allow 分岐または macro、終了コードの assert、コメント、ignore 属性だけ。GHA の 15 件・assert_gha_ask・decision() は変えない (coordinator が git diff で確かめる)",
+    "check-test-weakening が出す finding は commit メッセージの test-weakening-justified 行で、裁定 (2026-12-10 / 2026-12-04 / 2026-12-08 使命フィルタ / backlog 603d7111) を理由に 1 件ずつ承認する",
+    "テストが証明しないこと: allow を期待するテスト (settings の 12 件・symlink loop の 2 件) は、symlink を解決しない実装や常に allow の実装でも通る (symlink 解決の検証は .githooks 版が担う)、loop 以外の判定不能 (lstat・read_link の失敗) が同じ経路で allow になる影響、`.claude/settings.json` を書き換えて hook を外せることの是非 (2026-12-10 の裁定の範囲。この spec では変えない)、tee の過剰 deny の修正 (603d7111)、稼働中 (rollout 済み) の版の挙動",
+]
+canon = [
+    "docs/specs/blastguard-policy.md:208 「`.githooks/`（`.claude/**` は含まない。ユーザー裁定 2026-12-10）」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "blastguard のテストを harness repo の中で直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "agent が `.claude/settings.json` を書き換えて hook や permissions.deny を外せることは、2026-12-10 の裁定が受け入れた結果として扱う。裁定を見直すかはこの spec の外 (人間の判断)"
+basis = "bd2f39be の調査。裁定の原文は docs/specs/blastguard-policy.md の経緯節"
+reversible = true
+blocking = false

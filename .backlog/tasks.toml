@@ -1513,3 +1513,21 @@ updated_at = 1798183891
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 push 前検証 F1/F2 と bd2f39be。有効な RED はそれぞれ 0f9ba7879 と 2700659ba。納品記録に無効な RED を表す手段が無い"
+
+[[task]]
+id = "7a5b74d8"
+title = "check-test-weakening: macro ファイルを展開→書き換えた範囲を一度に比べると (base を展開前に置く) UNDETERMINED になり、各 commit の承認行が効かない (bd2f39be の push 範囲)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "test-weakening",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798184276
+updated_at = 1798184276
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 push 前検証 F1: --base efa8b135c で rc=2、5039f6ce6 で区切ると両区間 rc=0。pre-push は呼ばないので現状 push は止まらないが、範囲検査を入れると止まる"

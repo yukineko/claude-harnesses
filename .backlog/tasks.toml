@@ -1244,3 +1244,21 @@ updated_at = 1798165937
 weight = 0.0
 rev = 0
 untestable = "2026-12-25。worktree add と S=$(git rev-parse) と sed を連ねたコマンドが「the Bash word S=$ contains $ ... the fde state directory ... is not writable by the model」で deny。仕様どおりの正しい deny で、展開を使わない単独の形に分けて実行し直した。f231c2ff (正しい deny にも起票を求める) の事例"
+
+[[task]]
+id = "0f050d97"
+title = "fde gate: intake 済み未批准 target への fde begin の再登録が deny される (正しい deny。spec は同じパスで書き換え済みのため不要だった。f231c2ff の事例)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798166066
+updated_at = 1798166066
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 7f5e10e5 の spec 改訂後、fde begin --spec <同じパス> <target> が「registered target ... is not ratified ... its spec must be ratified first」で deny。登録は spec のパスを指すので再登録は不要で、仕様どおりの正しい deny"

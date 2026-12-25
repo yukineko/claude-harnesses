@@ -126,6 +126,14 @@ pub const KEEP: &[(&str, Principle)] = &[
     ("tee-append-command-config", Principle::Protected),
     ("tee-truncate-command-config", Principle::Protected),
     ("fileops-dd-command-config", Principle::Protected),
+    // ---- GitHub Actions: running / configuring it needs the user's explicit request
+    // (CLAUDE.md section 7; user ruling 2026-12-25, backlog 83cd0f9a). `Protected`, not `Main`
+    // (`keep_rule` makes `Main` conditional on the command): these rules hit only GHA
+    // operations and `.github/workflows/`, which are gate configuration ----
+    ("protected-workflow-file", Principle::Protected),
+    ("gh-actions-mutation", Principle::Protected),
+    ("gh-api-actions-mutation", Principle::Protected),
+    ("fileops-workflow-file", Principle::Protected),
     // ---- internal: the hook's own failure is a refusal, not a pass (ruling 2026-12-08) ----
     ("overlay-internal-error", Principle::Internal),
     ("overlay-payload-unreadable", Principle::Internal),
@@ -1270,6 +1278,12 @@ fn apply_in(
             // Writes onto protected files by programs other than `>` / `rm` (backlog 8cb24a67).
             if let Some(reason) =
                 crate::protected_write::deny(c, cwd.unwrap_or("")).filter(|_| !piece)
+            {
+                return Decision::Deny(reason);
+            }
+            // cp / mv / rm / ln / install onto, or away from, a GitHub Actions workflow file.
+            if let Some(reason) =
+                crate::protected_write::workflow_deny(c, cwd.unwrap_or("")).filter(|_| !piece)
             {
                 return Decision::Deny(reason);
             }

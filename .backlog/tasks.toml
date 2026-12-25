@@ -74,35 +74,6 @@ rev = 0
 untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
 
 [[task]]
-id = "83cd0f9a"
-title = "blastguard: 隔離 HOME で gh workflow run ci.yml が allow（CLAUDE.md §7 は Ask）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-25 ユーザー裁定 (Ask): CLAUDE.md §7 を優先し、gh の Actions 系 rule と workflow ファイル書き込みの rule を blastguard mission の KEEP に足して止める。追加裁定 (Ask): cp/mv 等で workflow ファイルを変える Bash の経路も 83cd0f9a で塞ぐ。gha_workflows.rs の更新は check-test-weakening が判定不能で commit できないので、先に gate を直す (90056aaa)"
-created_at = 1797932443
-updated_at = 1798176158
-weight = 0.0
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test backlog_83cd0f9a_gh_workflow_run_isolated_home -- --ignored"
-rev = "78d63b735b52768e5cc3869070c84b56f09bad04"
-observed_at = 1798175017
-detail = """
-exit 101: 了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.46s
-     Running tests/backlog_83cd0f9a_gh_workflow_run_isolated_home.rs (target/debug/deps/backlog_83cd0f9a_gh_workflow_run_isolated_home-834b92896e2eef8e)
-error: test failed, to rerun pass `-p blastguard --test backlog_83cd0f9a_gh_workflow_run_isolated_home`"""
-
-[[task]]
 id = "5a7a24c9"
 title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
 project = "/home/hiroyuki_nakayama/src/harness"

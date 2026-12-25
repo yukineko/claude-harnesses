@@ -1219,3 +1219,22 @@ updated_at = 1798169733
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 5f8ae200 の未 commit 実装を退避するとき。対象 worktree で .githooks は未変更。広い pathspec を判定不能として deny する設計どおりかは未確認"
+
+[[task]]
+id = "03d3d0c2"
+title = "backlog test: want_to_advance_r1_20261223 の control_ready_want_is_promoted_over_higher_priority_captured_want が、複数の cargo test を同時に起動した初回に 1 度だけ FAILED (flaky の疑い。panic 本文は未取得)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798170821
+updated_at = 1798170821
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 33a86b1b のテスト agent が観測。再実行 209 回で 0 件。負荷が原因かは未確認"

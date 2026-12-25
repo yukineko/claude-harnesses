@@ -985,11 +985,14 @@ forge・condukt のスケジューラが再利用）。
   `detect/tee_physical.rs`、tests/backlog_603d7111_tee_symlink_physical.rs）** — AST evaluator の cwd は symlink を
   通った後の `..` を Undetermined にするので、tee（`-a` を含む）はそれを置けない対象として command_config 扱いで
   Deny していた（redirect は Allow）。`detect/tee.rs` は、tee の相対の対象に `..` があり cwd が symlink を通るときだけ、
-  cwd を canonicalize した物理パスに対象を置き直して判定する。置き直すのは、行内のコマンドがすべて読み取り系の
-  allowlist（`cat cd echo grep head ls printf pwd tail tee true wc`）に入り、代入・`PATH=`・`CDPATH`・`printf -v`・
-  コマンド置換が無い行だけ（同じ行で symlink を張り替えうる行では古い着地先を読まないため。判定は従来のまま）。
-  置き直した着地先が保護パス・system directory・command_config なら従来どおり Deny、そうでなければ Allow
-  （`.claude/**` は保護対象外。ユーザー裁定 2026-12-10）。`real_join` と redirect の挙動は変えない。
+  cwd を canonicalize した物理パスに対象を置き直す。置き直すのは、行内のコマンドがすべて symlink を作る・動かす・
+  消すことのできないコマンドの allowlist（`cat cd echo grep head ls printf pwd tail tee true wc`）に入り、代入・
+  `PATH=`・`CDPATH`・`printf -v`・コマンド置換・プロセス置換が無い行だけ（同じ行で symlink を張り替えうる行では
+  古い着地先を読まないため。判定は従来のまま）。置き直した物理パスを使うのは `known_allow` と command_config の
+  判定だけで、保護パスと system directory の分類は従来どおり元の語と追跡した cwd から計算する（payload で確かめた
+  形ではどちらも Deny のまま）。置き直した結果 command_config に当たらず、他の rule（保護パス・system directory・
+  main tree など）にも当たらなければ Allow になる（`.claude/**` は保護対象外。ユーザー裁定 2026-12-10）。
+  `real_join` と redirect の挙動は変えない。
   着地先は hook の判定時点のファイルシステムで決まる（判定と実行の間に別プロセスが張り替える形は防げない）。
 - **非 shell・非 Python のコードファイルへ書く quoted here-document の本文は shell 行として読まない
   （user ruling 2026-11-08、issue #1602、tests/backlog_cd_redirect_fp_20261107.rs）** — `detect_bash` の

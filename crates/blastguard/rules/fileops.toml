@@ -305,6 +305,14 @@ tool_any = ["chmod", "chown", "chgrp"]
 
 # どの分類器も異議を返さなかった。
 [[rule]]
+id       = "fileops-workflow-file"
+decision = "ask"
+reason   = "this command writes, moves or removes a GitHub Actions workflow file (.github/workflows/); running or configuring GitHub Actions needs the user's explicit request"
+[rule.match]
+tool_any = ["cp", "mv", "install", "ln", "rm", "unlink", "rmdir"]
+"fileops.classes" = ["workflow_file"]
+
+[[rule]]
 id       = "fileops-clean"
 decision = "allow"
 reason   = "no path classifier objected to this file operation"

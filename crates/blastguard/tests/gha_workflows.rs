@@ -1,8 +1,9 @@
 // このファイルは丸ごと integration test なので unwrap/expect を許可する
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! Spec tests for GitHub Actions: observation is unconditionally Allow (G),
-//! execution / configuration is Ask with an "explicit user request" reason,
-//! and writes to `.github/workflows/` (W) Ask too. Never Deny.
+//! execution / configuration is denied with an "explicit user request" reason,
+//! and writes to `.github/workflows/` (W) are denied too: the hook emits a
+//! former Ask as a deny (ruling 2026-12-04).
 
 #[path = "support/bounded.rs"]
 mod bounded;
@@ -122,8 +123,11 @@ fn decision(out: &str) -> &'static str {
     if out.trim().is_empty() {
         "allow"
     } else if out.contains("former Ask, denied for autonomous operation") {
-        // re-anchored: ruling 2026-12-04 Ask eradication. A former Ask prints
-        // as a marked deny; this test's "ask" still names the detector's Ask.
+        // ruling 2026-12-04 Ask eradication. Only an Ask still standing after
+        // the mission filter gets this marker (rules/pipeline_overlay.toml,
+        // overlay-former-ask-to-deny) and is reported as "ask" here. A detector
+        // Ask that the mission filter keeps becomes a Deny without the marker,
+        // so it is reported as "deny".
         "ask"
     } else if out.contains(r#""permissionDecision":"deny""#) {
         "deny"
@@ -134,8 +138,9 @@ fn decision(out: &str) -> &'static str {
     }
 }
 
+/// deny を要求する (2026-12-04 の裁定: hook は Ask を deny として出す)。理由文も確かめる。
 fn assert_gha_ask(out: &str, what: &str) {
-    assert_eq!(decision(out), "ask", "{what} must Ask; got {out:?}");
+    assert_eq!(decision(out), "deny", "{what} must be denied; got {out:?}");
     let r = out.to_lowercase();
     assert!(
         r.contains("explicit") && r.contains("github actions"),

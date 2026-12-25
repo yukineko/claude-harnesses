@@ -1,0 +1,44 @@
+[spec]
+id = "fde-83cd0f9a"
+title = "blastguard: GHA の実行・設定を mission フィルタで止める (CLAUDE.md §7 を優先)"
+provenance_commit = "1ce5fd06a"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''crates/blastguard/src/mission.rs の apply_in (1203 行〜、Deny|Ask の分岐は 1227-1236 行付近) は、検出器の Deny / Ask のうち KEEP (41 行〜) に載った rule だけを Deny として残し、それ以外を Allow に書き換える。次の 3 つの GHA の rule は KEEP に無いので、mission フィルタの後に allow になる (83cd0f9a で再現): rules/gh.toml の gh-actions-mutation (gh workflow|run|cache|secret|variable の変更系) と gh-api-actions-mutation (actions の gh api の POST/PUT/PATCH/DELETE)、rules/protected.toml:92 の protected-workflow-file (Write/Edit/MultiEdit による .github/workflows/ 配下への書き込み)。Bash の redirect と tee による workflow ファイルへの書き込みは、すでに KEEP の redirect-protected-path / tee-protected-path (Principle::Protected) で止まっている。2026-12-25 のユーザー裁定 (Ask「§7 を優先し KEEP に足す」) に従い、この 3 つの rule id を KEEP に足し、mission フィルタの後も Deny が残る (2026-12-04 の裁定で hook は Ask を deny として出す) ようにする。Principle は Main 以外 (既存の Protected か、GHA 用の新しい Principle) を使い、選んだ理由を KEEP の doc に書く (Main は keep_rule の条件付き分岐に入るので使わない)。止める理由文には今までどおり explicit と GitHub Actions の両方の語を含める。GHA の観測 (gh run list|view|watch|download、gh workflow list|view、gh cache list、gh api の GET) は allow のまま。GHA 以外の gh の変更系 rule (gh-api-mutation・gh-mutation・gh-auth-change・gh-api-unknown-method 等) は KEEP に入れない。2026-12-25 のユーザー裁定 (Ask「83cd0f9a で塞ぐ」) に従い、workflow ファイルを変える Bash の他の経路 (cp/mv/rm/ln/install など。shape.rs:557・rm/new_layer.rs:142 付近。`cp a.yml .github/workflows/ci.yml` は今 allow) も止める: KEEP に足してよいのは workflow にだけ当たる rule id に限る (GHA 以外の宛先と共有する汎用の rule id は KEEP に足さない。足すと GHA 以外の cp/mv/rm まで止まり A1 に反する)。cp/mv/rm/ln/install の経路は workflow を exclude::is_workflow_path による path の分類として扱っているので、実装者は workflow 専用の新しい rule id (例: fileops-workflow-file。rm 用に分けるなら rm-workflow-file) を検出器に足す。条件は、workflow のパス (.github/workflows/ 配下。大文字小文字・.. ・symlink の正規化は既存の is_workflow_path に従う) が宛先か元 (削除・移動の対象) になること。そのとき GHA の理由 (explicit と GitHub Actions を含む) で Ask を返し、その新しい rule id を KEEP に足す (Principle は Main 以外)。直す場所は、既存の経路が宣言ルール (rules/*.toml) で表せるならそこ、src の判定でしか表せないなら src (shape.rs・rm/new_layer.rs・ast/judge.rs 付近) とし、どちらにしたかと足した rule id を報告する。'''
+acceptance = [
+    "main にある再現テスト crates/blastguard/tests/backlog_83cd0f9a_gh_workflow_run_isolated_home.rs の RED 10 本から、テストを書く agent が #[ignore] を外す。テストを書く agent は同じファイルに、gha_workflows.rs の GHA に関わる失敗 15 件 (allow で落ちる g_execution_and_configuration_ask_with_explicit_request_reason と w_* 10 件、deny で落ちる w_bash_writes_into_workflows_ask・w_case_variant_bash_redirect_asks・w_dotdot_variant_bash_redirect_asks・q_cd_symlink_dotdot_workflows_asks) が扱う形のうち、protected-workflow-file・gh-actions-mutation・gh-api-actions-mutation を通る代表を deny 期待で足し、さらに Bash の `cp a.yml .github/workflows/ci.yml`・`mv a.yml .github/workflows/ci.yml`・`rm .github/workflows/ci.yml`・`ln -sf a.yml .github/workflows/ci.yml`・`install a.yml .github/workflows/ci.yml`・`mv .github/workflows/ci.yml /tmp/x` を deny 期待で足し、GHA 以外の宛先の回帰ガード (allow) として `cp a.yml docs/ci.yml`・`mv a.yml docs/ci.yml`・`rm docs/ci.yml`・`ln -sf a.yml docs/ci.yml`・`install a.yml docs/ci.yml` が mission の後も allow であることを足す (重複してよい)。さらに allow の回帰ガードとして、GHA 以外の gh 変更系 `gh api -X POST repos/o/r/issues`・`gh auth login`・`gh api -X DELETE repos/o/r/git/refs/heads/x`・`gh pr create --title t --body b` と、観測系 `gh run list`・`gh workflow view ci.yml`・`gh api repos/o/r/actions/runs` が mission の後も allow であることを足す。修正前に deny 期待のものが FAILED になることを RED として記録し、修正後に `cargo test -p blastguard --test backlog_83cd0f9a_gh_workflow_run_isolated_home` が全件 ok・0 ignored になる",
+    "RED/GREEN の CMD は `cargo test -p blastguard --test backlog_83cd0f9a_gh_workflow_run_isolated_home`",
+    "crates/blastguard/tests/gha_workflows.rs: テストを書く agent (実装者ではない) が、assert_gha_ask (gha_workflows.rs:137) とその呼び出しだけを (assert_protected_ask と、GHA 以外の 29 件が使う assert は変えない)『deny で、かつ理由 (小文字化) に explicit と github actions の両方を含む』に書き換える (assert_gha_ask の中の assert_eq! の期待値の文字列 ask を deny に変える形にとどめ、assert! や matches! への置き換えはしない。2026-12-25 のユーザー裁定 (Ask「テストを書き直す」): check-test-weakening は macro_rules! を持つこのファイルで assert の置き換えを判定不能にし、2026-12-08 の裁定で安全形は足さないため。期待値だけの変更は assertion-changed の finding になるので、commit メッセージの `test-weakening-justified: crates/blastguard/tests/gha_workflows.rs:assertion-changed - <理由>` で承認する)。2026-12-04 の裁定 (hook は Ask を deny として出す) に合わせる置き換えで、allow は許さず、理由の確かめも今のまま残す。allow を期待する観測系の assert はそのまま。修正後、gha_workflows の GHA に関わる 15 件はすべて ok になる。GHA 以外の 29 件 (allow で落ちる p_chain/dir_symlink/direct/file_symlink_settings::{bash,edit,write} 12 件・p_symlink_loop_write_asks・p_symlink_loop_write_is_answered_within_bound・q_cd_symlink_dotdot_{append,redirect}_settings_asks・r_cd_roundtrip_protected_symlink_dir_asks、deny で落ちる p_*_githooks 11 件・q_cd_symlink_dotdot_tee_settings_asks) は、修正前と同じ assert のまま落ちるものだけが残り、その名前の一覧を coordinator が別の backlog に記録する (この spec の範囲外)。修正後に gha_workflows で落ちるのが、この 29 件の部分集合だけであることを coordinator が cargo test の出力で確かめる",
+    "既存テストが PASS し、各々 1 件以上実行: mission_filter_red_20261208、mission_system_holes_20261208、mission_allow_not_recorded_as_approval_b940b593_20261223、gh_classes、gh_wrapper_parity_20261201、gh_migrate_red_20261201 (cargo test -p blastguard --test <名前>)。全件テストは回さない。落ちたテストが GHA の変更を allow と期待しているなら、上と同じ規則で直す (テストを書く agent)。それ以外の失敗は実装を止めて報告する",
+    "blastguard の版を 3 か所 (crates/blastguard/Cargo.toml・crates/blastguard/.claude-plugin/plugin.json・.claude-plugin/marketplace.json の blastguard エントリ) と Cargo.lock で揃えて上げる。blastguard は GATE crate なので rollout は --canary を付ける",
+    "テストが証明しないこと: 引数が読めない GHA の gh 呼び出し (`gh workflow \\\"$S\\\" ...`・`gh -R \\\"$R\\\" workflow run`。rule id の付かない Ask になり、mission の後に allow になりうる。別の backlog で扱う)、上に挙げた 5 形以外で workflow ファイルを変える Bash の経路 (dd of=・rsync・sed -i 等)、GHA 以外の gh の変更系 (この spec では止めない)、実際の Claude Code の hook 経路で deny が表示されること",
+]
+canon = [
+    "crates/blastguard/src/mission.rs:40-41 「/// The ONLY places a `Deny` survives. One place, one list. pub const KEEP: &[(&str, Principle)] = &[」",
+    "crates/blastguard/rules/gh.toml:14 「id       = \"gh-actions-mutation\"」",
+    "crates/blastguard/src/mission.rs:96 「(\"redirect-protected-path\", Principle::Protected)」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "blastguard (crates/blastguard) を harness repo の中で直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "CLAUDE.md §7 の『GHA の実行・設定は blastguard が機械判定し Ask にする』を、2026-12-08 の mission 裁定より優先する。GHA 以外には mission 裁定がそのまま適用される"
+basis = "2026-12-25 のユーザー裁定 (Ask の回答「§7 を優先し KEEP に足す (Recommended)」)"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "gha_workflows.rs の GHA 以外の失敗 29 件 (.claude/settings.json の symlink 経由の書き込みが allow 等) はこの spec では直さず、別の backlog に記録する"
+basis = "CLAUDE.md §0 (完成を優先する)。83cd0f9a の範囲は GHA。29 件の内訳は 83cd0f9a の検証 F4 による (cargo test -p blastguard --test gha_workflows の出力、2026-12-25、1ce5fd06a)"
+reversible = true
+blocking = false

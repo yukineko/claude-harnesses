@@ -1345,3 +1345,22 @@ updated_at = 1798176298
 weight = 0.0
 rev = 0
 untestable = "83cd0f9a 検証 F13 (UNVERIFIED、実行未確認)。exclude.rs:1099-1102 の判定は .github/workflows を含むパスだけ"
+
+[[task]]
+id = "b753e404"
+title = 'scripts/check-test-weakening.py: テンプレートの無いテストファイルで assert_eq!(x, "ask") を assert!(matches!(x, "ask" | "deny")) に変える緩和が rc 0 (clean) で素通りする'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "gate",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798176304
+updated_at = 1798176304
+weight = 0.0
+rev = 0
+untestable = "90056aaa のテスト agent が一時 probe で rc 0 を観測 (2026-12-25)。再現テストは未作成"

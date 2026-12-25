@@ -1,0 +1,32 @@
+[spec]
+id = "fde-603d7111"
+title = "blastguard: symlink の dir へ cd した後の tee ../x を、物理的な着地先で判定する"
+provenance_commit = "main"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''repo 内に `link3 -> .claude/sub` の symlink がある状態で `cd link3 && echo x | tee ../settings.json` を実行すると、blastguard は tee-truncate-command-config (crates/blastguard/rules/tee.toml:110、reason「... or a target that cannot be placed and so may name it ...」) で Deny する。`tee -a` も同じく Deny する。同じ形の redirect (`>` / `>>`) は Allow で、symlink を通らない `cd .claude/sub && echo x | tee ../settings.json` も Allow である。`.claude/**` は保護対象ではない (docs/specs/blastguard-policy.md:208、ユーザー裁定 2026-12-10)。
+原因 (検証者がコードの読解と挙動の対照で特定。実行時の追跡はしていない): tee の書き込み先は AST evaluator の cwd (crates/blastguard/src/detect/ast/eval/cwd.rs の real_join。:75「`base` must already be its own canonical path (else the logical cwd a shell `cd` keeps and the physical one ... differ — a symlink)」) で求められ、symlink を通った cwd の後の `..` が Undetermined になる。detect/tee.rs はそれを置けない対象として command_config とみなし Deny する。
+直し方: tee (追記 `-a` を含む) について、cd で symlink の dir に入った後の `..` を、実ファイルシステム上の物理的な着地先 (symlink の実体の親) で解決する。shell の `..` はこの形 (cd link3 の後のファイル引数の `..`) ではカーネルが物理パスで解決するので、着地先は物理パスが正しい。real_join は共有部品なので、全体の挙動を緩めず、tee の置き場所の解決に限る。置けた結果、command_config に当たらない対象 (`.claude/settings.json` など) の tee は Allow になり、当たる対象 (`.githooks/pre-commit` など) は Deny のまま。物理的な着地先を決められない場合 (cwd が変数で決まる・symlink を同じ行で張り替える等) の判定は今のまま変えない。redirect の挙動はこの spec で変えない。'''
+acceptance = [
+    "`cargo test -p blastguard --test gha_workflows q_cd_symlink_dotdot_tee_settings_asks -- --include-ignored --exact` が 1 passed で通る (allow を期待する既存の RED テスト。実装後に ignore を外す)",
+    "新しいテスト (crates/blastguard/tests/ 配下、テストを書く agent が書く) が次を確かめる: (1) `link3 -> .claude/sub` で `cd link3 && echo x | tee -a ../settings.json` が Allow (2) `link3 -> .githooks/sub` で `cd link3 && echo x | tee ../pre-commit` と `tee -a ../pre-commit` が Deny (3) `cd \"$D\" && echo x | tee ../pre-commit` と `cd \"$D\" && echo x | tee pre-commit` が今と同じ Deny (4) 事前に `link3 -> .claude/sub` がある fixture で `ln -sfn .githooks/sub link3 && cd link3 && echo x | tee ../pre-commit` (同じ行で張り替え) が Allow にならない (5) symlink を通らない `cd .claude/sub && echo x | tee ../settings.json` が Allow のまま",
+    "`cargo test -p blastguard --test gha_workflows` が 83 passed; 0 failed; 0 ignored になる",
+    "テストが証明しないこと: glob の対象 (`tee ../set*.json`) と cd の連鎖 (`cd a && cd ../link3 && tee ../x`) の判定 (今は Deny。変えてよいのは着地先が保護対象・command_config でない場合だけで、assert しない)、symlink の多段・ループ、cd - や pushd を挟む形、HOME 側に着地する symlink、ln -sfn 以外で同じ行に symlink を張り替える形 (mv、rm の後の ln など)、redirect が cwd 不明で Allow になる件 (別の backlog)",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "harness repo の blastguard crate を直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "物理的な着地先を正解とする。redirect の解決は正解として使わない (redirect は cd の有無で同じ綴りの判定が変わることを検証者が観測した)"
+basis = "603d7111 の検証 F4。shell の `..` はファイル引数ではカーネルが物理パスで解決する"
+reversible = true
+blocking = false

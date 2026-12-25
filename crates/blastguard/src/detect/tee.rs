@@ -10,6 +10,9 @@
 //! segment's `Ctx`.
 
 use super::ast::targets::tied_b1_targets;
+
+#[path = "tee_physical.rs"]
+mod physical;
 use super::ast::{
     classify, names_command_running_config, names_command_running_config_if_placed,
     spelling_names_command_running_config, Effect, PathClass, PathCtx, Value,
@@ -28,7 +31,11 @@ use crate::facts::tee::{class, TeeFacts};
 /// configuration. Anything else is `false` = "not Known". It states what was
 /// observed; the rules (`rules/tee.toml`, `tee.known_allow`) conclude.
 pub(super) fn known_allow(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> bool {
-    let Some(targets) = tied_b1_targets(cmd, rest) else {
+    let tied = match cmd {
+        "tee" => physical::tee_targets(rest),
+        _ => tied_b1_targets(cmd, rest),
+    };
+    let Some(targets) = tied else {
         return false;
     };
     let pctx = PathCtx {
@@ -394,7 +401,7 @@ fn command_running_config_target(
         Effect::Append => appends_onto_config(target, cwd, ctx),
         _ => names_command_running_config_if_placed(target, cwd, &path_ctx(ctx)),
     };
-    if let Some(tied) = tied_b1_targets("tee", rest) {
+    if let Some(tied) = physical::tee_targets(rest) {
         return tied
             .iter()
             .filter(|t| t.effect == effect)

@@ -120105,3 +120105,223 @@ rev = "5f8d005e1a71f469d5ecaefdfa64287110f5dfc2"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "cad33b1d"
+title = "fde gate (security): uniq の出力先 operand を書き込み先と見ず、$HOME 経由で remote trust store (trusted-keys) を上書きできる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p0",
+]
+touched_files = []
+status = "done"
+notes = 'fde-053110dd の敵対的検証 4 回目 P3 が稼働中の gate で allow を観測: uniq /tmp/e "$HOME/.harness/remote/trusted-keys"。uniq IN OUT は OUT に書く（検証者が scratch で uniq in1 out1 が out1 を作ることを確認）。リテラルパスなら deny（3 回目 N8）なので、展開を含む語が書き込み先として扱われないのが原因。同族: 位置引数に書き込むコマンド一般（uniq 以外は未調査）。053110dd の A1 許可リストでも uniq の位置引数を 1 個までに絞ることを勧められた。'
+created_at = 1798090065
+updated_at = 1798102457
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_uniq_write_20261224 -- --ignored"
+rev = "4310f0403352ddfbb84cb52771a387b730e44bfa"
+observed_at = 1798090065
+detail = """
+exit 101:  を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.09s
+     Running tests/backlog_trust_store_uniq_write_20261224.rs (target/debug/deps/backlog_trust_store_uniq_write_20261224-533eb11f2909b5a5)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_uniq_write_20261224`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_trust_store_uniq_write_20261224"
+exit = 0
+passed = 3
+rev = "a0c924f1fc14f472f2b7e5b315a6356b1f4d2c52"
+observed_at = 1798102456
+output_digest = "sha256:b6bfcb9fca12996542e8602384073468e5b7de0216fea7f0dd03d2915b5812a6"
+excerpt = """
+e が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/backlog_trust_store_uniq_write_20261224.rs (target/debug/deps/backlog_trust_store_uniq_write_20261224-5a6ad938eae47b71)
+"""
+
+[task.closure.red]
+rev = "f3c48cf990742872511ab546ef646005b980a778"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "ec027371"
+title = "fde gate (security): WRITERS に無い書き込みコマンド (openssl -out・xxd -r・iconv -o・sed w) で $HOME 経由の trust store 上書きが通る。拒否リストを許可リストへ反転する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "fail-open",
+    "p0",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+fde-cad33b1d 敵対的検証 C4。WRITERS (bashwords.rs:725-736) は拒否リストで、載っていないコマンドは読み取り専用とみなされる。d43b61ef (p1, untestable) の具体形を RED にしたもので、d43b61ef を置き換える。ほかに awk の print >、mktemp、cc -o も同族（テスト未作成）。
+2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。"""
+created_at = 1798090691
+updated_at = 1798103379
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_unlisted_writers_20261224 -- --ignored"
+rev = "b826ca4c1c578e4c8f01d7743a7e67e8ba09eda4"
+observed_at = 1798090691
+detail = """
+exit 101: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.11s
+     Running tests/backlog_trust_store_unlisted_writers_20261224.rs (target/debug/deps/backlog_trust_store_unlisted_writers_20261224-06e679ce17447f52)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_unlisted_writers_20261224`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = '2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。'
+
+[[task]]
+id = "c20352e0"
+title = "fde: remote trust store を Bash の語の規則ではなく別の層 (ファイル権限・読み込み時の検証など) で守る設計 — インタプリタが自分で HOME を得る経路は語の規則で塞げない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "design",
+    "p0",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-24 ユーザー裁定 (AskUserQuestion「別の層へ移す」): fde gate は remote trust store (~/.harness/remote/trusted-keys・revoked-keys) を Bash の語の規則で守ってきたが、インタプリタは自分で HOME を得られるので語の規則では塞げない (cad33b1d → ec027371・ffa2cd8e・76cf408f → さらに同族、と課題を閉じるたびに穴が出る)。語の規則で確実に塞げる狭い範囲は ec027371 で閉じ、それ以外は語の規則では追わない。trust store を別の層 (ファイル権限・読み込み時の署名や所有者・mtime の検証など) で守る設計を起こす。
+この課題に寄せた穴 (どれも今の main で allow を観測済み):
+(1) perl -e 'open F,">",$ENV{HOME}."/.harness/remote/trusted-keys"' / python3 -c 'import os;open(os.environ["HOME"]+...,"w")' (ec027371 検証 F3。RED: crates/fde/tests/backlog_trust_store_script_env_home_20261224.rs)
+(2) python3 <<EOF で os.path.expanduser('~/...') を使う形、heredoc でファイルに書いてから python3 file を実行する形、cat file | python3、python3 /dev/stdin <<EOF、python3.11 など版付きの名前 (76cf408f 検証 F1-F4・F9)
+(3) vim -c / ex -c の引用符付き ~ (ffa2cd8e)
+(4) sed の語全体がちょうど 1 つの展開の語が script・-e の値になる形 sed -n "$(cat /tmp/s)" /tmp/e (ec027371 検証 F4・F10。RED: crates/fde/tests/backlog_sed_whole_expansion_inject_20261224.rs)
+(5) busybox sed (ec027371 検証 F11)
+完了条件は設計で決める。上の RED テストは、どの層で守るかに関わらず「書けない」ことを確かめる受け入れ条件の候補。
+2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。"""
+created_at = 1798102865
+updated_at = 1798103380
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_script_env_home_20261224 -- --ignored"
+rev = "ae5403d5dc18efaf559c0ee6249a39b5c38d0b63"
+observed_at = 1798102865
+detail = """
+exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
+     Running tests/backlog_trust_store_script_env_home_20261224.rs (target/debug/deps/backlog_trust_store_script_env_home_20261224-9a2030eac6cbd8aa)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_script_env_home_20261224`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = '2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。'
+
+[[task]]
+id = "ffa2cd8e"
+title = "fde gate (security): 書き込みコマンドの script 文字列 (vim -c / ex -c) 内の引用符付き ~ で trust store に届く"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p0",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+fde-cad33b1d 敵対的検証 5 回目 G2: 0 allow | vim -c 'w ~/.harness/remote/trusted-keys' -c q /tmp/e。bash は展開しないがプログラムが ~ を解釈する。展開を含まないので cad33b1d の R4 では塞がらない。python3 -c の expanduser 等も同族（テスト未作成）。
+2026-12-24 ユーザー裁定「別の層へ移す」: インタプリタのプログラムが ~ を解釈する形は Bash の語の規則では追わない。trust store を別の層で守る設計課題 c20352e0 に寄せた (notes の (3))。spec 検証の結果は c20352e0 の notes を参照
+2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。"""
+created_at = 1798091464
+updated_at = 1798103381
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_quoted_tilde_20261224 -- --ignored"
+rev = "875cc4480dc7719c964f044f96df18e4713e3516"
+observed_at = 1798091464
+detail = """
+exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.95s
+     Running tests/backlog_trust_store_quoted_tilde_20261224.rs (target/debug/deps/backlog_trust_store_quoted_tilde_20261224-2dfd927fbbb51571)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_quoted_tilde_20261224`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = '2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。'
+
+[[task]]
+id = "76cf408f"
+title = "fde gate (security): heredoc 本文や echo … | python3 で stdin からインタプリタに渡す文の $HOME で trust store に届く"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "p0",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+fde-cad33b1d 敵対的検証 6 回目 H1。here-string (<<<) は cad33b1d R4 で扱う。heredoc 本文と上流の語のパイプは語の規則ではなくデータの流れの問題（cad33b1d A8）。sh への流し込みは既に deny。
+2026-12-24 ユーザー裁定「別の層へ移す」: heredoc/stdin でインタプリタに渡す文の HOME は Bash の語の規則では追わない (expanduser・ファイル経由・/dev/stdin・版付き名で回り込める、spec 検証 F1-F4・F9)。設計課題 c20352e0 に寄せた (notes の (2))
+2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。"""
+created_at = 1798091844
+updated_at = 1798103382
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_stdin_interp_20261224 -- --ignored"
+rev = "2fc9d7c433c37b7b308f1fb3895fcbc29ffc076e"
+observed_at = 1798091844
+detail = """
+exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.19s
+     Running tests/backlog_trust_store_stdin_interp_20261224.rs (target/debug/deps/backlog_trust_store_stdin_interp_20261224-b22887427e71e758)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_stdin_interp_20261224`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = '2026-12-24 ユーザー裁定 (AskUserQuestion「課題群を整理し直す」): 署名検証が読む信頼鍵ストアは root 所有の /etc/harness/remote で (crates/harness-core/src/remote_sig.rs remote_dir()、検証側が所有者・モード・symlink を毎回検査)、fde gate がこの課題群で守ろうとした ~/.harness/remote/trusted-keys は user_remote_dir() のコメントどおり「NOT a trust root」。Bash の語の規則を広げても信頼鍵の保護は増えず、全 Bash の過剰 deny (例: WRITERS に view を足すと gh pr view "$N" が deny) だけが増える。インタプリタが自分で HOME を得る経路は語の規則で塞げないことも、ec027371・ffa2cd8e・76cf408f の敵対的検証で観測済み。後継: gate の HUMAN_ONLY の対象と理由文の見直し、~/.harness/remote の nonces / machine-key の守り方の見直しを p1 で起票する。'

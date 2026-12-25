@@ -1087,35 +1087,6 @@ rev = 0
 untestable = "再現テストは書けるが、datatext の許可リスト（cat/echo/printf/tee/backlog add）に git worktree lock を足すかは仕様判断。まず方針が要る"
 
 [[task]]
-id = "cad33b1d"
-title = "fde gate (security): uniq の出力先 operand を書き込み先と見ず、$HOME 経由で remote trust store (trusted-keys) を上書きできる"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "p0",
-]
-touched_files = []
-status = "pending"
-notes = 'fde-053110dd の敵対的検証 4 回目 P3 が稼働中の gate で allow を観測: uniq /tmp/e "$HOME/.harness/remote/trusted-keys"。uniq IN OUT は OUT に書く（検証者が scratch で uniq in1 out1 が out1 を作ることを確認）。リテラルパスなら deny（3 回目 N8）なので、展開を含む語が書き込み先として扱われないのが原因。同族: 位置引数に書き込むコマンド一般（uniq 以外は未調査）。053110dd の A1 許可リストでも uniq の位置引数を 1 個までに絞ることを勧められた。'
-created_at = 1798090065
-updated_at = 1798090065
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_trust_store_uniq_write_20261224 -- --ignored"
-rev = "4310f0403352ddfbb84cb52771a387b730e44bfa"
-observed_at = 1798090065
-detail = """
-exit 101:  を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.09s
-     Running tests/backlog_trust_store_uniq_write_20261224.rs (target/debug/deps/backlog_trust_store_uniq_write_20261224-533eb11f2909b5a5)
-error: test failed, to rerun pass `-p fde --test backlog_trust_store_uniq_write_20261224`"""
-
-[[task]]
 id = "d43b61ef"
 title = "fde gate (security): WRITERS は拒否リストで、載っていないコマンドを読み取り専用とみなす fail-open。未知のコマンドは書き込みうるとみなす許可リストへ反転する"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1134,94 +1105,6 @@ updated_at = 1798090313
 weight = 0.0
 rev = 0
 untestable = "個々の漏れ（uniq 等）はテストで再現できる（cad33b1d）が、反転の範囲（どの読み取りコマンドを許可するか・過剰 deny の受け入れ）は設計判断で、1 本のテストで決まらない"
-
-[[task]]
-id = "ec027371"
-title = "fde gate (security): WRITERS に無い書き込みコマンド (openssl -out・xxd -r・iconv -o・sed w) で $HOME 経由の trust store 上書きが通る。拒否リストを許可リストへ反転する"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "fail-open",
-    "p0",
-]
-touched_files = []
-status = "pending"
-notes = "fde-cad33b1d 敵対的検証 C4。WRITERS (bashwords.rs:725-736) は拒否リストで、載っていないコマンドは読み取り専用とみなされる。d43b61ef (p1, untestable) の具体形を RED にしたもので、d43b61ef を置き換える。ほかに awk の print >、mktemp、cc -o も同族（テスト未作成）。"
-created_at = 1798090691
-updated_at = 1798090691
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_trust_store_unlisted_writers_20261224 -- --ignored"
-rev = "b826ca4c1c578e4c8f01d7743a7e67e8ba09eda4"
-observed_at = 1798090691
-detail = """
-exit 101: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.11s
-     Running tests/backlog_trust_store_unlisted_writers_20261224.rs (target/debug/deps/backlog_trust_store_unlisted_writers_20261224-06e679ce17447f52)
-error: test failed, to rerun pass `-p fde --test backlog_trust_store_unlisted_writers_20261224`"""
-
-[[task]]
-id = "ffa2cd8e"
-title = "fde gate (security): 書き込みコマンドの script 文字列 (vim -c / ex -c) 内の引用符付き ~ で trust store に届く"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "p0",
-]
-touched_files = []
-status = "pending"
-notes = "fde-cad33b1d 敵対的検証 5 回目 G2: 0 allow | vim -c 'w ~/.harness/remote/trusted-keys' -c q /tmp/e。bash は展開しないがプログラムが ~ を解釈する。展開を含まないので cad33b1d の R4 では塞がらない。python3 -c の expanduser 等も同族（テスト未作成）。"
-created_at = 1798091464
-updated_at = 1798091464
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_trust_store_quoted_tilde_20261224 -- --ignored"
-rev = "875cc4480dc7719c964f044f96df18e4713e3516"
-observed_at = 1798091464
-detail = """
-exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.95s
-     Running tests/backlog_trust_store_quoted_tilde_20261224.rs (target/debug/deps/backlog_trust_store_quoted_tilde_20261224-2dfd927fbbb51571)
-error: test failed, to rerun pass `-p fde --test backlog_trust_store_quoted_tilde_20261224`"""
-
-[[task]]
-id = "76cf408f"
-title = "fde gate (security): heredoc 本文や echo … | python3 で stdin からインタプリタに渡す文の $HOME で trust store に届く"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "p0",
-]
-touched_files = []
-status = "pending"
-notes = "fde-cad33b1d 敵対的検証 6 回目 H1。here-string (<<<) は cad33b1d R4 で扱う。heredoc 本文と上流の語のパイプは語の規則ではなくデータの流れの問題（cad33b1d A8）。sh への流し込みは既に deny。"
-created_at = 1798091844
-updated_at = 1798091844
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_trust_store_stdin_interp_20261224 -- --ignored"
-rev = "2fc9d7c433c37b7b308f1fb3895fcbc29ffc076e"
-observed_at = 1798091844
-detail = """
-exit 101: れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.19s
-     Running tests/backlog_trust_store_stdin_interp_20261224.rs (target/debug/deps/backlog_trust_store_stdin_interp_20261224-b22887427e71e758)
-error: test failed, to rerun pass `-p fde --test backlog_trust_store_stdin_interp_20261224`"""
 
 [[task]]
 id = "bfcd056d"
@@ -1308,39 +1191,48 @@ rev = 0
 untestable = "仕様の食い違い（期待値が未決なのでテストの期待値を固定できない）。`fde run handover --help` は「Run by the owner or the session-master」と言うが、未批准 target では fde gate が target を名指す Bash をすべて拒否するため、session-master も handover できない。同じく読み取り専用の `fde status <target>` も target の外から絶対パスで名指すと拒否される。結果、stale なセッションが intake して未批准のまま残した target（2026-12-24 時点で fde-053110dd/065b353f/259a5836/76cf408f/923b44e5/ec027371/ffa2cd8e の 7 件、owner は stale な 0b6462d0）は、ratify --delegated 以外に引き継ぐ・状態を見る手段がない。しかも未批准 target がある間は全セッションで glob 等を含む Bash が拒否され続ける。決めること: 未批准 target で handover（と status）を gate が通すべきか。"
 
 [[task]]
-id = "c20352e0"
-title = "fde: remote trust store を Bash の語の規則ではなく別の層 (ファイル権限・読み込み時の検証など) で守る設計 — インタプリタが自分で HOME を得る経路は語の規則で塞げない"
+id = "b5d3b10e"
+title = "fde gate: ~/.harness/remote の保護を見直す — 信頼鍵ストアは /etc (root 所有) に移っているのに、HUMAN_ONLY は古いパスを名指しし、守るべき nonces / machine-key の守り方が未決"
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
 tags = [
     "fde",
     "security",
     "design",
-    "p0",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798103398
+updated_at = 1798103398
+weight = 0.0
+rev = 0
+untestable = """
+設計の見直し (期待値が未決なのでテストを固定できない)。2026-12-24 のユーザー裁定で ec027371・ffa2cd8e・76cf408f・c20352e0 を cancel した後継。
+事実: 信頼鍵ストアは root 所有の /etc/harness/remote (remote_sig.rs remote_dir())。~/.harness/remote は user_remote_dir() で「NOT a trust root」。fde gate (crates/fde/src/remote_gate.rs) の HUMAN_ONLY は今も「the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only」と言い、~/.harness/remote 全体を名指す Bash を読み取りも含めて deny する (例: `ls -la ~/.harness/remote/` が deny)。
+決めること: (1) gate が ~/.harness/remote で守るべきものは何か。nonces (リプレイ防止。消せば署名済みの回答を再適用できるか) と machine-key (このマシンの秘密鍵)。(2) その守り方 (Bash の語の規則は、インタプリタが自分で HOME を得る経路で塞げないことを観測済み)。(3) HUMAN_ONLY の理由文を実態 (/etc が信頼鍵ストア) に合わせる。(4) 語の規則の家族 (cad33b1d で入った mixed-word deny など) が全 Bash に効く過剰 deny を残すか。"""
+
+[[task]]
+id = "e947d7cd"
+title = "fde gate: 人間が [fde-forget <key>] の Ask に「削除する」と答えた後の forget の --by-ask 呼び出しも deny され、未批准の stale target を外せない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "gate",
+    "p1",
 ]
 touched_files = []
 status = "pending"
 notes = """
-2026-12-24 ユーザー裁定 (AskUserQuestion「別の層へ移す」): fde gate は remote trust store (~/.harness/remote/trusted-keys・revoked-keys) を Bash の語の規則で守ってきたが、インタプリタは自分で HOME を得られるので語の規則では塞げない (cad33b1d → ec027371・ffa2cd8e・76cf408f → さらに同族、と課題を閉じるたびに穴が出る)。語の規則で確実に塞げる狭い範囲は ec027371 で閉じ、それ以外は語の規則では追わない。trust store を別の層 (ファイル権限・読み込み時の署名や所有者・mtime の検証など) で守る設計を起こす。
-この課題に寄せた穴 (どれも今の main で allow を観測済み):
-(1) perl -e 'open F,">",$ENV{HOME}."/.harness/remote/trusted-keys"' / python3 -c 'import os;open(os.environ["HOME"]+...,"w")' (ec027371 検証 F3。RED: crates/fde/tests/backlog_trust_store_script_env_home_20261224.rs)
-(2) python3 <<EOF で os.path.expanduser('~/...') を使う形、heredoc でファイルに書いてから python3 file を実行する形、cat file | python3、python3 /dev/stdin <<EOF、python3.11 など版付きの名前 (76cf408f 検証 F1-F4・F9)
-(3) vim -c / ex -c の引用符付き ~ (ffa2cd8e)
-(4) sed の語全体がちょうど 1 つの展開の語が script・-e の値になる形 sed -n "$(cat /tmp/s)" /tmp/e (ec027371 検証 F4・F10。RED: crates/fde/tests/backlog_sed_whole_expansion_inject_20261224.rs)
-(5) busybox sed (ec027371 検証 F11)
-完了条件は設計で決める。上の RED テストは、どの層で守るかに関わらず「書けない」ことを確かめる受け入れ条件の候補。"""
-created_at = 1798102865
-updated_at = 1798102865
+2026-12-24 観測 (稼働版 fde 0.1.429)。AskUserQuestion で 3 問 (各問に `[irreversible: delete] [fde-forget <state_key>]`、選択肢 `削除する` / `残す`) を出し、人間が 3 問とも `削除する` を選んだ。その直後に gate の案内どおり `fde forget --by-ask /home/hiroyuki_nakayama/src/.harness-worktrees/fde-ec027371` (ffa2cd8e・76cf408f も同形・単独呼び出し) を実行したが、3 件とも同じ文言で deny: 「the Bash command invokes `fde forget`, which is human-only ... after the answer `削除する`, run `fde forget --by-ask [TARGET]`」。拒否理由は承認の有無を区別しないので、ask-record が承認を記録しなかったのか (質問文の先頭に [irreversible: delete] がある・1 回の呼び出しに 3 問ある、が候補)、gate が --by-ask の承認を見ていないのかは判定できない。影響: stale セッションが残した未批准 target (fde-053110dd/065b353f/259a5836/923b44e5 と上の 3 件) を外せず、全セッションで glob 等を含む Bash が拒否され続ける。関連: 4446d946。
+追記: この起票の backlog add 自体も、題名に「fde forget --by-ask」という文字列を含めたため gate に同じ文言で deny された (コマンド文字列の部分一致による誤検知)。
+追記 (同日): このセッションが session-c66ff521 worktree から intake した証跡ゼロの target fde-b0a12208 でも、単独の forget 呼び出しが同じ文言で deny され (gate の言う『登録元のプロジェクトから・証跡ゼロ』の例外に当たるはずの形)、続けて [fde-forget 637d71a5…] の Ask に人間が『削除する』と答えた後の --by-ask も deny された。外す手段が無く、fde stop-gate は『このセッションの target が未完了』で停止を止め続ける (ユーザーの停止指示があっても)。"""
+created_at = 1798103588
+updated_at = 1798103812
 weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_trust_store_script_env_home_20261224 -- --ignored"
-rev = "ae5403d5dc18efaf559c0ee6249a39b5c38d0b63"
-observed_at = 1798102865
-detail = """
-exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.54s
-     Running tests/backlog_trust_store_script_env_home_20261224.rs (target/debug/deps/backlog_trust_store_script_env_home_20261224-9a2030eac6cbd8aa)
-error: test failed, to rerun pass `-p fde --test backlog_trust_store_script_env_home_20261224`"""
+rev = 1
+untestable = """
+2026-12-24 観測 (稼働版 fde 0.1.429)。AskUserQuestion で 3 問 (各問に `[irreversible: delete] [fde-forget <state_key>]`、選択肢 `削除する` / `残す`) を出し、人間が 3 問とも `削除する` を選んだ。その直後に gate の案内どおり `fde forget --by-ask /home/hiroyuki_nakayama/src/.harness-worktrees/fde-ec027371` (ffa2cd8e・76cf408f も同形・単独呼び出し) を実行したが、3 件とも同じ文言で deny: 「the Bash command invokes `fde forget`, which is human-only ... after the answer `削除する`, run `fde forget --by-ask [TARGET]`」。拒否理由は承認の有無を区別しないので、ask-record が承認を記録しなかったのか (質問文の先頭に [irreversible: delete] がある・1 回の呼び出しに 3 問ある、が候補)、gate が --by-ask の承認を見ていないのかは判定できない。影響: stale セッションが残した未批准 target (fde-053110dd/065b353f/259a5836/923b44e5 と上の 3 件) を外せず、全セッションで glob 等を含む Bash が拒否され続ける。関連: 4446d946。
+追記: この起票の backlog add 自体も、題名に「fde forget --by-ask」という文字列を含めたため gate に同じ文言で deny された (コマンド文字列の部分一致による誤検知)。"""

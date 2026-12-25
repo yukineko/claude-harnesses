@@ -26,6 +26,12 @@
 //! and non-meta/non-compact, but not the origin/promptSource/markup test (it
 //! is tied to a real tool_use by id).
 //!
+//! Two judgments are built on those signals. P-report, P-branch and the other
+//! readers use [`user_requested_stop`] (the latest signal only). P-driver uses
+//! [`driver_stop_in_force`] (spec fde-065b353f R1): a stop instruction stays
+//! in force across later unrelated messages until an explicit resume line, or
+//! until a compact boundary.
+//!
 //! Two distinct sources of an explicit stop, unified into a single "what did
 //! the user say/choose most recently" signal (whichever came LAST in the
 //! transcript wins — an earlier stop request the user later walked back by
@@ -263,16 +269,103 @@ pub(crate) fn is_human_prompt(obj: &Value) -> bool {
     }
 }
 
-/// The single most-recent user-authored signal in the transcript: either a
-/// freely-typed chat message or the answer to an `AskUserQuestion`, whichever
-/// occurred later. Streams the file line-by-line (one JSON value per line);
+/// One user-authored signal. At most one per transcript line (the last block
+/// of the line wins).
+struct Signal {
+    line: usize,
+    /// `None` for an `AskUserQuestion` result without structured answers: it
+    /// supersedes earlier signals but says nothing.
+    text: Option<String>,
+    from_ask: bool,
+}
+
+impl Signal {
+    fn is_stop(&self) -> bool {
+        self.text
+            .as_deref()
+            .is_some_and(|s| matches_stop_pattern(s) || is_exact_stop_answer(s))
+    }
+}
+
+/// What one pass over the transcript found, by 0-based line number.
+#[derive(Default)]
+struct Scan {
+    /// Freely-typed chat messages and `AskUserQuestion` answers, in order.
+    signals: Vec<Signal>,
+    /// Lines that start a `/fde` or `/fde:loop` slash command.
+    resume_commands: Vec<usize>,
+    /// The last `system` / `compact_boundary` line.
+    compact_boundary: Option<usize>,
+}
+
+impl Scan {
+    fn push(&mut self, line: usize, text: Option<String>, from_ask: bool) {
+        if self.signals.last().is_some_and(|s| s.line == line) {
+            self.signals.pop();
+        }
+        self.signals.push(Signal {
+            line,
+            text,
+            from_ask,
+        });
+    }
+
+    /// Whether a resume line comes strictly after `line`, so that a line which
+    /// is both a stop and a resume stays a stop.
+    fn resumed_after(&self, line: usize) -> bool {
+        self.resume_commands.iter().any(|&l| l > line)
+            || self.signals.iter().any(|s| {
+                s.line > line && !s.from_ask && s.text.as_deref().is_some_and(is_resume_phrase)
+            })
+    }
+}
+
+/// The closed list of resume messages: the whole message, after trimming
+/// whitespace and one trailing `。.!！`, ignoring ASCII case.
+fn is_resume_phrase(text: &str) -> bool {
+    let t = text.trim();
+    let t = t
+        .strip_suffix(['。', '.', '!', '！'])
+        .unwrap_or(t)
+        .trim_end();
+    matches!(
+        t.to_ascii_lowercase().as_str(),
+        "続けて" | "続けてください" | "再開して" | "再開してください" | "continue" | "resume"
+    )
+}
+
+/// Whether this line is a human's invocation of `/fde`, `/fde:fde` or
+/// `/fde:loop`. These lines carry command markup, so they never count as a
+/// signal; this is a separate test used only to detect a resume. The caller
+/// has already dropped `isMeta` / `isCompactSummary` lines.
+fn is_resume_command(obj: &Value) -> bool {
+    const MARKS: [&str; 3] = [
+        "<command-name>/fde</command-name>",
+        "<command-name>/fde:fde</command-name>",
+        "<command-name>/fde:loop</command-name>",
+    ];
+    let marked = |t: &str| MARKS.iter().any(|m| t.contains(m));
+    is_typed_line(obj)
+        && match obj.pointer("/message/content") {
+            Some(Value::String(s)) => marked(s),
+            Some(Value::Array(blocks)) => blocks.iter().any(|b| {
+                b.get("type").and_then(Value::as_str) == Some("text")
+                    && b.get("text").and_then(Value::as_str).is_some_and(marked)
+            }),
+            _ => false,
+        }
+}
+
+/// Every user-authored signal in the transcript (freely-typed chat messages
+/// and `AskUserQuestion` answers), plus the resume-command and compact
+/// boundary lines. Streams the file line-by-line (one JSON value per line);
 /// a corrupt/non-JSON line is skipped rather than aborting the scan
 /// (best-effort, fail-soft — same as `delegation_audit::bash_tool_events`).
-fn last_user_signal(text: &str) -> Option<String> {
+fn scan(text: &str) -> Scan {
     let mut ask_ids: HashSet<String> = HashSet::new();
-    let mut last_signal: Option<String> = None;
+    let mut found = Scan::default();
 
-    for line in text.lines() {
+    for (at, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() {
             continue;
@@ -281,6 +374,12 @@ fn last_user_signal(text: &str) -> Option<String> {
             Ok(v) => v,
             Err(_) => continue,
         };
+        if obj.get("type").and_then(Value::as_str) == Some("system")
+            && obj.get("subtype").and_then(Value::as_str) == Some("compact_boundary")
+        {
+            found.compact_boundary = Some(at);
+            continue;
+        }
         // Claude Code-injected entries (Stop hook feedback, cross-session
         // messages, system reminders) carry `isMeta: true` and are not
         // user-authored: they never count as a user signal.
@@ -298,9 +397,12 @@ fn last_user_signal(text: &str) -> Option<String> {
         // `attachment` line (`attachment.type == "queued_command"`), not as a
         // `type: "user"` line (backlog 5cbe5a79). It is the user's latest
         // signal when its origin is human.
+        if is_resume_command(&obj) {
+            found.resume_commands.push(at);
+        }
         if top_type == Some("attachment") {
             if let Some(p) = queued_human_prompt(&obj) {
-                last_signal = Some(p);
+                found.push(at, Some(p), false);
             }
             continue;
         }
@@ -339,13 +441,14 @@ fn last_user_signal(text: &str) -> Option<String> {
                         // the body is the assistant's own question text, which is
                         // not evidence of what the user chose: the latest signal
                         // becomes "none" (the gate keeps blocking), never the body.
-                        last_signal = ask_answers(&obj).filter(|j| !j.trim().is_empty());
+                        let chosen = ask_answers(&obj).filter(|j| !j.trim().is_empty());
+                        found.push(at, chosen, true);
                     }
                 }
                 Some("text") if role == "user" && typed_text_ok => {
                     if let Some(t) = block.get("text").and_then(Value::as_str) {
                         if !t.trim().is_empty() && !is_injected_markup(t) {
-                            last_signal = Some(t.to_string());
+                            found.push(at, Some(t.to_string()), false);
                         }
                     }
                 }
@@ -354,7 +457,7 @@ fn last_user_signal(text: &str) -> Option<String> {
         }
     }
 
-    last_signal
+    found
 }
 
 /// An unreadable/empty transcript path, or no matching signal, returns
@@ -368,10 +471,38 @@ pub fn user_requested_stop(transcript_path: &str) -> bool {
         Ok(t) => t,
         Err(_) => return false,
     };
-    match last_user_signal(&text) {
-        Some(s) => matches_stop_pattern(&s) || is_exact_stop_answer(&s),
-        None => false,
+    scan(&text).signals.last().is_some_and(Signal::is_stop)
+}
+
+/// P-driver's stop judgment (spec fde-065b353f R1). True when either
+///
+/// * the last stop instruction after the last compact boundary (the whole
+///   file without one) has no resume line after it, or
+/// * the latest signal is a stop ([`user_requested_stop`]) and no resume line
+///   follows it.
+///
+/// A resume line is a message that is wholly one of the listed resume phrases
+/// (not an `AskUserQuestion` answer), or a `/fde` / `/fde:fde` / `/fde:loop`
+/// invocation. An unreadable/empty transcript path returns `false` (block).
+pub fn driver_stop_in_force(transcript_path: &str) -> bool {
+    if transcript_path.is_empty() {
+        return false;
     }
+    let text = match std::fs::read_to_string(transcript_path) {
+        Ok(t) => t,
+        Err(_) => return false,
+    };
+    let found = scan(&text);
+    let from = found.compact_boundary.map_or(0, |b| b + 1);
+    let persisted = found
+        .signals
+        .iter()
+        .rev()
+        .take_while(|s| s.line >= from)
+        .find(|s| s.is_stop());
+    let latest = found.signals.last().filter(|s| s.is_stop());
+    let open = |s: Option<&Signal>| s.is_some_and(|s| !found.resumed_after(s.line));
+    open(persisted) || open(latest)
 }
 
 #[cfg(test)]

@@ -358,7 +358,9 @@ fn judge_targets(
 
 /// The P-driver outcome after the stop's own context (user ruling 2026-12-20:
 /// 「明示的にとめてもらわない限りとまらなくていい」): an explicit user stop in the
-/// transcript (`user_stop`) is the only way a P-driver `Block` becomes an allow,
+/// transcript (`user_stop`; the entry passes
+/// [`stop_intent::driver_stop_in_force`], which keeps a stop until an explicit
+/// resume) is the only way a P-driver `Block` becomes an allow,
 /// and it is a visible one (a `systemMessage`). Running background tasks do NOT
 /// soften a P-driver block (fde-t14 R1 `p_driver_block_beats_advisory`): the
 /// session keeps working while they run. Every other outcome passes through
@@ -566,6 +568,13 @@ pub fn run() -> ! {
             .and_then(|v| v.get("transcript_path"))
             .and_then(Value::as_str)
             .is_some_and(stop_intent::user_requested_stop);
+        // P-driver only: the stop also stays in force across later unrelated
+        // messages (spec fde-065b353f R1). Same restrictive default.
+        let driver_stop = payload
+            .as_ref()
+            .and_then(|v| v.get("transcript_path"))
+            .and_then(Value::as_str)
+            .is_some_and(stop_intent::driver_stop_in_force);
         let mut ledger_dir: Option<std::path::PathBuf> = None;
         let mut ledger_roots: Vec<String> = Vec::new();
         let outcome = if payload.is_none() {
@@ -587,7 +596,7 @@ pub fn run() -> ! {
         // Piece 4: P-driver runs on every stop (also when P-report could not be
         // evaluated), and the two are combined (D-1).
         let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
-        let driver = driver_with_stop_context(driver, user_stop, background);
+        let driver = driver_with_stop_context(driver, driver_stop, background);
         let driver_unchecked = matches!(driver, Driver::Undetermined(_));
         let outcome = combine(outcome, driver);
         // P-branch (2026-12-15 "stop only at the goal"): a session that owns a

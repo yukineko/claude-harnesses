@@ -1468,35 +1468,6 @@ rev = 0
 untestable = "bd2f39be の検証 F9 (2026-12-25)。loop は ELOOP で害が無いと静的に読んだだけ。他の判定不能経路は未観測"
 
 [[task]]
-id = "a0d3818d"
-title = "fde evidence: sandbox の /var/tmp が読み取り専用のまま RED を記録できてしまう (bd2f39be で 2 度目。RED の全件が ReadOnlyFilesystem で落ちても RED として受理)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798183339
-updated_at = 1798184171
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_a0d3818d_red_rejects_erofs -- --include-ignored"
-rev = "0af3fe75b160d7fa73d9db68bc50dfb385c2b8c4"
-observed_at = 1798184161
-detail = """
-exit 101: d-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.37s
-     Running tests/backlog_a0d3818d_red_rejects_erofs.rs (target/debug/deps/backlog_a0d3818d_red_rejects_erofs-260d67b5bb2af648)
-error: test failed, to rerun pass `-p fde --test backlog_a0d3818d_red_rejects_erofs`"""
-
-[[task]]
 id = "08483608"
 title = "fde deliver: 環境由来で無効だった RED (83cd0f9a の eb300e454、bd2f39be の 4291f0962。どちらも sandbox の /var/tmp が読み取り専用) が traceability.csv に注記なしで残る"
 project = "/home/hiroyuki_nakayama/src/harness"

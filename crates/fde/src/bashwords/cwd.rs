@@ -335,10 +335,13 @@ fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
     let any = |f: &dyn Fn(&str) -> bool| rest.iter().any(|w| !plain(w) || f(&literal(w)));
     match name {
         "sed" | "gsed" => {
+            // A superset of "expansion / glob anywhere, or an in-place flag": the allowlist
+            // lets input files hold expansions and `-e -i` pass, which are kept refused here.
             if any(&|t| {
                 t.starts_with("--in-place")
                     || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
-            }) {
+            }) || !sed_is_read_only(rest)
+            {
                 UnkVerb::Operands
             } else {
                 UnkVerb::NoPath

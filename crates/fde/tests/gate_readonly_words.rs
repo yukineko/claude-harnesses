@@ -5,6 +5,7 @@
 //! fixture: FDE_STATE_DIR 未設定 + HOME=一時ディレクトリ (state dir = HOME/.fde の既定配置)、target 未登録、
 //! cwd は無関係な一時ディレクトリ。git の読み取りサブコマンドと `-i` の無い sed は allow、
 //! 書き込み形 (`sed -i`、`git checkout --`、`git apply`、リダイレクト、`cp`) は deny のまま。
+//! sed のファイル名の位置の展開は、二重引用符付きなら allow、引用符が無ければ deny (backlog 912ff647)。
 //!
 //! 証明しないこと: git/sed 以外のコマンドの分類、`git -c`/`--git-dir` 等のグローバル前置オプション付き形、
 //! `git branch -d` 等の書き込み系 branch 形、sed の `w` コマンド/`e` コマンド、複合文の網羅、
@@ -124,10 +125,10 @@ fn sed_without_in_place_with_expansions_is_allowed() {
     let mut failures = vec![];
     for c in [
         // 実例 2
-        "for f in a.md b.md; do sed -n 1,8p $f; done",
-        "sed -n 1,8p $F",
-        "sed s/a/b/ $F",
-        "sed -n 1,8p $(ls)",
+        r#"for f in a.md b.md; do sed -n 1,8p "$f"; done"#,
+        r#"sed -n 1,8p "$F""#,
+        r#"sed s/a/b/ "$F""#,
+        r#"sed -n 1,8p "$(ls)""#,
     ] {
         let out = run(&f, c);
         if decision(&out).as_deref() != Some("allow") || code(&out) != Some(0) {
@@ -137,6 +138,29 @@ fn sed_without_in_place_with_expansions_is_allowed() {
     assert!(
         failures.is_empty(),
         "-i の無い sed は allow のはず:\n{}",
+        failures.join("\n")
+    );
+}
+
+/// backlog 912ff647: 引用符の無い展開は語に分かれ、`-i` に化けうるので書き込み扱い。
+#[test]
+fn sed_with_unquoted_expansion_as_file_name_is_denied() {
+    let f = fx();
+    let mut failures = vec![];
+    for c in [
+        "for f in a.md b.md; do sed -n 1,8p $f; done",
+        "sed -n 1,8p $F",
+        "sed s/a/b/ $F",
+        "sed -n 1,8p $(ls)",
+    ] {
+        let out = run(&f, c);
+        if decision(&out).as_deref() != Some("deny") || code(&out) != Some(2) {
+            failures.push(format!("{c}: {}", show(&out)));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "引用符の無い展開を持つ sed は deny のはず:\n{}",
         failures.join("\n")
     );
 }

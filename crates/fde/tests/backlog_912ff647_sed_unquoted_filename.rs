@@ -13,9 +13,9 @@
 //! place is denied (the fixture target is guarded).
 //!
 //! Does not prove: the deny reason; that `sed` really edits in place (not run
-//! here); other expansion forms (`${F}`, `$(..)`, loop variables, `$F` inside
-//! a larger word, partly quoted words, globs); `F` assigned in the command;
-//! `gsed`; BSD `sed`.
+//! here); other expansion forms (`${F}`, backquotes, loop variables, `$F`
+//! inside a larger word, a trailing backslash, globs); `F` assigned in the
+//! command; `gsed`; BSD `sed`.
 
 mod common;
 
@@ -52,24 +52,43 @@ fn assert_verdict(command: &str, expected: &str) {
 // ---- unquoted expansion as the file name: a write (RED) ---------------------------
 
 #[test]
-#[ignore = "backlog 912ff647: RED until fixed"]
 fn deny_print_unquoted_filename() {
     assert_verdict("sed -n p $F", "deny");
 }
 
 #[test]
-#[ignore = "backlog 912ff647: RED until fixed"]
 fn deny_substitute_unquoted_filename() {
     assert_verdict("sed s/a/b/ $F", "deny");
 }
 
 #[test]
-#[ignore = "backlog 912ff647: RED until fixed"]
 fn deny_range_print_unquoted_filename() {
     assert_verdict("sed -n 1,8p $F", "deny");
 }
 
+#[test]
+fn deny_print_unquoted_command_substitution() {
+    assert_verdict("sed -n p $(ls)", "deny");
+}
+
+/// A quoted expansion followed by an unquoted one in the same word.
+#[test]
+fn deny_print_quoted_then_unquoted_expansion() {
+    assert_verdict("sed -n p \"$F\"$G", "deny");
+}
+
+/// Brace expansion: `{-i,x}` becomes `-i x`.
+#[test]
+fn deny_print_brace_expansion() {
+    assert_verdict("sed -n p {-i,x}", "deny");
+}
+
 // ---- regression guards: read-only forms (PASS before and after) -------------------
+
+#[test]
+fn guard_print_quoted_command_substitution() {
+    assert_verdict("sed -n p \"$(ls)\"", "allow");
+}
 
 #[test]
 fn guard_print_quoted_filename() {

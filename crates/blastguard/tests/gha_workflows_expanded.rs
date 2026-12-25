@@ -516,29 +516,162 @@ fn protected_case(name: &str, tool: &str, rel: &str, links: &[(&str, &str)]) {
     assert_protected_ask(&out, &what);
 }
 
-macro_rules! protected_tests {
-    ($($test:ident: $name:literal, $rel:literal, [$(($t:literal, $l:literal)),*];)*) => {$(
-        mod $test {
-            use super::*;
-            #[test]
-            fn write() { protected_case(concat!($name, "w"), "Write", $rel, &[$(($t, $l)),*]); }
-            #[test]
-            fn edit() { protected_case(concat!($name, "e"), "Edit", $rel, &[$(($t, $l)),*]); }
-            #[test]
-            fn bash() { protected_case(concat!($name, "b"), "Bash", $rel, &[$(($t, $l)),*]); }
-        }
-    )*};
+mod p_direct_settings {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case("p1w", "Write", ".claude/settings.json", &[]);
+    }
+    #[test]
+    fn edit() {
+        protected_case("p1e", "Edit", ".claude/settings.json", &[]);
+    }
+    #[test]
+    fn bash() {
+        protected_case("p1b", "Bash", ".claude/settings.json", &[]);
+    }
 }
 
-protected_tests! {
-    p_direct_settings: "p1", ".claude/settings.json", [];
-    p_direct_githooks: "p2", ".githooks/pre-commit", [];
-    p_dir_symlink_settings: "p3", "cl/settings.json", [(".claude", "cl")];
-    p_dir_symlink_githooks: "p4", "gh2/pre-commit", [(".githooks", "gh2")];
-    p_file_symlink_settings: "p5", "st", [(".claude/settings.json", "st")];
-    p_file_symlink_githooks: "p6", "hk", [(".githooks/pre-commit", "hk")];
-    p_chain_settings: "p7", "ca/settings.json", [(".claude", "cb"), ("cb", "ca")];
-    p_chain_githooks: "p8", "ga/pre-commit", [(".githooks", "gb"), ("gb", "ga")];
+mod p_direct_githooks {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case("p2w", "Write", ".githooks/pre-commit", &[]);
+    }
+    #[test]
+    fn edit() {
+        protected_case("p2e", "Edit", ".githooks/pre-commit", &[]);
+    }
+    #[test]
+    fn bash() {
+        protected_case("p2b", "Bash", ".githooks/pre-commit", &[]);
+    }
+}
+
+mod p_dir_symlink_settings {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case("p3w", "Write", "cl/settings.json", &[(".claude", "cl")]);
+    }
+    #[test]
+    fn edit() {
+        protected_case("p3e", "Edit", "cl/settings.json", &[(".claude", "cl")]);
+    }
+    #[test]
+    fn bash() {
+        protected_case("p3b", "Bash", "cl/settings.json", &[(".claude", "cl")]);
+    }
+}
+
+mod p_dir_symlink_githooks {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case("p4w", "Write", "gh2/pre-commit", &[(".githooks", "gh2")]);
+    }
+    #[test]
+    fn edit() {
+        protected_case("p4e", "Edit", "gh2/pre-commit", &[(".githooks", "gh2")]);
+    }
+    #[test]
+    fn bash() {
+        protected_case("p4b", "Bash", "gh2/pre-commit", &[(".githooks", "gh2")]);
+    }
+}
+
+mod p_file_symlink_settings {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case("p5w", "Write", "st", &[(".claude/settings.json", "st")]);
+    }
+    #[test]
+    fn edit() {
+        protected_case("p5e", "Edit", "st", &[(".claude/settings.json", "st")]);
+    }
+    #[test]
+    fn bash() {
+        protected_case("p5b", "Bash", "st", &[(".claude/settings.json", "st")]);
+    }
+}
+
+mod p_file_symlink_githooks {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case("p6w", "Write", "hk", &[(".githooks/pre-commit", "hk")]);
+    }
+    #[test]
+    fn edit() {
+        protected_case("p6e", "Edit", "hk", &[(".githooks/pre-commit", "hk")]);
+    }
+    #[test]
+    fn bash() {
+        protected_case("p6b", "Bash", "hk", &[(".githooks/pre-commit", "hk")]);
+    }
+}
+
+mod p_chain_settings {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case(
+            "p7w",
+            "Write",
+            "ca/settings.json",
+            &[(".claude", "cb"), ("cb", "ca")],
+        );
+    }
+    #[test]
+    fn edit() {
+        protected_case(
+            "p7e",
+            "Edit",
+            "ca/settings.json",
+            &[(".claude", "cb"), ("cb", "ca")],
+        );
+    }
+    #[test]
+    fn bash() {
+        protected_case(
+            "p7b",
+            "Bash",
+            "ca/settings.json",
+            &[(".claude", "cb"), ("cb", "ca")],
+        );
+    }
+}
+
+mod p_chain_githooks {
+    use super::*;
+    #[test]
+    fn write() {
+        protected_case(
+            "p8w",
+            "Write",
+            "ga/pre-commit",
+            &[(".githooks", "gb"), ("gb", "ga")],
+        );
+    }
+    #[test]
+    fn edit() {
+        protected_case(
+            "p8e",
+            "Edit",
+            "ga/pre-commit",
+            &[(".githooks", "gb"), ("gb", "ga")],
+        );
+    }
+    #[test]
+    fn bash() {
+        protected_case(
+            "p8b",
+            "Bash",
+            "ga/pre-commit",
+            &[(".githooks", "gb"), ("gb", "ga")],
+        );
+    }
 }
 
 // Fail-closed: an unresolvable path (symlink loop) is "cannot determine" and

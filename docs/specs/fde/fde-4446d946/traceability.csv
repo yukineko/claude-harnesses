@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test backlog_4446d946_gate_handover_unratified","失敗を確認","101","55089f87064a0ee9da8a60aa9346bba2e90959d3","EV-1","6edc159fee04939f89ebb847d2addec0d5ddf7b2727a2fafa5884376611a4d6c",""
+"R1","cargo test -p fde --test backlog_4446d946_gate_handover_unratified","合格","0","f64b82a5575a2fdefba2c660d6e7b377bdc27ead","EV-2","6edc159fee04939f89ebb847d2addec0d5ddf7b2727a2fafa5884376611a4d6c",""

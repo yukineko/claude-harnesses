@@ -1,0 +1,4 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p blastguard --test gha_workflows","失敗を確認","101","4291f0962495a33917f9d92cc42dc35587ded0c5","EV-1","2da91f83c3e33274b09c292e47e012eb45b1049e2a90d723fc499e8307140b6c",""
+"R1","cargo test -p blastguard --test gha_workflows","失敗を確認","101","2700659ba9c45c4da22e9f7ba10c8d0196d326bf","EV-2","2da91f83c3e33274b09c292e47e012eb45b1049e2a90d723fc499e8307140b6c",""
+"R1","cargo test -p blastguard --test gha_workflows","合格","0","9ae9602beb102dc1950b761af365c3a3b6cd698d","EV-3","2da91f83c3e33274b09c292e47e012eb45b1049e2a90d723fc499e8307140b6c",""

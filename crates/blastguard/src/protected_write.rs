@@ -15,9 +15,12 @@
 //! hook's own table failing to parse is the one restrictive case (`rules failed to load`).
 
 use crate::detect::expand::{policy_commands, WordVal};
+use crate::facts::fileops::{class, FileopsFacts};
+use crate::model::Decision;
 use crate::project_policy::{
     basename, hook_env, in_place_targets, known, shell_c_script, views, MAX_SHELL_C_DEPTH,
 };
+use crate::ruleengine::{Family, Outcome, RuleSet};
 use serde::Deserialize;
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
@@ -81,7 +84,7 @@ pub fn deny(cmd: &str, cwd: &str) -> Option<String> {
             "blastguard rules failed to load: rules/protected_write.toml is unreadable".to_string(),
         );
     };
-    if let Some(reason) = check_line(cmd, Some(cwd.to_string()), t, 0) {
+    if let Some(reason) = check_line(cmd, Some(cwd.to_string()), t, 0, &protected_view) {
         return Some(reason);
     }
     // A `cd` inside `( ... )` ends with the group, but `check_line` reads the line flat and keeps
@@ -91,14 +94,92 @@ pub fn deny(cmd: &str, cwd: &str) -> Option<String> {
     }
     crate::project_policy::simple_command_texts(cmd, cwd)
         .iter()
-        .find_map(|piece| check_line(piece, Some(cwd.to_string()), t, 0))
+        .find_map(|piece| check_line(piece, Some(cwd.to_string()), t, 0, &protected_view))
+}
+
+/// What one command view is refused for (`None`: nothing).
+type ViewJudge = dyn Fn(&[WordVal], Option<&str>, &Table) -> Option<String>;
+
+fn protected_view(view: &[WordVal], cwd: Option<&str>, t: &Table) -> Option<String> {
+    check_view(view, cwd, t).map(|hit| reason(&hit))
+}
+
+/// The reason a `cp` / `mv` / `install` / `ln` / `rm` / `unlink` / `rmdir` in `cmd` changes a
+/// GitHub Actions workflow file (backlog 83cd0f9a), or `None`. Judged: what the command writes
+/// (destination, landing path in a directory) and what it removes or moves away. A `cp` / `ln`
+/// source is only read and is not judged. The reason is the one of the rule
+/// `fileops-workflow-file` (`rules/fileops.toml`), which the mission filter keeps. An operand
+/// whose value the line does not determine is not judged.
+pub fn workflow_deny(cmd: &str, cwd: &str) -> Option<String> {
+    // An unreadable table is already refused by `deny`, which runs first.
+    let t = table()?;
+    let start = (!cwd.is_empty()).then(|| cwd.to_string());
+    check_line(cmd, start, t, 0, &workflow_view)
+}
+
+fn workflow_view(view: &[WordVal], cwd: Option<&str>, t: &Table) -> Option<String> {
+    let (head, args) = view.split_first()?;
+    let name = basename(known(head)?);
+    let cwd = cwd.unwrap_or("");
+    let targets: Vec<String> = match name {
+        "cp" | "mv" | "install" | "ln" => {
+            let w = t.writer.iter().find(|w| w.name == name)?;
+            dest_targets(w, args, cwd)
+        }
+        "rm" | "unlink" | "rmdir" => split(args, &[], false)
+            .operands
+            .into_iter()
+            .flatten()
+            .collect(),
+        _ => return None,
+    };
+    targets
+        .iter()
+        .any(|p| lands_in_workflows(p, cwd))
+        .then(|| workflow_reason(name))
+}
+
+/// As spelled (under `cwd` when relative), or where the symlinks on the way lead.
+fn lands_in_workflows(path: &str, cwd: &str) -> bool {
+    let spelled = if cwd.is_empty() || path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("{}/{path}", cwd.trim_end_matches('/'))
+    };
+    crate::exclude::is_workflow_path(&spelled)
+        || (!cwd.is_empty()
+            && crate::exclude::is_workflow_path(&resolve(path, cwd).to_string_lossy()))
+}
+
+fn workflow_reason(tool: &str) -> String {
+    let facts = FileopsFacts {
+        tool: tool.to_string(),
+        classes: vec![class::WORKFLOW_FILE.to_string()],
+        ..FileopsFacts::default()
+    };
+    match RuleSet::bundled_for(Family::Fileops)
+        .evaluate_fileops(&facts)
+        .0
+    {
+        Outcome::Covered(Decision::Ask(r) | Decision::Deny(r)) => r,
+        // An unreadable or uncovering rule table still refuses (restrictive side).
+        _ => {
+            "changing a GitHub Actions workflow file needs the user's explicit request".to_string()
+        }
+    }
 }
 
 /// `cwd` is the directory the line starts in; `None` when the line moved to a directory it does
 /// not determine (`cd "$X"`, `cd -`, `popd`). The working directory is tracked left to right
 /// through `cd` / `pushd` and `env -C`; a `sh -c` script starts in the directory it is run from.
 /// A `( ... )` group is not scoped separately here (its `cd` stays in effect); `deny` covers that.
-fn check_line(cmd: &str, cwd: Option<String>, t: &Table, depth: usize) -> Option<String> {
+fn check_line(
+    cmd: &str,
+    cwd: Option<String>,
+    t: &Table,
+    depth: usize,
+    judge: &ViewJudge,
+) -> Option<String> {
     let env = hook_env(cwd.as_deref().unwrap_or(""));
     // An unreadable line is judged by the other layers; nothing here is determined.
     let cmds = policy_commands(cmd, &env).ok()?;
@@ -110,12 +191,12 @@ fn check_line(cmd: &str, cwd: Option<String>, t: &Table, depth: usize) -> Option
             if i > 0 {
                 view_dir = after_wrapper(vs[i - 1], v, view_dir);
             }
-            if let Some(hit) = check_view(v, view_dir.as_deref(), t) {
-                return Some(reason(&hit));
+            if let Some(r) = judge(v, view_dir.as_deref(), t) {
+                return Some(r);
             }
             if depth < MAX_SHELL_C_DEPTH {
                 if let Some(script) = shell_c_script(v) {
-                    if let Some(r) = check_line(&script, view_dir.clone(), t, depth + 1) {
+                    if let Some(r) = check_line(&script, view_dir.clone(), t, depth + 1, judge) {
                         return Some(r);
                     }
                 }

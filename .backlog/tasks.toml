@@ -859,11 +859,13 @@ notes = """
 原因(コード読解): crates/fde/src/stop_intent.rs の last_user_signal は最新の発話 1 件だけを保持するので、後続の別件の依頼が停止指示を打ち消す。
 
 未裁定: 後続の別件の依頼の後も停止指示を有効とするか、どの発話で解除するかは仕様判断で、ユーザーは未裁定。テストは「別件の後片付けでは解除されない」を期待値に置いた(起票者の判断)。修正前に裁定が要る。
-テスト: crates/fde/tests/backlog_stop_intent_followup_20261224.rs (文言単独が停止と認識される対照は GREEN)"""
+テスト: crates/fde/tests/backlog_stop_intent_followup_20261224.rs (文言単独が停止と認識される対照は GREEN)
+
+裁定 2026-12-25 (ユーザー、AskUserQuestion「有効のまま」): 停止指示は別件の依頼では解除しない。明示的な再開の指示 (「続けて」など) があったときだけ解除する。上の「未裁定」はこれで解消。テストの期待 (別件の後片付けでは解除されない) はこの裁定と一致。"""
 created_at = 1798081459
-updated_at = 1798081459
+updated_at = 1798161989
 weight = 0.0
-rev = 0
+rev = 2
 
 [task.repro]
 outcome = "reproduced"
@@ -1132,3 +1134,39 @@ issue_number = 2230
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
 rev = 0
 untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"
+
+[[task]]
+id = "f231c2ff"
+title = "fde stop-gate: 同ターン内に単独形で再実行して成功した正しい gate deny も起票を要求する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測 (2026-12-25, session c66ff521, fde 0.1.429): モデルが `git rev-parse main; fde push-grant --delegated ...; echo` を送り、gate が正しく deny (連結のため)。同じターン内で `fde push-grant --delegated --verdict PATH URL REF SHA` の単独形で再実行して成功し、push も完了した。それでも fde stop-gate は「このターンの gate deny 1 件が、起票されないまま残っている」で停止を block した。正しい deny が同ターンに許可された形で解消された場合でも起票を要求するので、起票が意味のない記録になる。期待: 同じサブコマンドが同ターン内で許可形として成功したら、その deny は解消済みとして数えない (または deny の文言に正しく従った再試行を検出する)。仕様判断を含むので untestable で起票。"
+created_at = 1798160035
+updated_at = 1798160035
+weight = 0.0
+rev = 0
+untestable = "解消済みとみなす条件が仕様判断 (未裁定)"
+
+[[task]]
+id = "a0754e25"
+title = "fde gate trust store: 二重引用符で囲んだ regex を glob とみなして読み取り git grep を拒否する (053110dd の A3 で残した誤検知)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = 'fde-053110dd の仮定 A3 で残した誤検知 (2026-12-25)。remote_gate の glob_reaches は、二重引用符で囲んだ regex (例: git grep -ho "/[a-z]*" -- client) を、今も trust store への glob とみなして deny する。053110dd の修正で精密に判定するのは、単引用符だけを使い、許可表 (cd・ls・cat・wc・uniq・sort・head・tail・grep・git grep の読み取りオプション) に当たるコマンドだけ。二重引用符の中は ${...} の入れ子などシェルの規則が複雑で、精密に再現できないため deny 側に残した (検証 F9)。直すなら crate::bashwords の字句解析を再利用する案を検討する。制限側に倒れた誤検知なので p2。'
+created_at = 1798162662
+updated_at = 1798162662
+weight = 0.0
+rev = 0
+untestable = "053110dd の修正 (未 merge) の後でないと、正しい RED を書けない。修正後に repro を付ける"

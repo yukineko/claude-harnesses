@@ -217,6 +217,14 @@ fn claims_dir(override_dir: Option<&Path>) -> PathBuf {
     }
 }
 
+/// The append-only `--out-of-order` record (`claim_order`), beside the ledger.
+pub(crate) fn out_of_order_path(identity: &str) -> PathBuf {
+    claims_dir(None).join(format!(
+        "{}.out-of-order.jsonl",
+        crate::lock::project_slug(identity)
+    ))
+}
+
 fn ledger_path(dir: &Path, identity: &str) -> PathBuf {
     dir.join(format!("{}.json", crate::lock::project_slug(identity)))
 }

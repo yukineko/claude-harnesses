@@ -344,7 +344,13 @@ fn lock_target(state_dir: &Path, state_key: &str) -> Result<TargetLock, String> 
 ///
 /// "Not registered -> claim -> register" runs under a per-target lock so
 /// concurrent intakes on one target cannot both pass the registration check.
-pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -> i32 {
+pub fn run(
+    task: &str,
+    spec: &Path,
+    out_of_order: Option<&str>,
+    target: &ResolvedTarget,
+    state_dir: &Path,
+) -> i32 {
     let _lock = match lock_target(state_dir, &target.state_key) {
         Ok(l) => l,
         Err(why) => {
@@ -354,10 +360,16 @@ pub fn run(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -
             return 2;
         }
     };
-    run_locked(task, spec, target, state_dir)
+    run_locked(task, spec, out_of_order, target, state_dir)
 }
 
-fn run_locked(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path) -> i32 {
+fn run_locked(
+    task: &str,
+    spec: &Path,
+    out_of_order: Option<&str>,
+    target: &ResolvedTarget,
+    state_dir: &Path,
+) -> i32 {
     // fde-t17 R1: a primary work tree shared with linked worktrees is never a
     // target; refused before anything is claimed or registered.
     if let Some((code, msg)) = crate::delegate::shared_primary_refusal(&target.root) {
@@ -397,7 +409,11 @@ fn run_locked(task: &str, spec: &Path, target: &ResolvedTarget, state_dir: &Path
         say(format!("fde intake: refused: {why}; nothing was claimed"));
         return 1;
     }
-    let claimed = match run_backlog(&dir, &["next", "--claim", "--id", task]) {
+    let mut claim = vec!["next", "--claim", "--id", task];
+    if let Some(reason) = out_of_order {
+        claim.extend(["--out-of-order", reason]);
+    }
+    let claimed = match run_backlog(&dir, &claim) {
         Ran::Ok(s) => s,
         Ran::Exit1(why) => {
             say(format!(

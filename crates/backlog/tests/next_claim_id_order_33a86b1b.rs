@@ -466,7 +466,11 @@ fn p10_leased_deferred_wontfix_or_fixed_higher_does_not_block() {
             }),
             _ => {
                 let msg = format!("fix crash (backlog {head})");
-                git(&fx.linked, &["commit", "-q", "--allow-empty", "-m", &msg]);
+                // A commit that changes no product file is not counted as a fix.
+                std::fs::create_dir_all(fx.linked.join("src")).unwrap();
+                std::fs::write(fx.linked.join("src/fix.txt"), "fixed\n").unwrap();
+                git(&fx.linked, &["add", "src/fix.txt"]);
+                git(&fx.linked, &["commit", "-q", "-m", &msg]);
             }
         }
         eprintln!("case: {case}");

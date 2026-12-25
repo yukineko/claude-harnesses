@@ -67,6 +67,7 @@ backlog lock release --project <path> [--session-id <id>]   # 保有セッショ
 - 再実行の判定境界: reproduced（振る舞いの失敗）→ open／not-reproduced（exit 0 でテストが走った）・not-demonstrated（script exit 2 = 環境 unavailable、126/127、テスト 0 件、pytest 4/5、cmd がパース不能、script が HEAD に無い）→ 自動 cancel／undeterminable（timeout・シグナル・spawn 失敗・git 失敗・dirty tree・build 失敗など）→ 自動 cancel しない（claim は拒否、recheck は非 0）。
 - `next --claim` / `recheck` の自動 cancel は store への書き込みなので linked worktree で行われ、その store 変更は commit すること。primary（main）では自動 cancel が要る候補に当たると claim が拒否される。
 - `next --claim`（`--id`・`--tag` なし）の順序は `p0/p1 issue → want（ready・captured・specified）→ p2 issue → 補充（charter から wants-list へ）`。claim できる p0 / p1 の候補が無いとき、ready の want があれば 1 件自動で昇格してその task を claim する。wants.toml が読めない・昇格に失敗したときは非 0 で何も claim しない。
+- `next --claim --id <ID>` は、指名より上位（p0 > p1 > want > p2 > タグなし）の claim できる対象があると exit 1 で拒否し、上位の id を示す（`--tag` を付けても比較は狭まらない。want は指名が p2 以下のときだけ数える。回答済み ask を持つ指名 task 自身は対象外）。`--out-of-order <理由>` を付けると claim し、理由と飛び越えた id を `~/.backlog/claims/<project-slug>.out-of-order.jsonl` に記録する。使うのはユーザーがその task を先にやると指定したときだけで、理由にはその指定を書く。拒否を避けるために自分で付けない。
 - ready が無く captured / specified の want があるときは、p2 を claim せず何も書かずに `{"want_to_advance":{"id":..,"status":..}}` を 1 行出して exit 0 になる。これは task ではないので、その want を `want specify` / `want ready`（RED テスト）で進めること（人間の判断が要るなら pending に積んで `want drop`）。
 - 昇格は `.backlog/tasks.toml` と `.backlog/wants.toml` を書くので linked worktree で行い、変わった store は commit すること。primary（main）では昇格が要る claim は拒否される。
 

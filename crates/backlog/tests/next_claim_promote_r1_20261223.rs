@@ -456,13 +456,16 @@ fn next_without_claim_changes_nothing() {
     assert_eq!(std::fs::read(tasks_path(&fx.linked)).unwrap(), tasks_before);
 }
 
-/// Acceptance: `next --claim --id X` claims X and leaves the want ready.
+/// Acceptance: `next --claim --id X --out-of-order <reason>` claims a p2 X past
+/// a ready want and leaves the want ready (backlog 33a86b1b: a ready want
+/// outranks a p2, so naming it needs a reason).
 /// Control. Does not prove: `--id` refusal paths.
 #[test]
 fn claim_by_id_does_not_promote() {
     let fx = fixture();
     let x = p2(&fx, "tiny label typo");
     let w = local_want(&fx, "export spreadsheet feature");
-    assert_eq!(id_of(&claim(&fx, &["--id", &x])), x);
+    let task = claim(&fx, &["--id", &x, "--out-of-order", "user named this typo"]);
+    assert_eq!(id_of(&task), x);
     assert_not_promoted(&fx, &w);
 }

@@ -159,34 +159,6 @@ rev = 0
 untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
 
 [[task]]
-id = "4e1e0dec"
-title = "fde gate: 未批准 target 内で fde status（読み取り専用）が deny される"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "deny 逐語: fde: denied: Bash runs in <target> inside <target>: registered target <target> is not ratified"
-created_at = 1797989846
-updated_at = 1798176157
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_4e1e0dec_status_in_unratified_target -- --ignored"
-rev = "85cdb0381dae049ca4ce1008b6c26ef66702b776"
-observed_at = 1798176143
-detail = """
-exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.75s
-     Running tests/backlog_4e1e0dec_status_in_unratified_target.rs (target/debug/deps/backlog_4e1e0dec_status_in_unratified_target-defce33eb35dcd3c)
-error: test failed, to rerun pass `-p fde --test backlog_4e1e0dec_status_in_unratified_target`"""
-
-[[task]]
 id = "1e3347c6"
 title = "fde skill (c)/(d): テスト agent・実装 agent の起動に model sonnet 必須と書かれていない（modelguard が deny）"
 project = "/home/hiroyuki_nakayama/src/harness"

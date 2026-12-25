@@ -815,7 +815,9 @@ fn gate_still_denies_classify_and_decorated_run_next_before_ratification() {
         "fde run classify --success --req R1".to_string(),
         "fde run next && touch x".to_string(),
         "fde run next; touch x".to_string(),
-        "fde run next | cat".to_string(),
+        // 読み取りコマンド同士のパイプは want 20ff0bb1 (d1af10ea5) で allow になったので、
+        // 書き込むパイプ (tee) で deny を確かめる。
+        "fde run next | tee x".to_string(),
         "fde run next > out.json".to_string(),
         "fde run next $(touch x)".to_string(),
         "fde run next `touch x`".to_string(),

@@ -1231,35 +1231,6 @@ rev = 0
 untestable = "912ff647 の検証 F10 (軽微)。コマンド末尾でしか起きない稀な形"
 
 [[task]]
-id = "de4422ca"
-title = 'fde gate: sed -n p "$@" / "${a[@]}" は二重引用符の中でも語に分かれ、-i が入りうるが sed_is_read_only は読み取り扱い'
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = '2026-12-25 ユーザー裁定 (Ask): sed のファイル名の位置の展開は、前に -- があるとき (sed -n p -- "$F") だけ読み取りとして通し、それ以外は引用符の有無にかかわらず拒否する。今は -- 自体を write-capable にしているので、そこも変える。根拠: F=-ewf3 で sed -n p "$F" が f3 に書き込む (GNU sed 4.9、de4422ca のテスト agent が観測)。912ff647 の『"$F" は通す』を置き換える'
-created_at = 1798173732
-updated_at = 1798175015
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_de4422ca_sed_quoted_array_splat -- --ignored"
-rev = "78d63b735b52768e5cc3869070c84b56f09bad04"
-observed_at = 1798175014
-detail = """
-exit 101: e を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
-     Running tests/backlog_de4422ca_sed_quoted_array_splat.rs (target/debug/deps/backlog_de4422ca_sed_quoted_array_splat-d6b5250d88e69055)
-error: test failed, to rerun pass `-p fde --test backlog_de4422ca_sed_quoted_array_splat`"""
-
-[[task]]
 id = "18560609"
 title = "fde gate: fde forget をパイプ (| grep | tail) 付きで呼ぶと『human-only』と deny され、単独呼び出しなら通る。理由文が『単独呼び出しでない』ことを主因として示さず誤誘導する (f756bea6 と同型)"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1326,3 +1297,22 @@ updated_at = 1798175582
 weight = 0.0
 rev = 0
 untestable = "83cd0f9a の検証 F2 (UNVERIFIED、実行未確認)。gh_call.rs:29 の Undetermined が rule id を持たないため KEEP で拾えない"
+
+[[task]]
+id = "90056aaa"
+title = "scripts/check-test-weakening.py: macro_rules! 内に #[test] があるテストファイルの、assert helper の条件だけを変える差分 (blastguard gha_workflows.rs の assert_gha_ask) が UNDETERMINED になり、kind が出ないので test-weakening-justified も書けず commit 不能"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "gate",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798176066
+updated_at = 1798176066
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 83cd0f9a のテスト更新で観測。差分は /tmp/claude-1000/s/878564628671/scratchpad/fde-83cd0f9a/gha_workflows.diff。ユーザー裁定 (Ask): 先に gate を直す"

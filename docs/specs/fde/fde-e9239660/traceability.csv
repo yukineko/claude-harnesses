@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test gate_seen_per_session_e9239660","失敗を確認","101","eee8dc3a7a5037e2bebf5ad0a922bbc986c5747d","EV-1","365a4c2dba1b20a4c02eb73aa7a94bcd1af4563a1d3541576073d562f86edd31",""
+"R1","cargo test -p fde --test gate_seen_per_session_e9239660","合格","0","cdfc82b410bd91de0aa7f35b760a668818f7c657","EV-2","365a4c2dba1b20a4c02eb73aa7a94bcd1af4563a1d3541576073d562f86edd31",""

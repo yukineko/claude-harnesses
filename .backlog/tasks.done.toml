@@ -121674,3 +121674,64 @@ rev = "ea0d3daf2f18efefb8fd39496a766bd68bdcacd4"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "33a86b1b"
+title = "backlog next --claim --id X / fde intake --task X で順序（p0→p1→want→p2）より下位の task を指名 claim できる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "backlog",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797989857
+updated_at = 1798171830
+weight = 0.0
+rev = 1
+untestable = "人間が特定課題を指名する用途と衝突するので、塞ぐかどうか・上書き手段の形は裁定が要る（spec next-claim-promote の対象外節、2026-12-23）"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p backlog -p fde --features backlog/test-grant-dir --test next_claim_id_order_33a86b1b --test t17_next_claim_by_id --test want_to_advance_r1_20261223 --test next_claim_promote_r4_guard_20261223 --test intake_out_of_order_33a86b1b"
+exit = 0
+passed = 46
+rev = "b739e1ca751de628906487e986446da682d5e2aa"
+observed_at = 1798171815
+output_digest = "sha256:6e41774388dd1c73e3ef444faed6f550a1fd4e8a1c96f0b8ca0b3bd258dcafcd"
+excerpt = """
+probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running tests/next_claim_id_order_33a86b1b.rs (target/debug/deps/next_claim_id_order_33a86b1b-6cdf6be50a7023db)
+     Running tests/next_claim_promote_r4_guard_20261223.rs (target/debug/deps/next_claim_promote_r4_guard_20261223-5fbea6b71954a2eb)
+     Running tests/t17_next_claim_by_id.rs (target/debug/deps/t17_next_claim_by_id-2728b763569ab19b)
+     Running tests/want_to_advance_r1_20261223.rs (target/debug/deps/want_to_advance_r1_20261223-9970e72e291da64d)
+     Running tests/intake_out_of_order_33a86b1b.rs (target/debug/deps/intake_out_of_order_33a86b1b-179475752c0bbc7f)
+"""
+
+[task.closure.red]
+rev = "270ce0bdb7e2c3b5088b1025dd320891955f2867"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

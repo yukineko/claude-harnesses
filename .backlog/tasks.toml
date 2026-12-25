@@ -167,25 +167,6 @@ rev = 0
 untestable = "gate の例外設計の判断（単独 fde status を read-only 例外に含めるか、SKILL.md に外から打つと明記するか）。2026-12-23 session c80e262a で 'fde status; echo' が deny（連結付きなので単独が通るかは未確認）。fde run next 単独は許可済み"
 
 [[task]]
-id = "33a86b1b"
-title = "backlog next --claim --id X / fde intake --task X で順序（p0→p1→want→p2）より下位の task を指名 claim できる"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "backlog",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797989857
-updated_at = 1797989857
-weight = 0.0
-rev = 0
-untestable = "人間が特定課題を指名する用途と衝突するので、塞ぐかどうか・上書き手段の形は裁定が要る（spec next-claim-promote の対象外節、2026-12-23）"
-
-[[task]]
 id = "1e3347c6"
 title = "fde skill (c)/(d): テスト agent・実装 agent の起動に model sonnet 必須と書かれていない（modelguard が deny）"
 project = "/home/hiroyuki_nakayama/src/harness"

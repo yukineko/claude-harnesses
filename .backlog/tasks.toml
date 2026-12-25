@@ -1072,25 +1072,6 @@ rev = 0
 untestable = "2026-12-25 5f8ae200 のテスト agent が sed -i で eprintln!( を含む行を足そうとして「uses cd and an extglob opener (!(, @(, +()」で deny。引用符内の文字列でも extglob とみなしているかは未確認 (推定)。Edit で回避"
 
 [[task]]
-id = "146dadd3"
-title = "fde gate: cwd 不明時、NoPath のビルド・実行系 (cargo --target-dir d、python3 -m venv d、npm --prefix d) が operand で名指ししたパスに書く既知の穴"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798168696
-updated_at = 1798168696
-weight = 0.0
-rev = 0
-untestable = "5f8ae200 の検証 F3 で CONFIRMED。cwd.rs の NoPath の設計 (267-268) の引き継ぎで、5f8ae200 では塞がない"
-
-[[task]]
 id = "d3103f2d"
 title = "fde gate: intake 済み未批准 target への fde begin --spec が deny される (0f050d97 と同じ事例の再発。5f8ae200 で同じパスの spec を書き換えた後に打った。SKILL の『intake した本人・未批准・records 0 なら spec を差し替えられる』と gate の deny が食い違う)"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1107,36 +1088,6 @@ updated_at = 1798168826
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 5f8ae200。registered spec は同じパスなので begin は不要で、fde ratify --delegated で通った。SKILL の記述と gate のどちらを直すかは未決"
-
-[[task]]
-id = "912ff647"
-title = "fde gate: 引用符の無い展開を含む sed の入力ファイル名 (sed -n p $F で F='-i /path') が getopt の並べ替えでオプションに化け、in-place 書き込みを見逃す残余"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = '2026-12-25 ユーザー裁定: p1 に上げ、sed のファイル名の位置にある引用符の無い展開を書き込み扱いにする。gate_readonly_words の sed -n 1,8p $F 等の allow は deny に変える ("$F" と引用符付きなら通す)。GNU sed 4.9 で sed -n p f -i が in-place になることを観測済み (68d3f381 の実装 agent)'
-created_at = 1798168832
-updated_at = 1798172922
-weight = 0.0
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_912ff647_sed_unquoted_filename -- --ignored"
-rev = "6888b4e82d11bb8aea5857dfa43fe903e7d03a8e"
-observed_at = 1798172884
-detail = """
-exit 101: ope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 40.22s
-     Running tests/backlog_912ff647_sed_unquoted_filename.rs (target/debug/deps/backlog_912ff647_sed_unquoted_filename-11f42d61d4888a99)
-error: test failed, to rerun pass `-p fde --test backlog_912ff647_sed_unquoted_filename`"""
 
 [[task]]
 id = "599ce9c6"

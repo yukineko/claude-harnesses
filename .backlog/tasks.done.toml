@@ -121959,3 +121959,26 @@ rev = "ad6f3c41e7f875ad963c6a99f0cce281fd1a2169"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "90056aaa"
+title = "scripts/check-test-weakening.py: macro_rules! 内に #[test] があるテストファイルの、assert helper の条件だけを変える差分 (blastguard gha_workflows.rs の assert_gha_ask) が UNDETERMINED になり、kind が出ないので test-weakening-justified も書けず commit 不能"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "gate",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "cancelled"
+notes = "2026-12-25 ユーザー裁定 (Ask「テストを書き直す」): 2026-12-08 の裁定 (安全形は追加しない、複雑なテストは作る側が書き直す) に従い gate は変えない。83cd0f9a はテストを assert_eq の期待値変更 (assertion-changed、承認可) に書き直す"
+created_at = 1798176066
+updated_at = 1798176358
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 83cd0f9a のテスト更新で観測。差分は /tmp/claude-1000/s/878564628671/scratchpad/fde-83cd0f9a/gha_workflows.diff。ユーザー裁定 (Ask): 先に gate を直す"
+
+[task.closure]
+reason = "discard"
+discard_reason = "2026-12-25 ユーザー裁定 (Ask「テストを書き直す」): 2026-12-08 の裁定 (安全形は追加しない、複雑なテストは作る側が書き直す) に従い gate は変えない。83cd0f9a はテストを assert_eq の期待値変更 (assertion-changed、承認可) に書き直す"

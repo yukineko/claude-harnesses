@@ -1272,11 +1272,11 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = ""
+notes = "2026-12-25 調査: (a) .claude/settings.json への書き込み allow は 2026-12-10 裁定「.claude以下の処理はallowでいい」どおり (exclude.rs:88-90 PROTECTED_GLOBS が .claude/** を外す)。テストの期待を allow に直す。q_cd redirect/append と r_cd は .githooks に差し替え。githooks 11 件は deny と理由で確認。symlink loop 2 件は allow。q_cd tee は別課題。83cd0f9a の merge 後に同じファイルを直す"
 created_at = 1798175542
-updated_at = 1798175542
+updated_at = 1798176680
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -1309,20 +1309,58 @@ rev = 0
 untestable = "83cd0f9a の検証 F2 (UNVERIFIED、実行未確認)。gh_call.rs:29 の Undetermined が rule id を持たないため KEEP で拾えない"
 
 [[task]]
-id = "90056aaa"
-title = "scripts/check-test-weakening.py: macro_rules! 内に #[test] があるテストファイルの、assert helper の条件だけを変える差分 (blastguard gha_workflows.rs の assert_gha_ask) が UNDETERMINED になり、kind が出ないので test-weakening-justified も書けず commit 不能"
+id = "ed41119d"
+title = 'blastguard: workflow ディレクトリの親を消す・動かす形 (rm -rf .github、mv .github /tmp/x) は is_workflow_path(".github") が偽なので 83cd0f9a の workflow 専用 rule で止まらない'
 project = "/home/hiroyuki_nakayama/src/harness"
 project_unresolved = false
 tags = [
-    "gate",
-    "false-positive",
-    "p1",
+    "blastguard",
+    "fail-open",
+    "p2",
 ]
 touched_files = []
 status = "pending"
 notes = ""
-created_at = 1798176066
-updated_at = 1798176066
+created_at = 1798176298
+updated_at = 1798176298
 weight = 0.0
 rev = 0
-untestable = "2026-12-25 83cd0f9a のテスト更新で観測。差分は /tmp/claude-1000/s/878564628671/scratchpad/fde-83cd0f9a/gha_workflows.diff。ユーザー裁定 (Ask): 先に gate を直す"
+untestable = "83cd0f9a 検証 F13 (UNVERIFIED、実行未確認)。exclude.rs:1099-1102 の判定は .github/workflows を含むパスだけ"
+
+[[task]]
+id = "b753e404"
+title = 'scripts/check-test-weakening.py: テンプレートの無いテストファイルで assert_eq!(x, "ask") を assert!(matches!(x, "ask" | "deny")) に変える緩和が rc 0 (clean) で素通りする'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "gate",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798176304
+updated_at = 1798176304
+weight = 0.0
+rev = 0
+untestable = "90056aaa のテスト agent が一時 probe で rc 0 を観測 (2026-12-25)。再現テストは未作成"
+
+[[task]]
+id = "603d7111"
+title = "blastguard: symlink の dir へ cd してから tee ../foo.txt すると tee-truncate-command-config で deny (symlink なしは allow)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798176698
+updated_at = 1798176698
+weight = 0.0
+rev = 0
+untestable = "bd2f39be 調査で観測 (2026-12-25)。gha_workflows.rs の q_cd_symlink_dotdot_tee_settings_asks が該当。rules/tee.toml:110。原因は未追跡"

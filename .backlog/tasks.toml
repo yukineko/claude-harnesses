@@ -1383,3 +1383,22 @@ updated_at = 1798177130
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 に 1 回観測。同じコマンドの再実行で通った。lock の保持者は未確認"
+
+[[task]]
+id = "6afca193"
+title = "blastguard: workflow ファイルを変える Bash の残りの経路が allow (rm -rf .github・mv .github・cp -r a .github・git mv・git checkout -- <wf>・truncate・dd of=・chmod・patch・curl -o・tar -C・find -delete/-exec rm・xargs rm)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798177745
+updated_at = 1798177745
+weight = 0.0
+rev = 0
+untestable = "83cd0f9a の実装 agent が実バイナリ (fde-83cd0f9a 94be25b9b) で allow を観測 (2026-12-25)。ed41119d (親 dir) と重なる"

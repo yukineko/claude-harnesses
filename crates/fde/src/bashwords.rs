@@ -734,9 +734,9 @@ const KEYWORDS: &[&str] = &[
 ];
 /// Commands treated as write-capable (their arguments may be written, moved,
 /// deleted, extracted or executed). `sed` only with an in-place flag. A
-/// command not listed here (and not a wrapper / keyword / unresolvable
-/// command word) is treated as read-only, except an unknown command whose later
-/// argv has a WRITERS name and an unresolvable word (see `command_writes`).
+/// command not listed here is not thereby read-only: apart from `git`, `sed`
+/// and the peeled wrappers, only a [`READ_ONLY_COMMANDS`] name is (see
+/// `command_writes`).
 const WRITERS: &[&str] = &[
     "touch", "cp", "rm", "mv", "tee", "dd", "ln", "mkdir", "rmdir", "truncate", "install", "chmod",
     "chown", "chgrp", "rsync", "scp", "unlink", "shred", "mkfifo", "mknod", "patch", "tar",
@@ -1213,8 +1213,10 @@ fn substitute_literal_assignments(command: &str) -> String {
 }
 
 /// Whether the command whose program word is `cmd` (arguments `rest`) is
-/// write-capable: see [`WRITERS`], [`WRAPPERS`], [`git_writes`] and `sed`. An
-/// unresolvable program word is write-capable. A wrapper is peeled (its own
+/// write-capable: see [`WRITERS`], [`WRAPPERS`], [`git_writes`] and `sed`. Any
+/// other name is write-capable unless it is in [`READ_ONLY_COMMANDS`] (an
+/// unknown command cannot be shown read-only). An unresolvable program word is
+/// write-capable. A wrapper is peeled (its own
 /// options and operands skipped, then the wrapped command classified the same
 /// way) only for `timeout`, `nice` and `time` in the option shapes listed in
 /// [`peel_wrapper`]; every other wrapper, and any wrapper form not
@@ -1244,12 +1246,7 @@ fn command_writes(cmd: &Word, rest: Vec<&Word>) -> bool {
                 || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
         })
     } else {
-        // Unknown command (possibly a wrapper of a writer, fde-gate-fp R5): later
-        // argv holding a WRITERS name AND an unresolvable word is write-capable.
-        // Deliberately narrow: an unknown command + `$` alone stays read-only.
-        rest.iter()
-            .any(|w| w.expansion.is_none() && WRITERS.contains(&literal(w).as_str()))
-            && rest.iter().any(|w| w.expansion.is_some())
+        !READ_ONLY_COMMANDS.contains(&name)
     }
 }
 
@@ -1418,6 +1415,8 @@ fn git_writes(args: Vec<&Word>) -> bool {
 /// Commands that only read their file arguments (an allowlist deliberately
 /// smaller than "not in [`WRITERS`]": `sed` / `awk` can write, so they are
 /// absent).
+///
+/// [`READ_ONLY_COMMANDS`] contains every name here except `file`.
 const READERS: &[&str] = &[
     "ls",
     "cat",
@@ -1434,6 +1433,50 @@ const READERS: &[&str] = &[
     "realpath",
     "md5sum",
     "sha256sum",
+];
+
+/// The names `command_writes` classifies as not writing: commands with no means
+/// of writing to a file argument. Every other name (apart from `git`, `sed` and
+/// the peeled wrappers) is write-capable. This is [`READERS`] without `file`
+/// (`file -C` writes a `.mgc` into the cwd), plus commands that only print,
+/// test or filter. A command that can write through an option or a program
+/// (`awk`, `sort`, `uniq`, `split`, `tee`, ...) does not belong here.
+const READ_ONLY_COMMANDS: &[&str] = &[
+    "ls",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "stat",
+    "du",
+    "grep",
+    "diff",
+    "cmp",
+    "readlink",
+    "realpath",
+    "md5sum",
+    "sha256sum",
+    "echo",
+    "printf",
+    "true",
+    "false",
+    "test",
+    "[",
+    "pwd",
+    "basename",
+    "dirname",
+    "date",
+    "sleep",
+    "seq",
+    "id",
+    "whoami",
+    "uname",
+    "which",
+    "type",
+    "cut",
+    "tr",
+    "jq",
+    "cd",
 ];
 
 /// The simple commands of `command` as lists of words with quotes and

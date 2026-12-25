@@ -1090,11 +1090,13 @@ notes = """
 
 事例 2 (2026-12-25): spec を書き換えて批准が外れた target に対する `fde begin` が、正しく deny された (「is not ratified (spec ... changed since ratification ...)」)。対処は委任批准のやり直しで、拒否の後すぐに検証を依頼した。それでも stop-gate は起票を求めて停止を block した。正しい deny で、対処の手順 (ratify --delegated) が拒否文の中で示され、その手順が進行中の場合も、起票を求めている。
 
-事例 3 (2026-12-25): 053110dd が未批准の間に、別の worktree での版 bump で "$PWD" を使い、fde gate が正しく deny した (展開の語は未批准 target がある間は拒否される)。絶対パスで実行し直した。これも起票を求められる正しい deny の例。"""
+事例 3 (2026-12-25): 053110dd が未批准の間に、別の worktree での版 bump で "$PWD" を使い、fde gate が正しく deny した (展開の語は未批准 target がある間は拒否される)。絶対パスで実行し直した。これも起票を求められる正しい deny の例。
+
+事例 4 (2026-12-25): 未批准 target が 4 つある間に cd と glob (crates/fde/src/gate/*.rs) を含む読み取りの grep を打ち、fde gate が正しく deny した (glob と cd の組み合わせは判定不能で制限側)。glob の無い単独の grep で読み直した。"""
 created_at = 1798160035
-updated_at = 1798163487
+updated_at = 1798165001
 weight = 0.0
-rev = 2
+rev = 3
 untestable = "解消済みとみなす条件が仕様判断 (未裁定)"
 
 [[task]]

@@ -1182,11 +1182,11 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "cf37800c から分割 (2026-12-25)。multisession_final.rs:301 begin_with_session_id_writes_owner_and_registration「registration.json written」、:348 registration_json_keeps_the_pre_change_shape_after_begin「NotFound」。原因未調査。ログ /tmp/claude-1000/s/878564628671/scratchpad/fde-e9239660/base.log"
+notes = "cf37800c から分割 (2026-12-25)。multisession_final.rs:301 begin_with_session_id_writes_owner_and_registration「registration.json written」、:348 registration_json_keeps_the_pre_change_shape_after_begin「NotFound」。見立て (コード読み、未検証): テストの helper B::dir (multisession_final.rs:248) が state/targets/<key> を直接見ているが、ed48e34b6 (targets を (user, repo) ごとの scope に分けた、want dbf69054) 以降は登録が scope の下に書かれる。テストの直し漏れの可能性。858460f5 も同じ原因の可能性。ログ /tmp/claude-1000/s/878564628671/scratchpad/fde-e9239660/base.log"
 created_at = 1798165814
-updated_at = 1798165814
+updated_at = 1798165880
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -1210,11 +1210,11 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "cf37800c から分割 (2026-12-25)。sandbox_scope.rs:241「fixture: state/targets exists」。環境依存の可能性があり、原因未調査。ログ /tmp/claude-1000/s/878564628671/scratchpad/fde-e9239660/base.log"
+notes = "cf37800c から分割 (2026-12-25)。sandbox_scope.rs:241「fixture: state/targets exists」。見立て (未検証): ed48e34b6 (targets を (user, repo) ごとの scope に分け、旧 targets を fail-closed に移行) 以降、fixture が前提とする state/targets の配置が変わった。473d4e08 と同じ原因の可能性。ログ /tmp/claude-1000/s/878564628671/scratchpad/fde-e9239660/base.log"
 created_at = 1798165822
-updated_at = 1798165822
+updated_at = 1798165881
 weight = 0.0
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

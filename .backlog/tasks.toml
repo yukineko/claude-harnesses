@@ -1230,3 +1230,22 @@ updated_at = 1798170821
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 33a86b1b のテスト agent が観測。再実行 209 回で 0 件。負荷が原因かは未確認"
+
+[[task]]
+id = "46272c14"
+title = "fde gate: 外の cwd からの単なる読み取り file <state>/x と cd <state> && file x が deny (同じ形の cat は allow)。file が READ_ONLY_COMMANDS に無いための過剰 deny の可能性"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798172998
+updated_at = 1798172998
+weight = 0.0
+rev = 0
+untestable = "00c750c2 のテスト agent が観測。file -C は書き込むので、file を読み取り扱いにするなら -C/--compile を除く形が要る。backlog_00c750c2_file_compile_writes.rs の current_..._is_denied が今の挙動を固定している"

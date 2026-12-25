@@ -117,10 +117,11 @@ Decision `injectguard-scope-33696f36` (D record, user ruling 2026-12-24 「Rust 
 enabled in **all repos** (it is a PostToolUse plugin, so it is always-on wherever enabled). It has two
 modes in one binary: the **advisory PostToolUse scan** (`injectguard post-tool-use`, never blocks, warns the
 model through `additionalContext`) and the **commit-time `injectguard staged`** scan (blocking, exit 1/2),
-which replaces `scripts/check-prompt-injection.py --staged` in `.githooks/pre-commit`. State of the
+which replaced the former Python `--staged` scanner in `.githooks/pre-commit` (the Python copy is deleted: stage 2 done, want 9bdee07d). State of the
 switch: the Rust `staged` mode is implemented and parity-tested; replacing the pre-commit call and deleting
-the Python script is **pending the user's patch** (`injectguard-switch.patch`); until applied the Python
-gate remains the commit-time gate. injectguard is not in the generated list above (the block was edited by
+the switch is **in effect since `fea3dcd5e`**: `.githooks/pre-commit` runs the installed `bin/injectguard staged`
+(override `INJECTGUARD_BIN`; fail-closed when missing). The Python script is gone (stage 2 done, want 9bdee07d); the parity tests compare
+against golden fixtures recorded from it. injectguard is not in the generated list above (the block was edited by
 hand and predates this entry).
 
 ## Why harness-status registers one narrow SessionStart hook (and nothing louder)

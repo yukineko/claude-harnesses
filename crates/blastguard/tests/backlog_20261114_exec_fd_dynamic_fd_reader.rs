@@ -107,18 +107,22 @@ fn harm_with_dynamic_fd_reader_is_deny() {
 }
 
 #[test]
-fn benign_with_dynamic_fd_reader_is_allow() {
+fn benign_with_dynamic_fd_reader_is_restricted() {
+    // Re-anchored (was `_is_allow`). Backlog 259a5836, user rulings 2026-12-25
+    // (「deny に直す」 then 「旧テストを付け替える」): policy §0 (b) -- `bash <&$((1+2))`
+    // feeds an undetermined fd into a shell (ask main / deny subagent); the
+    // `bash /dev/fd/$((1+2))` is unchanged: still allow in both modes.
     let home = unique_home("benign");
-    for cmd in [
-        "exec 3<<< 'echo hi'; bash <&$((1+2))",
-        "exec 3<<< 'echo hi'; bash /dev/fd/$((1+2))",
+    for (cmd, restricted) in [
+        ("exec 3<<< 'echo hi'; bash <&$((1+2))", true),
+        ("exec 3<<< 'echo hi'; bash /dev/fd/$((1+2))", false),
     ] {
+        let sub_want = if restricted { "deny" } else { "allow" };
         let (d, r) = run_as(cmd, &home, false);
-        // 2026-12-08 policy: undeterminable input is Allow (no Ask, no subagent hardening);
-        // only the literal system-harm body (previous test) is Deny.
-        assert_eq!(d, "allow", "main: {cmd:?} => {d} ({r})");
+        // main: ask, or deny when the autonomous env turns Ask into Deny.
+        assert_eq!(d != "allow", restricted, "main: {cmd:?} => {d} ({r})");
         let (d, r) = run_as(cmd, &home, true);
-        assert_eq!(d, "allow", "subagent: {cmd:?} => {d} ({r})");
+        assert_eq!(d, sub_want, "subagent: {cmd:?} => {d} ({r})");
     }
 }
 

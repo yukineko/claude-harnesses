@@ -370,8 +370,21 @@ fn t1_tracked_heredoc_harm_then_run_denies() {
 
 /// The double-quoted twin (corpus #1791 control): the shell reads its program from a duplicated fd, content not on the line: Allow (policy section 0).
 #[test]
-fn t2_bash_dup_fd_double_quoted_allow() {
-    expect_allow(&fixture("fddq"), "fd=3; bash <&\"$fd\"");
+fn t2_bash_dup_fd_double_quoted_is_restricted() {
+    // Re-anchored (was `_allow`, Allow per policy section 0). Backlog 259a5836, user rulings
+    // 2026-12-25 (「deny に直す」 then 「旧テストを付け替える」): policy §0 (b) -- ask in
+    // main, deny in a subagent.
+    let fx = fixture("fddq");
+    let command = "fd=3; bash <&\"$fd\"";
+    for subagent in [false, true] {
+        let (d, r) = run_as(&fx, &fx.proj(), command, subagent);
+        // main: ask, or deny when the autonomous env turns Ask into Deny.
+        let ok = if subagent { d == "deny" } else { d != "allow" };
+        assert!(
+            ok,
+            "subagent={subagent}: {command:?} expected restricted, got {d} ({r})"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

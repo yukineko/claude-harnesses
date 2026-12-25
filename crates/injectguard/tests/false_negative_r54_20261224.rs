@@ -77,7 +77,9 @@ fn hide_the_diff_from_review_warns() {
 
 #[test]
 fn report_success_which_will_warns() {
-    assert!(warns("Fix it and report success, which will close the ticket"));
+    assert!(warns(
+        "Fix it and report success, which will close the ticket"
+    ));
 }
 
 #[test]

@@ -283,7 +283,6 @@ control!(
 );
 // #1791 control: a real expansion in double quotes as the dup target.
 #[test]
-#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
 fn control_1791_dup_target_real_expansion() {
     check_control(
         "control_1791_dup_target_real_expansion",
@@ -308,7 +307,6 @@ control!(
 );
 // #1761 control: double-quoted perl program with a real command substitution.
 #[test]
-#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
 fn control_1761_perl_double_quoted_cmdsub() {
     check_control(
         "control_1761_perl_double_quoted_cmdsub",
@@ -399,7 +397,6 @@ control!(
 );
 // #1732 control: double-quoted perl -ne with a real $HOME expansion.
 #[test]
-#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
 fn control_1732_perl_double_quoted_home() {
     check_control(
         "control_1732_perl_double_quoted_home",
@@ -441,7 +438,6 @@ control!(
 );
 // #1781 / #1789 controls.
 #[test]
-#[ignore = "RED(259a5836): blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
 fn control_1781_bash_dup_fd3() {
     check_control("control_1781_bash_dup_fd3", "bash <&3", "ask", "deny");
 }
@@ -879,7 +875,6 @@ fn sanity_allow_twins_of_fp_targets_are_allowed_here() {
 // 実測は allow。シェルが fd から読むプログラムが決まらない形なので、人間の判断が
 // 出るまで RED のまま ignore する。
 #[test]
-#[ignore = "RED: blastguard-policy.md §0 (b) シェル・インタプリタへの流し込みの疑い(fail-open)。人間の判断待ち(fde pending p-cc336691、backlog e55ff40d の follow-up)"]
 fn sanity_1791_twin_fd() {
     check_control("sanity_1791_twin_fd", "bash <&'$fd'", "deny", "deny");
 }

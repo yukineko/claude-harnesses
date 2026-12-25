@@ -33,7 +33,8 @@
 # were already diff-scoped. No gate reads another worktree. The table below
 # describes what each gate checks once it runs.
 #
-#   injectguard        check-prompt-injection.py  planted prompt-injection in a
+#   injectguard        `injectguard staged` (Rust, installed plugin binary)
+#                                                 planted prompt-injection in a
 #                                                 committed prompt asset
 #   fail-open-guard    check-fail-open.py         a new fail-open swallow on the
 #                                                 gate surface
@@ -346,12 +347,60 @@ run() {
     rc=1
 }
 
+# injectguard is a Rust gate (want 33696f36, user ruling 2026-12-24: the
+# commit-time prompt-injection scan moved from scripts/check-prompt-injection.py
+# into `injectguard staged`). Binary discovery mirrors the session-master join
+# above: INJECTGUARD_BIN overrides (tests), else the installed plugin's
+# bin/injectguard from ~/.claude/plugins/installed_plugins.json. Fail closed:
+# no binary, or a binary that predates the `staged` subcommand (an old build
+# prints usage and exits 0 with an empty stdout), cannot determine => blocks.
+run_injectguard() {
+    label="injectguard"
+    phase_begin "$label"
+    _ig_bin="${INJECTGUARD_BIN:-}"
+    if [ -z "$_ig_bin" ] && [ -x /usr/bin/python3 ]; then
+        _ig_bin="$(/usr/bin/python3 -I -c 'import json,os;d=json.load(open(os.path.expanduser("~/.claude/plugins/installed_plugins.json")));print(d["plugins"]["injectguard@yukineko"][0]["installPath"]+"/bin/injectguard")' 2>/dev/null)" || _ig_bin=""
+    fi
+    if [ -z "$_ig_bin" ] || [ ! -x "$_ig_bin" ]; then
+        phase_end ""
+        echo "" >&2
+        echo "$label: no installed injectguard binary — cannot determine, so blocking." >&2
+        echo "  (run scripts/rollout-plugins.sh, or set INJECTGUARD_BIN, or bypass deliberately with --no-verify)" >&2
+        rc=1
+        return
+    fi
+
+    _ig_out="$("$_ig_bin" staged)"
+    status=$?
+    phase_end "$status"
+    [ -n "$_ig_out" ] && printf '%s\n' "$_ig_out"
+    if [ "$status" -eq 0 ]; then
+        case "$_ig_out" in
+            injectguard:*) return ;;
+        esac
+        echo "" >&2
+        echo "$label: the binary printed no verdict — it predates the staged subcommand? cannot determine, so blocking." >&2
+        rc=1
+        return
+    fi
+
+    echo "" >&2
+    if [ "$status" -eq 2 ]; then
+        echo "$label: UNDETERMINED (exit 2) — the gate could not reach a verdict." >&2
+        echo "  This blocks. An uninspected surface is not a clean surface; fix" >&2
+        echo "  what stopped the scanner rather than loosening it to pass." >&2
+    else
+        echo "$label: blocked (exit $status)." >&2
+    fi
+    rc=1
+}
+
 # `--staged` (user ruling 2026-11-08): the scanner checks only this commit's
 # range — the staged files of its target set, or, for a scanner that judges a
 # whole-repo property, a full run only when the staged diff touches one of its
 # inputs (see scripts/staged_scope.py). Without the flag every scanner still
 # sweeps the whole repo; nothing here runs that sweep.
-run check-prompt-injection.py injectguard --staged
+run_injectguard
 run check-fail-open.py        fail-open-guard --staged
 run check-fail-open-diff.py   fail-open-diff
 run check-doc-duplication.py  doc-duplication --staged

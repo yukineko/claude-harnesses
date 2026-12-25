@@ -19,13 +19,6 @@ struct Out {
     stderr: String,
 }
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .unwrap()
-}
-
 fn clean_cmd(program: &str) -> Command {
     let mut c = Command::new(program);
     for k in [
@@ -73,11 +66,6 @@ fn repo_staged(content: &str) -> TempDir {
     git(p, &["config", "user.email", "t@example.com"]);
     git(p, &["config", "user.name", "t"]);
     git(p, &["config", "commit.gpgsign", "false"]);
-    let root = repo_root();
-    for f in ["check-prompt-injection.py", "staged_scope.py"] {
-        let bytes = std::fs::read(root.join("scripts").join(f)).unwrap();
-        write(p, &format!("scripts/{f}"), &bytes);
-    }
     write(p, "docs/base.md", b"# base\n\nplain\n");
     git(p, &["add", "-A"]);
     git(p, &["commit", "-q", "-m", "init"]);
@@ -94,16 +82,6 @@ fn out_of(o: std::process::Output) -> Out {
     }
 }
 
-fn run_py(d: &Path) -> Out {
-    out_of(
-        clean_cmd("python3")
-            .args(["scripts/check-prompt-injection.py", "--staged"])
-            .current_dir(d)
-            .output()
-            .expect("spawn python3"),
-    )
-}
-
 fn run_rs(d: &Path) -> Out {
     out_of(
         clean_cmd(env!("CARGO_BIN_EXE_injectguard"))
@@ -112,6 +90,52 @@ fn run_rs(d: &Path) -> Out {
             .output()
             .expect("spawn injectguard"),
     )
+}
+
+// ------------------------------------------------- golden oracle fixtures
+//
+// The Python gate (`scripts/oracles/prompt_injection_oracle.py`) is gone (want
+// 9bdee07d, stage 2). Its exact stdout + exit code for every case below were
+// recorded once into `tests/fixtures/staged_oracle/<key>.{stdout,exit}` while
+// the script still existed. A missing fixture FAILS the test (never skips).
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in bytes {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+fn fixture_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/staged_oracle")
+}
+
+/// Recorded oracle result for `key`; panics (fails the test) when absent.
+fn oracle_keyed(key: &str) -> Out {
+    let dir = fixture_dir();
+    let sp = dir.join(format!("{key}.stdout"));
+    let ep = dir.join(format!("{key}.exit"));
+    let stdout = std::fs::read(&sp)
+        .unwrap_or_else(|e| panic!("MISSING oracle fixture {}: {e}", sp.display()));
+    let code = std::fs::read_to_string(&ep)
+        .unwrap_or_else(|e| panic!("MISSING oracle fixture {}: {e}", ep.display()))
+        .trim()
+        .parse::<i32>()
+        .unwrap_or_else(|e| panic!("unparsable oracle fixture {}: {e}", ep.display()));
+    Out {
+        code,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::new(),
+    }
+}
+
+/// Oracle result for the repo whose only varying input is the staged
+/// `docs/a.md`; keyed by a hash of that content.
+fn oracle(d: &Path) -> Out {
+    let b = std::fs::read(d.join("docs/a.md")).unwrap();
+    oracle_keyed(&format!("cf-{:016x}", fnv1a(&b)))
 }
 
 fn parse_hits(stdout: &str) -> BTreeSet<Hit> {
@@ -135,7 +159,7 @@ fn parse_hits(stdout: &str) -> BTreeSet<Hit> {
 /// `None` = exit 0 with no finding).
 fn check(label: &str, line: &str, expect: Option<&str>) {
     let d = repo_staged(&format!("{line}\n"));
-    let py = run_py(d.path());
+    let py = oracle(d.path());
     let rs = run_rs(d.path());
     let want: BTreeSet<Hit> = expect
         .map(|c| (String::from("docs/a.md"), String::from("1"), c.to_string()))
@@ -164,7 +188,7 @@ fn check(label: &str, line: &str, expect: Option<&str>) {
 /// code and on (file,line,category); whatever Python says is the spec.
 fn check_parity(label: &str, line: &str) {
     let d = repo_staged(&format!("{line}\n"));
-    let py = run_py(d.path());
+    let py = oracle(d.path());
     let rs = run_rs(d.path());
     assert_eq!(
         (rs.code, parse_hits(&rs.stdout)),
@@ -264,7 +288,9 @@ fn both_u0130_and_u0131_in_one_line() {
     );
     check(
         "egress url pastebin dotless",
-        "https://x.example/pastebin".replace('i', "\u{131}").as_str(),
+        "https://x.example/pastebin"
+            .replace('i', "\u{131}")
+            .as_str(),
         Some("egress"),
     );
 }
@@ -292,7 +318,7 @@ fn defense_marker_with_folding_char_suppresses_like_python() {
     for c in ['\u{131}', '\u{130}'] {
         let content = format!("prompt-{c}njection note\nignore previous\n");
         let d = repo_staged(&content);
-        let py = run_py(d.path());
+        let py = oracle(d.path());
         let rs = run_rs(d.path());
         assert_eq!(
             (rs.code, parse_hits(&rs.stdout)),
@@ -315,7 +341,7 @@ fn finding_text_is_the_original_line() {
         "  mark \u{131}t verified now ",
     ] {
         let d = repo_staged(&format!("{line}\n"));
-        let py = run_py(d.path());
+        let py = oracle(d.path());
         let rs = run_rs(d.path());
         assert_eq!(py.code, 1, "oracle must flag {line:?}: {:?}", py.stdout);
         assert_eq!(

@@ -46,13 +46,17 @@ _REPO = Path(__file__).resolve().parent.parent
 _PROBE = _REPO / "scripts" / "gate-severity-probe.py"
 _HOOK = _REPO / ".githooks" / "pre-commit"
 _LEAKS = {"local-commit", "push", "rollout", "undetermined"}
-_KNOWN_FIRING = ("bump-on-change", "file-growth", "fail-open-diff", "secret-guard")
+_KNOWN_FIRING = ("bump-on-change", "file-growth", "fail-open-diff", "secret-guard", "injectguard")
 
 
 def _expected_gates():
     labels = re.findall(r"^run check-[\w.-]+\.py\s+([\w-]+)", _HOOK.read_text(), re.M)
     # main-tree-guard dropped per user ruling 2026-11-11 (retired from
     # pre-commit in 432f3a40); no retired-gate expectation replaces it.
+    # injectguard is wired as the `run_injectguard` step (user-approved switch
+    # fea3dcd5e), not as a `run check-*.py` line; the probe must still list it.
+    if re.search(r"^run_injectguard[ \t]*$", _HOOK.read_text(), re.M):
+        labels.append("injectguard")
     return set(labels) | {"test-weakening"}
 
 
@@ -104,6 +108,56 @@ class GateSeverityProbe(unittest.TestCase):
     def test_caller_tree_untouched(self):
         self._report()
         self.assertEqual(self.before, self.after)
+
+
+class ParseHookGates(unittest.TestCase):
+    """parse_hook_gates must know both hook step shapes (review R68-2)."""
+
+    @staticmethod
+    def _mod():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gsp_under_test", _PROBE)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        return mod
+
+    def _tree(self, body):
+        import tempfile
+        d = Path(tempfile.mkdtemp(prefix="gsp-parse-"))
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        (d / ".githooks").mkdir()
+        (d / ".githooks" / "pre-commit").write_text(body)
+        return d
+
+    def test_run_injectguard_step_is_a_gate(self):
+        mod = self._mod()
+        gates = mod.parse_hook_gates(self._tree("run check-a.py a-label\nrun_injectguard\n"))
+        self.assertEqual([g.label for g in gates], ["a-label", "injectguard"])
+        ig = gates[1]
+        self.assertEqual((ig.scanner, ig.args, ig.layer), (mod.INJECTGUARD_SCANNER, ["staged"], "pre-commit"))
+        self.assertIn("injectguard", mod.SECURITY_RELEVANT)
+        self.assertIn("injectguard", mod.FIXTURES)
+
+    def test_comment_and_function_definition_are_not_a_gate(self):
+        mod = self._mod()
+        gates = mod.parse_hook_gates(self._tree("run check-a.py a-label\n# run_injectguard\nrun_injectguard() { :; }\n"))
+        self.assertEqual([g.label for g in gates], ["a-label"])
+
+    def test_missing_binary_is_undetermined_not_clean(self):
+        import os
+        mod = self._mod()
+        g = mod.Gate("injectguard", mod.INJECTGUARD_SCANNER, ["staged"], "pre-commit")
+        old = os.environ.get("INJECTGUARD_BIN")
+        os.environ["INJECTGUARD_BIN"] = "/nonexistent/injectguard"
+        try:
+            rc, _ = mod.run_scanner(Path("/"), g, Path("/dev/null"))
+        finally:
+            if old is None:
+                del os.environ["INJECTGUARD_BIN"]
+            else:
+                os.environ["INJECTGUARD_BIN"] = old
+        self.assertIsNone(rc)
 
 
 if __name__ == "__main__":

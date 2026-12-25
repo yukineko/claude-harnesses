@@ -1402,3 +1402,22 @@ updated_at = 1798177745
 weight = 0.0
 rev = 0
 untestable = "83cd0f9a の実装 agent が実バイナリ (fde-83cd0f9a 94be25b9b) で allow を観測 (2026-12-25)。ed41119d (親 dir) と重なる"
+
+[[task]]
+id = "3da9cf7a"
+title = "blastguard: python heredoc の中の Rust の => を zsh の =cmd 展開と読み、rmdir =>: system harm で deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798177751
+updated_at = 1798177751
+weight = 0.0
+rev = 0
+untestable = "83cd0f9a 実装 agent が 2026-12-25 に観測。逐語: `rmdir =>`: zsh expands the unquoted `=>` to the PATH program's path。heredoc 本文は未保存"

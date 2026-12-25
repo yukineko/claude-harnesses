@@ -1,0 +1,67 @@
+[spec]
+id = "fde-e9239660"
+title = "fde skew: gate の版の marker を呼び出し元セッションごとに持ち、別セッションの古い gate でこのセッションを skew にしない"
+status = "draft"
+provenance_commit = "7e0614265"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "`fde gate` は自分の版の marker を呼び出し元セッションごとに <state_dir>/gate-seen/<session id>.json (形式は今と同じ {\"version\",\"seen_at\"}) へ書き、`fde skew` と `fde ratify --delegated` の版の検査は呼び出し元セッションの marker だけを読む。したがって別セッションの gate が何を記録しても、このセッションの判定は変わらない。gate 側のセッション id は PreToolUse payload の session_id、CLI 側は環境変数 CLAUDE_CODE_SESSION_ID (前後の空白を除く) とする。ファイル名に使える id は claims の safe_id と同じ条件 (先頭が `.` でない、200 バイト以下、ASCII 英数字と `-` `_` `.` のみ) のものだけで、これ以外の id からパスを組み立てない。gate は、payload が読めない・session_id が無い/空/使えない・環境変数が非空で payload と食い違う場合、どの marker も書かず理由を stderr に出す。gate の allow/deny は marker の成否で変えない。CLI は、CLAUDE_CODE_SESSION_ID が無い/空/使えない・自分の marker が無い/読めない/JSON でない/version が無い/semver でない場合、今と同じく skew (exit 2、接頭辞 `fde: gate-version-skew:`、ratify は何も批准しない) にする。旧形式の共通 <state_dir>/gate-seen.json は読まず、書かず、消さない。旧形式しか無いセッションは版が新しくても skew にする (どのセッションの gate が書いたか分からないため。代替の参照先にしない)。skew.rs の module doc (`MARKER_FILE` の doc と record_gate_seen / read_marker の doc を含む)、main.rs の `Skew` の help、crates/fde/README.md と README.ja.md の版ずれの節、docs/DESIGN-fde-autonomous-run.md:119 (N11 の行の `gate-seen.json`) を、同じ commit でこの挙動に直す。"
+acceptance = [
+    "crates/fde/tests/gate_seen_per_session_e9239660.rs の another_sessions_old_gate_does_not_skew_this_session から #[ignore] を外して PASS (修正前は `--ignored` で FAIL を観測する)",
+    "7e0614265 時点の crates/fde/tests/gate_version_skew.rs のテスト関数 (静的に数えて 20 件、ignore 0 件) は、名前を変えず 1 つも消さずに全件 PASS させる。`cargo test -p fde --test gate_version_skew` は実装前の実測で 20 passed / 0 failed / 0 ignored で、実装後も 20 件以上が ok。許す fixture の変更は、marker のパスを gate-seen/<session id>.json にすること、payload の session_id と CLAUDE_CODE_SESSION_ID を合わせること、marker を書けない fixture (gate_version_skew.rs の gate-seen.json をディレクトリにするもの: 458 行と 475 行) を新しいパスで同じ状況に置き換えること、に限る。exit code・stderr の接頭辞・allow/deny・「何も批准しない」の assert を弱めたり消したりしない",
+    "新しい assert: 別セッション B の marker が現行版で、自分 (A) の marker が無いとき、`fde skew` は exit 2",
+    "新しい assert: 旧形式の gate-seen.json が現行版で自分の marker が無いとき、`fde skew` は exit 2、`fde ratify --delegated` は exit 2 で何も批准しない",
+    "新しい assert: CLAUDE_CODE_SESSION_ID が未設定・空白のとき、および `../x` のような使えない値のとき、marker があっても `fde skew` は exit 2",
+    "新しい assert: payload に session_id が無い・使えない・環境変数と食い違う gate 評価は marker を 1 つも作らず、state dir の外にもファイルを作らない。allow/deny は変わらない",
+    "新しい assert: 自分の marker が版 0.0.1 なら、別セッションの marker が現行版でも `fde skew` は exit 2",
+    "旧形式の marker を fixture で置いて ratify を通している 8 ファイル (crates/fde/tests の fix1_ask_spelling.rs・fix1_support/mod.rs・s6_holes.rs・delegate_by_default_s6.rs・delegated_ratify.rs・sandbox_scope.rs・deliver_support/mod.rs・change_support/mod.rs) を新しいパスに合わせる。7e0614265 時点のこの 8 ファイルのテスト関数と、3 つの support module を `mod` で取り込むテストバイナリのテスト関数は、名前を変えず 1 つも消さない。基準は実装前の実測 (RED commit eee8dc3a7 の親、2026-12-25。対象 70 バイナリの合計で 776 passed / 4 failed / 8 ignored。ログ /tmp/claude-1000/s/878564628671/scratchpad/fde-e9239660/base.log): 実装前に ok だったテストは実装後もすべて ok で、passed は 776 件以上。ignore の 8 件 (既知の誤検知 1、macOS 専用 2、--features が要るもの 5) は ignore のまま。実装前から落ちている 4 件 (multisession_final.rs の begin_with_session_id_writes_owner_and_registration と registration_json_keeps_the_pre_change_shape_after_begin、sandbox_scope.rs の linux::extra_write_path_under_state_dir_exits_2、t15_r3_guard_display.rs の csv_has_kind_as_the_last_column_guard_rows_say_guard_normal_rows_empty) は本要件の範囲外で、別の backlog 課題として扱う (落ちたままでよいが、落ち方が変わったら報告する)。静的な数 795 件と実行対象 788 件の差 7 件の原因は未確認。許す fixture の変更は、marker のパスを gate-seen/<session id>.json にすること、payload の session_id と CLAUDE_CODE_SESSION_ID を合わせること、marker を書けない fixture (gate_version_skew.rs の gate-seen.json をディレクトリにするもの: 458 行と 475 行) を新しいパスで同じ状況に置き換えること、に限る。exit code・stderr の接頭辞・allow/deny・「何も批准しない」の assert を弱めたり消したりしない",
+    "事後確認: rollout 後に、実セッションと subagent でそれぞれ一度 `fde skew` を実行して exit 0 を観測する。失敗したら backlog に起票する",
+]
+canon = [
+    "crates/fde/src/skew.rs:6-8 「//! on `PATH` is new. Every `fde gate` evaluation therefore records its own」「//! version in `<state_dir>/gate-seen.json` ([`record_gate_seen`]), and」「//! [`check`] compares that marker with a required version.」",
+    "crates/fde/src/skew.rs:31 「pub const MARKER_FILE: &str = \"gate-seen.json\";」",
+    "crates/fde/src/skew.rs:113 「let path = state_dir.join(MARKER_FILE);」 と skew.rs:202 「let path = dir.join(MARKER_FILE);」",
+    "crates/fde/src/main.rs:1168 「let c = skew::check(skew::SELF_VERSION);」",
+    "crates/fde/src/main.rs:560 「if let Err(e) = skew::record_gate_seen() {」",
+    "crates/fde/src/claims.rs:389-390 「if let Ok(e) = std::env::var(SESSION_VAR) {」「if !e.trim().is_empty() && e.trim() != sid {」",
+    "crates/fde/src/owner.rs:62 「/// The calling session: `CLAUDE_CODE_SESSION_ID`, `None` when absent or blank.」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの gate と CLI。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "PreToolUse payload の session_id と、同じセッションの Bash に渡る CLAUDE_CODE_SESSION_ID は同じ値 (subagent の中でも)"
+basis = "claims.rs の gate_heartbeat は環境変数が非空のときに食い違いを弾くだけで、一致の証明ではない。観測: coordinator のセッションで CLAUDE_CODE_SESSION_ID と transcript 名が一致し、検証 subagent でも環境変数と subagent transcript の sessionId が親の id と同じ。hook の payload の session_id との一致はrollout 後の事後確認で観測する。食い違う場合は skew (制限側) になり、誤って通ることはない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "gate-seen/ の古い marker の掃除は範囲外。1 セッションにつき小さいファイル 1 個ずつ増え続ける。旧 gate-seen.json も残したままにする"
+basis = "判定は自分のセッションのファイル 1 個だけを読むので、残ったファイルは判定に影響しない。掃除は後回し (backlog に記録する)"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "セッション外 (CLAUDE_CODE_SESSION_ID の無い端末) からの `fde skew` と `fde ratify --delegated` は、今は共通 marker 次第で通るが、修正後は常に exit 2 になってよい"
+basis = "どの gate を検査すべきか決められず判定不能。委任批准はセッション内の AI が実行する経路。main の作業ツリー (crates/fde と DESIGN 文書は 7e0614265 と差分なし) で scripts・.githooks・crates (tests と説明文書を除く)・crates/fde/skills・crates/fde/hooks を grep -rn した範囲では、セッション外から `fde skew` / `fde ratify --delegated` を実行するものは無い。該当は fde の CLI 本体、セッション内のモデル向けの skills の記述、scripts/test_prepush_delegated_hint_r4_docs_20261222.py の文字列 assert だけ。repo の外の呼び出し元は調べていない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A4"
+statement = "検査するのは今までどおり「最後に記録された版」で、marker の鮮度 (seen_at) は見ない。同じ session id で再開し gate が記録しなくなった場合の古い marker は範囲外"
+basis = "skew.rs の module doc の Not covered。共通 marker の今の挙動にも同じ限界がある"
+reversible = true
+blocking = false

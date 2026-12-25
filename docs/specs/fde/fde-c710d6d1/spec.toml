@@ -1,0 +1,37 @@
+[spec]
+id = "fde-c710d6d1"
+title = "fde intake done: 再批准 (A3) で引き継いだ RED を RED witness と認め、report と食い違って exit 2 で拒否しない"
+status = "draft"
+provenance_commit = "7e0614265"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "red_witness は、report と同じ規則 (evidence.rs の counting) で数える RED のうち HEAD を持つものを witness `(cmd, head)` として返す。数える RED は、現 epoch の RED と、現在の ratification が `carried` に列挙した RED (台帳の位置・要件・fingerprint・ratification head がすべて一致するもの) である。照合条件は red_witness に複製せず、counting (evidence.rs:529) そのものを使って判定する。加えて、evaluate と同じく transfer::uncounted_unknown_os (crates/fde/src/evidence/transfer.rs:58、evidence.rs:583-584) に当たる record (`platforms` 要件の os 不明の record) は、現 epoch・carried のどちらでも witness にしない (拒否が増える側にだけ変わる)。HEAD を持つ現 epoch の RED が 1 件でもあれば、台帳上の順序に関わらずそれを優先して返し (今の挙動を保つ)、無いときだけ carried の RED を返す。どちらも無ければ今のまま Undetermined (intake done は exit 2 で、`backlog done` を実行しない)。判定不能は緩めない。未批准、spec や ratification (carried の記録を含む) が読めない、ratification head が分からない、台帳が読めない、の各場合は今のまま Undetermined とする。`carried` に列挙されていない旧 epoch の RED、HEAD の無い record、RED 以外の record は witness にしない。witness.rs の module doc と red_witness の doc (「own record, not carried over」) も同じ commit で実挙動に合わせて直し、Undetermined の理由文も「現 epoch の RED が無い」とだけ読める文言にせず、数えられる carried の RED も無いことが分かる文言 (`carried` の語を含む) にする。"
+acceptance = [
+    "crates/fde/tests/intake_done_carried_red_c710d6d1.rs の intake_done_accepts_the_carried_red_that_report_accepts から #[ignore] を外し、`cargo test -p fde --test intake_done_carried_red_c710d6d1` が ok (1 件実行)。`fde intake done` が exit 0 で、`backlog done` が carried の RED の CMD と HEAD を `--test` / `--red-rev` に渡して 1 回だけ呼ばれる",
+    "拒否側のテストを crates/fde/tests/intake_done_carried_red_c710d6d1.rs に足し、ok (実装者とは別の作者が書き、RED を観測してから GREEN にする)。R1 (通常) と G1 (kind = \"guard\") の spec で R1 の RED を記録し、R1 を消した spec に再批准する (G1 は変わらず RED を持たないので何も引き継がれない)。G1 の PASS で `fde report` を 0 にしてから `fde intake done` を呼び、exit 2 で `backlog done` が呼ばれないことと、stderr の理由文が「現 epoch の RED が無い」とだけ読める文言でなく、carried の RED も無いことが分かる (`carried` の語を含む) ことを assert する",
+    "優先順位のテストを同じファイルに足し、ok (実装者とは別の作者が書き、RED を観測してから GREEN にする)。変わらない R1 (carried の RED が台帳で先) と、変わって新しく RED を記録した R2 を作り、`fde intake done` が `backlog done` に渡す `--red-rev` が R2 の現 epoch の RED の HEAD と等しいことを assert する (R1 と R2 の RED の HEAD は異なるものにする)。現行コードは現 epoch の RED しか返さないのでこのテストは修正前でも PASS する。RED は、台帳順で最初の counting に当たる record を返す一時的な変異を入れて観測し、変異は commit しない",
+    "既存の intake done のテストが PASS し、実行件数が 1 件以上: `cargo test -p fde --test stage3_p9_intake_done --test stage4_p4_intake_done_hyp --test stage4_p5_intake_done_compass --test t9_r2_intake_done_hyp --test t9_r3_intake_done_compass --test backlog_20261219_intake_done_store_worktree`",
+    "既存の A3 (carried) のテストが PASS し、実行件数が 1 件以上: `cargo test -p fde --test change_carry --test change_epoch --test change_fail_closed --test change_fingerprint --test change_surfaces --test deliver4_carry_marks --test deliver4_ratify_output --test dodc1_a2_req_fingerprint --test reratify_epoch --test backlog_20261216_s6_reratify_silent`",
+]
+canon = [
+    "crates/fde/src/evidence/witness.rs:10 「/// A RED record of the current evidence epoch (own record, not carried over)」",
+    "crates/fde/src/evidence/witness.rs:41 「\"no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD\",」",
+    "crates/fde/src/evidence.rs:523 「rec.fingerprint == fingerprint && rec.ratified_head.as_deref() == Some(ratified_head)」",
+    "crates/fde/src/evidence.rs:526 「/// How record `i` counts: `Some(None)` current epoch, `Some(Some(r_old))`」",
+    "crates/fde/src/evidence.rs:48 「//! `carried`, by ledger position); they count as the RED of the new epoch; their」",
+    "crates/fde/src/evidence/transfer.rs:58 「rec.os.is_none() && platform_reqs.contains(&rec.req)」",
+    "crates/fde/src/evidence.rs:583-584 「if transfer::uncounted_unknown_os(rec, platform_reqs) {」「continue; // fde-t22 R1: os unknown never completes a `platforms` requirement」",
+    "crates/fde/src/intake.rs:533「let (cmd, rev) = match crate::evidence::red_witness(target, state_dir) {」",
+    "crates/fde/tests/intake_done_carried_red_c710d6d1.rs:7 「//! Contract: whatever `report` accepts as RED, `intake done` accepts as a RED」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの intake done。"
+reversible = true
+blocking = false

@@ -1364,3 +1364,22 @@ updated_at = 1798176304
 weight = 0.0
 rev = 0
 untestable = "90056aaa のテスト agent が一時 probe で rc 0 を観測 (2026-12-25)。再現テストは未作成"
+
+[[task]]
+id = "603d7111"
+title = "blastguard: symlink の dir へ cd してから tee ../foo.txt すると tee-truncate-command-config で deny (symlink なしは allow)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798176698
+updated_at = 1798176698
+weight = 0.0
+rev = 0
+untestable = "bd2f39be 調査で観測 (2026-12-25)。gha_workflows.rs の q_cd_symlink_dotdot_tee_settings_asks が該当。rules/tee.toml:110。原因は未追跡"

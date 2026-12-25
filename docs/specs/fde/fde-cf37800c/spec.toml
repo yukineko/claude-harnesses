@@ -1,0 +1,37 @@
+[spec]
+id = "fde-cf37800c"
+title = "fde テスト t15_r3_guard_display の CSV 列の期待を、DoD-C1 A2 で増えた 要件fingerprint 列 (kind の前) に合わせる"
+status = "draft"
+provenance_commit = "f97046cdd"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "crates/fde/tests/t15_r3_guard_display.rs の csv_has_kind_as_the_last_column_guard_rows_say_guard_normal_rows_empty (141 行付近) の期待を、9e0a84e92 (DoD-C1 A2) が定めた traceability.csv の 8 列のヘッダ 「要件ID, 試験コマンド, 結果, 終了コード, コミット, 証跡ID, 要件fingerprint, kind」 と、全行 8 列に直す。kind が最後の列であること (fde-t15 R3/A3) と、R2 (guard) の行が kind = guard、通常の行が空であることの assert は、列の位置を 1 つずらす以外は変えない (弱めない・消さない)。実装 (crates/fde/src) は変えない: 9e0a84e92 が他のテスト (deliver_documents.rs 等) を 8 列に直したときに、このテストだけ直し漏れたもので、製品の挙動は DoD-C1 A2 どおり。テスト関数の名前は変えない。"
+acceptance = [
+    "cargo test -p fde --test t15_r3_guard_display で csv_has_kind_as_the_last_column_guard_rows_say_guard_normal_rows_empty を含む全テストが ok と出る (0 件実行は不合格)",
+    "修正前の同じテストは FAILED で、失敗の出力に 要件fingerprint 列の食い違いが出る (RED)",
+    "cargo test -p fde --test deliver_documents と cargo test -p fde --test deliver4_carry_marks が PASS し、実行件数が 1 件以上 (8 列のヘッダを固定している既存テスト)",
+    "pre-commit の test-weakening gate が指摘を出さない (assert の数を減らさない)",
+]
+canon = [
+    "crates/fde/tests/t15_r3_guard_display.rs:141-153 「assert_eq!( rows[0], vec![ \"要件ID\", \"試験コマンド\", \"結果\", \"終了コード\", \"コミット\", \"証跡ID\", \"kind\" ], \"A3: kind is appended last, the six existing columns keep their order\" );」",
+    "commit 9e0a84e92 「fde: deliver prints each requirement's ratified fingerprint in traceability.csv and test-spec.md (DoD-C1 A2, want a4aec83a)」 の deliver_documents.rs の変更 「fixed 8-column header (要件fingerprint before kind, DoD-C1 A2; kind last, fde-t15 R3/A3)」",
+    "docs/DESIGN-client-delivery.md A2 「`fde deliver` は ratification.json に記録済みの要件別 fingerprint（64 桁）をそのまま、traceability.csv の `要件fingerprint` 列（全行）と test-spec.md の各 `### <要件ID>` 節に出す」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "cf37800c の残り 3 件 (multisession_final 2 件、sandbox_scope 1 件) は原因が別なので、473d4e08 と 858460f5 に分割して扱い、この spec の範囲外とする"
+basis = "失敗の内容が異なる (registration.json が無い / fixture の state/targets)。e9239660 の検証者も 4 件は互いに無関係と確認した"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートのテスト。"
+reversible = true
+blocking = false

@@ -361,12 +361,21 @@ fn control_tag_claim_never_reports_want_to_advance() {
     assert!(!o.contains("want_to_advance"), "{o:?}");
 }
 
+/// Proves: naming a p2 past a p0 want with `--out-of-order` claims the p2 and
+/// does not report `want_to_advance`.
+/// Does not prove: the flagless refusal (next_claim_id_order_33a86b1b p3).
+/// Pre-fix: `--out-of-order` is an unknown argument (exit 2); nothing below the
+/// claim is observed.
 #[test]
 fn control_id_claim_never_reports_want_to_advance() {
     let fx = setup();
     let minor = p2(&fx);
     add_want(&fx, "export spreadsheet", &here(&fx), &["--priority", "p0"]);
-    assert_claimed(&fx, &["--id", &minor], &minor);
+    assert_claimed(
+        &fx,
+        &["--id", &minor, "--out-of-order", "the user named this task"],
+        &minor,
+    );
 }
 
 #[test]

@@ -69,8 +69,12 @@ fn intake(e: &Engagement, s: &Stub, extra: &[&str]) -> Output {
     run(s, true, e.root(), &e.state.path, &a)
 }
 
+/// Would prove: every `next --claim` call gets `--out-of-order` followed by the
+/// reason as one argv entry, next to `--id <task>`.
+/// Does not prove: that backlog accepts or records it (stub).
+/// Pre-fix: fde rejects `--out-of-order` as an unknown argument (exit 2), so no
+/// argv assert has been observed.
 #[test]
-#[ignore = "backlog 33a86b1b: RED until fixed"]
 fn out_of_order_reason_reaches_backlog_as_one_argument() {
     let e = typed_engagement(&[("R1", "first")]);
     let s = stub();
@@ -93,6 +97,9 @@ fn out_of_order_reason_reaches_backlog_as_one_argument() {
     }
 }
 
+/// Regression guard (passes pre-fix). Proves: without the flag, intake claims
+/// and passes no `--out-of-order`.
+/// Does not prove: anything about backlog's refusal rule.
 #[test]
 fn without_the_flag_nothing_is_passed() {
     let e = typed_engagement(&[("R1", "first")]);
@@ -107,6 +114,9 @@ fn without_the_flag_nothing_is_passed() {
     );
 }
 
+/// Regression guard (passes pre-fix). Proves: a backlog exit 1 naming a higher
+/// id makes intake exit 1, register nothing and show the id.
+/// Does not prove: when backlog refuses (stub).
 #[test]
 fn backlog_refusal_registers_nothing_and_shows_the_higher_id() {
     let e = typed_engagement(&[("R1", "first")]);

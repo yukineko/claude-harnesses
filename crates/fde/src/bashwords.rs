@@ -733,7 +733,7 @@ const KEYWORDS: &[&str] = &[
     "if", "then", "else", "elif", "do", "while", "until", "!", "{",
 ];
 /// Commands treated as write-capable (their arguments may be written, moved,
-/// deleted, extracted or executed). `sed` only with an in-place flag. A
+/// deleted, extracted or executed). `sed` unless [`sed_is_read_only`]. A
 /// command not listed here is not thereby read-only: apart from `git`, `sed`
 /// and the peeled wrappers, only a [`READ_ONLY_COMMANDS`] name is (see
 /// `command_writes`).
@@ -750,8 +750,8 @@ const WRITERS: &[&str] = &[
 /// written? The command word is the first word that is not a redirect
 /// target, an env assignment (`NAME=value`) or a shell keyword. An
 /// unresolvable command word, a wrapper ([`WRAPPERS`]) or a [`WRITERS`] name
-/// is write-capable; `sed` is when one of its flags is an in-place flag
-/// (`-i...`, a short-flag cluster containing `i`, `--in-place`). A segment
+/// is write-capable; `sed` is unless its options and script can be shown to
+/// only read ([`sed_is_read_only`]). A segment
 /// with no command word has no entry (callers treat it as write-capable).
 fn segment_writes(words: &[Word]) -> std::collections::HashMap<usize, bool> {
     let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
@@ -1222,6 +1222,78 @@ fn substitute_literal_assignments(command: &str) -> String {
 /// [`peel_wrapper`]; every other wrapper, and any wrapper form not
 /// recognized, is write-capable (restrictive side: the wrapped command
 /// cannot be shown read-only).
+/// Allowlist for `sed` / `gsed` (68d3f381): true only when the options and the
+/// script of `args` (the words after `sed`) can be shown to only read. Anything
+/// else is write-capable. All of the following must hold:
+///
+/// - every word starting with `-`, every word before the last script word and
+///   every script word has no expansion or glob; no word is `--` or `-`;
+/// - an option is a cluster of `n E r s z u`, a lone `-e` (the next word is a
+///   script), or one of [`SED_READ_ONLY_LONG`] spelled exactly;
+/// - the script words (the `-e` values, else the first non-option word) exist
+///   and hold none of the characters `w`, `W`, `e`.
+///
+/// The script is not parsed, so some read-only scripts are refused. Input file
+/// words after the script may hold expansions: an unquoted one can split into
+/// options at run time, which this does not detect (backlog 912ff647).
+fn sed_is_read_only(args: &[&Word]) -> bool {
+    let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
+    let plain = |w: &Word| w.expansion.is_none() && !w.glob;
+    let mut e_scripts: Vec<usize> = Vec::new();
+    let mut operands: Vec<usize> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let t = literal(args[i]);
+        if t == "-" || t == "--" {
+            return false;
+        }
+        if !t.starts_with('-') {
+            operands.push(i);
+        } else if !plain(args[i]) {
+            return false;
+        } else if t == "-e" {
+            i += 1;
+            match args.get(i) {
+                Some(&v) if !matches!(literal(v).as_str(), "-" | "--") => e_scripts.push(i),
+                _ => return false,
+            }
+        } else if t.starts_with("--") {
+            if !SED_READ_ONLY_LONG.contains(&t.as_str()) {
+                return false;
+            }
+        } else if !t.chars().skip(1).all(|c| "nErszu".contains(c)) {
+            return false;
+        }
+        i += 1;
+    }
+    let scripts = if e_scripts.is_empty() {
+        operands.iter().take(1).copied().collect()
+    } else {
+        e_scripts
+    };
+    let Some(&last) = scripts.last() else {
+        return false;
+    };
+    operands
+        .iter()
+        .take_while(|&&j| j < last)
+        .all(|&j| plain(args[j]))
+        && scripts
+            .iter()
+            .all(|&j| plain(args[j]) && !literal(args[j]).contains(['w', 'W', 'e']))
+}
+
+/// The long `sed` options [`sed_is_read_only`] accepts (no abbreviations).
+const SED_READ_ONLY_LONG: &[&str] = &[
+    "--quiet",
+    "--silent",
+    "--regexp-extended",
+    "--posix",
+    "--null-data",
+    "--separate",
+    "--unbuffered",
+];
+
 fn command_writes(cmd: &Word, rest: Vec<&Word>) -> bool {
     let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
     if cmd.expansion.is_some() {
@@ -1240,11 +1312,7 @@ fn command_writes(cmd: &Word, rest: Vec<&Word>) -> bool {
     } else if name == "git" {
         git_writes(rest)
     } else if name == "sed" || name == "gsed" {
-        rest.iter().any(|w| {
-            let t = literal(w);
-            t.starts_with("--in-place")
-                || (t.starts_with('-') && !t.starts_with("--") && t.contains('i'))
-        })
+        !sed_is_read_only(&rest)
     } else {
         !READ_ONLY_COMMANDS.contains(&name)
     }

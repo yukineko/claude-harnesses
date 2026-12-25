@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test backlog_68d3f381_sed_script_writes --test backlog_trust_store_unlisted_writers_20261224","失敗を確認","101","ce28d9f84253148e19e0e514d41d319f2a815c35","EV-1","b12e19aad54b28327d3cbfd967cb6a87aedc995150dce98c9de7657e5fbd9ed9",""
+"R1","cargo test -p fde --test backlog_68d3f381_sed_script_writes --test backlog_trust_store_unlisted_writers_20261224","合格","0","72e88970b20e4b3fa771eb85cd9d25c4919a28e8","EV-2","b12e19aad54b28327d3cbfd967cb6a87aedc995150dce98c9de7657e5fbd9ed9",""

@@ -1,0 +1,40 @@
+[spec]
+id = "fde-68d3f381"
+title = "fde gate: sed の書き込み判定を許可リストに反転し、読み取りだけと確かめられる形以外の sed を write-capable と判定する"
+status = "draft"
+provenance_commit = "00490c528"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "crates/fde/src/bashwords.rs の command_writes の sed / gsed の分岐 (bashwords.rs:1242-1247) は in-place フラグだけを書き込みとみなし、スクリプト中の書き込み・実行 (w / W コマンド、s///w、GNU の e コマンドと s///e)、-f のスクリプト、長オプションの省略形、BSD の -I、オプション位置の展開を見逃す (例: `sed -n \"w $HOME/.harness/remote/trusted-keys\" /tmp/e` が allow)。これを拒否リストから許可リストへ反転する: sed / gsed は、次の条件をすべて満たす「スクリプトとオプションが読み取りだけと確かめられる形」のときだけ書き込まない (false) と判定し、それ以外はすべて write-capable (true) とする。(1) オプションの位置にある語 (`-` で始まる語と、スクリプト語より前の語) とスクリプト語が展開・glob を含まない (スクリプト語より後ろの入力ファイル名の語は読み取りの対象なので展開を含んでいても許す)。`--` (オプションの終わり) と単独の `-` は write-capable に扱う (制限側)。(2) `-` で始まる語は、短いオプションの束なら文字がすべて n・E・r・s・z・u のどれか (i・I・e・f・l などを含めば不可)、長いオプションなら正確な綴りで --quiet・--silent・--regexp-extended・--posix・--null-data・--separate・--unbuffered のどれか (省略形・`=` 付き・--expression・--file・--in-place・--line-length は不可)。ただし単独の `-e` の直後の 1 語はスクリプト語として扱う (束ねた -ne や -e'…' は不可)。(3) スクリプト語 (単独の -e の値。-e が無ければ最初の非オプション語) のどれにも、文字 w・W・e が含まれない (保守的。置換文字列や正規表現中の w・e も書き込みとみなす)。crates/fde/src/bashwords/cwd.rs の unk_verb の \"sed\" | \"gsed\" の分岐は、現行の「どの語でも展開・glob があれば Operands」(cwd.rs:335 の !plain(w)) を残したうえで、上と同じ許可リストの条件を満たさない sed を Operands にする (現行の上位集合)。WRITERS の doc (bashwords.rs:736) と command_writes の doc (753-754) を同じ commit で直す。"
+acceptance = [
+    "テストが証明しないこと (残余): スクリプト語より後ろの引用符の無い展開 (sed -n p $F) は、展開後に語に分かれ、GNU getopt の並べ替えでオプション (F='-i /path' なら in-place) に化けうる。gate_readonly_words が現行どおり allow に固定しているので、この spec では塞がない (backlog 912ff647)。実装時に GNU sed が並べ替えることを一度観測して記録する",
+    "展開の無い絶対パスをスクリプト語に書いた deny テスト (`sed -n 'w <abs>/x' /tmp/e` 等) が、sed を write-capable にしただけでは deny にならない場合は、スクリプト中の w・W・s///w のファイル名を書き込み引数として取り出す要件を足して spec に戻す (実装者はそこで止めて報告する)",
+    "crates/fde/tests/backlog_trust_store_unlisted_writers_20261224.rs の sed_w_command_into_trust_store_is_denied から #[ignore] を外し、cargo test -p fde --test backlog_trust_store_unlisted_writers_20261224 で ok (修正前は FAILED = RED)",
+    "同じファイルの残り 3 本の ignore 付きテスト (d43b61ef の反転で既に通る) からも #[ignore] を外し、修正前も修正後も ok (回帰ガード)。同ファイルの全テストが ok で、ignored が 0 件",
+    "テストを書く agent が新しい名前付きテストを足す (それぞれ修正前は allow = RED、修正後は deny = GREEN)。展開を含まない語で (3) を単独で試すもの: `sed -n 'w <abs>/x' /tmp/e`・`sed 's/a/b/w <abs>/x' /tmp/e`・`sed 'e touch <abs>/x' /tmp/e` (<abs> は未批准 target か trust store を指す展開の無い絶対パス)。オプションの形を試すもの: `sed -ne 'w F' x`・`sed --exp='w F' x`・`sed --file=S x`・`sed -nf S x`・`sed -I '' s/a/b/ F`・`sed -$X p F` (F・S は $P<target>/f)。cwd 不明の経路を試すもの: `cd \"$X\" && sed -n 'w out' in` が deny。読み取りだけの形は allow のまま (回帰ガード、修正前も PASS): `sed -n p $P<target>/f`・`sed -E 's/a/b/' $P<target>/f`",
+    "既存テストが PASS し、各々の実行件数が 1 件以上: backlog_d43b61ef_gate_unlisted_writers、gate_mixed_word_deny_20261224、gate_n10_unresolved_words_outside_cwd、t16_r1_fde_readonly、backlog_20261216_gate_wrapper_dollar_fp、gate_cd_unknown_fp_r35、gate_cd_unknown_fp_r36、gate_readonly_words (sed_without_in_place_with_expansions_is_allowed が -i の無い sed の展開付きファイル名を allow に固定している)、backlog_5f8ae200_cwd_unknown_unlisted_writers (cargo test -p fde --test <名前>。存在しない名前は grep で実名を探す)。ignore を外す 3 本は修正前と修正後の両方で `-- --include-ignored` を実行して結果を記録する。sed を突く既存テストを grep で探し (例: sed -i、in_place) targeted に実行して PASS する",
+    "テストが証明しないこと: sed スクリプトの完全な構文解析。判定は保守的な文字列の検査で、読み取りだけのスクリプトを誤って書き込みとみなすことがありうる (deny 側の誤り。未批准 target に届きうる語がある呼び出しに限る)",
+]
+canon = [
+    "crates/fde/src/bashwords.rs:1242-1247 「} else if name == \"sed\" || name == \"gsed\" { rest.iter().any(|w| { let t = literal(w); t.starts_with(\"--in-place\") || (t.starts_with('-') && !t.starts_with(\"--\") && t.contains('i')) })」",
+    "crates/fde/src/bashwords.rs:736 「`sed` only with an in-place flag.」",
+    "crates/fde/tests/backlog_trust_store_unlisted_writers_20261224.rs:67-68 「fn sed_w_command_into_trust_store_is_denied() { assert_denied(r#\"sed -n \"w $HOME/.harness/remote/trusted-keys\" /tmp/e\"#);」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "sed のスクリプトの判定は保守的な文字列検査で足りる。過剰な deny は、未批准 target・state dir・trust store に届きうる語を持つ sed の呼び出しに限られる"
+basis = "command_writes は届きうる語がある呼び出しの判定にだけ使われる (d43b61ef の A1 と同じ)。判定不能は制限側 (CLAUDE.md §3)。元に戻せる"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレート。"
+reversible = true
+blocking = false

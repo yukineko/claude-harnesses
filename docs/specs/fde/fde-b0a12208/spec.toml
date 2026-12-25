@@ -1,0 +1,38 @@
+[spec]
+id = "fde-b0a12208"
+title = "remote_trust_gate g2: 計算されたコマンド語 B=cat; $B README.md の期待を allow から deny に置き直す"
+status = "draft"
+provenance_commit = "79ad5241d"
+date = "2026-12-24"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "crates/fde/tests/remote_trust_gate.rs の g2 の allow 一覧から B=cat; $B README.md を外し、同じコマンドが deny されることを assert するテストを置く。remote_trust_gate の全テストが PASS する"
+acceptance = [
+    "cargo test -p fde --test remote_trust_gate が PASS する (変更前は g2_reads_and_unrelated_paths_stay_allowed が FAILED: left Some(\"deny\") / right Some(\"allow\"))",
+    "remote_trust_gate.rs に新しいテスト g2_computed_read_command_word_is_denied があり、B=cat; $B README.md が deny (permissionDecision = deny、exit 2) で、permissionDecisionReason か stderr に `is computed (an expansion)` を含むことを assert する。B=cat; $B README.md は allow 一覧に残らない",
+    "cargo test -p fde --test remote_trust_gate -- --exact g2_computed_read_command_word_is_denied が終了コード 0 で、出力に `test result: ok. 1 passed` を含む (0 件の実行は不合格) (この assert は追加した時点で PASS する回帰の固定であり、R1 の RED→GREEN は上の全体 CMD で観測する)",
+    "g2_reads_and_unrelated_paths_stay_allowed の残りの allow 例は変えない",
+    "g2_variable_as_command_enroll_is_denied のコメントに、`$B` 形の allow の control が無くなったため、このテストは計算されたコマンド語の一律 deny の回帰ガードとしてだけ働き、enroll を見分けていることは示さない、と書く",
+]
+canon = [
+    "backlog b0a12208 notes: 「理由文: the Bash command word `$B` is computed (an expansion)。deny は d09306e0 の意図どおりで、テスト側の期待が古い。」",
+    "commit 7274637c1: 「fde gate: resolve variables only for plain simple-command shapes, deny computed command words, and judge bash -c payloads (backlog d09306e0)」",
+    "crates/fde/tests/remote_trust_gate.rs:296 「\"B=cat; $B README.md\".to_string(),」 (g2_reads_and_unrelated_paths_stay_allowed の allow 一覧)",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "直すのはテストの期待であり、gate の実装は変えない。計算されたコマンド語を deny する d09306e0 の挙動が正しい"
+basis = "7274637c1 のメッセージが「deny computed command words」を意図として明記している。b0a12208 の notes も「deny は d09306e0 の意図どおり」とする。判定不能 (何が実行されるか決まらない) は制限側という規律 (CLAUDE.md §3) にも合う。時系列: allow の期待を書いた 5e5198119 (2026-12-22) は、設計を決めた 7274637c1 (2026-12-23) より前の commit である (敵対的検証 F1 が確認)"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートのテスト。"
+reversible = true
+blocking = false

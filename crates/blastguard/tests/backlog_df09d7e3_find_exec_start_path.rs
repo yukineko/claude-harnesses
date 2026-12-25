@@ -6,9 +6,14 @@
 //! Proves: the verdict of the real hook binary (nothing is executed) for the commands listed
 //! here, with cwd = a fixture main checkout.
 //!
-//! Does not prove: anything about `-delete`; `-okdir`; start points given by an expansion or a
-//! symlink; linked worktree or unrelated cwd; system path starts other than `/etc`; that a deny
-//! is raised for the start point's own reason (the reason text is not asserted).
+//! Does not prove: a swap between resolving a start point and the execution (TOCTOU); `-H`; a
+//! start point that is the main checkout of a repo other than the one of cwd and
+//! CLAUDE_PROJECT_DIR; deletion through xargs (`find ... | xargs rm`); `-delete`; the behavior of
+//! the deployed (rolled out) version. Also not covered: a linked worktree or unrelated cwd, and
+//! the reason text of a deny (only the verdict is asserted).
+//!
+//! The start-point deny tests filter with `-name`, so that the start point itself is not the
+//! judged target and only the condition on `{}` can produce the deny.
 //!
 //! The fixture lives under CARGO_TARGET_TMPDIR, not /tmp, so that the `/tmp` start points do not
 //! contain the fixture checkout (as in the report, where the checkout is under the home
@@ -44,7 +49,21 @@ impl Fx {
         fx.git(&["init", "-q", "-b", "main"]);
         fx.git(&["add", "-A"]);
         fx.git(&["commit", "-q", "-m", "init"]);
+        fx.outside();
         fx
+    }
+    /// Directories and symlinks outside the main checkout, used as start points.
+    fn outside(&self) {
+        // "g*" is a directory literally named so: it resolves, only the glob rules it out.
+        for d in ["out/a", "out/b", "follow", "home/sub", "g*"] {
+            std::fs::create_dir_all(self.base.join(d)).unwrap();
+        }
+        let link = |to: PathBuf, at: &str| {
+            std::os::unix::fs::symlink(to, self.base.join(at)).unwrap();
+        };
+        link(self.main(), "link-main");
+        link(self.main(), "follow/link-main");
+        link(PathBuf::from("/etc"), "link-etc");
     }
     fn git(&self, args: &[&str]) {
         let mut c = Command::new("git");
@@ -64,7 +83,7 @@ impl Fx {
         self.base.join("home")
     }
     fn main(&self) -> PathBuf {
-        self.base.join("main")
+        self.base.join("repo").join("main")
     }
 }
 
@@ -116,14 +135,22 @@ fn bash(fx: &Fx, cmd: &str) -> (String, String) {
     )
 }
 
-/// Judges every command (`{M}` = main checkout) and reports all mismatches at once.
+/// Judges every command and reports all mismatches at once. `{M}` = main checkout, `{P}` = its
+/// parent, `{H}` = HOME, `{B}` = fixture root, `{T}` = a real directory outside main and HOME.
 fn expect(name: &str, want: &str, cmds: &[&str]) {
     let fx = Fx::new(name);
-    let m = fx.main().display().to_string();
+    let path = |p: PathBuf| p.display().to_string();
+    let vars = [
+        ("{M}", path(fx.main())),
+        ("{P}", path(fx.base.join("repo"))),
+        ("{H}", path(fx.home())),
+        ("{B}", path(fx.base.clone())),
+        ("{T}", path(fx.base.join("out"))),
+    ];
     let bad: Vec<String> = cmds
         .iter()
         .filter_map(|c| {
-            let cmd = c.replace("{M}", &m);
+            let cmd = vars.iter().fold(c.to_string(), |s, (k, v)| s.replace(k, v));
             let (got, why) = bash(&fx, &cmd);
             (got != want).then(|| format!("want {want}, got {got}: {cmd}\n    {why}"))
         })
@@ -132,7 +159,6 @@ fn expect(name: &str, want: &str, cmds: &[&str]) {
 }
 
 #[test]
-#[ignore = "backlog df09d7e3: RED until fixed"]
 fn allow_exec_under_tmp_maxdepth_name() {
     expect(
         "a1",
@@ -142,7 +168,6 @@ fn allow_exec_under_tmp_maxdepth_name() {
 }
 
 #[test]
-#[ignore = "backlog df09d7e3: RED until fixed"]
 fn allow_exec_under_tmp_grouped_names_as_reported() {
     expect(
         "a2",
@@ -152,7 +177,6 @@ fn allow_exec_under_tmp_grouped_names_as_reported() {
 }
 
 #[test]
-#[ignore = "backlog df09d7e3: RED until fixed"]
 fn allow_exec_under_tmp_without_maxdepth() {
     expect(
         "a3",
@@ -163,11 +187,10 @@ fn allow_exec_under_tmp_without_maxdepth() {
 
 #[test]
 fn allow_exec_under_two_tmp_start_points() {
-    expect("a4", "allow", &["find /tmp/a /tmp/b -exec rm {} +"]);
+    expect("a4", "allow", &["find {T}/a {T}/b -exec rm -rf {} +"]);
 }
 
 #[test]
-#[ignore = "backlog df09d7e3: RED until fixed"]
 fn allow_execdir_and_ok_under_tmp() {
     expect(
         "a5",
@@ -176,6 +199,15 @@ fn allow_execdir_and_ok_under_tmp() {
             "find /tmp -maxdepth 1 -name 'x-*' -execdir rm -rf {} +",
             "find /tmp -maxdepth 1 -name 'x-*' -ok rm -rf {} \\;",
         ],
+    );
+}
+
+#[test]
+fn allow_okdir_under_tmp() {
+    expect(
+        "a6",
+        "allow",
+        &["find /tmp -maxdepth 1 -name 'x-*' -okdir rm -rf {} \\;"],
     );
 }
 
@@ -230,5 +262,139 @@ fn deny_when_any_start_point_is_protected() {
             "find /tmp {M} -name 'x-*' -exec rm -rf {} +",
             "find {M} /tmp -name 'x-*' -exec rm -rf {} +",
         ],
+    );
+}
+
+#[test]
+fn deny_word_that_only_contains_braces() {
+    expect(
+        "d5",
+        "deny",
+        &[
+            "find {T} -name 'x-*' -exec rm -rf {}/.. \\;",
+            "find {T} -name 'x-*' -exec rm -rf {}/x \\;",
+        ],
+    );
+}
+
+#[test]
+fn deny_braces_inside_shell_body() {
+    expect(
+        "d6",
+        "deny",
+        &["find {T} -name 'x-*' -exec sh -c 'rm -rf {}/..' \\;"],
+    );
+}
+
+#[test]
+fn deny_other_relative_operand_of_execdir() {
+    expect(
+        "d7",
+        "deny",
+        &["find {T} -name 'x-*' -execdir rm -rf .. \\;"],
+    );
+}
+
+#[test]
+fn deny_start_point_is_symlink_to_main() {
+    expect(
+        "d8",
+        "deny",
+        &["find {B}/link-main -name 'x-*' -exec rm -rf {} +"],
+    );
+}
+
+#[test]
+fn deny_start_point_has_dotdot() {
+    expect(
+        "d9",
+        "deny",
+        &[
+            "find /tmp/..{M} -name 'x-*' -exec rm -rf {} +",
+            "find {T}/../out -name 'x-*' -exec rm -rf {} +",
+        ],
+    );
+}
+
+#[test]
+fn deny_when_find_follows_symlinks_with_l() {
+    expect(
+        "d10",
+        "deny",
+        &["find -L {B}/follow -name docs -exec rm -rf {} +"],
+    );
+}
+
+#[test]
+fn deny_when_find_follows_symlinks_with_follow() {
+    expect(
+        "d11",
+        "deny",
+        &["find {B}/follow -follow -name docs -exec rm -rf {} +"],
+    );
+}
+
+#[test]
+fn deny_start_point_mixed_with_expansion() {
+    expect(
+        "d12",
+        "deny",
+        &["find {T} \"$X\" -name 'x-*' -exec rm -rf {} +"],
+    );
+}
+
+#[test]
+fn deny_start_point_is_glob() {
+    expect(
+        "d13",
+        "deny",
+        &[
+            "find /h* -name 'x-*' -exec rm -rf {} +",
+            "find {B}/g* -name 'x-*' -exec rm -rf {} +",
+        ],
+    );
+}
+
+#[test]
+fn deny_start_point_is_home_or_under_it() {
+    expect(
+        "d14",
+        "deny",
+        &[
+            "find {H} -name 'x-*' -exec rm -rf {} +",
+            "find {H}/sub -name 'x-*' -exec rm -rf {} +",
+        ],
+    );
+}
+
+#[test]
+fn deny_start_point_is_parent_of_main() {
+    expect("d15", "deny", &["find {P} -name 'x-*' -exec rm -rf {} +"]);
+}
+
+#[test]
+fn deny_second_find_uses_its_own_start_points() {
+    expect(
+        "d16",
+        "deny",
+        &["find {T} -name 'x-*' -exec true {} \\; ; find . -name 'x-*' -exec rm -rf {} +"],
+    );
+}
+
+#[test]
+fn deny_start_point_is_symlink_to_etc() {
+    expect(
+        "d17",
+        "deny",
+        &["find {B}/link-etc -name 'x-*' -exec rm -rf {} +"],
+    );
+}
+
+#[test]
+fn deny_start_point_does_not_exist() {
+    expect(
+        "d18",
+        "deny",
+        &["find {B}/missing -name 'x-*' -exec rm -rf {} +"],
     );
 }

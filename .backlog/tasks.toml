@@ -1135,15 +1135,16 @@ project_unresolved = false
 tags = [
     "fde",
     "security",
-    "p2",
+    "fail-open",
+    "p1",
 ]
 touched_files = []
 status = "pending"
-notes = ""
+notes = '2026-12-25 ユーザー裁定: p1 に上げ、sed のファイル名の位置にある引用符の無い展開を書き込み扱いにする。gate_readonly_words の sed -n 1,8p $F 等の allow は deny に変える ("$F" と引用符付きなら通す)。GNU sed 4.9 で sed -n p f -i が in-place になることを観測済み (68d3f381 の実装 agent)'
 created_at = 1798168832
-updated_at = 1798168832
+updated_at = 1798172726
 weight = 0.0
-rev = 0
+rev = 1
 untestable = "68d3f381 の検証 H1 (UNVERIFIED。sed の並べ替えは未観測)。gate_readonly_words が引用符の無い $F を allow に固定しているので、塞ぐなら既存仕様の変更になる"
 
 [[task]]

@@ -120597,3 +120597,155 @@ untestable = """
 [task.closure]
 reason = "discard"
 discard_reason = '誤報告。モデルが送った fde forget 15 回 (--by-ask 11 回・単独 7 回、transcript c66ff521 で確認) はすべて末尾に `; echo "rc=$?"` を連結しており、gate の拒否理由は逐語で "(not exactly `fde forget [TARGET]`)" だった (crates/fde/src/gate.rs:1095-1097 parse_self_forget / gate.rs:971-976 is_allowed_fde_invocation の完全一致照合)。gate は設計どおりで、単独の呼び出しならモデルが実行できる。固定テスト: forget2_accepted.rs・forget_by_ask.rs・forget_scope_n12.rs。2026-12-25 ユーザー指示「fde forget はあなたが実行可能にすること」に対し、既に可能と判明したので cancel。'
+
+[[task]]
+id = "923b44e5"
+title = "fde gate: 連結した fde --version の拒否文が「subcommand word cannot be statically resolved」と実際の理由と違う"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+未批准の fde target が登録されている状態で、Bash `cd /tmp; fde --version` が次の拒否文で拒否された(逐語):
+PreToolUse:Bash hook error: fde: denied: the Bash command runs `fde` but its subcommand word cannot be statically resolved to a literal (`$`, `$(...)`, backtick, glob, unterminated quote); write the subcommand literally
+`--version` はリテラルで、拒否の実際の理由は「`fde --version` の単独呼び出しでない(連結されている)」こと(crates/fde/skills/fde/SKILL.md「読み取りだけの fde 呼び出し: … `fde --version`・… の単独呼び出し … は gate が通す。… 連結・リダイレクト・環境変数の前置は従来どおり拒否される」)。拒否すること自体は正しいが、理由の文言が誤り。出所: crates/fde/src/gate.rs の fde_subcommand_unresolved による violation。"""
+created_at = 1798083594
+updated_at = 1798163026
+weight = 0.0
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_20261224_chained_version_deny_reason -- --ignored --exact chained_fde_version_deny_reason_is_not_unresolved_subcommand"
+rev = "13cda65538b954e2cd407d7b08b93d2348b28994"
+observed_at = 1798083594
+detail = """
+exit 101: : probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.89s
+     Running tests/backlog_20261224_chained_version_deny_reason.rs (target/debug/deps/backlog_20261224_chained_version_deny_reason-2cc741e66d5e3cb8)
+error: test failed, to rerun pass `-p fde --test backlog_20261224_chained_version_deny_reason`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_20261224_chained_version_deny_reason"
+exit = 0
+passed = 11
+rev = "c155532f937c16b43d209b86085edbf1f723f2d4"
+observed_at = 1798162971
+output_digest = "sha256:c798459adb23b30d11e421fc1a405b533fa0d224cbd03b57dcf23504763466cb"
+excerpt = """
+使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+   Compiling fde v0.1.442 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c66ff521/crates/fde)
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.09s
+     Running tests/backlog_20261224_chained_version_deny_reason.rs (target/debug/deps/backlog_20261224_chained_version_deny_reason-9a34efbf4b08b0c5)
+"""
+
+[task.closure.red]
+rev = "cb9aac5e40d223e5b6431bd6090a07e341ca4d33"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "065b353f"
+title = "fde stop-gate: 後続の別件の発話が「きりのいいところで止めて」の停止指示を打ち消す"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+ユーザーの「きりのいいところで止めて」の後も fde stop-gate が block し続けた (pending p-8db278ee、2026-12-24 ユーザー裁定「解消済みで閉じる・停止指示の認識は別途起票」)。
+
+観測(session a12784b8 の transcript): 文言の認識は成功していた。
+- 01:51:12Z ユーザー「きりのいいところで止めて」
+- 01:51:21Z stop-gate「the user explicitly asked to stop, so this stop is allowed ...」
+- 01:52:52Z ユーザー「不要なworktreeはけして」
+- 01:56:56Z 以降 stop-gate が block
+原因(コード読解): crates/fde/src/stop_intent.rs の last_user_signal は最新の発話 1 件だけを保持するので、後続の別件の依頼が停止指示を打ち消す。
+
+未裁定: 後続の別件の依頼の後も停止指示を有効とするか、どの発話で解除するかは仕様判断で、ユーザーは未裁定。テストは「別件の後片付けでは解除されない」を期待値に置いた(起票者の判断)。修正前に裁定が要る。
+テスト: crates/fde/tests/backlog_stop_intent_followup_20261224.rs (文言単独が停止と認識される対照は GREEN)
+
+裁定 2026-12-25 (ユーザー、AskUserQuestion「有効のまま」): 停止指示は別件の依頼では解除しない。明示的な再開の指示 (「続けて」など) があったときだけ解除する。上の「未裁定」はこれで解消。テストの期待 (別件の後片付けでは解除されない) はこの裁定と一致。"""
+created_at = 1798081459
+updated_at = 1798163306
+weight = 0.0
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_stop_intent_followup_20261224 -- --ignored --exact stop_instruction_survives_a_followup_chore"
+rev = "eb7c37d2a95fa7b69782ace14e5c6e62460523ec"
+observed_at = 1798081459
+detail = """
+exit 101:  scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.77s
+     Running tests/backlog_stop_intent_followup_20261224.rs (target/debug/deps/backlog_stop_intent_followup_20261224-1781149856bf663c)
+error: test failed, to rerun pass `-p fde --test backlog_stop_intent_followup_20261224`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test backlog_stop_intent_followup_20261224"
+exit = 0
+passed = 13
+rev = "bb0e8dc6a63034cb5880984e50ee174021505cf6"
+observed_at = 1798163297
+output_digest = "sha256:ade82440a78855683cf0347ee8f6ed5eb2a3d78e4620a32988eff182785c2af9"
+excerpt = """
+un の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+   Compiling fde v0.1.443 (/home/hiroyuki_nakayama/src/.harness-worktrees/session-c66ff521/crates/fde)
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+parallelguard: systemd-run の scope を使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.31s
+     Running tests/backlog_stop_intent_followup_20261224.rs (target/debug/deps/backlog_stop_intent_followup_20261224-c03d785b13dc2b89)
+"""
+
+[task.closure.red]
+rev = "b72ae50e4b484186b2e46fb6d17c2dbb38f6cbee"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

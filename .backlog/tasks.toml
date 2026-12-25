@@ -866,36 +866,6 @@ rev = 0
 untestable = "再現テストは書けるが、datatext の許可リスト（cat/echo/printf/tee/backlog add）に git worktree lock を足すかは仕様判断。まず方針が要る"
 
 [[task]]
-id = "d43b61ef"
-title = "fde gate (security): WRITERS は拒否リストで、載っていないコマンドを読み取り専用とみなす fail-open。未知のコマンドは書き込みうるとみなす許可リストへ反転する"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "security",
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = "crates/fde/src/bashwords.rs:725-736 の doc: A command not listed here ... is treated as read-only。CLAUDE.md §3（判定不能は制限側）と逆向き。cad33b1d は uniq/sort/split/csplit を足す最小修正。反転では s8_unratified_readonly_read の読み取り許可リストとの関係、過剰 deny の範囲を決める必要がある。"
-created_at = 1798090313
-updated_at = 1798164786
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test backlog_d43b61ef_gate_unlisted_writers -- --ignored --exact shuf_output_into_unratified_target_is_denied"
-rev = "f8a3cf0c1818190de5fd79308ba41edb90b36137"
-observed_at = 1798164786
-detail = """
-exit 101: cope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
-     Running tests/backlog_d43b61ef_gate_unlisted_writers.rs (target/debug/deps/backlog_d43b61ef_gate_unlisted_writers-cb2abbeb38533982)
-error: test failed, to rerun pass `-p fde --test backlog_d43b61ef_gate_unlisted_writers`"""
-
-[[task]]
 id = "bfcd056d"
 title = "fde stop-gate: モデルの記法違反に対する正しい gate deny も「起票されないまま残っている」として stop を block する"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1163,3 +1133,33 @@ updated_at = 1798167789
 weight = 0.0
 rev = 0
 untestable = "d43b61ef の検証 F1 (CONFIRMED) で発見。cwd.rs:315-317「a command that is none of the listed verbs is NoPath」。cd $X && mktemp fXXXXXX のような形が未批准 target に届きうる。RED テスト (cd $P && mktemp / shuf -o) は未作成で、端から端まで allow になるかは未観測。d43b61ef の READ_ONLY_COMMANDS に基づく許可リストへ反転するのが候補"
+
+[[task]]
+id = "68d3f381"
+title = "fde gate: sed の w コマンド (sed 'w path') による trust store への書き込みが deny されない (backlog_trust_store_unlisted_writers_20261224 の sed_w_command_into_trust_store_is_denied が ignored のまま FAILED)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "security",
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "2026-12-25 d43b61ef の実装 agent が ignored の 4 件を試し、この 1 件だけ FAILED。sed の判定は d43b61ef の範囲外。ec027371 が追っているかは未確認"
+created_at = 1798168210
+updated_at = 1798168210
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test backlog_trust_store_unlisted_writers_20261224 sed_w_command_into_trust_store_is_denied -- --ignored"
+rev = "748ed48de3195ac7f6b34693fc6aedca01cdcacd"
+observed_at = 1798168210
+detail = """
+exit 101:  probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.09s
+     Running tests/backlog_trust_store_unlisted_writers_20261224.rs (target/debug/deps/backlog_trust_store_unlisted_writers_20261224-7880767a416d4838)
+error: test failed, to rerun pass `-p fde --test backlog_trust_store_unlisted_writers_20261224`"""

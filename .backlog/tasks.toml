@@ -1134,3 +1134,21 @@ updated_at = 1798163952
 weight = 0.0
 rev = 0
 untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pathspec は git が glob として解釈するので、単引用符の中の * でも trust store に届きうる。ただし git grep は repo の外を読まないので実際に届く配置があるかは未観測。読み取りのみ。届く配置が見つかれば --repro-test で書き直す"
+
+[[task]]
+id = "15727b1a"
+title = "fde gate: 未批准 target がある間、cd と glob を含む読み取りの grep が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798165019
+updated_at = 1798165019
+weight = 0.0
+rev = 0
+untestable = "2026-12-25。cd /home/hiroyuki_nakayama/src/harness && grep -rn ... crates/fde/src/gate/*.rs が deny: the Bash word crates/fde/src/gate/*.rs is a glob but the command also uses cd ... registered target ... is guarded。deny は仕様どおりで、glob を使わない単独の grep で読み直した。f231c2ff (stop-gate が正しい deny にも起票を求める) の事例 4。notes への追記は stop-gate が起票と数えなかった"

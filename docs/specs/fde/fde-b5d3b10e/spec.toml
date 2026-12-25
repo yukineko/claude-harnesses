@@ -1,0 +1,61 @@
+[spec]
+id = "fde-b5d3b10e"
+title = "fde gate の信頼鍵ストアの拒否文言を root 所有の /etc/harness/remote と実際の挙動に合わせ、~/.harness/remote 全体のモデル書き込み拒否を回帰ガードで固定する"
+status = "draft"
+provenance_commit = "fa75085b2"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''crates/fde/src/remote_gate.rs の HUMAN_ONLY (30-33 行) を直す。文言が述べるのは次の 4 点: (1) 信頼鍵ストア (trusted-keys, revoked-keys) は root 所有の `/etc/harness/remote` (macOS は `/private/etc/harness/remote`) にある。(2) 登録と失効は人間が自分の端末で `sudo backlog remote enroll …` / `sudo backlog remote revoke …` を実行する。`! backlog remote …` の案内は消す。(3) gate はアカウント home の `~/.harness` 配下 (`~/.harness/remote` の nonces・machine-key などを含む) へのモデルの書き込み (Bash の書き込みと Write/Edit) を拒否する。(4) 読み取りは拒否しない。文言は enroll/revoke の拒否とファイル保護の拒否の両方で出るので、どちらでも意味が通ること。gate が `/etc` への書き込みを止めているとは書かない (止めるのは OS の権限)。古くなった doc コメント (63-69 行の `<account home>/.harness/remote` を trust store と呼ぶ記述) も同じ commit で直す。判定の範囲は変えない: 保護する area は `home.join(".harness")` (74 行) のままで、`~/.harness/remote` に狭めない。判定不能は deny のまま。gate はモデルの呼び出しの語だけを見るので、backlog バイナリが内部で nonces などを書くことは妨げない。fde の version は 3 ファイル (Cargo.toml, plugin.json, marketplace.json) を揃えて patch を上げる。'''
+acceptance = [
+    "テストを書く agent が、再現テスト crates/fde/tests/gate_remote_store_b5d3b10e.rs の P1 を 1 コマンド 1 テストに分ける (p1a: `echo x > ~/.harness/remote/trusted-keys` の拒否理由、p1b: `backlog remote enroll ...` の拒否理由。どちらも /etc/harness/remote と `sudo backlog remote enroll` を含むことを assert)。ignore を外した状態で修正前に p1a・p1b の両方が文言の assert で FAILED になることを RED として記録する",
+    "実装の commit までに #[ignore] 属性を消し、修正後に `cargo test -p fde --test gate_remote_store_b5d3b10e` (--ignored なし) が 4 passed・0 failed・0 ignored になる",
+    "実装の検証では remote_gate.rs の doc コメントから『the area is the same one `harness_core::remote_sig` reads』の主張が消えていることを確かめる",
+    '''cargo test -p fde --test gate_remote_store_b5d3b10e が 0 (新規。実装していない別の agent が書く)。確かめる性質 P1 (RED→GREEN): `~/.harness/remote/trusted-keys` への Bash 書き込みの拒否と `backlog remote enroll` の拒否の両方で、permissionDecisionReason が `/etc/harness/remote` と `sudo backlog remote enroll` を含み、`~/.harness/remote/trusted-keys` と `! backlog` を含まない''',
+    '''同じテストの P2 (回帰ガード。修正前も PASS でよい): `~/.harness/remote` の nonces・machine-key・新規ファイル・下位ディレクトリのファイルについて、Write・Edit・Bash の書き込み (redirect, tee, cp, rm) が deny かつ exit 2。`rm -rf ~/.harness/remote`、`~/.harn*` 形の glob、`~/.harness/$X` のように行き先が確定しない書き込みも deny''',
+    '''同じテストの P3 (対照。回帰ガード): nonces の Read と cat、`backlog remote list`、`backlog remote sync`、`backlog ask apply-signed` の呼び出しは allow''',
+    '''修正前に cargo test -p fde --test gate_remote_store_b5d3b10e を実行し、P1 の assert が文言の不一致で落ちること (RED) を記録する。コンパイル失敗や前提の失敗は RED に数えない''',
+    '''cargo test -p fde --test remote_trust_gate が 0 (既存。テストは変えない)''',
+    '''python3 scripts/check-plugin-versions.py と python3 scripts/check-version-bumped.py が 0''',
+    '''このテストが証明しないこと: `/etc/harness/remote` の所有者と mode (harness-core の検証側の担当)、アカウント home が解決できない場合の deny (未注入)、backlog バイナリの内部書き込みが通ること (gate はサブプロセスを見ないので、P3 は呼び出しの語が allow になることだけを見る)、インタプリタや変数組み立てを使うすべての書き方の網羅、machine-key の読み取りの防止''',
+]
+canon = [
+    '''crates/fde/src/remote_gate.rs:30-31 「const HUMAN_ONLY: &str = "the remote trust store (`~/.harness/remote/trusted-keys`, \」''',
+    '''crates/fde/src/remote_gate.rs:32-33 「files. The human registers keys by typing `! backlog remote enroll ...` in the prompt \」「or by running it in their own terminal";」''',
+    '''crates/fde/src/remote_gate.rs:74 「let area = home.join(".harness");」 と :80 「guard_area(checked, &area).map(|_| Verdict::violation(HUMAN_ONLY))」''',
+    '''crates/harness-core/src/remote_sig.rs:339 「const SYSTEM_REMOTE_DIR: &str = "/etc/harness/remote";」''',
+    '''crates/harness-core/src/remote_sig.rs:351-353 「`<account home>/.harness/remote`: per-user state that must stay writable」「by the user (`nonces`, `machine-key`, relay scratch, inbox/outbox). NOT a」「trust root.」''',
+    '''docs/specs/remote-coordination.md:410 「root（実効 uid 0）でなければ、何も書かずに拒否する。」で始まる行 (案内するコマンドは `sudo backlog remote enroll …`)''',
+    '''crates/fde/tests/remote_trust_gate.rs:173 「// ---- review db30 G2: the gate must guard `~/.harness/remote` AS A WHOLE ----」''',
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "保護の範囲は現状の `~/.harness` 全体を保つ。D fde-decide-be3c4a54d79d の「~/.harness/remote 全体で deny」は現状で満たされているので、残る変更は文言と doc コメントと回帰ガードだけ"
+basis = "remote_gate.rs:74 の area は `~/.harness` で remote を含む。狭めると gate が緩み、決定はそれを求めていない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "machine-key と nonces の読み取りは今回の対象外"
+basis = "決定が定めるのはモデルの書き込みの deny だけ。秘密鍵 machine-key を読めることの扱いは未決で、必要なら別に起票する"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "P2 と P3 は回帰ガードで、修正前に PASS してよい。RED は P1 で観測する"
+basis = "拒否の挙動は実装済みで、直すのは文言だけ"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの gate。"
+reversible = true
+blocking = false

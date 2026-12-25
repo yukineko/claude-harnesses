@@ -1132,3 +1132,21 @@ issue_number = 2230
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
 rev = 0
 untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"
+
+[[task]]
+id = "f231c2ff"
+title = "fde stop-gate: 同ターン内に単独形で再実行して成功した正しい gate deny も起票を要求する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "観測 (2026-12-25, session c66ff521, fde 0.1.429): モデルが `git rev-parse main; fde push-grant --delegated ...; echo` を送り、gate が正しく deny (連結のため)。同じターン内で `fde push-grant --delegated --verdict PATH URL REF SHA` の単独形で再実行して成功し、push も完了した。それでも fde stop-gate は「このターンの gate deny 1 件が、起票されないまま残っている」で停止を block した。正しい deny が同ターンに許可された形で解消された場合でも起票を要求するので、起票が意味のない記録になる。期待: 同じサブコマンドが同ターン内で許可形として成功したら、その deny は解消済みとして数えない (または deny の文言に正しく従った再試行を検出する)。仕様判断を含むので untestable で起票。"
+created_at = 1798160035
+updated_at = 1798160035
+weight = 0.0
+rev = 0
+untestable = "解消済みとみなす条件が仕様判断 (未裁定)"

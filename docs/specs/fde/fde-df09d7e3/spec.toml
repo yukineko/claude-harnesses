@@ -1,0 +1,48 @@
+[spec]
+id = "fde-df09d7e3"
+title = "blastguard: find START ... -exec rm {} の {} を起点パスの配下と見なす"
+provenance_commit = "a71685f19"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''blastguard は find の -exec/-execdir/-ok/-okdir の中身 (rm -rf {} 等) を、find の起点と切り離した別のコマンドとして展開し (project_policy.rs:841 付近)、通常の rm として判定する (main_delete.rs:283・:363 付近)。そこで `{}` は cwd 基準の「main の任意の最上位エントリ」と扱われる (main_delete.rs:600 付近 name == "{}")。そのため cwd が main checkout のとき `find /tmp -maxdepth 1 -name 'x-*' -exec rm -rf {} +` が「deletes or moves away <main>/{}」で deny になる。find の出力は起点パスを接頭辞に持つので、次の条件をすべて満たすときに限り、語全体がちょうど `{}` であるオペランドを「起点の配下」と見なし、cwd 基準の main の最上位エントリとしては扱わない:
+(1) 対象は -exec/-execdir/-ok/-okdir のオペランドのうち、語全体が `{}` と一致するものだけ。`{}` を含むそれ以外の語 (`{}/..`・`{}/x`・`x{}` 等)、sh -c 等の本文の中の `{}`、`{}` 以外の相対オペランド (`-execdir rm -rf ..` を含む) は今までどおり判定する。ただし、find の -exec/-execdir/-ok/-okdir 節で、削除・移動系のオペランドが `{}` を含み、かつ `..` のパス要素を持つ場合 (`{}/..`・`{}/../x` 等。今の実装では allow になる、とテストを書く agent が観測) は、行き先を判定できないので deny にする。それ以外の `{}` を含む語 (`{}/x`・`{}.bak` 等) は緩和の対象にせず、判定も変えない。
+(2) find の起点がすべて、引用符を解いた字面で絶対パスであり、`..` の要素・glob・brace・`~`・展開・解決できない語を 1 つも含まない。1 つでも当たれば、その find 全体を今までどおり判定する。起点の省略・`.`・相対パスも今までどおり。
+(3) 各起点を実体解決 (symlink を辿る canonicalize) した結果で判定し、どれも main checkout (cwd と CLAUDE_PROJECT_DIR から既存の Roots が求める main)・ホーム・システムパスの配下でも、それらを含む祖先でもない。判定には、祖先と一致に Roots::inside、システムパスに crates/blastguard/src/deletion.rs の is_system_path、main とホームの配下に実体解決した起点に対する starts_with (新たに書く) を使う。実体解決できない起点 (存在しない等) があれば今までどおり判定する。
+(4) find に -L・-follow があれば緩めない (起点の外の実体に辿りうる)。
+(5) 1 行に find が複数あるときは、各 -exec 節を同じ find の起点とだけ対応させる。
+-delete の扱いは変えない。coordinator の判断 (可逆、D レコード fde-decide-83b44e157f19)。'''
+acceptance = [
+    "cargo test -p blastguard --test backlog_df09d7e3_find_exec_start_path の ignore を外した全テストが ok (ignored 0)",
+    "同ファイルの既存の deny の回帰ガード (find . / 起点なし / main の絶対パスを起点 / /etc を起点 / /tmp と main を並べた起点 / -name で絞った main 起点) が deny のまま",
+    "テストを書く agent が同ファイルに deny 期待を足す: `-exec rm -rf {}/../x \\;` (起点は main の外)、`-execdir rm -rf ..`、main を指す symlink を起点 (fixture に作る)、`<tmp>/../<main の絶対パス>` を起点、`find -L <main の外の dir> -name docs -exec rm -rf {} +` (配下に main を指す symlink)、`-follow` の同形、`find <tmp> \"$X\" -exec rm -rf {} +`、glob の起点 (`/h*` 相当)、ホーム (HOME を fixture に向ける) を起点、main の親を起点、`find <tmp> -exec true {} \\; ; find . -name 'x-*' -exec rm -rf {} +` (2 つ目の find)。/etc を指す symlink を起点、存在しない起点。起点の条件 (symlink・`..`・main の親・ホーム・glob・`$X` 混在・/etc への symlink・存在しない起点) を突く deny テストは、すべて `-name 'x-*'` などで絞った形にする (絞らないと find_targets が起点そのものを判定して deny になり、R1 の条件を検証しない)。既存の a4 は、テストが CARGO_TARGET_TMPDIR (または /tmp の下の固有名) に実在する dir を 2 つ作って起点にし、`rm -rf` に直す (修正前に deny なら ignore を付ける)。-okdir の allow を 1 件足す。`-exec rm -f {}.bak \\;` と `-exec rm -rf {}/x \\;` (起点は main の外) が allow のままであることを足す",
+    "既存の find・rm・main_delete を扱う blastguard のテスト (実装 agent が grep で特定し、ファイル名を報告する) が修正前と同じ結果",
+    "テストが証明しないこと: 起点の実体解決と実行時の間の入れ替え (TOCTOU)、-H、cwd・CLAUDE_PROJECT_DIR 以外の repo の main を起点にした場合 (main として認識されないので、他の保護 root に当たらなければ緩められる。mission の外と判断する)、xargs 経由 (find ... | xargs rm)、-delete、稼働中 (rollout 済み) の版の挙動",
+]
+canon = [
+    "crates/blastguard/src/main_delete.rs:600 付近 「if name == \"{}\" {」",
+    "crates/blastguard/src/project_policy.rs:841 付近 「for clause in find_exec_clauses(view) {」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "blastguard (crates/blastguard) を harness repo の中で直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "find が -exec の {} に渡すパスは、字面ではコマンドラインの起点パスを接頭辞に持つ (起点そのものも出力される)。-L/-follow が無く起点が実体解決済みなら、実体も起点の配下にある。-execdir の cwd は見つかったファイルのディレクトリで、起点自体が一致した場合は起点の親になる (緩めるのは {} の語だけなので影響しない)"
+basis = "GNU findutils の挙動 (-execdir/-okdir は GNU/BSD の拡張)。検証者が find /tmp/claude-1000 -maxdepth 0 -execdir pwd で cwd が /tmp になることを観測"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "blastguard の mission は「system を壊さない」「main を壊さない」だけで、それ以外の削除は許可する (2026-12-08 裁定)。起点が /tmp 等の削除は mission の外。cwd・CLAUDE_PROJECT_DIR 以外の repo の main は blastguard が main と認識しないので、この spec でも main として扱わない"
+basis = "memory feedback-blastguard-mission-only。他 repo の main の扱いは coordinator の判断 (可逆)"
+reversible = true
+blocking = false

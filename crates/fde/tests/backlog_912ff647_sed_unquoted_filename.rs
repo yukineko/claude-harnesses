@@ -1,11 +1,14 @@
 // Integration test: unwrap/expect/panic are intended in test code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! Backlog 912ff647 (RED, security; user ruling 2026-12-25): an unquoted
-//! expansion in a `sed` file name position (after the script word) splits into
-//! words after expansion, and GNU getopt permutation can turn such a word into
-//! an option (`-i`). The gate must judge it as a write. A quoted `"$F"` does
-//! not split and stays read-only. Observed with GNU sed 4.9: `sed -n p f -i`
-//! edits in place. The gate only DECIDES here: nothing is executed.
+//! Backlog 912ff647 (security; user ruling 2026-12-25): an unquoted expansion
+//! in a `sed` file name position (after the script word) splits into words after
+//! expansion, and GNU getopt permutation can turn such a word into an option
+//! (`-i`). The gate must judge it as a write. A quoted `"$F"` does not split but
+//! is still one word that can be an option (`-e<script>`), so the later ruling
+//! of 2026-12-25 (backlog de4422ca, "allow only after `--`") judges it a write
+//! too unless a lone `--` comes before it. Observed with GNU sed 4.9:
+//! `sed -n p f -i` edits in place. The gate only DECIDES here: nothing is
+//! executed.
 //!
 //! Proves: with an unratified target, the gate's verdict (deny / allow) for
 //! exactly the command lines written below, run from the target's parent with
@@ -87,21 +90,38 @@ fn deny_print_brace_expansion() {
     assert_verdict("sed -n p {-i,x}", "deny");
 }
 
-// ---- regression guards: read-only forms (PASS before and after) -------------------
+// ---- quoted expansion as the file name without `--`: a write ----------------------
+
+#[test]
+fn deny_print_quoted_command_substitution() {
+    assert_verdict("sed -n p \"$(ls)\"", "deny");
+}
+
+#[test]
+fn deny_print_quoted_filename() {
+    assert_verdict("sed -n p \"$F\"", "deny");
+}
+
+#[test]
+fn deny_range_print_quoted_filename() {
+    assert_verdict("sed -n 1,8p \"$F\"", "deny");
+}
+
+// ---- read-only forms: a quoted expansion after `--`, or a literal name ------------
 
 #[test]
 fn guard_print_quoted_command_substitution() {
-    assert_verdict("sed -n p \"$(ls)\"", "allow");
+    assert_verdict("sed -n p -- \"$(ls)\"", "allow");
 }
 
 #[test]
 fn guard_print_quoted_filename() {
-    assert_verdict("sed -n p \"$F\"", "allow");
+    assert_verdict("sed -n p -- \"$F\"", "allow");
 }
 
 #[test]
 fn guard_range_print_quoted_filename() {
-    assert_verdict("sed -n 1,8p \"$F\"", "allow");
+    assert_verdict("sed -n 1,8p -- \"$F\"", "allow");
 }
 
 #[test]

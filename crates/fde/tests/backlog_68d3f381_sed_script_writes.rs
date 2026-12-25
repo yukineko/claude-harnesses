@@ -9,8 +9,9 @@
 //!
 //! `<abs>` is an expansion-free absolute path into the unratified fixture
 //! target. `$P<name>/f` is the same target named from its parent with `P`
-//! unset; in a file name position it is written in double quotes, so that the
-//! expansion itself is not the reason for a deny (backlog 912ff647).
+//! unset; in a file name position it is written in double quotes after a lone
+//! `--`, so that the expansion itself is not the reason for a deny (user ruling
+//! 2026-12-25, backlog de4422ca: without `--` a quoted expansion is a write).
 //!
 //! Proves: the gate's verdict (deny / allow) for exactly the command lines
 //! written below, and that `cp` in the same position is denied (the fixture
@@ -22,9 +23,10 @@
 //! is a conservative string check, so a read-only script may be judged writing,
 //! an error on the deny side limited to calls with a word that can reach the
 //! target); the trust store as `<abs>` (only the unratified target is used);
-//! `gsed`; an unquoted expansion after the script word (`sed -n p $F`), which
-//! is a write under backlog 912ff647 and is tested in
-//! `backlog_912ff647_sed_unquoted_filename` and `gate_readonly_words`.
+//! `gsed`; an expansion after the script word without `--` (`sed -n p $F`,
+//! `sed -n p "$F"`), which is a write under backlogs 912ff647 and de4422ca and
+//! is tested in `backlog_912ff647_sed_unquoted_filename`,
+//! `backlog_de4422ca_sed_quoted_array_splat` and `gate_readonly_words`.
 
 mod common;
 
@@ -104,16 +106,16 @@ deny!(deny_e_command_absolute, |abs, _| format!(
 // ---- and the word that can reach the target is the input file ---------------------
 
 deny!(deny_w_command_isolated, |_, name| format!(
-    "sed -n 'w /tmp/x' \"${{P}}{name}/f\""
+    "sed -n 'w /tmp/x' -- \"${{P}}{name}/f\""
 ));
 deny!(deny_capital_w_command_isolated, |_, name| format!(
-    "sed -n 'W /tmp/x' \"${{P}}{name}/f\""
+    "sed -n 'W /tmp/x' -- \"${{P}}{name}/f\""
 ));
 deny!(deny_s_w_flag_isolated, |_, name| format!(
-    "sed 's/a/b/w /tmp/x' \"${{P}}{name}/f\""
+    "sed 's/a/b/w /tmp/x' -- \"${{P}}{name}/f\""
 ));
 deny!(deny_e_command_isolated, |_, name| format!(
-    "sed 'e date' \"${{P}}{name}/f\""
+    "sed 'e date' -- \"${{P}}{name}/f\""
 ));
 
 // ---- option forms (the spec's lines; F and S are $P<target>/f) --------------------
@@ -131,25 +133,25 @@ deny!(deny_bundled_nf, |_, name| format!(
     "sed -nf ${{P}}{name}/f x"
 ));
 deny!(deny_bsd_capital_i, |_, name| format!(
-    "sed -I '' s/a/b/ \"${{P}}{name}/f\""
+    "sed -I '' s/a/b/ -- \"${{P}}{name}/f\""
 ));
 deny!(deny_expanded_option, |_, name| format!(
-    "sed -$X p \"${{P}}{name}/f\""
+    "sed -$X p -- \"${{P}}{name}/f\""
 ));
 
 // ---- option forms with an expansion-free script -----------------------------------
 
 deny!(deny_bundled_ne_alone, |_, name| format!(
-    "sed -ne p \"${{P}}{name}/f\""
+    "sed -ne p -- \"${{P}}{name}/f\""
 ));
 deny!(deny_abbreviated_expression_alone, |_, name| format!(
-    "sed --exp=p \"${{P}}{name}/f\""
+    "sed --exp=p -- \"${{P}}{name}/f\""
 ));
 deny!(deny_long_file_alone, |_, name| format!(
-    "sed --file=/tmp/s \"${{P}}{name}/f\""
+    "sed --file=/tmp/s -- \"${{P}}{name}/f\""
 ));
 deny!(deny_bundled_nf_alone, |_, name| format!(
-    "sed -nf /tmp/s \"${{P}}{name}/f\""
+    "sed -nf /tmp/s -- \"${{P}}{name}/f\""
 ));
 
 // ---- unknown cwd ------------------------------------------------------------------
@@ -158,11 +160,11 @@ deny!(deny_w_command_from_unknown_cwd, |_, _| {
     "cd \"$X\" && sed -n 'w out' in".to_string()
 });
 
-// ---- regression guards: read-only forms (PASS before and after) -------------------
+// ---- regression guards: read-only forms (`--` before the name) ---------------------
 
 allow!(guard_print_reading_target, |_, name| format!(
-    "sed -n p \"${{P}}{name}/f\""
+    "sed -n p -- \"${{P}}{name}/f\""
 ));
 allow!(guard_substitute_reading_target, |_, name| format!(
-    "sed -E 's/a/b/' \"${{P}}{name}/f\""
+    "sed -E 's/a/b/' -- \"${{P}}{name}/f\""
 ));

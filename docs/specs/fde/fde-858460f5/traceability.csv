@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test sandbox_scope","失敗を確認","101","f1993c0d8cfdbfdb31a95f2371fcd25005b33463","EV-1","1c2dc05684c234262b0baf9d1d51e48a9fab68c199afc241f263e71c76e8363f",""
+"R1","cargo test -p fde --test sandbox_scope","合格","0","2ea168bfdb11691835bc5343e36455acfb3adb7b","EV-2","1c2dc05684c234262b0baf9d1d51e48a9fab68c199afc241f263e71c76e8363f",""

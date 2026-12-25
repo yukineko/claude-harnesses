@@ -237,8 +237,25 @@ mod linux {
     #[test]
     fn extra_write_path_under_state_dir_exits_2() {
         let e = ratified();
-        let under = e.state.path.canonicalize().unwrap().join("targets");
-        assert!(under.is_dir(), "fixture: state/targets exists");
+        let state = e.state.path.canonicalize().unwrap();
+        // The scoped `<state>/<uid>/<repo-key>/targets`; exactly one, or the fixture is wrong.
+        let mut found = Vec::new();
+        for user in fs::read_dir(&state).unwrap() {
+            let user = user.unwrap();
+            if user.file_name() == "targets" || !user.file_type().unwrap().is_dir() {
+                continue;
+            }
+            for repo in fs::read_dir(user.path()).unwrap() {
+                let t = repo.unwrap().path().join("targets");
+                if t.is_dir() {
+                    found.push(t);
+                }
+            }
+        }
+        assert_eq!(found.len(), 1, "fixture: one scoped targets dir: {found:?}");
+        let under = found.remove(0);
+        assert!(under.is_dir(), "fixture: scoped targets dir exists");
+        assert!(under.starts_with(&state), "fixture: under the state dir");
         assert_config_refused(
             &e,
             &format!("[sandbox]\nextra_write_paths = {}\n", toml_paths(&[&under])),

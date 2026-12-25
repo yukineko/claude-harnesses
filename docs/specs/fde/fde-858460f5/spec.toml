@@ -1,0 +1,36 @@
+[spec]
+id = "fde-858460f5"
+title = "fde テスト sandbox_scope の fixture を、ed48e34b6 の scope 化した state の配置に合わせる"
+status = "draft"
+provenance_commit = "f1993c0d8"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "crates/fde/tests/sandbox_scope.rs の linux::extra_write_path_under_state_dir_exits_2 (238 行付近) は、state dir の下にある既存のディレクトリとして `<state>/targets` を決め打ちし、`assert!(under.is_dir(), \"fixture: state/targets exists\")` で落ちる。ed48e34b6 以降、批准済み target の登録は `<state>/<uid>/<repo-key>/targets/<key>` に置かれる (crates/fde/src/state.rs:34-36)。fixture の `under` を、state dir の下に実在するディレクトリ (scope 化した targets ディレクトリ、または target の登録ディレクトリ) に直す。見つからない・複数あって決められないときはテストを失敗させる (fixture の前提の assert は残す)。テストが確かめる性質 (state dir の下の path を extra_write_paths に書くと設定が拒否され exit 2) と assert_config_refused の呼び出しは変えない。テスト関数の名前は変えない。実装 (crates/fde/src) は変えない。"
+acceptance = [
+    "cargo test -p fde --test sandbox_scope で linux::extra_write_path_under_state_dir_exits_2 を含む全テストが ok と出る (0 件実行は不合格)",
+    "修正前は linux::extra_write_path_under_state_dir_exits_2 が FAILED (RED。fixture: state/targets exists)",
+    "fixture の `under` が実在するディレクトリであり、state dir の canonical path の下にあることを assert している",
+    "pre-commit の test-weakening gate が指摘を出さない",
+]
+canon = [
+    "crates/fde/tests/sandbox_scope.rs:238-241 「fn extra_write_path_under_state_dir_exits_2() { let e = ratified(); let under = e.state.path.canonicalize().unwrap().join(\"targets\"); assert!(under.is_dir(), \"fixture: state/targets exists\");」",
+    "crates/fde/src/state.rs:34-36 「/// Directory holding all fde state for the target with `state_key`: /// `<state>/<uid>/<repo-key>/targets/<key>` (see [`scoped`]), or the legacy /// `<state>/targets/<key>` while the target is unmigrated.」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "製品の挙動は ed48e34b6 の裁定どおりで、直すのはテストの fixture だけ (473d4e08 と同じ原因)"
+basis = "失敗は fixture の前提の assert で、assert_config_refused には到達していない"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートのテスト。"
+reversible = true
+blocking = false

@@ -142,7 +142,14 @@
 //!    exit, GREEN and PASS need exit 0; the other outcome is `Violation`. A
 //!    spawn failure, a signal (no exit code), a timeout, unreadable output, or
 //!    exit 126/127 (the shell could not execute / find the command, so nothing
-//!    was tested) is `Undetermined` and records nothing.
+//!    was tested) is `Undetermined` and records nothing. A RED with a non-zero
+//!    exit whose whole stdout or stderr contains `read-only file system` (any
+//!    case), `EROFS` or `os error 30` is also `Undetermined` and records
+//!    nothing (backlog a0d3818d): CMD may have failed writing to the sandbox's
+//!    read-only file system, even if other, real failures are mixed in. The
+//!    match is on the words, so a CMD that prints them for another reason is
+//!    refused too. GREEN and PASS are not inspected. The words are those of
+//!    Linux (`bwrap`); the macOS `sandbox-exec` denial is not detected.
 //! 7. Right after `CMD` exits — before its exit status is judged — the target
 //!    HEAD is observed again (user ruling 2026-11-04). If it cannot be
 //!    observed, or differs in any way from the step-6 HEAD (moved back, moved
@@ -1361,6 +1368,15 @@ pub fn record(
              its output is forwarded above",
             kind.label(),
             kind.label()
+        ));
+    }
+    if kind == Kind::Red && forward::names_read_only_fs(&out) {
+        forward::forward_cmd_output(&out);
+        return Verdict::undetermined(format!(
+            "RED not recorded for {req}: {cmd:?} exited {code} and its output (tail forwarded \
+             above) names a read-only file system, so it may have failed by writing outside what \
+             the sandbox allows, which says nothing about the code; write under $TMPDIR (private \
+             to each run) or inside the target instead"
         ));
     }
     if let Some(v) = tdd_oracle::gate(kind, tdd_task, &target.root, req) {

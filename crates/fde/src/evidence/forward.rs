@@ -69,18 +69,35 @@ pub(super) fn harness_guard<T>(f: impl FnOnce() -> Determination<T>) -> Determin
     r
 }
 
-/// Write the tail of CMD's output to stderr (see the module docs).
-pub(super) fn forward_cmd_output(out: &boundary::CommandOutput) {
+/// backlog a0d3818d: whether CMD's whole stdout or stderr carries a trace of a
+/// write to a read-only file system. Deliberately not shared with
+/// `CONFINEMENT_DENIAL_TRACES` of `baseline.rs`: its `Operation not permitted`
+/// is ordinary output of a failing permission test.
+pub(super) fn names_read_only_fs(out: &boundary::CommandOutput) -> bool {
+    [cmd_stdout(out).as_str(), out.stderr()].iter().any(|s| {
+        s.to_ascii_lowercase().contains("read-only file system")
+            || s.contains("EROFS")
+            || s.contains("os error 30")
+    })
+}
+
+/// CMD's stdout.
+fn cmd_stdout(out: &boundary::CommandOutput) -> String {
     // `CommandOutput` has no plain stdout accessor; `stdout_allowing` with its
     // own exit code is the identity on stdout.
-    let mut text = match out.clone().stdout_allowing(&[out.code()]) {
+    match out.clone().stdout_allowing(&[out.code()]) {
         Determination::Known(s) => s,
         // Named, not dropped: the forwarded block says stdout was unreadable
         // instead of reading as "CMD printed nothing".
         Determination::Undetermined(why) => {
             format!("(fde: CMD stdout could not be read: {})", why.as_str())
         }
-    };
+    }
+}
+
+/// Write the tail of CMD's output to stderr (see the module docs).
+pub(super) fn forward_cmd_output(out: &boundary::CommandOutput) {
+    let mut text = cmd_stdout(out);
     if !text.is_empty() && !text.ends_with('\n') {
         text.push('\n');
     }

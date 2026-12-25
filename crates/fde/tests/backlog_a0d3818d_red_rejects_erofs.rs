@@ -61,7 +61,6 @@ fn assert_red_refused(cmd: &str, marker: &str, what: &str) {
 }
 
 #[test]
-#[ignore = "backlog a0d3818d: evidence red records EROFS failures as RED"]
 fn red_with_read_only_file_system_on_stderr_is_refused() {
     assert_red_refused(
         "printf 'touch: x: Read-only %s system\\n' file >&2; exit 1",
@@ -71,7 +70,6 @@ fn red_with_read_only_file_system_on_stderr_is_refused() {
 }
 
 #[test]
-#[ignore = "backlog a0d3818d: evidence red records EROFS failures as RED"]
 fn red_with_os_error_30_on_stdout_is_refused() {
     assert_red_refused(
         "printf 'Os { code: 30 } (os %s 30)\\n' error; exit 1",
@@ -81,7 +79,6 @@ fn red_with_os_error_30_on_stdout_is_refused() {
 }
 
 #[test]
-#[ignore = "backlog a0d3818d: evidence red records EROFS failures as RED"]
 fn red_with_node_style_lowercase_erofs_is_refused() {
     assert_red_refused(
         "printf \"Error: E%s: read-only %s system, open '/var/tmp/x'\\n\" ROFS file >&2; exit 1",
@@ -91,7 +88,6 @@ fn red_with_node_style_lowercase_erofs_is_refused() {
 }
 
 #[test]
-#[ignore = "backlog a0d3818d: evidence red records EROFS failures as RED"]
 fn red_with_go_style_lowercase_message_is_refused() {
     assert_red_refused(
         "printf 'open /var/tmp/x: read-only %s system\\n' file >&2; exit 1",

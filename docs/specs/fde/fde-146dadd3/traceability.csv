@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","cargo test -p fde --test backlog_146dadd3_nopath_named_outputs","失敗を確認","101","df317e83aa419bc60d2e141eda946978af9cc0f2","EV-1","4886bed3304ebfbea450ecec0ff161d9bdebc04f847c46dc9c01ca6ecdf7edb4",""
+"R1","cargo test -p fde --test backlog_146dadd3_nopath_named_outputs","合格","0","f9094817e0b4333e26e21b3cd9c577fbe7250003","EV-2","4886bed3304ebfbea450ecec0ff161d9bdebc04f847c46dc9c01ca6ecdf7edb4",""

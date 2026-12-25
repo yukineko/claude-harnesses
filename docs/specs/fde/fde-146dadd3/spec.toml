@@ -1,0 +1,43 @@
+[spec]
+id = "fde-146dadd3"
+title = "fde gate: cwd 不明時、出力先を名指しするビルド・実行系 (cargo --target-dir、python3 -m venv、npm --prefix) を Operands と判定する"
+provenance_commit = "3340c6a89"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = '''crates/fde/src/bashwords/cwd.rs の unk_verb は、NOPATH_COMMANDS (5f8ae200) にある cargo・npm・python3 を、cwd が分からないとき UnkVerb::NoPath (operand で名指ししたパスには書かない) とする。しかし次の形は名指ししたパスに書くので、cwd 不明時に相対パスなら未批准 target に書きうる。cwd 不明時、次のどれか 1 つでも含む cargo・npm・python3 の呼び出しは UnkVerb::Operands とする (名前が NOPATH_COMMANDS にあっても、この判定を先に行う):
+(a) cargo のオプション `--target-dir`・`--artifact-dir`・`--out-dir`・`--manifest-path`・`--config` (別の語の値・`=` でつないだ値のどちらも)。
+(b) npm のオプション `--prefix` (別の語・`=`)・`-C`。
+(c) python3 の `-m` の値が venv。値は別の語 (`-m venv`)・くっついた形 (`-mvenv`)・結合した短いオプション (`-Im venv`) のどれでも判定する。
+(d) 前置きの代入 (segment_unk_verbs が読み飛ばす代入と、env が剥がす代入) の名前が CARGO_TARGET_DIR、または大文字小文字を無視して npm_config_prefix。
+判定できない形 (上のオプションの値が展開を含む、値が無いまま語が終わる、-m の値が展開を含む等) も Operands にする (制限側)。それ以外の cargo・npm・python3 の呼び出しは今までどおり NoPath。cwd が分かる呼び出しの判定は変えない。
+doc は同じ commit で直す: crates/fde/src/bashwords.rs:1513-1516 の READ_ONLY_COMMANDS の doc、cwd.rs の NOPATH_COMMANDS と UnkVerb::NoPath の doc、再現テストの冒頭コメント。塞いだ形 (a)-(d) と、次の残余リストを書く。残余リスト (この spec では塞がない): cargo -C (nightly)・cargo new/init/vendor/install --root、npm pack --pack-destination と npm の長いオプションの省略形 (受け付けるかは未確認)、python3 -m pip (--target/-t/--prefix/-d)・-m virtualenv・-c、引用符の無い単独の展開語がオプションに化ける形 (`cargo build ${ARGS}`)、export・declare -x で先に CARGO_TARGET_DIR / npm_config_prefix を設定してから呼ぶ形 (`export CARGO_TARGET_DIR=d && cargo build`。export は READ_ONLY_COMMANDS にあり NoPath のまま)。'''
+acceptance = [
+    "main にある再現テスト crates/fde/tests/backlog_146dadd3_nopath_named_outputs.rs の deny 5 本 (cargo build --target-dir d・--target-dir=d・python3 -m venv d・npm --prefix d install・npm install --prefix d) から、テストを書く agent が #[ignore] を外す",
+    "テストを書く agent が同じファイルに deny テスト 12 本を足す (すべて cwd 不明時): cargo build --out-dir d・cargo build --out-dir=d・cargo build --artifact-dir d・npm -C d install・npm install --prefix=d・cargo build --target-dir $D (値が展開)・cargo build --target-dir (最後の語で値なし)・CARGO_TARGET_DIR=d cargo build・npm_config_prefix=d npm install・python3 -mvenv d・cargo build --manifest-path d/Cargo.toml・cargo build --config build.target-dir=d。修正前に allow なら RED、修正前から deny なら回帰ガードとして名前を報告する",
+    "テストを書く agent が同じファイルに回帰ガード (allow) 2 本を足す: cwd 不明時の python3 -m pytest・cargo build --release",
+    "件数: 修正前は ignore を外した状態で deny 17 本のうち allow になるものが FAILED (RED として記録)。修正後に `cargo test -p fde --test backlog_146dadd3_nopath_named_outputs` (--ignored なし) が 23 本 ok (deny 17・ガード 6)・0 ignored になる",
+    "既存テストが PASS し、各々 1 件以上実行: backlog_5f8ae200_cwd_unknown_unlisted_writers、backlog_5f8ae200_builtin_redirect、gate_cd_unknown_fp_r35_20261223、gate_cd_unknown_fp_r36_20261223、gate_stdin_glob_split_r37_impl_20261223、gate_preexisting_holes_r37_20261223、gate_n10_unresolved_words_outside_cwd、run_driver、sandbox_scope (cargo test -p fde --test <名前>)。既存テストが落ちたら、テストの期待を弱めず、実装を止めて落ちたテスト名と出力を報告する",
+    "doc の更新: `grep -n 'cargo --target-dir d' crates/fde/src/bashwords.rs crates/fde/src/bashwords/cwd.rs` と再現テストの冒頭コメントの目視で、塞いだ形を『既知の例外』として書いた古い記述が残っていないことを確かめ、残余リストが doc に載っていることを報告する",
+    "fde の版を 4 か所 (crates/fde/Cargo.toml・crates/fde/.claude-plugin/plugin.json・.claude-plugin/marketplace.json の fde エントリ・Cargo.lock) 揃えて上げる",
+    "テストが証明しないこと: R1 の残余リストの形、cargo・npm・python3 が内部で書くファイル (target/、node_modules/、__pycache__ 等。既存の NoPath の設計で cwd の下に書く)",
+]
+canon = [
+    "crates/fde/src/bashwords.rs:1513-1516 「build / run tools that have known exceptions (`cargo --target-dir d`, `python3 -m venv d`, `npm --prefix d` write a named path).」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "fde 自身 (crates/fde) を harness repo の中で直す"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "R1 の残余リストの形はこの spec では塞がない (doc に書き、必要なら別の backlog で扱う)。§0 (完成を優先する) に従い、課題が名指しした 3 種と、同じ型で塞ぐのが安い形 (--out-dir・--artifact-dir・--manifest-path・--config・環境変数の前置き) だけを塞ぐ"
+basis = "課題 146dadd3 が名指ししたのは cargo --target-dir・python3 -m venv・npm --prefix。python3 -m pip は python3 として NoPath に入るので残る (146dadd3 の検証 F2 で確認)。npm の省略形の受け付けは確かめていない (検証 F10)"
+reversible = true
+blocking = false

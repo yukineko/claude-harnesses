@@ -7,18 +7,20 @@ use super::*;
 /// script of `args` (the words after `sed`) can be shown to only read. Anything
 /// else is write-capable. All of the following must hold:
 ///
-/// - every word starting with `-`, every word before the last script word and
-///   every script word has no expansion or glob; no word is `--` or `-`;
+/// - every option word, every word before the last script word and every
+///   script word has no expansion or glob; no word is `-`;
+/// - the first lone `--` (not an `-e` value) ends the options: every later
+///   word is a non-option, even when it starts with `-`;
 /// - an option is a cluster of `n E r s z u`, a lone `-e` (the next word is a
-///   script), or one of [`SED_READ_ONLY_LONG`] spelled exactly;
-/// - the script words (the `-e` values, else the first non-option word) exist
-///   and hold none of the characters `w`, `W`, `e`.
-///
-/// - no input file word can split into other words at run time: it has no
-///   unquoted `$` or backtick (at any position), no unquoted `{` and no
-///   dangling backslash (912ff647). Double-quoted expansions are accepted.
-///   Note `"$@"` / `"${a[@]}"` still yield several words, which this does not
-///   detect. Globs are not judged here (the gate expands them).
+///   script, which may not be `-` or `--`), or one of [`SED_READ_ONLY_LONG`]
+///   spelled exactly;
+/// - the script words (the `-e` values, else the first non-option word, before
+///   or after `--`) exist and hold none of the characters `w`, `W`, `e`;
+/// - a non-option word holding any expansion (a `$` or backtick the shell
+///   expands, quoted or not, an unquoted `{` or a dangling backslash) comes
+///   after that `--` (912ff647, de4422ca). Without it, even a double-quoted
+///   word can become an option (`"$F"`, `"$@"`). Globs are not judged here (the
+///   gate expands them).
 ///
 /// The script is not parsed, so some read-only scripts are refused.
 pub(super) fn sed_is_read_only(args: &[&Word]) -> bool {
@@ -26,13 +28,19 @@ pub(super) fn sed_is_read_only(args: &[&Word]) -> bool {
     let plain = |w: &Word| w.expansion.is_none() && !w.glob;
     let mut e_scripts: Vec<usize> = Vec::new();
     let mut operands: Vec<usize> = Vec::new();
+    let mut options_end: Option<usize> = None;
     let mut i = 0;
     while i < args.len() {
         let t = literal(args[i]);
-        if t == "-" || t == "--" {
+        if t == "-" {
             return false;
         }
-        if !t.starts_with('-') {
+        if t == "--" && options_end.is_none() {
+            if !plain(args[i]) {
+                return false;
+            }
+            options_end = Some(i);
+        } else if options_end.is_some() || !t.starts_with('-') {
             operands.push(i);
         } else if !plain(args[i]) {
             return false;
@@ -59,16 +67,18 @@ pub(super) fn sed_is_read_only(args: &[&Word]) -> bool {
     let Some(&last) = scripts.last() else {
         return false;
     };
-    // `expansion` only records the first one, so look at every position. A
+    // `expansion` only records the first one, so look at `active` too. A
     // spelling ending in an odd run of backslashes is a dangling backslash.
-    let may_split = |w: &Word| {
-        w.active
-            .iter()
-            .any(|&p| !w.chars.get(p).is_some_and(|&(_, quoted)| quoted))
+    let expands = |w: &Word| {
+        !w.active.is_empty()
             || w.chars.iter().any(|&(c, quoted)| c == '{' && !quoted)
             || w.spelled.chars().rev().take_while(|&c| c == '\\').count() % 2 == 1
     };
-    if operands.iter().any(|&j| may_split(args[j])) {
+    let after_options_end = |j: usize| options_end.is_some_and(|end| end < j);
+    if operands
+        .iter()
+        .any(|&j| expands(args[j]) && !after_options_end(j))
+    {
         return false;
     }
     operands

@@ -1335,25 +1335,6 @@ rev = 0
 untestable = "83cd0f9a 実装 agent が 2026-12-25 に観測。逐語: `rmdir =>`: zsh expands the unquoted `=>` to the PATH program's path。heredoc 本文は未保存"
 
 [[task]]
-id = "22b7a79c"
-title = "fde evidence red: sandbox の読み取り専用 FS (/var/tmp 等) による panic でも RED として記録される (83cd0f9a の RED は全 36 件が ReadOnlyFilesystem で落ちていた)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798177960
-updated_at = 1798177960
-weight = 0.0
-rev = 0
-untestable = "2026-12-25 観測。83cd0f9a の RED (eb300e454) と GREEN 再試行で Os code 30 ReadOnlyFilesystem。ruling 2026-12-14 (環境依存の失敗は切り分ける) に関わる。RED の出力に環境由来の失敗が含まれるかを fde が見ていない"
-
-[[task]]
 id = "83542f40"
 title = "fde gate: sed の引数文字列中の Rust の env!( を extglob opener と読み、cd を含むコマンドを判定不能で deny"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -1504,3 +1485,21 @@ updated_at = 1798183339
 weight = 0.0
 rev = 0
 untestable = "2026-12-25 bd2f39be: RED at 4291f0962 は Fx::new の /var/tmp create_dir_all が os error 30 で全件 panic。83cd0f9a に続き 2 例目。既存の起票 (RED が sandbox の読み取り専用 FS でも記録される件) と重複なら統合する"
+
+[[task]]
+id = "08483608"
+title = "fde deliver: 環境由来で無効だった RED (83cd0f9a の eb300e454、bd2f39be の 4291f0962。どちらも sandbox の /var/tmp が読み取り専用) が traceability.csv に注記なしで残る"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798183891
+updated_at = 1798183891
+weight = 0.0
+rev = 0
+untestable = "2026-12-25 push 前検証 F1/F2 と bd2f39be。有効な RED はそれぞれ 0f9ba7879 と 2700659ba。納品記録に無効な RED を表す手段が無い"

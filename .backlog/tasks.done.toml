@@ -122258,3 +122258,26 @@ rev = "4291f0962495a33917f9d92cc42dc35587ded0c5"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "22b7a79c"
+title = "fde evidence red: sandbox の読み取り専用 FS (/var/tmp 等) による panic でも RED として記録される (83cd0f9a の RED は全 36 件が ReadOnlyFilesystem で落ちていた)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798177960
+updated_at = 1798183921
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 観測。83cd0f9a の RED (eb300e454) と GREEN 再試行で Os code 30 ReadOnlyFilesystem。ruling 2026-12-14 (環境依存の失敗は切り分ける) に関わる。RED の出力に環境由来の失敗が含まれるかを fde が見ていない"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "a0d3818d"

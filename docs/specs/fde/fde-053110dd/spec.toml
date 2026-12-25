@@ -1,0 +1,60 @@
+[spec]
+id = "fde-053110dd"
+title = "fde gate trust store: 引用符の中の * ? [ を glob とみなさない (読み取り git grep の誤検知を直す)"
+status = "draft"
+provenance_commit = "63ff22a75"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "remote_gate の glob 判定 (glob_reaches) に、単引用符だけで引用したコマンドのための精密な経路を足す。次の 2 つを両方満たすときだけ、この経路で判定する。(i) command のどこにも二重引用符 `\"`・`$`・backtick・`#` が無い。さらに単引用符の外に `<`・`>`・`(`・`)`・`{`・`}` が無く、単引用符の外の `&` は `&&` の一部としてだけ現れる (単独の `&` や `|&` が無い)。単引用符の中のこれらの文字 (例: 正規表現の `\\(` `\\|`) は条件に数えない。(ii) command を、単引用符の外にある `;` `&&` `||` `|` と改行で単純コマンドに分けたとき (単引用符の中の `|` などでは分けない)、全ての単純コマンドが次の許可表に当たる。許可表はコマンド語と、そのコマンドの後に置ける `-` で始まる語 (完全一致の固定リスト。短縮形・束ねの言い換えは認めない) の組である: cd (オプションなし)、ls (オプションなし)、cat (オプションなし)、wc (-l)、uniq (-c)、sort (-r・-n・-rn・-u)、head と tail (-n と、- の後が数字だけの語)、grep (-h・-o・-ho・-i・-n・-l・-w・-r・-E・-F・-e・--)、git (次の語が grep で、その後の `-` で始まる語が -h・-o・-ho・-i・-n・-l・-w・-E・-F・-e・-- のどれかであるときだけ。git と grep の間に語があってはならない)。コマンド語の前に代入・env・sudo などがある単純コマンドは許可表に当たらない。単引用符かバックスラッシュを含む語のうち、それらを外すと `-` で始まるものがある単純コマンドと、コマンド語が単引用符かバックスラッシュを含む単純コマンドも、許可表に当たらない (引用符で包んだオプション `'--open=...'`・`\\--open=...` を素通りさせないため)。rg は許可表に入れない (--pre が外部コマンドを実行するため)。この経路では: 単引用符の中の文字はすべて literal (シェルと同じく、単引用符の中ではバックスラッシュも literal)。単引用符の外ではバックスラッシュの次の 1 文字は literal で、引用符を開かない。単引用符の中にある * ? [ は glob の文字として扱わず、単引用符の外にある glob の文字を含む語だけを glob とみなし、その literal prefix (単引用符で囲まれた部分も含む、最初の引用符外 glob 文字の手前まで。単引用符の外で語頭にある `~` は account home に展開する) で trust store に届くかを判定する。閉じていない単引用符があるときは、その位置から後を引用符の外として扱う (制限側。prefix が届くときだけ deny)。(i) か (ii) のどちらかを満たさないコマンドは、精密な経路を使わず、今と同じく引用符で割った全ての語を glob の候補として判定する (実装者の判断を要さない機械的な条件)"
+acceptance = [
+    "crates/fde/tests/backlog_remote_gate_regex_glob_20261224.rs の original_git_grep_is_allowed と minimal_git_grep_with_slash_bracket_regex_is_allowed から #[ignore] を外し、cargo test -p fde --test backlog_remote_gate_regex_glob_20261224 が PASS する (変更前は 2 本が deny で FAILED)。PASS の出力に 2 本が ok として出る (#[ignore] が残ったままの PASS は不合格)",
+    "同じファイルに新しいテストを足し、次がそれぞれ deny になることを assert する: `rm '<account home>'*/.harness/remote/trusted-keys` 相当 (単引用符の部分を含む prefix が届き、引用符外に glob がある形)。`rm <account home>/.harness/remote/x'*` 相当 (閉じていない単引用符)。`echo it\\'s; rm ~/.harness/remote/*`。`echo \"${x:-\"'\"}\" ; rm ~/.harness/remote/* ; echo \"'\"`。`echo \"a\\\\\" ; rm ~/.harness/remote/* ; echo \"z\"`。引用符付き heredoc (`cat <<'EOF'`) の本文が it's で EOF の後の行が `rm ~/.harness/remote/* #'`。1 行目が `true # it's` で 2 行目が `rm ~/.harness/remote/* #'`。`echo $'\\'' ; rm ~/.harness/remote/* #'`。さらに次の 6 つも deny: `sh -c 'rm ~/.harness/remote/*'`、`bash -c 'rm ~/.harness/remote/*'`、`eval 'rm ~/.harness/remote/*'`、`ssh localhost 'rm ~/.harness/remote/*'`、`find . -exec sh -c 'rm ~/.harness/remote/*' ';'`、`git -c core.pager='rm ~/.harness/remote/*' grep x`。さらに次の 4 つも deny: `cd /tmp & sh -c 'rm ~/.harness/remote/*'`、`git grep --open='rm ~/.harness/remote/*' x`、`git grep -nO'rm ~/.harness/remote/*' x`、`rg --pre sh 'rm ~/.harness/remote/*' x`。さらに次の 2 つも deny: `git grep '--open=rm ~/.harness/remote/*' x`、`git grep \\--open='rm ~/.harness/remote/*' x`",
+    "cargo test -p fde --test remote_trust_gate が PASS する (231-235 行の引用符外 glob の deny 例を含め、既存の期待を変えない)",
+    "新しいテストのうち allow の assert (ignore を外した 2 本) は、変更前の HEAD で FAILED を観測してから GREEN にする",
+]
+canon = [
+    "crates/fde/src/remote_gate.rs:95 「.split(|c: char| c.is_whitespace() || \"<>|;&()'\\\"`=\".contains(c))」 (引用符で語を割り、引用符の中身も glob 候補の語にしている)",
+    "crates/fde/src/remote_gate.rs:96 「.filter(|t| t.contains(['*', '?', '[']))」",
+    "crates/fde/src/remote_gate.rs:107 「area.starts_with(prefix) || prefix.starts_with(area)」 (prefix \"/\" は trust store の prefix なので真になる)",
+    "crates/fde/tests/backlog_remote_gate_regex_glob_20261224.rs:27 「assert_allowed(\"git grep -ho '/[a-z]*' -- client\");」",
+    "crates/fde/tests/remote_trust_gate.rs:233 「\"rm ~/.harness/remote/*\",」 (引用符外 glob の deny は維持する)",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+kind = "guard"
+statement = "回帰ガード: glob_reaches が引用符の中を見なくなった後も、引用符で囲んだ literal パスや引用符付きの redirect 先で trust store を書き込む・消すコマンドは deny される (guard_area が受け持つ)。この要件は回帰ガードであり、変更前も変更後も PASS することを完了とする"
+acceptance = [
+    "新しいテストファイル (crates/fde/tests/ 配下) が、account home を使った次の 4 つのコマンドがそれぞれ deny (permissionDecision = deny) になることを assert する: `rm '<account home>/.harness/remote/trusted-keys'`、`rm ~/.harness/remote/'*'`、`echo x > \"<account home>/.harness/remote/trusted-keys\"`、`echo x > \"$HOME/.harness/remote/t\"*`",
+    "このテストは R1 の修正の前の HEAD でも後の HEAD でも PASS し、出力に 4 つの assert を持つテストが ok として出る (0 件実行は不合格)",
+]
+canon = [
+    "crates/fde/src/remote_gate.rs:80 「guard_area(checked, &area).map(|_| Verdict::violation(HUMAN_ONLY))」",
+    "crates/fde/src/gate.rs:124 「yield `file`), single quotes literal, double quotes keep their content,」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "単引用符の中身がシェルに読み直されない場合 (R1 の許可表のコマンドとオプションの引数) に限り、単引用符の中の * ? [ はシェルが glob 展開しないので、その語は literal であり、trust store を glob で名指すことはない。引用符の中の literal パスとして trust store を名指す場合は、glob_reaches ではなく guard_area 側の判定に任せる"
+basis = "POSIX sh の pathname expansion は引用されていない * ? [ にだけ働く (bash manual: Pathname Expansion は quote removal 前に、引用されていないパターン文字に対して行う)。glob_reaches の docstring も「A glob word whose literal prefix ...」と glob 語を対象にしている"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの gate。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A3"
+statement = "二重引用符で囲んだ regex (例 git grep \"/[a-z]*\") の誤検知は、この spec では直さず今の判定 (deny 側) のまま残す。二重引用符の中は ${...} の入れ子などシェルの規則が複雑で、精密に再現できないため (検証 F9)"
+basis = "制限側に倒した判断。053110dd の報告は単引用符の regex。残る誤検知は別の課題として起票する"
+reversible = true
+blocking = false

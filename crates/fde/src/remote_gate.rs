@@ -84,6 +84,18 @@ pub(crate) fn human_only_files(checked: &Checked, fde_home: &Path, home: &Path) 
 /// account home) is inside `area` or a prefix of it: it may name something in
 /// the area even when it matches nothing today, so it is denied. Relative
 /// globs are judged by the cwd / `cd` checks of `guard_area`.
+///
+/// Which words are glob candidates depends on the command. The precise path
+/// ([`quoted_glob_words`]) is taken only when both hold:
+/// (i) the command has no `"`, `$`, backtick or `#` anywhere, no `<` `>` `(`
+/// `)` `{` `}` outside single quotes, and no `&` outside single quotes other
+/// than as part of `&&`;
+/// (ii) every simple command (split at `;` `&&` `||` `|` and newline outside
+/// single quotes) is in the fixed table of [`in_read_table`].
+/// On that path only words with a `*` `?` `[` outside single quotes (and not
+/// backslash-escaped) are globs. Any other command is judged as before: it is
+/// split at whitespace and shell punctuation, quotes included, and every piece
+/// with a glob character is a candidate.
 fn glob_reaches(command: &str, area: &Path, home: &Path) -> bool {
     let Some(area) = area.to_str() else {
         return true;
@@ -91,19 +103,148 @@ fn glob_reaches(command: &str, area: &Path, home: &Path) -> bool {
     let Some(home) = home.to_str() else {
         return true;
     };
+    // `literal` is a glob word up to its first glob character; `tildes` are
+    // the leading spellings of the account home that the shell would expand.
+    let reaches = |literal: &str, tildes: &[&str]| {
+        let prefix = tildes
+            .iter()
+            .find_map(|t| literal.strip_prefix(t).map(|r| format!("{home}{r}")))
+            .unwrap_or_else(|| literal.to_string());
+        prefix.starts_with('/') && (area.starts_with(&prefix) || prefix.starts_with(area))
+    };
+    if let Some(words) = quoted_glob_words(command) {
+        return words.iter().any(|w| {
+            let tilde: &[&str] = if w.tilde { &["~"] } else { &[] };
+            w.glob_at.is_some_and(|at| reaches(&w.value[..at], tilde))
+        });
+    }
     command
         .split(|c: char| c.is_whitespace() || "<>|;&()'\"`=".contains(c))
-        .filter(|t| t.contains(['*', '?', '[']))
         .any(|t| {
-            let expanded = ["${HOME}", "$HOME", "~"]
-                .iter()
-                .find_map(|p| t.strip_prefix(p).map(|r| format!("{home}{r}")))
-                .unwrap_or_else(|| t.to_string());
-            if !expanded.starts_with('/') {
+            t.find(['*', '?', '['])
+                .is_some_and(|at| reaches(&t[..at], &["${HOME}", "$HOME", "~"]))
+        })
+}
+
+/// A shell word of the precise path, after quote removal.
+#[derive(Default)]
+struct Word {
+    value: String,
+    /// The spelling holds a single quote or a backslash.
+    quoted: bool,
+    /// The word starts with an unquoted `~`.
+    tilde: bool,
+    /// Byte offset in `value` of the first unquoted `*` `?` `[`.
+    glob_at: Option<usize>,
+}
+
+/// The words of `command` when the precise path of [`glob_reaches`] applies
+/// (its conditions (i) and (ii)), `None` otherwise. A single quote that is
+/// never closed is dropped and what follows it is read as unquoted.
+fn quoted_glob_words(command: &str) -> Option<Vec<Word>> {
+    if command.contains(['"', '$', '`', '#']) {
+        return None;
+    }
+    let mut commands: Vec<Vec<Word>> = vec![Vec::new()];
+    let mut word: Option<Word> = None;
+    let mut chars = command.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' | '\n' | ';' | '|' | '&' => {
+                if c == '&' && chars.next_if_eq(&'&').is_none() {
+                    return None;
+                }
+                if c == '|' && chars.peek() == Some(&'&') {
+                    return None;
+                }
+                if let Some(w) = word.take() {
+                    commands.last_mut()?.push(w);
+                }
+                if !matches!(c, ' ' | '\t') {
+                    commands.push(Vec::new());
+                }
+            }
+            '<' | '>' | '(' | ')' | '{' | '}' => return None,
+            '\'' => {
+                let w = word.get_or_insert_with(Word::default);
+                w.quoted = true;
+                if chars.clone().any(|q| q == '\'') {
+                    w.value.extend(chars.by_ref().take_while(|&q| q != '\''));
+                }
+            }
+            '\\' => match chars.next() {
+                // Line continuation: the shell removes both characters.
+                Some('\n') => {
+                    if let Some(w) = word.as_mut() {
+                        w.quoted = true;
+                    }
+                }
+                Some('<' | '>' | '(' | ')' | '{' | '}' | '&') => return None,
+                next => {
+                    let w = word.get_or_insert_with(Word::default);
+                    w.quoted = true;
+                    w.value.extend(next);
+                }
+            },
+            _ => {
+                let w = word.get_or_insert_with(Word::default);
+                if c == '~' && w.value.is_empty() && !w.quoted {
+                    w.tilde = true;
+                }
+                if matches!(c, '*' | '?' | '[') && w.glob_at.is_none() {
+                    w.glob_at = Some(w.value.len());
+                }
+                w.value.push(c);
+            }
+        }
+    }
+    if let Some(w) = word {
+        commands.last_mut()?.push(w);
+    }
+    if !commands.iter().all(|words| in_read_table(words)) {
+        return None;
+    }
+    Some(commands.into_iter().flatten().collect())
+}
+
+/// Whether one simple command is in the fixed table of the precise path: the
+/// command word spelled without quotes or backslashes, and after it only the
+/// listed `-` words, spelled exactly. An empty command (blank line, trailing
+/// `;`) runs nothing and passes.
+fn in_read_table(words: &[Word]) -> bool {
+    let Some((head, mut args)) = words.split_first() else {
+        return true;
+    };
+    if head.quoted {
+        return false;
+    }
+    let options: &[&str] = match head.value.as_str() {
+        "cd" | "ls" | "cat" => &[],
+        "wc" => &["-l"],
+        "uniq" => &["-c"],
+        "sort" => &["-r", "-n", "-rn", "-u"],
+        "head" | "tail" => &["-n"],
+        "grep" => &[
+            "-h", "-o", "-ho", "-i", "-n", "-l", "-w", "-r", "-E", "-F", "-e", "--",
+        ],
+        "git" => {
+            let Some((sub, rest)) = args.split_first() else {
+                return false;
+            };
+            if sub.quoted || sub.value != "grep" {
                 return false;
             }
-            let end = expanded.find(['*', '?', '[']).unwrap_or(expanded.len());
-            let prefix = &expanded[..end];
-            area.starts_with(prefix) || prefix.starts_with(area)
-        })
+            args = rest;
+            &[
+                "-h", "-o", "-ho", "-i", "-n", "-l", "-w", "-E", "-F", "-e", "--",
+            ]
+        }
+        _ => return false,
+    };
+    let counts = matches!(head.value.as_str(), "head" | "tail");
+    args.iter().filter(|w| w.value.starts_with('-')).all(|w| {
+        let number =
+            counts && w.value.len() > 1 && w.value[1..].bytes().all(|b| b.is_ascii_digit());
+        !w.quoted && (number || options.contains(&w.value.as_str()))
+    })
 }

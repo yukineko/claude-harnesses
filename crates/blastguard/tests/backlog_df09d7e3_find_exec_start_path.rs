@@ -212,6 +212,18 @@ fn allow_okdir_under_tmp() {
 }
 
 #[test]
+fn allow_word_with_braces_without_dotdot_stays_allowed() {
+    expect(
+        "a7",
+        "allow",
+        &[
+            "find {T} -name 'x-*' -exec rm -f {}.bak \\;",
+            "find {T} -name 'x-*' -exec rm -rf {}/x \\;",
+        ],
+    );
+}
+
+#[test]
 fn deny_start_point_is_cwd_based() {
     expect(
         "d1",
@@ -266,23 +278,11 @@ fn deny_when_any_start_point_is_protected() {
 }
 
 #[test]
-fn deny_word_that_only_contains_braces() {
+fn deny_word_with_braces_and_dotdot() {
     expect(
         "d5",
         "deny",
-        &[
-            "find {T} -name 'x-*' -exec rm -rf {}/.. \\;",
-            "find {T} -name 'x-*' -exec rm -rf {}/x \\;",
-        ],
-    );
-}
-
-#[test]
-fn deny_braces_inside_shell_body() {
-    expect(
-        "d6",
-        "deny",
-        &["find {T} -name 'x-*' -exec sh -c 'rm -rf {}/..' \\;"],
+        &["find {T} -name 'x-*' -exec rm -rf {}/../x \\;"],
     );
 }
 

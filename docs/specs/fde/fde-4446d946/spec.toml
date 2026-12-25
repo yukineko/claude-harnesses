@@ -1,0 +1,46 @@
+[spec]
+id = "fde-4446d946"
+title = "fde gate: 未批准 target でも単独の fde run handover --to <S> を通し、権限の判定は handover 本体に任せる"
+status = "draft"
+provenance_commit = "7e0614265"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "gate の is_allowed_fde_invocation (gate.rs:929) の `run` の分岐 (gate.rs:946) で、`fde run next [TARGET]` に加えて、`fde run handover --to <SESSION> [--by-ask] [TARGET]` の単独の呼び出しを許可する。形は既存の規則と同じく、全文字が is_safe_word_char の範囲 (引用符・展開・glob・リダイレクト・連結・パイプなし) で、語は fde・run・handover で始まり、その後ろは順不同で次だけを含む (clap の derive が順不同で受け付けるのに合わせる。4446d946 のテスト 46 行目は TARGET を --to の前に置く): `--to SESSION` の組をちょうど 1 つ (SESSION は - で始まらない 1 語)、任意で `--by-ask` を 1 つ、任意で - で始まらない TARGET を 1 語だけ。既存の run next の分岐と同じく、後続のどの語にも `ratify` を含むものは deny する。--to の後の SESSION が無い・--to が無い・余分な語やオプションがある形は今までどおり許可しない (deny のまま)。権限 (所有者か session-master の master か、--by-ask なら人間の承認) は gate では判定せず、owner::handover の authorize (owner.rs:227) と --by-ask の検査に任せる。fde run classify・素の fde run・連結した handover は今までどおり deny。gate.rs の該当 doc comment (R3 の `run next` の注釈) を同じ commit で、handover を許す理由 (state の書き込みは fde 本体だけが行い、本体が権限を判定する) とともに直す。"
+acceptance = [
+    "同じテストファイルに deny のテストを足す: 余分な位置引数 (`fde run handover --to s1 a b`)、--to の無い形 (`fde run handover s1`)、ratify を含む語 (`fde run handover --to ratify`)。所有者でも master でもないセッションの handover が、未批准 target で fde 本体により非 0 で拒否されることを確かめるテストも足す (gate は通るが本体が拒否する)",
+    "crates/fde/tests/backlog_4446d946_gate_handover_unratified.rs の master_lone_handover_inside_unratified_target_is_allowed と master_lone_handover_naming_unratified_target_is_allowed から #[ignore] を外し、cargo test -p fde --test backlog_4446d946_gate_handover_unratified で両方 ok と出る (0 件実行は不合格)",
+    "同じテストファイルに、未批准 target について次の各形が deny のままであることを assert する名前付きテストを足し、ok と出る: `fde run handover --to`(SESSION なし)、`fde run handover --to s1 --spec x`、`fde run handover --to s1; echo x`、`fde run handover --to $S`、`fde run classify`、`fde run`",
+    "既存の cargo test -p fde --test t16_r1_fde_readonly と、gate の fde 呼び出しの許可を固定している既存テスト (crates/fde/tests で is_allowed_fde_invocation の `run next` を突くもの。実装者が実在のファイル名を確かめて実行する) が PASS し、実行件数が 1 件以上",
+]
+canon = [
+    "crates/fde/src/gate.rs:943-946 「// R3: `fde run next [TARGET]` is read-only and allowed; `fde run // classify` writes state and stays denied (as does a bare `fde run` // and any other word after `run`). Some(\"run\") => {」",
+    "crates/fde/src/owner.rs:202-203 「/// `fde run handover --to <to> [--by-ask]`. pub fn handover(t: &ResolvedTarget, state_dir: &Path, to: &str, by_ask: bool) -> Verdict {」",
+    "crates/fde/src/owner.rs:227 「if let Err(why) = authorize(state_dir, &t.state_key, &t.root, \"run handover\") {」",
+    "crates/fde/skills/fde/SKILL.md「所有者を替えるときは `fde run handover --to SESSION`(人間の承認なら `--by-ask`、質問に `[fde-handover <state_key> <session>]`、選択肢 `引き継ぐ`)」",
+    "backlog 4446d946 title 「fde gate: 未批准 target では session-master も fde run handover / fde status <target> を実行できず、stale セッションが残した target を引き継げない」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "`fde status <target>` は単独形なら既に allow (再現テスト作成者の観測: 単独の fde status と fde status <target> は target の内外どちらでも allow だった)。この spec は handover だけを扱う"
+basis = "再現テストを書いた agent の報告 (2026-12-25)。ALLOWED_FDE_SUBCOMMANDS (gate.rs:814) に status がある"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの gate。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A2"
+statement = "owner::authorize は Owner::Unowned (legacy の登録) なら誰でも通す。gate を開けると、所有者のいない未批准 target を任意のセッションが handover で取得できるようになる。この扱いは意図的に変えない (forget も Unowned なら既に通る)"
+basis = "legacy の登録は owner.json 導入前のもので、新規の登録はすべて所有者を持つ。元に戻せる判断"
+reversible = true
+blocking = false

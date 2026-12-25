@@ -1145,34 +1145,6 @@ rev = 0
 untestable = "d43b61ef の検証で UNVERIFIED。command_writes の範囲外。c7b20a998 の read_only_command の本体を読んで確かめる"
 
 [[task]]
-id = "07aab68d"
-title = "fde test: run_driver の gate_still_denies_classify_and_decorated_run_next_before_ratification が「fde run next | cat must stay denied」で落ちる (読み取りのパイプは t16 で allow に変わった後の直し漏れの可能性)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-25 4446d946 の実装 agent が観測。gate.rs を変更前に戻しても同じく落ちる (既存の失敗)。SKILL は fde run next と cat 同士のパイプを未批准でも通すと書いている。テストの期待が古い可能性。最初の失敗で止まるため、> out.json・$(...)・backtick の deny はこのテストでは未確認"
-created_at = 1798167730
-updated_at = 1798167730
-weight = 0.0
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test run_driver gate_still_denies_classify_and_decorated_run_next_before_ratification"
-rev = "93754b3a0f726481a257a901f7b416bfd47b24b4"
-observed_at = 1798167730
-detail = """
-exit 101: 使えないため縮退（同時 rustc 数 1・scope なし）: systemd-run で scope を作れない: probe が終了コード 1 で失敗: Failed to connect to bus: No medium found
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.88s
-     Running tests/run_driver.rs (target/debug/deps/run_driver-51ae2a4665491c39)
-error: test failed, to rerun pass `-p fde --test run_driver`"""
-
-[[task]]
 id = "5f8ae200"
 title = "fde gate (security): cwd.rs の unk_verb も拒否リスト方式で、OPERAND_VERBS に無いコマンド (shuf・mktemp・fallocate 等) を cwd 不明時に NoPath とする fail-open (d43b61ef と同じ型)"
 project = "/home/hiroyuki_nakayama/src/harness"

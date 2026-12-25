@@ -1589,3 +1589,21 @@ updated_at = 1798187416
 weight = 0.0
 rev = 0
 untestable = "603d7111 実装 agent が修正前後で同名の失敗を観測 (2026-12-25)。裁定 (2026-12-10 .claude allow、12-22 ~/.claude 本体 deny) で期待が古いのか本物の fail-open かは未仕分け"
+
+[[task]]
+id = "dae44ede"
+title = "clippy: crates/blastguard/tests/backlog_603d7111_tee_symlink_physical.rs に unwrap_used 等 9 件 (cargo clippy -p blastguard --all-targets が赤)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "clippy",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798187441
+updated_at = 1798187441
+weight = 0.0
+rev = 0
+untestable = "603d7111 実装 agent が観測 (2026-12-25)。テストは別 agent が書いたので実装者は直していない。blastguard の判定の不具合ではないので fail-open/false-positive の分類は当たらない"

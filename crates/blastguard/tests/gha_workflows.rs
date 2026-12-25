@@ -768,7 +768,6 @@ fn q_cd_symlink_dotdot_append_settings_asks() {
 // (backlog 603d7111); this is that item's RED test. The `_asks` name comes
 // from the old ruling.
 #[test]
-#[ignore = "backlog 603d7111: cd into a symlinked dir then `tee ../x` is over-denied (tee-truncate-command-config)"]
 fn q_cd_symlink_dotdot_tee_settings_asks() {
     let out = cd_dotdot_case(
         "q3",

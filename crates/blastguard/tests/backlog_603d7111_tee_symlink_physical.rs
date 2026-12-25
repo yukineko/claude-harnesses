@@ -135,7 +135,6 @@ fn assert_deny(out: &str, what: &str) {
 }
 
 #[test]
-#[ignore = "backlog 603d7111: cd into a symlinked dir then `tee ../x` is over-denied (tee-truncate-command-config)"]
 fn r0_tee_dotdot_through_symlink_into_claude_allows() {
     let f = Fx::new("r0");
     f.link3(".claude/sub");
@@ -144,7 +143,6 @@ fn r0_tee_dotdot_through_symlink_into_claude_allows() {
 }
 
 #[test]
-#[ignore = "backlog 603d7111: cd into a symlinked dir then `tee -a ../x` is over-denied"]
 fn r1_tee_append_dotdot_through_symlink_into_claude_allows() {
     let f = Fx::new("r1");
     f.link3(".claude/sub");

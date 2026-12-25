@@ -109,6 +109,9 @@ struct Index {
     /// A plain-file `.` / `source` of the line is not provably safe
     /// ([`super::rustup::source_line_tainted`]).
     source_tainted: bool,
+    /// No command of the line can create, move or delete a symlink
+    /// ([`keeps_links`]).
+    keeps_links: bool,
 }
 
 /// One evaluated top-level command of [`Index::commands`].
@@ -149,6 +152,40 @@ fn command_name(v: &Value) -> Option<&str> {
         .or_else(|| w.strip_prefix("/bin/"))
         .unwrap_or(w);
     (!name.is_empty() && !name.contains('/')).then_some(name)
+}
+
+/// `true` only when nothing in the line can change a symlink (so what the
+/// filesystem says now is what the line will find): every evaluated command is
+/// one of a few names that cannot create, move or delete one, there is no
+/// command / process substitution, and neither `PATH` nor `CDPATH` is set.
+/// An allowlist: an unlisted command is `false`.
+fn keeps_links(text: &str, commands: &[super::SimpleCommand]) -> bool {
+    const NAMES: &[&str] = &[
+        "cat", "cd", "echo", "grep", "head", "ls", "printf", "pwd", "tail", "tee", "true", "wc",
+    ];
+    if ["`", "$(", "<(", ">(", "PATH=", "CDPATH"]
+        .iter()
+        .any(|s| text.contains(s))
+    {
+        return false;
+    }
+    commands.iter().all(|c| {
+        let Some(name) = c.argv.first().and_then(|w| command_name(&w.value)) else {
+            return false;
+        };
+        // `printf -v CDPATH ...` sets a variable `cd` reads.
+        let printf_sets = name == "printf"
+            && c.argv[1..]
+                .iter()
+                .any(|w| !matches!(&w.value, Value::Literal(a) if !a.starts_with("-v")));
+        c.assignments.is_empty() && NAMES.contains(&name) && !printf_sets
+    })
+}
+
+/// [`Index::keeps_links`](keeps_links) of the line being detected; `false`
+/// when there is no `Known` index.
+pub(crate) fn line_keeps_links() -> bool {
+    with_known(|index| Some(index.keeps_links)).unwrap_or(false)
 }
 
 /// The commands [`Index::tie`] tied to a legacy token list, and the operands
@@ -212,6 +249,7 @@ impl Index {
             assignment_values,
             rustup_tainted: super::rustup::line_tainted(text, &script.commands),
             source_tainted: super::rustup::source_line_tainted(text, &script.commands),
+            keeps_links: keeps_links(text, &script.commands),
         }
     }
 

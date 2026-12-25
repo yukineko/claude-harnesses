@@ -1,0 +1,36 @@
+[spec]
+id = "fde-923b44e5"
+title = "fde gate: verb の無い読み取り専用フラグ (fde --version 等) を「subcommand が解決できない」と扱わない"
+status = "draft"
+provenance_commit = "63ff22a75"
+date = "2026-12-25"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "gate の fde_subcommand は、fde の後の語がすべてリテラルで、verb が無く、オプションが --version・-V・--help・-h のどれか 1 つだけのとき、Unresolved を返さず、読み取り専用フラグの形として区別する。読み取り専用フラグの形は、単独の呼び出し (readonly::is_allowed_fde_readonly が許す形) でなければ deny する。この判定は今の B1 (gate.rs:1613) と同じ位置、つまり registered_targets を読む前に置き、fde_subcommand_unresolved と同じ heredoc の前処理 (strip_inert_bodies と bodies_are_data) を通す。したがって target の登録・批准の有無にも cwd にも関わらず deny し、拒否理由は「`fde --version`・`-V`・`--help`・`-h` は単独の呼び出し (連結・リダイレクト・環境変数の前置・パス指定なし) でだけ許される」旨を名指し、`cannot be statically resolved` を含まない。こうして、連結形 `cd /tmp; fde --version` は、target の登録・批准の有無と cwd に関わらず今までどおり deny され、理由だけが正しくなる。オプションが 1 つだけという条件 (`fde -V -V`・`fde --version --spec x` は読み取り専用フラグの形ではない) と、ループの中で展開の語に当たったら Unresolved を返す順序は変えない。読み取り専用フラグ以外で verb の無い形 (`fde`・`fde --foo`) と、展開を含む形 (`fde $x`) は今までどおり Unresolved として拒否する"
+acceptance = [
+    "crates/fde/tests/backlog_20261224_chained_version_deny_reason.rs の chained_fde_version_deny_reason_is_not_unresolved_subcommand から #[ignore] を外し、cargo test -p fde --test backlog_20261224_chained_version_deny_reason が PASS し、出力にこのテストが ok として出る (変更前は FAILED)",
+    "同じファイルに新しいテストを足し、同じ未批准 fixture で次を assert する: 単独の `fde --version` は allow のまま (回帰)。`fde $x` は deny で理由に `cannot be statically resolved` を含む (回帰)。`fde --foo` (読み取り専用フラグでない verb の無い形) は deny。cwd が target の外 (fixture の root の外の一時ディレクトリ) から送った `cd /tmp; fde --version`・`FOO=1 fde --version`・`fde --version > f` は deny で、理由に `cannot be statically resolved` を含まず、単独の呼び出しでだけ許される旨を含む。target を 1 つも登録していない state と、全 target が批准済みの state のそれぞれで、`cd /tmp; fde --version` と `FOO=1 fde --version` が deny され、理由に `cannot be statically resolved` を含まず、単独の呼び出しでだけ許される旨を含む",
+    "cargo test -p fde --test t16_r1_fde_readonly、cargo test -p fde --test gate_n10_unresolved_words_outside_cwd、cargo test -p fde --test backlog_20261216_gate_heredoc_body_fde_word_fp がそれぞれ PASS し、どれも実行件数が 1 件以上である",
+]
+canon = [
+    "crates/fde/src/gate.rs:1495-1499 「for w in &words[i + 1..] { match w { Some(w) if w.starts_with('-') => continue, Some(w) => return Some(FdeSub::Verb(w.clone())), None => return Some(FdeSub::Unresolved),」 と、ループを抜けた後の gate.rs:1502 「Some(FdeSub::Unresolved)」 (verb が無いと Unresolved)",
+    "crates/fde/src/gate.rs:1615 「\"the Bash command runs `fde` but its subcommand word cannot be statically \\」",
+    "crates/fde/skills/fde/SKILL.md「`fde --version`・`fde -V`・`fde --help`・`fde -h`・`fde help` の単独呼び出し(引数はこの 1 語だけ…)は gate が通す。`fde help ratify` や連結・リダイレクト・環境変数の前置は従来どおり拒否される」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A1"
+statement = "直すのは拒否理由の正しさであり、連結形を allow にはしない。cwd が target の外でも同じ (SKILL の「連結…は従来どおり拒否される」を保つ。検証 F6 の案 2)"
+basis = "SKILL.md の上記の文言。923b44e5 の notes も拒否自体ではなく理由の食い違いを問題にしている"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の fde クレートの gate。"
+reversible = true
+blocking = false

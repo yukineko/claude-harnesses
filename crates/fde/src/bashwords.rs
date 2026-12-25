@@ -1441,9 +1441,11 @@ const READERS: &[&str] = &[
 /// cwd, which can change what a later command does, and an output redirect on
 /// any of these names writes its target (redirects are judged separately, not by
 /// this list). The unknown-cwd rule builds `NOPATH_COMMANDS` (`cwd.rs`) from
-/// every entry here plus build / run tools that have known exceptions
-/// (`cargo --target-dir d`, `python3 -m venv d`, `npm --prefix d` write a named
-/// path). Every other name (apart from `git`, `sed` and
+/// every entry here plus build / run tools; `cargo`, `npm` and `python3` calls
+/// that name an output path (`--target-dir`, `--prefix`, `-C`, `-m venv`, ...)
+/// are not exempt there, and the forms that still are while writing a named path
+/// (`cargo -C`, `python3 -m pip --target`, `export CARGO_TARGET_DIR=d && cargo
+/// build`, ...) are listed on `NOPATH_COMMANDS`. Every other name (apart from `git`, `sed` and
 /// the peeled wrappers) is write-capable. This is [`READERS`] without `file`
 /// (`file -C` writes a `.mgc` into the cwd), plus commands that only print,
 /// test or filter. A command that can write through an option or a program

@@ -267,8 +267,8 @@ pub(super) enum UnkVerb {
     /// The words of this command are not taken as write paths: a [`NOPATH_COMMANDS`] name, a
     /// git subcommand such as add / commit / merge, or one of [`unk_verb`]'s own branches with
     /// no writing flag. This does not mean the command writes nothing: the build and run tools
-    /// in the list can write a path an operand names (`cargo --target-dir d`,
-    /// `python3 -m venv d`, `npm --prefix d`), a known gap of this class.
+    /// in the list write files of their own under the cwd, and some forms that write a named
+    /// path are still `NoPath` (the residual list on [`NOPATH_COMMANDS`]).
     NoPath,
     /// Deletes / writes / moves the entries its operands name: every relative non-option
     /// operand after the command word is a write path.
@@ -298,12 +298,17 @@ pub(super) fn segment_unk_verbs(words: &[Word]) -> std::collections::HashMap<usi
     }
     let mut out = std::collections::HashMap::new();
     for (seg, ws) in seg_words {
-        let mut rest = ws.iter().copied().skip_while(|w| {
+        let skipped = |w: &Word| {
             w.expansion.is_none() && (is_assign(w) || KEYWORDS.contains(&literal(w).as_str()))
-        });
+        };
+        let env_named = ws
+            .iter()
+            .take_while(|w| skipped(w))
+            .any(|w| assigns_output_dir(w));
+        let mut rest = ws.iter().copied().skip_while(|w| skipped(w));
         let Some(cmd) = rest.next() else { continue };
         let rest: Vec<&Word> = rest.collect();
-        out.insert(seg, unk_verb(cmd, &rest));
+        out.insert(seg, unk_verb(cmd, &rest, env_named));
     }
     out
 }
@@ -321,8 +326,21 @@ const NOPATH_EXTRA: &[&str] = &["cargo", "npm", "python3", "bash", "sh", "for"];
 
 /// The allow list of the unknown-cwd rule: every [`READ_ONLY_COMMANDS`] entry (concatenated
 /// here, so the two cannot drift) plus [`NOPATH_EXTRA`]. A name outside it is `Operands`.
-/// Known exceptions, not closed here: `cargo --target-dir d`, `python3 -m venv d` and
-/// `npm --prefix d` write a path an operand names, and stay `NoPath`.
+///
+/// `cargo`, `npm` and `python3` are `Operands` instead when the call names an output path
+/// (backlog 146dadd3, [`names_output`] and [`assigns_output_dir`]): cargo `--target-dir` /
+/// `--artifact-dir` / `--out-dir` / `--manifest-path` / `--config`; npm `--prefix` / `-C`;
+/// python3 `-m venv` (also `-mvenv`, `-Im venv`, and an `-m` value that is missing or holds an
+/// expansion); a `CARGO_TARGET_DIR` or `npm_config_prefix` prefix assignment (also through
+/// `env`).
+///
+/// Residual forms that write a named path and stay `NoPath`: `cargo -C` (nightly);
+/// `cargo new` / `init` / `vendor` / `install --root`; `npm pack --pack-destination` and
+/// abbreviated npm long options (whether npm accepts them is unconfirmed); `python3 -m pip`
+/// (`--target` / `-t` / `--prefix` / `-d`), `-m virtualenv`, `-c`; a lone unquoted expansion
+/// that becomes an option (`cargo build ${ARGS}`); `export` / `declare -x` of
+/// `CARGO_TARGET_DIR` / `npm_config_prefix` before the call
+/// (`export CARGO_TARGET_DIR=d && cargo build`; `export` stays `NoPath`).
 const NOPATH_COMMANDS: [&str; READ_ONLY_COMMANDS.len() + NOPATH_EXTRA.len()] = {
     let mut out = [""; READ_ONLY_COMMANDS.len() + NOPATH_EXTRA.len()];
     let mut i = 0;
@@ -337,10 +355,95 @@ const NOPATH_COMMANDS: [&str; READ_ONLY_COMMANDS.len() + NOPATH_EXTRA.len()] = {
     out
 };
 
+/// An assignment word that sets where cargo or npm writes.
+fn assigns_output_dir(w: &Word) -> bool {
+    is_assign_shape(w)
+        && word_text(w).split_once('=').is_some_and(|(n, _)| {
+            n == "CARGO_TARGET_DIR" || n.eq_ignore_ascii_case("npm_config_prefix")
+        })
+}
+
+/// Whether the arguments of `cargo` / `npm` / `python3` name a path the tool writes. The
+/// presence of a cargo / npm option is enough, so a value that is missing or holds an
+/// expansion counts too.
+fn names_output(name: &str, args: &[&Word]) -> bool {
+    let long = |t: &str, opt: &str| {
+        t.strip_prefix(opt)
+            .is_some_and(|r| r.is_empty() || r.starts_with('='))
+    };
+    match name {
+        "cargo" => args.iter().any(|w| {
+            let t = word_text(w);
+            [
+                "--target-dir",
+                "--artifact-dir",
+                "--out-dir",
+                "--manifest-path",
+                "--config",
+            ]
+            .iter()
+            .any(|o| long(&t, o))
+        }),
+        "npm" => args.iter().any(|w| {
+            let t = word_text(w);
+            long(&t, "--prefix") || t.starts_with("-C")
+        }),
+        "python3" => python_runs_venv(args),
+        _ => false,
+    }
+}
+
+/// Whether python's own `-m` names `venv`, or a module that cannot be read (missing, or
+/// holding an expansion or glob). The scan stops where python's options end (`-c`, `-m`, `--`,
+/// `-`, or a literal script name).
+fn python_runs_venv(args: &[&Word]) -> bool {
+    let mut it = args.iter();
+    while let Some(w) = it.next() {
+        let readable = w.expansion.is_none() && !w.glob;
+        let t = word_text(w);
+        if t == "--check-hash-based-pycs" {
+            it.next();
+            continue;
+        }
+        if t == "--" || t == "-" {
+            return false;
+        }
+        if t.starts_with("--") {
+            continue;
+        }
+        let Some(cluster) = t.strip_prefix('-') else {
+            if readable {
+                return false;
+            }
+            continue;
+        };
+        // The first letter that takes an argument consumes the rest of the word.
+        let Some(k) = cluster.find(['c', 'm', 'W', 'X']) else {
+            continue;
+        };
+        let (flag, attached) = cluster[k..].split_at(1);
+        match flag {
+            "c" => return false,
+            "m" if attached.is_empty() => {
+                return it
+                    .next()
+                    .is_none_or(|v| v.expansion.is_some() || v.glob || word_text(v) == "venv");
+            }
+            "m" => return !readable || attached == "venv",
+            _ if attached.is_empty() => {
+                it.next();
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
 /// Classify one command for the unknown-cwd rule. An unresolvable command word, an unparsable
 /// wrapper or git prefix is write-capable (fail closed). A command that is none of the listed
 /// verbs and has no branch of its own is `Operands` unless it is in [`NOPATH_COMMANDS`].
-fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
+/// `env_named`: a prefix assignment of the command names an output directory.
+fn unk_verb(cmd: &Word, rest: &[&Word], env_named: bool) -> UnkVerb {
     let literal = |w: &Word| w.chars.iter().map(|&(c, _)| c).collect::<String>();
     let plain = |w: &Word| w.expansion.is_none() && !w.glob;
     if cmd.expansion.is_some() {
@@ -350,9 +453,21 @@ fn unk_verb(cmd: &Word, rest: &[&Word]) -> UnkVerb {
     let name = lit.rsplit('/').next().unwrap_or("");
     if WRAPPERS.contains(&name) {
         return match unk_peel(name, rest) {
-            Some((inner, inner_rest)) => unk_verb(inner, inner_rest),
+            Some((inner, inner_rest)) => {
+                // The words between `env` and the command it runs.
+                let env_named = env_named
+                    || (name == "env"
+                        && rest
+                            .iter()
+                            .take_while(|w| !std::ptr::eq(**w, inner))
+                            .any(|w| assigns_output_dir(w)));
+                unk_verb(inner, inner_rest, env_named)
+            }
             None => UnkVerb::Operands,
         };
+    }
+    if matches!(name, "cargo" | "npm" | "python3") && (env_named || names_output(name, rest)) {
+        return UnkVerb::Operands;
     }
     if OPERAND_VERBS.contains(&name) {
         return UnkVerb::Operands;
@@ -698,7 +813,7 @@ pub(super) fn unknown_value_words(
                 }
             }
         }
-        if cmd.expansion.is_some() || unk_verb(cmd, rest) != UnkVerb::NoPath {
+        if cmd.expansion.is_some() || unk_verb(cmd, rest, false) != UnkVerb::NoPath {
             continue;
         }
         let lit = word_text(cmd);

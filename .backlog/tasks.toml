@@ -1743,40 +1743,6 @@ exit 101: led; 0 ignored; 0 measured; 133 filtered out; finished in 0.65s
 error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261228`"""
 
 [[task]]
-id = "3dbd3ee7"
-title = "backlog done: --red-rev に --test のテストファイルが存在しない rev を渡しても受理される"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798399838
-updated_at = 1798399838
-weight = 0.0
-issue_number = 2245
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2245"
-rev = 0
-untestable = "未作成。7b286075/94e1d445 を e6d77ed5b で閉じたが、そこに _20261228.rs は無い。backlog done の RED 判定を読んで再現を書くのが次の手"
-
-[[task]]
-id = "cd9c1ffe"
-title = "fde gate: 読み取りだけの cat ~/.fde/push.toml を『state dir は model が書けない』で deny する。2026-12-14 裁定（push.toml を gate の対象から外す）と docs/specs/push-grant.md に食い違う"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798400054
-updated_at = 1798400054
-weight = 0.0
-issue_number = 2246
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2246"
-rev = 0
-untestable = "未作成。詳細メモ: 同じターンで、fde の push 許可サブコマンド名を notes に含んだだけの backlog add も deny された（引数内の語でコマンドを判定する疑い）。help 呼び出しの deny と for ループ変数の deny は意図どおり/自分の書き方の問題"
-
-[[task]]
 id = "e6f92af2"
 title = "blastguard: e3f33fe0 の adb 判定不能を mission KEEP に理由文の prefix で残している。理由文が変わると黙って Allow に戻る。専用 rule id（rules/system_paths.toml、保護パスなので人間の承認が要る）に移して KEEP をその id にする"
 project = "/Users/yuki/src/harness"

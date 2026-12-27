@@ -1203,55 +1203,6 @@ fn code_view(src: &str) -> Option<String> {
     Some(out)
 }
 
-/// How many `=` in `text` follow a `>` (or `|`), blanks between allowed: the
-/// `>=word` / `>>=word` / `> =word` / `>|=word` spellings of a shell redirect
-/// to a zsh `=word` target, which are also Python's `>=` and `>>=` operators.
-fn gt_equals_count(text: &str) -> usize {
-    let mut n = 0;
-    let mut prev = ' ';
-    for c in text.chars() {
-        if c == '=' && matches!(prev, '>' | '|') {
-            n += 1;
-        }
-        if !c.is_whitespace() {
-            prev = c;
-        }
-    }
-    n
-}
-
-/// True ONLY when every `>=` / `>>=` in the Python program `src` (backlog
-/// 19d77004, review R78B-1) is Python OPERATOR syntax outside any string
-/// literal or comment, so the zsh `=word` redirect target it spells is never
-/// text Python prints for a shell to run. Counted by comparing `src` with its
-/// [`python_redirect_view`] (literals and comments blanked): a `>=` that
-/// survives only in `src` sits inside a literal or comment. A program that does
-/// not tokenise answers `false` (fail closed).
-pub(in crate::detect) fn python_gt_equals_only_in_code(src: &str) -> bool {
-    python_redirect_view(src, |_| false)
-        .is_some_and(|view| gt_equals_count(src) == gt_equals_count(&view))
-}
-
-/// [`python_gt_equals_only_in_code`] for one interpreter payload of `all`. A
-/// payload may be the whole argument tail (`"print(a>=1)" 2>&1`, the program
-/// still in its shell quotes). It then qualifies when its FIRST shell word,
-/// unquoted, is itself one of `all` (judged on its own) and carries every `>=`
-/// the tail has. A word that is not one of `all` is never trusted: unquoting
-/// can turn a literal into code (a quoted `echo 1 >=ls` inside `print(...)`
-/// becomes bare code once the quotes are removed). Anything else answers
-/// `false` (fail closed).
-pub(in crate::detect) fn python_payload_gt_equals_is_operator(
-    payload: &str,
-    all: &[String],
-) -> bool {
-    python_gt_equals_only_in_code(payload)
-        || super::super::first_shell_word(payload).is_some_and(|word| {
-            all.contains(&word)
-                && gt_equals_count(&word) == gt_equals_count(payload)
-                && python_gt_equals_only_in_code(&word)
-        })
-}
-
 /// `src` (a Python program) with the text of every string literal and `#`
 /// comment, and the literal's quote delimiters, replaced by spaces, newlines
 /// kept, prefixes and all code kept as is, EXCEPT a literal or comment for

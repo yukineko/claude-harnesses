@@ -197,14 +197,3 @@ fn target_tracks_untracked_file_is_deny() {
     let out = f.bash("git reset --hard other");
     assert_eq!(verdict(&out), "deny", "got {out}");
 }
-
-/// ALLOW control: an ignored file exists locally but the target does NOT track it.
-#[test]
-fn ignored_file_not_tracked_by_target_is_allow() {
-    let f = Fx::new("allow_ignored_untracked_by_target");
-    ignore_and_keep(&f, "secret.env", "secret.env");
-    let out = f.bash("git reset --hard other");
-    assert_eq!(verdict(&out), "allow", "got {out}");
-    assert!(local_intact(&f), "reset must leave the ignored file alone");
-}
-// The 4 allow cases of reset_hard_safe_allow_4e7485ea_20261227.rs stay allow; not duplicated.

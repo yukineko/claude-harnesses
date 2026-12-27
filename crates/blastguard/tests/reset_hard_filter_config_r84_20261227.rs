@@ -276,15 +276,3 @@ fn head_case_variant_gitmodules_is_deny() {
     let out = f.bash("git reset --hard other");
     assert_eq!(verdict(&out), "deny", "got {out}");
 }
-
-// ---------------------------------------------------------------- ALLOW control
-
-/// Plain safe repo with an isolated empty global config stays allowed.
-#[test]
-fn plain_repo_with_empty_global_config_is_allow() {
-    let f = Fx::new("allow_plain");
-    safe_shape(&f);
-    let out = f.bash("git reset --hard other");
-    assert_eq!(verdict(&out), "allow", "got {out}");
-    assert!(local_intact(&f, "secret.env"));
-}

@@ -293,16 +293,3 @@ fn target_gitattributes_filter_is_deny() {
     let out = f.bash("git reset --hard other");
     assert_eq!(verdict(&out), "deny", "got {out}");
 }
-
-// ---------------------------------------------------------------- ALLOW control
-
-/// No gitlink, no filter attribute: the standard safe case stays allowed.
-#[test]
-fn plain_repo_without_gitlink_or_filter_is_allow() {
-    let f = Fx::new("allow_plain");
-    other_tracks(&f, "Other.env");
-    ignore_and_keep(&f, "secret.env", "secret.env");
-    let out = f.bash("git reset --hard other");
-    assert_eq!(verdict(&out), "allow", "got {out}");
-    assert!(local_intact(&f, "secret.env"));
-}

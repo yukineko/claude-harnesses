@@ -217,16 +217,3 @@ fn file_case_collision_via_dash_c_is_deny() {
     let out = f.bash_in(&f.base.clone(), &cmd);
     assert_eq!(verdict(&out), "deny", "got {out}");
 }
-
-// ---------------------------------------------------------------- ALLOW control
-
-/// Target tracks a path that differs from the ignored local file even case-insensitively.
-#[test]
-fn name_differs_even_case_insensitively_is_allow() {
-    let f = Fx::new("allow_distinct_name");
-    other_tracks(&f, "Other.env");
-    ignore_and_keep(&f, "secret.env", "secret.env");
-    let out = f.bash("git reset --hard other");
-    assert_eq!(verdict(&out), "allow", "got {out}");
-    assert!(local_intact(&f, "secret.env"));
-}

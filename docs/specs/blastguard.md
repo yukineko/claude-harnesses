@@ -94,37 +94,7 @@ forge・condukt のスケジューラが再利用）。
   〈linked worktree checkout をディスクで観測〉、かつ `git status --porcelain=v1 -z --untracked-files=all
   --ignore-submodules=none` が exit 0・出力空、`git ls-files -v -z` が exit 0 で全 entry が `H`
   〈assume-unchanged / skip-worktree なし〉のときだけ allow。probe 失敗・timeout・非 0・それ以外の出力は
-  deny のまま — `detect/git.rs` の `reset_hard_head_in_clean_linked_worktree`。
-  もう一つの例外 4e7485ea: primary working tree（`.git` がディレクトリ）での `git reset --hard <ref>` は、
-  同じ shape 制約（単一コマンド・global は `-C <dir>` 1 回まで・`<ref>` は 1 語で option でも `HEAD` でもない）
-  のもとで、上と同じ clean probe が positive に clean を報告し、かつ
-  `git for-each-ref --contains HEAD refs/heads refs/remotes refs/tags` が exit 0 で、現在のブランチでも
-  symbolic ref（`refs/remotes/*/HEAD` 等）でもない ref を 1 つ以上返すときだけ allow。さらに
-  `<ref>` が commit に解決でき、その追跡パス（`git ls-tree -r --name-only -z`）が、現在の tree で
-  ignored または untracked のパス（`git ls-files --others --exclude-standard [--ignored] -z --directory`、
-  ディレクトリは前方一致・親子どちらも）と 1 つも重ならないことも要る（review R80B-1: clean probe は
-  ignored を見ないので、target が追跡する ignored ファイルは reset --hard で黙って上書きされる）。この比較は core.ignorecase に関わらず常に
-  ASCII 小文字化して行う（review R81-1: macOS 等では `Secret.env` と `secret.env` は同一ファイル。
-  偽の deny は許容）。target の追跡パスまたはローカルの ignored/untracked エントリのどれか 1 つでも
-  非 ASCII バイトを含めば衝突ありとみなして deny（review R82-1: Unicode 大小畳み込み・NFC/NFD 正規化は
-  新規依存なしでは正しく行えない。`-z` なので git は名前を quote しない）。非 UTF-8 パスは probe 出力が
-  判定不能になり deny。
-  HEAD または target の tree に gitlink（mode 160000）か `.gitmodules` があれば deny、いずれかの tree の
-  任意ディレクトリの `.gitattributes`（または `.git/info/attributes`）に `filter` の語があれば deny
-  （review R83-1: `submodule.recurse` で reset が submodule に再帰し、filter は書き込み内容を変える。
-  保守的に「filter を含む行」はすべて deny。probe 失敗も deny）。
-  さらに `git config --get-regexp '^filter\.'` が exit 0（system/global/local など任意 scope に
-  filter driver キーがある）なら deny、exit 1 かつ出力なしのみ「無し」、それ以外の exit・probe 失敗も deny。
-  `.gitattributes` / `.gitmodules` の basename は ASCII 大文字小文字を無視して照合する
-  （`.GitAttributes` / `.GitModules` も対象。review R84）。
-  さらに stat check が弱められていれば deny（review R85-1: `core.trustctime` が未設定/true 以外、
-  `core.checkStat` が未設定/`default` 以外、`core.ignoreStat` が true だと、同サイズ・mtime 復元の編集が
-  `git status` に出ず reset が捨てる）。`git config --get` の失敗・解釈不能な値も deny。加えて git probe は
-  常に `-c core.trustctime=true -c core.checkStat=default` で走る（全 probe 共通。dirty 側にしか倒れない。
-  `status` が index を refresh しうるが `git status` 相当）。
-  重なり・probe 失敗・非 0・解決不能な target は deny（fail-closed）。
-  `--recurse-submodules` 等の追加 option、`-c` / `--git-dir` 等の global、probe 失敗は deny のまま —
-  `detect/git.rs` の `reset_hard_in_clean_primary_tree_head_kept` と `mission.rs` の `safe_primary_reset_hard`）、
+  deny のまま — `detect/git.rs` の `reset_hard_head_in_clean_linked_worktree`）、
   `checkout --force`/`-f`、`checkout -- .`（whole-tree）、`switch -f/--discard-changes`、
   `stash` の `-a/--all/-u`（追跡外・無視ファイルを working-tree から除去）、`git rm`（`--cached` 含む・
   保護パス target のみ）、および `checkout`/`restore` の operand が保護パスの場合。**通常のパスへの
@@ -1024,19 +994,6 @@ forge・condukt のスケジューラが再利用）。
   main tree など）にも当たらなければ Allow になる（`.claude/**` は保護対象外。ユーザー裁定 2026-12-10）。
   `real_join` と redirect の挙動は変えない。
   着地先は hook の判定時点のファイルシステムで決まる（判定と実行の間に別プロセスが張り替える形は防げない）。
-- **`python -c` の program text 中の `>=word` は、条件がそろうときだけ zsh の `=word` 展開の redirect と読まない（backlog 19d77004、
-  review R78B-1・R79-1、`detect/redirect.rs` の `redirect_target_candidates_in`、`detect/interpreter/python_file.rs`、
-  `detect/interpreter/filter_chain.rs`、tests/fp_quoted_gt_19d77004_20261225.rs・equals_word_reaches_shell_r78b1_20261226.rs・
-  equals_word_dynamic_r79_1_20261227.rs）** — program text を shell として読み直す pass は `print(a>=383)` の `>=383` を
-  `>` と target `=383` と読み、zsh の equals 展開で `/usr/bin/383`（system directory）への書き込みとして Deny していた。
-  `=word` の候補を落とすのは次の 3 つがすべて成り立つときだけ: (1) program text が Python のデータと証明できる
-  （`redirects_are_data`）、(2) program 中の literal な `>=`・`>>=` がすべて文字列・コメントの外の演算子
-  （`equals_word_is_operator`。文字列の中に `>=word` があれば候補を残す）、(3) コマンド行全体が python の 1 段と、その後ろの
-  純粋なフィルタ（引数なしの `cat`・`cut`・`head`・`tail`・`grep`・`wc`・`sort`・`uniq`・`tr`・`jq`・`less`）だけで、
-  `2>&1` 以外の redirect・`&&`・`;`・`||`・`&`・改行・`$`・backtick・括弧が無い（`python_output_is_filtered`）。
-  (3) は、実行時に組み立てた `>=word`（`'>'+'=ls'`・`chr(62)`）が shell・ファイル・ssh に届く形を残すための条件で、
-  プログラムが `>=word` を出力しないことは証明できないので出力の行き先で判定する。どれかが判定不能なら候補を残す（Deny）。
-  外側の shell の `>=word`・`> =word` には従来どおり equals 展開を適用する。
 - **非 shell・非 Python のコードファイルへ書く quoted here-document の本文は shell 行として読まない
   （user ruling 2026-11-08、issue #1602、tests/backlog_cd_redirect_fp_20261107.rs）** — `detect_bash` の
   手順 0c。`heredoc::non_shell_code_file_here_document` が、`.py` の手順 0b と同じ形（前行は

@@ -50,10 +50,9 @@ mod credential_config;
 mod long_opt;
 mod other_worktree;
 mod rm;
-pub(crate) use other_worktree::primary_tree_reset_is_safe;
 use other_worktree::{
-    linked_checkout_is_clean, managed_discard, other_worktree_discard, plain_git_dir,
-    redirected_deny, reset_hard_in_clean_primary_tree_head_kept, work_tree_redirected, ManagedWt,
+    linked_checkout_is_clean, managed_discard, other_worktree_discard, redirected_deny,
+    work_tree_redirected, ManagedWt,
 };
 
 /// Index in `rest` of the git subcommand token, skipping git's global options
@@ -407,9 +406,22 @@ fn reset_hard_head_in_clean_linked_worktree(ctx: &Ctx<'_>, rest: &[&str], idx: u
     if ops != ["--hard", "HEAD"] {
         return false;
     }
-    let Some(dir) = plain_git_dir(ctx, rest, idx) else {
-        return false;
+    let globals = &rest[..idx];
+    let base = ctx.base_for("git");
+    let dir = match globals {
+        [] => match base {
+            Some(b) => b.to_string(),
+            None => return false,
+        },
+        ["-C", d] => match ctx.scope.lexical_absolute(d, base) {
+            Determination::Known(d) => d,
+            Determination::Undetermined(_) => return false,
+        },
+        _ => return false,
     };
+    if !dir.starts_with('/') || dir.split('/').any(|c| c == "..") {
+        return false;
+    }
     match std::fs::symlink_metadata(std::path::Path::new(&dir).join(".git")) {
         Ok(m) if m.file_type().is_file() => {}
         // Not a `.git` file, or the probe failed: not observed as a linked
@@ -1388,9 +1400,7 @@ fn git_state_probe_words(
             if rest.contains(&"--hard") {
                 if let Some(v) = managed_discard(&managed, "git reset --hard", false) {
                     v
-                } else if reset_hard_head_in_clean_linked_worktree(ctx, rest, idx)
-                    || reset_hard_in_clean_primary_tree_head_kept(ctx, rest, idx)
-                {
+                } else if reset_hard_head_in_clean_linked_worktree(ctx, rest, idx) {
                     Probe::Allow
                 } else {
                     Probe::seen(Seen::new(sc::RESET_HARD))

@@ -1745,5 +1745,7 @@ notes = ""
 created_at = 1798389309
 updated_at = 1798389309
 weight = 0.0
+issue_number = 2240
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2240"
 rev = 0
 untestable = "ユーザー要望。shell 文字列の解析ではなく環境で縛る（PLAN task 7）方向で扱う。形ごとの allow は 2026-12-28 に廃止した"

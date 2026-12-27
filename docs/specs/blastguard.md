@@ -117,6 +117,11 @@ forge・condukt のスケジューラが再利用）。
   filter driver キーがある）なら deny、exit 1 かつ出力なしのみ「無し」、それ以外の exit・probe 失敗も deny。
   `.gitattributes` / `.gitmodules` の basename は ASCII 大文字小文字を無視して照合する
   （`.GitAttributes` / `.GitModules` も対象。review R84）。
+  さらに stat check が弱められていれば deny（review R85-1: `core.trustctime` が未設定/true 以外、
+  `core.checkStat` が未設定/`default` 以外、`core.ignoreStat` が true だと、同サイズ・mtime 復元の編集が
+  `git status` に出ず reset が捨てる）。`git config --get` の失敗・解釈不能な値も deny。加えて git probe は
+  常に `-c core.trustctime=true -c core.checkStat=default` で走る（全 probe 共通。dirty 側にしか倒れない。
+  `status` が index を refresh しうるが `git status` 相当）。
   重なり・probe 失敗・非 0・解決不能な target は deny（fail-closed）。
   `--recurse-submodules` 等の追加 option、`-c` / `--git-dir` 等の global、probe 失敗は deny のまま —
   `detect/git.rs` の `reset_hard_in_clean_primary_tree_head_kept` と `mission.rs` の `safe_primary_reset_hard`）、

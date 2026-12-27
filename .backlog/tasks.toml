@@ -1900,3 +1900,22 @@ issue_number = 2261
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2261"
 rev = 0
 untestable = "独立検証 (11) で観測。f18a1bc5 の修正（.f の後の { を見る規則）で塞がるか確認してから閉じる"
+
+[[task]]
+id = "1d95c3fd"
+title = "fde gate: 文字照合ではインタプリタ program を囲えない — /Users/$USER/.fde や絶対パスの .f* glob、.fd${x}e のような継ぎ合わせ、os.environ USER や chr(47) で組んだパス、os.chdir 後の相対 .fde、glob.glob で state に届く"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "security",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798413008
+updated_at = 1798413008
+weight = 0.0
+rev = 0
+untestable = "独立検証 (12) で観測（probe22.py）。回帰ではない。案: ファイル操作か exec を含むインタプリタ -c/-e program は text-only と示せない限り deny（構造的な規則）。独立 RED から"

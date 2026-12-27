@@ -1795,3 +1795,22 @@ issue_number = 2247
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2247"
 rev = 0
 untestable = "設計の付け替え。現在の挙動は node_adb_holes_red_20261205 が固定している（1563e3556）"
+
+[[task]]
+id = "c9dfa26f"
+title = '''blastguard: adb -x $'\x70ull' /s /etc/hosts が Allow（ANSI-C の16進エスケープで綴った pull。0.2.2034 でも Allow、0.2.2043 の残り）'''
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798402324
+updated_at = 1798402324
+weight = 0.0
+rev = 0
+untestable = "再現テストは未作成。独立検証 (3) の probe で観測（2026-12-28、aadfa38b2）。直し方の候補: $'…' を含む語は pull の候補とみなす"

@@ -35,6 +35,34 @@ pub fn guarded_globs(command: &str, home: Option<&str>) -> Vec<GuardedGlob> {
     collect(command, home, 0)
 }
 
+/// Expand a leading unquoted `~` / `~/` of a glob word to `home` (d922f717: the `~` spelling of
+/// a state-dir glob was matched as a relative `~` component and so never reached the state
+/// directory, while its absolute twin did). The expanded home text is literal (quoted). The
+/// flag is set when the leading `~` cannot be expanded (`~user`, HOME unset or empty): the
+/// glob is then judged as one in an unknown directory, with `*` standing for the unknown
+/// first component, so it is denied when it may reach the state directory.
+fn expand_home(chars: &[(char, bool)], home: Option<&str>) -> (Vec<(char, bool)>, bool) {
+    if chars.first() != Some(&('~', false)) {
+        return (chars.to_vec(), false);
+    }
+    let end = chars
+        .iter()
+        .position(|&(c, _)| c == '/')
+        .unwrap_or(chars.len());
+    match home {
+        Some(h) if !h.is_empty() && end == 1 => {
+            let mut v: Vec<(char, bool)> = h.chars().map(|c| (c, true)).collect();
+            v.extend_from_slice(&chars[1..]);
+            (v, false)
+        }
+        _ => {
+            let mut v = vec![('*', false)];
+            v.extend_from_slice(&chars[end..]);
+            (v, true)
+        }
+    }
+}
+
 fn collect(command: &str, home: Option<&str>, depth: usize) -> Vec<GuardedGlob> {
     let stripped = crate::heredoc::strip_quoted_bodies(command);
     let Ok(words) = lex(&stripped) else {
@@ -79,10 +107,16 @@ fn collect(command: &str, home: Option<&str>, depth: usize) -> Vec<GuardedGlob> 
             cands.push(&w.chars[k + 2..]);
         }
         for chars in cands {
+            let (chars, tilde_unknown) = expand_home(chars, home);
             out.push(GuardedGlob {
                 spelled: w.spelled.clone(),
-                chars: chars.to_vec(),
-                dirs: dirs_of(w.seg),
+                chars,
+                // A `~user` / unusable-HOME prefix is an unknown directory (restrictive).
+                dirs: if tilde_unknown {
+                    vec![None]
+                } else {
+                    dirs_of(w.seg)
+                },
                 dotglob,
             });
         }

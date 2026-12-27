@@ -134,6 +134,7 @@ mod stop_gate;
 mod stop_intent;
 mod target;
 mod textwords;
+mod tilde_user;
 mod wait;
 
 use std::io::Write;

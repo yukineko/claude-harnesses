@@ -1897,5 +1897,7 @@ notes = ""
 created_at = 1798412651
 updated_at = 1798412651
 weight = 0.0
+issue_number = 2260
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2260"
 rev = 0
 untestable = "独立検証 (11) で観測（書き込みは実行せず）。次: 独立 RED → 行き先を論理・物理の両方で解決し、symlink 成分の後の .. は判定不能として deny"

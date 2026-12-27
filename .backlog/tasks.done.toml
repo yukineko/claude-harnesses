@@ -122937,3 +122937,72 @@ rev = "82f8b18ee65bbc898ce1bbf742cc8ae5ecd1544a"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "cd9c1ffe"
+title = "fde gate: 読み取りだけの cat ~/.fde/push.toml を『state dir は model が書けない』で deny する。2026-12-14 裁定（push.toml を gate の対象から外す）と docs/specs/push-grant.md に食い違う"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798400054
+updated_at = 1798408012
+weight = 0.0
+issue_number = 2246
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2246"
+issue_closed_at = 1798408014
+rev = 1
+untestable = "未作成。詳細メモ: 同じターンで、fde の push 許可サブコマンド名を notes に含んだだけの backlog add も deny された（引数内の語でコマンドを判定する疑い）。help 呼び出しの deny と for ループ変数の deny は意図どおり/自分の書き方の問題"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_push_toml_tilde_cd9c1ffe_20261228"
+exit = 0
+passed = 6
+rev = "b0732008fc9ce44abd81953c2347a93e8eca48b8"
+observed_at = 1798407999
+output_digest = "sha256:3bc806ea37bf196ca40d63f57922581c3cb5fe551b82acb16dd35c9e9b0cd508"
+excerpt = """
+
+running 6 tests
+test tilde_push_toml_read_with_or_true_is_allowed ... ok
+test tilde_push_toml_write_is_allowed ... ok
+test tilde_push_toml_read_with_stderr_redirect_is_allowed ... ok
+test control_non_delegated_push_grant_stays_denied ... ok
+test control_absolute_push_toml_read_and_write_allowed ... ok
+test control_other_state_files_stay_denied ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
+   Compiling memchr v2.8.2
+   Compiling serde v1.0.228
+   Compiling num-traits v0.2.19
+   Compiling clap v4.6.1
+   Compiling once_cell v1.21.4
+   Compiling tempfile v3.27.0
+   Compiling aho-corasick v1.1.4
+   Compiling serde_json v1.0.150
+   Compiling chrono v0.4.45
+   Compiling serde_spanned v0.6.9
+   Compiling toml_datetime v0.6.11
+   Compiling toml_edit v0.22.27
+   Compiling regex-automata v0.4.14
+   Compiling toml v0.8.23
+   Compiling regex v1.12.4
+   Compiling harness-core v0.2.204 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/harness-core)
+   Compiling overwatch v0.2.153 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/overwatch)
+   Compiling fde v0.1.482 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.08s
+     Running tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs (target/debug/deps/gate_push_toml_tilde_cd9c1ffe_20261228-e75e186eaf417b2b)
+"""
+
+[task.closure.red]
+rev = "769779adee017fd45b47d83d76ca24cb19297573"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

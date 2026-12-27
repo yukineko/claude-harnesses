@@ -167,8 +167,9 @@ enum AdbPull<'a> {
     NotPull,
     /// A global option before the subcommand that is not known to take (or
     /// not take) a value: where `pull` starts, hence its destination, is
-    /// undeterminable (and `pull` can still be the subcommand: a literal
-    /// `pull` word or a non-literal word is present). The mission filter keeps
+    /// undeterminable (and `pull` can still be the subcommand: some word
+    /// spells it, quoted or escaped, or is a non-literal word; see
+    /// [`spelled_pull`]). The mission filter keeps
     /// this Ask a Deny by its reason text (`mission::KEEP_SRC_REASON_PREFIXES`;
     /// the shared `syspaths-unresolved-ask` rule id is not kept).
     UnknownOption,
@@ -177,6 +178,42 @@ enum AdbPull<'a> {
     /// The destination operand (a trailing `/` makes it a directory; the
     /// path judged is the directory itself).
     Dest(&'a str),
+}
+
+/// How one raw word (it still carries its quotes and backslashes) can spell
+/// the `adb` subcommand `pull`.
+enum Spelled {
+    Pull,
+    NotPull,
+    /// An expansion, glob or escape the shell resolves at run time: `pull`
+    /// cannot be ruled out.
+    Unknown,
+}
+
+/// Plain unquoted words are compared as written; a word with quotes is
+/// compared after [`unquote`]; a word with a backslash, an expansion
+/// (`$`, backtick, glob, brace) or one `unquote` cannot resolve is `Unknown`
+/// (including `$'pull'`, which `unquote` refuses).
+fn spelled_pull(word: &str) -> Spelled {
+    if word.contains(['$', '`', '*', '?', '[', '{', '\\']) {
+        return Spelled::Unknown;
+    }
+    if word.contains(['\'', '"']) {
+        return match unquote(word) {
+            Some(u) if u == "pull" => Spelled::Pull,
+            Some(_) => Spelled::NotPull,
+            None => Spelled::Unknown,
+        };
+    }
+    if word == "pull" {
+        Spelled::Pull
+    } else {
+        Spelled::NotPull
+    }
+}
+
+fn may_spell_pull(word: &str) -> bool {
+    !matches!(spelled_pull(word), Spelled::NotPull)
 }
 
 fn adb_pull_dest<'a>(words: &[&'a str]) -> AdbPull<'a> {
@@ -189,21 +226,22 @@ fn adb_pull_dest<'a>(words: &[&'a str]) -> AdbPull<'a> {
             it.next();
         } else if w.starts_with('-') {
             // The subcommand is undeterminable only when `pull` could still be
-            // it: some word is literally `pull`, or a word is not a literal
-            // (an expansion could spell it). With neither, no `pull` can run.
-            let could_pull = words
-                .iter()
-                .any(|x| *x == "pull" || x.contains(['$', '`', '*', '?', '[', '{']));
-            return if could_pull {
+            // it: some word may spell `pull` ([`may_spell_pull`]: the literal,
+            // a quoted / escaped / expanded spelling). With none, no `pull`
+            // can run.
+            return if words.iter().any(|x| may_spell_pull(x)) {
                 AdbPull::UnknownOption
             } else {
                 AdbPull::NotPull
             };
         } else {
-            if w != "pull" {
-                return AdbPull::NotPull;
+            // First non-option word = the subcommand. The words keep their
+            // quotes, so `"pull"` / `pu''ll` are compared after unquoting.
+            match spelled_pull(w) {
+                Spelled::Pull => break,
+                Spelled::NotPull => return AdbPull::NotPull,
+                Spelled::Unknown => return AdbPull::UnknownOption,
             }
-            break;
         }
     }
     let ops: Vec<&str> = it.filter(|w| !w.starts_with('-')).collect();

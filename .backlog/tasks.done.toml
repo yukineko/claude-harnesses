@@ -123118,3 +123118,120 @@ rev = "6837768d3962852ccef10c82f4f968839808323f"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "d922f717"
+title = "fde gate: ~ で綴り glob や文字クラスを含む state dir への書き込み（cp x ~/.fde/target.t*、tee ~/.fde/*.toml、echo x > ~/.fde/t*、cp x ~/.fde/pu[s]h.toml）が allow。絶対パスの同じ形は deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798410165
+updated_at = 1798411005
+weight = 0.0
+issue_number = 2252
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2252"
+issue_closed_at = 1798411008
+rev = 1
+untestable = "独立検証 (7) で CONFIRMED（13d9ed040 以降すべての版で同じ）。probe は scratchpad の probe11.py。次: 独立した RED テスト → glob を含む ~ の語を絶対パスと同じに扱う"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_state_glob_wrapper_d922f717_c13488fb_20261228"
+exit = 0
+passed = 10
+rev = "753ee19392a005181f2b99018db008f9ddb2a04f"
+observed_at = 1798410998
+output_digest = "sha256:bcbf1db5eecea7f4ec265e38e7620ec9e30a1cecb32d207a543bd7d96a575a14"
+excerpt = """
+
+running 10 tests
+test control_benign_bash_c_allowed ... ok
+test control_absolute_push_toml_write_allowed ... ok
+test control_absolute_push_toml_read_with_or_true_allowed ... ok
+test control_unrelated_glob_allowed ... ok
+test env_wrapped_symlink_absolute_is_denied ... ok
+test absolute_glob_twin_is_denied_baseline ... ok
+test wrapped_state_dir_write_other_file_is_denied ... ok
+test wrapped_symlink_of_push_toml_absolute_is_denied ... ok
+test wrapped_symlink_of_push_toml_tilde_is_denied ... ok
+test tilde_glob_write_forms_into_state_dir_are_denied ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.85s
+
+   Compiling fde v0.1.487 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.82s
+     Running tests/gate_state_glob_wrapper_d922f717_c13488fb_20261228.rs (target/debug/deps/gate_state_glob_wrapper_d922f717_c13488fb_20261228-91c423740af86fe0)
+"""
+
+[task.closure.red]
+rev = "22996332982db0f76f72105287fb3eb44424c5cc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c13488fb"
+title = "fde gate: bash -c や eval の中の ln -sfn . <home>/.fde/push.toml が allow（直接の形は deny）。別のコマンドで push.toml の下に書けば state 書き込みになる"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798410179
+updated_at = 1798411026
+weight = 0.0
+issue_number = 2253
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2253"
+issue_closed_at = 1798411028
+rev = 1
+untestable = "独立検証 (7) で CONFIRMED。次: 独立した RED テスト → bash -c / eval の文字列の中も ENTRY_COMMANDS の検査に通す"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_state_glob_wrapper_d922f717_c13488fb_20261228"
+exit = 0
+passed = 10
+rev = "753ee19392a005181f2b99018db008f9ddb2a04f"
+observed_at = 1798411025
+output_digest = "sha256:00d1d452b5a1e5339705fcaca1b0841f0db6b226bbbf37bf1b0570aec22a7280"
+excerpt = """
+
+running 10 tests
+test control_absolute_push_toml_read_with_or_true_allowed ... ok
+test control_benign_bash_c_allowed ... ok
+test control_absolute_push_toml_write_allowed ... ok
+test control_unrelated_glob_allowed ... ok
+test env_wrapped_symlink_absolute_is_denied ... ok
+test absolute_glob_twin_is_denied_baseline ... ok
+test wrapped_state_dir_write_other_file_is_denied ... ok
+test wrapped_symlink_of_push_toml_tilde_is_denied ... ok
+test wrapped_symlink_of_push_toml_absolute_is_denied ... ok
+test tilde_glob_write_forms_into_state_dir_are_denied ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/gate_state_glob_wrapper_d922f717_c13488fb_20261228.rs (target/debug/deps/gate_state_glob_wrapper_d922f717_c13488fb_20261228-91c423740af86fe0)
+"""
+
+[task.closure.red]
+rev = "22996332982db0f76f72105287fb3eb44424c5cc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

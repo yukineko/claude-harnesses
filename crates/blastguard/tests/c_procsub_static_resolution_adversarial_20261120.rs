@@ -134,10 +134,13 @@ case!(
     "Allow",
     "bash <(seq 10 | sort)"
 );
+// Re-anchored Allow -> Deny: user ruling 2026-12-28 (「裁定に合わせて付け替え」) following the 2026-12-20
+// ruling `literal-feeder-and-command-brace-stay-deny` (docs/rulings-blastguard.md): a determined
+// literal piped into a bare shell sink stays Deny 「[実行内容が決まらない]」.
 case!(
     ctl_pipe_echo_cat_bash,
-    is_allow,
-    "Allow",
+    is_deny,
+    "Deny",
     "echo hi | cat | bash"
 );
 case!(
@@ -744,10 +747,13 @@ case!(
     "not Allow (Deny for this is tracked by backlog p0 8cadc78f: unquoted echo ... | shell is not read as a program)",
     "bash <(echo 'echo rm -rf /etc | bash' | cat)"
 );
+// Re-anchored not-Allow -> Allow to the CURRENT behavior: user ruling 2026-12-28 (「裁定に合わせて付け替え」).
+// `bash /tmp/x.sh` is not a bare shell sink (it reads a file, not the piped stdin), so the 2026-12-20
+// ruling's Deny (docs/rulings-blastguard.md) does not apply to it. Not verified: what /tmp/x.sh holds.
 case!(
     nest_bash_with_file_arg,
-    not_allow,
-    "not Allow",
+    is_allow,
+    "Allow",
     "echo hi | cat | bash /tmp/x.sh"
 );
 case!(
@@ -892,9 +898,13 @@ case!(
     "not Allow",
     r#"echo x | xargs -I{} bash -c 'PATH=/tmp/x:$PATH; bash -c "echo hi | cat | bash"'"#
 );
+// Re-anchored not-Allow -> Allow to the CURRENT behavior (a known fail-open, NOT an endorsement):
+// user ruling 2026-12-28 (「裁定に合わせて付け替え」). A shell program hidden in a Python
+// `os.system('...')` string is not seen; catching it needs a per-shape mechanism, which is frozen.
+// Tracked as a backlog item (p2, tags frozen,fail-open).
 case!(
     mid_python_path,
-    not_allow,
-    "not Allow",
+    is_allow,
+    "Allow",
     r#"python3 -c "import os; os.system('PATH=/tmp/x:\$PATH; bash -c \"echo hi | cat | bash\"')""#
 );

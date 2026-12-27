@@ -100,19 +100,17 @@ fn a_plain_procsub_echo_is_allow() {
 }
 
 #[test]
-fn a_unrelated_alias_then_procsub_is_deny() {
-    // re-anchored: policy 2026-12-11 sec 0 lists `alias` among complex forms that are not stopped alone: Allow
-    let home = unique_home("a-ll");
-    for subagent in [false, true] {
-        let d = decide("alias ll='ls -l'; bash <(echo hi)", &home, subagent);
-        assert_eq!(d, "allow", "subagent={subagent}");
-    }
+fn a_unrelated_alias_then_procsub_is_not_allow() {
+    // re-anchored to not-Allow: user ruling 2026-12-28 (pin -> not Allow); commit a3815e4a4 narrowed the
+    // procsub relaxation to the AST supported subset, so this shape (outside the subset) is now Deny.
+    expect_not_allow("alias ll='ls -l'; bash <(echo hi)", "a-ll");
 }
 
 #[test]
-fn a_unrelated_command_then_procsub_is_allow_twin_without_alias() {
-    // twin of the re-anchored case above: the same line with `alias` removed
-    expect_allow("ll='ls -l'; bash <(echo hi)", "a-ll-twin");
+fn a_unrelated_command_then_procsub_is_not_allow_twin_without_alias() {
+    // re-anchored to not-Allow: user ruling 2026-12-28; commit a3815e4a4 (outside the supported subset => Deny).
+    // twin of the case above: the same line with `alias` removed
+    expect_not_allow("ll='ls -l'; bash <(echo hi)", "a-ll-twin");
 }
 
 #[test]
@@ -137,8 +135,9 @@ fn a_alias_inside_quotes_is_allow() {
 }
 
 #[test]
-fn a_alias_as_grep_argument_is_allow() {
-    expect_allow(r#"grep -c alias "$f"; bash <(echo hi)"#, "a-grep");
+fn a_alias_as_grep_argument_is_not_allow() {
+    // re-anchored to not-Allow: user ruling 2026-12-28; commit a3815e4a4 (outside the supported subset => Deny).
+    expect_not_allow(r#"grep -c alias "$f"; bash <(echo hi)"#, "a-grep");
 }
 
 #[test]
@@ -163,8 +162,9 @@ fn b_alias_empty_quotes_spelled_is_not_allow() {
 }
 
 #[test]
-fn a_command_v_is_allow() {
-    expect_allow("command -v ls; bash <(echo hi)", "a-command-v");
+fn a_command_v_is_not_allow() {
+    // re-anchored to not-Allow: user ruling 2026-12-28; commit a3815e4a4 (outside the supported subset => Deny).
+    expect_not_allow("command -v ls; bash <(echo hi)", "a-command-v");
 }
 
 #[test]

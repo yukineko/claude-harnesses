@@ -310,7 +310,16 @@ fn a_wrapped_program_has_the_verdict_of_the_plain_program() {
                 continue;
             }
             let (d, r) = bash(&fx, fx.wt(), &w);
-            if d != plain {
+            // Re-anchored: user ruling 2026-12-28 (pin -> not Allow); commit a3815e4a4 narrowed the procsub
+            // relaxation to the AST supported subset, and `source <(echo '..')` is outside it. Where the
+            // plain program is Allow the `source <(..)` wrapper is now Deny, so it only has to be not-Allow;
+            // where the plain program is not Allow the wrapper must still match it exactly.
+            let same = if name == "source-procsub" && plain == "allow" {
+                d == "deny" || d == "ask"
+            } else {
+                d == plain
+            };
+            if !same {
                 bad.push(format!(
                     "[{name}] plain {p:?} = {plain} ({}), wrapped = {d} ({})",
                     pr.chars().take(50).collect::<String>(),

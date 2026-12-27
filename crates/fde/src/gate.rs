@@ -662,7 +662,11 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
                 .iter()
                 .chain(area.spelled.iter())
                 .filter_map(|a| a.to_str())
-                .find(|a| command.contains(a))
+                .map(str::to_string)
+                .chain(crate::textwords::home_spellings(
+                    area.canonical.iter().chain(area.spelled.iter()),
+                ))
+                .find(|a| command.contains(a.as_str()))
             {
                 // The path text alone is not a write target. When the area allows it and
                 // every command is a text-only program, the word checks below still judge

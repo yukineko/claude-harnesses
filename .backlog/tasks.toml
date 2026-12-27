@@ -1739,3 +1739,22 @@ issue_number = 2241
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2241"
 rev = 0
 untestable = "コメントだけの修正で、テストで観測できる挙動が無い"
+
+[[task]]
+id = "97846da7"
+title = "blastguard: shell program hidden in a Python os.system string is Allow (fail-open, per-shape mechanism frozen)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "frozen",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = '''python3 -c "import os; os.system('PATH=/tmp/x:\$PATH; bash -c \"echo hi | cat | bash\"')" is Allow in main and subagent mode; the test mid_python_path was re-anchored not-Allow -> Allow on 2026-12-28 (ruling: 裁定に合わせて付け替え). Revisit when the per-shape freeze is lifted.'''
+created_at = 1798398663
+updated_at = 1798398663
+weight = 0.0
+rev = 0
+untestable = "the hole is pinned (as current behavior) by crates/blastguard/tests/c_procsub_static_resolution_adversarial_20261120.rs::mid_python_path; closing it needs a per-shape detector (parsing Python string literals for a shell program), and per-shape mechanisms are frozen (user ruling 2026-12-28)"

@@ -315,12 +315,14 @@ pub(crate) fn primary_tree_reset_is_safe(dir: &str, target: &str) -> bool {
 /// every probe exits 0, and no path tracked by the target equals, lies under,
 /// or is a parent of an ignored/untracked entry (directory entries are
 /// collapsed by `--directory`, hence the prefix match both ways). Paths are
-/// compared after Unicode lowercasing ALWAYS, regardless of `core.ignorecase`:
+/// compared after ASCII lowercasing ALWAYS, regardless of `core.ignorecase`:
 /// on a case-insensitive filesystem `Secret.env` and `secret.env` are one file
-/// (review R81-1), and a false deny is acceptable. NOT covered: NFC/NFD
-/// normalization differences (no normalization is available without a new
-/// dependency). A path that is not valid UTF-8 makes the probe output
-/// undeterminable, hence deny. Any probe failure or an unresolvable target is
+/// (review R81-1), and a false deny is acceptable. If ANY tracked path or ANY
+/// local ignored/untracked entry contains a non-ASCII byte the result is
+/// `Known(true)` (clobber, deny), because Unicode case folding and NFC/NFD
+/// normalization cannot be done soundly here (review R82-1); the probes use
+/// `-z`, so git does not quote such names. A path that is not valid UTF-8
+/// makes the probe output undeterminable, hence deny. Any probe failure or an unresolvable target is
 /// `Undetermined`, which the caller treats as deny.
 fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
     let spec = format!("{target}^{{commit}}");
@@ -350,17 +352,22 @@ fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
             Determination::Undetermined(u) => return Determination::Undetermined(u),
         }
     }
+    // Non-ASCII anywhere: no sound case/normalization fold is available, deny.
+    // `-z` output is never quoted, so these are the real bytes.
+    if !tracked.is_ascii() || local.iter().any(|s| !s.is_ascii()) {
+        return Determination::known(true);
+    }
     let entries: Vec<String> = local
         .iter()
         .flat_map(|s| s.split('\0'))
         .map(|e| e.trim_end_matches('/'))
         .filter(|e| !e.is_empty())
-        .map(str::to_lowercase)
+        .map(str::to_ascii_lowercase)
         .collect();
     let clash = tracked
         .split('\0')
         .filter(|t| !t.is_empty())
-        .map(str::to_lowercase)
+        .map(str::to_ascii_lowercase)
         .any(|t| {
             entries.iter().any(|e| {
                 t == *e

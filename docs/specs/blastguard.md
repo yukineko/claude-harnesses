@@ -113,6 +113,10 @@ forge・condukt のスケジューラが再利用）。
   任意ディレクトリの `.gitattributes`（または `.git/info/attributes`）に `filter` の語があれば deny
   （review R83-1: `submodule.recurse` で reset が submodule に再帰し、filter は書き込み内容を変える。
   保守的に「filter を含む行」はすべて deny。probe 失敗も deny）。
+  さらに `git config --get-regexp '^filter\.'` が exit 0（system/global/local など任意 scope に
+  filter driver キーがある）なら deny、exit 1 かつ出力なしのみ「無し」、それ以外の exit・probe 失敗も deny。
+  `.gitattributes` / `.gitmodules` の basename は ASCII 大文字小文字を無視して照合する
+  （`.GitAttributes` / `.GitModules` も対象。review R84）。
   重なり・probe 失敗・非 0・解決不能な target は deny（fail-closed）。
   `--recurse-submodules` 等の追加 option、`-c` / `--git-dir` 等の global、probe 失敗は deny のまま —
   `detect/git.rs` の `reset_hard_in_clean_primary_tree_head_kept` と `mission.rs` の `safe_primary_reset_hard`）、

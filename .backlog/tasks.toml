@@ -1917,3 +1917,21 @@ issue_number = 2258
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2258"
 rev = 0
 untestable = "独立検証 (10) で CONFIRMED（probe13.py）。回帰ではない。案: home を解決する構成を使うインタプリタ program は text-only と示せない限り deny。独立 RED から"
+
+[[task]]
+id = "e135216b"
+title = "fde gate: 93568bda の文字照合で ~/.fde や $HOME/.fde を表示するだけのコマンドが deny（ls -la $HOME/.fde、print だけのインタプリタ、... | grep '~/.fde'。無害な probe 32 中 11）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798411879
+updated_at = 1798411879
+weight = 0.0
+rev = 0
+untestable = "独立検証 (10) で測定。deny 側の代償として受容済み。案: text-only の print program を狭く許す"

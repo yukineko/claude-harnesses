@@ -1628,3 +1628,31 @@ issue_number = 2234
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2234"
 rev = 0
 untestable = "review R80A-3 (verdict-d082-a): 実 hook での観測のみ"
+
+[[task]]
+id = "94e1d445"
+title = "blastguard: scope_redirect_relaxation_boundaries_20261108 の 36 本が以前から赤い（このセッションでは失敗名一覧が変わらないことだけ確かめて通していた）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798387734
+updated_at = 1798387734
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test scope_redirect_relaxation_boundaries_20261108"
+rev = "02405c733c0c1027cff863e2a82246058c3e78de"
+observed_at = 1798387734
+detail = """
+exit 101: 2 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.71s
+     Running tests/scope_redirect_relaxation_boundaries_20261108.rs (target/debug/deps/scope_redirect_relaxation_boundaries_20261108-63342663c1089389)
+error: test failed, to rerun pass `-p blastguard --test scope_redirect_relaxation_boundaries_20261108`"""

@@ -1893,5 +1893,7 @@ notes = ""
 created_at = 1798411851
 updated_at = 1798411851
 weight = 0.0
+issue_number = 2257
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2257"
 rev = 0
 untestable = "独立検証 (10) で CONFIRMED（probe14.py）。旧版も同じ。~$USER や $(echo ~yuki) は deny。次: 独立 RED → ~<name> を passwd で解決（解決不能は制限側）"

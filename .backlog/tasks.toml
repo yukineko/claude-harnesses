@@ -1688,3 +1688,21 @@ exit 101: mpiling blastguard v0.2.2032 (/Users/yuki/src/.harness-worktrees/sessi
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.96s
      Running tests/quoted_heredoc_python_gt_fp_20261107.rs (target/debug/deps/quoted_heredoc_python_gt_fp_20261107-8047b1d7717725ca)
 error: test failed, to rerun pass `-p blastguard --test quoted_heredoc_python_gt_fp_20261107`"""
+
+[[task]]
+id = "870bcf2d"
+title = "blastguard: 19d77004 の =word carve-out（filter_chain のフィルタ名リスト）と want 4e7485ea の main での reset --hard allow（危険条件の列挙）は 2026-11-17 裁定（AST supported subset の allowlist、外は Undetermined、bash の corner case を 1 つずつ模倣しない）と 2026-12-12 の凍結 に反する形ごとの継ぎ足し。supported subset の方針で作り直すか戻すかを決める"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798387783
+updated_at = 1798387783
+weight = 0.0
+rev = 0
+untestable = "設計の見直しであり単一の再現テストに落ちない。9 回のレビューで穴が出た経緯は verdict-d082-b/4eef/a671/b85c/d58f/f414 にある"

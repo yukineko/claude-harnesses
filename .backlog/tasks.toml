@@ -1709,3 +1709,43 @@ issue_number = 2237
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2237"
 rev = 0
 untestable = "設計の見直しであり単一の再現テストに落ちない。9 回のレビューで穴が出た経緯は verdict-d082-b/4eef/a671/b85c/d58f/f414 にある"
+
+[[task]]
+id = "f764d93c"
+title = "blastguard: 19d77004 の誤検知（python3 -c の a>=383 を zsh の =word redirect と読んで Deny）が、2026-12-28 の個別対応廃止（e6d77ed5b）で戻った。870bcf2d の supported subset で扱う"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798389295
+updated_at = 1798389295
+weight = 0.0
+issue_number = 2239
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2239"
+rev = 0
+untestable = "凍結中（2026-12-12）の allow 側の形ごとの修正は禁止。supported subset の方針（870bcf2d）で扱うまで着手しない"
+
+[[task]]
+id = "db50872b"
+title = "main の作業ツリーでの git reset --hard <ref> をユーザーに依頼せずに済ませたい（want 4e7485ea の allow は 2026-12-28 に廃止、e6d77ed5b）。環境で縛る方向で再設計する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ux",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798389309
+updated_at = 1798389309
+weight = 0.0
+issue_number = 2240
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2240"
+rev = 0
+untestable = "ユーザー要望。shell 文字列の解析ではなく環境で縛る（PLAN task 7）方向で扱う。形ごとの allow は 2026-12-28 に廃止した"

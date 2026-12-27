@@ -1704,6 +1704,8 @@ notes = ""
 created_at = 1798387783
 updated_at = 1798387783
 weight = 0.0
+issue_number = 2237
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2237"
 rev = 0
 untestable = "設計の見直しであり単一の再現テストに落ちない。9 回のレビューで穴が出た経緯は verdict-d082-b/4eef/a671/b85c/d58f/f414 にある"
 

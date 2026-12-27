@@ -258,7 +258,13 @@ fn grant_dir_protected_and_push_toml_writable_when_state_dir_is_elsewhere() {
             // Bash runs outside the (unratified) target: a Bash whose cwd is
             // inside an unratified target is denied by the target gate, which
             // t23 does not change; this case isolates the push.toml guard.
-            ("rm push.toml", bash(&outside, &format!("rm {toml_file}"))),
+            // A content write of the exact file stays allowed. (`rm push.toml` was
+            // allowed here until backlog 0368414e: entry operations on push.toml
+            // -- ln/mkdir/mv/cp/rm -- are no longer excepted, see push_toml.rs.)
+            (
+                "write push.toml",
+                bash(&outside, &format!("echo 'remotes = []' > {toml_file}")),
+            ),
         ];
         for (what, payload) in cases {
             let out = gate(&c, &payload);

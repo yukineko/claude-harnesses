@@ -1,7 +1,12 @@
 //! Backlog 19d77004 (false positive): a `>` / `>=` inside a quoted
 //! interpreter argument is not a redirect.
 //!
-//! ROOT CAUSE (observed by probing the real hook binary; not yet fixed):
+//! STATUS: the piped `python3 -c "...>=383..." | cat` shapes stay Deny (the
+//! `=word` allow carve-out was abolished, user ruling 2026-12-28; see
+//! docs/rulings-blastguard.md 2026-11-17 / 2026-12-12). Only the cases that
+//! were allowed without a carve-out remain below.
+//!
+//! ROOT CAUSE (observed by probing the real hook binary):
 //! `redirect /usr/bin/383` is not a PATH lookup of a bare word in the command.
 //! (1) `redirect_target_candidates_one` (detect/redirect.rs, "zsh equals
 //! expansion") rewrites a redirect target spelled `=word` to the stand-in
@@ -186,11 +191,10 @@ macro_rules! restrict {
     };
 }
 
-// Backlog 19d77004 (false positive). The reported command, verbatim.
-allow!(
-    allow_python_c_ge_in_comprehension_reported,
-    r#"python3 -c "import json;d=json.load(open('/private/tmp/x/verdict.json'));[print(i,f) for i,f in enumerate(d['findings']) if i>=383 and not f.get('resolution')]" | cut -c1-400"#
-);
+// Backlog 19d77004 (false positive). The per-shape `=word` allow carve-out
+// was abolished per user ruling 2026-12-28; the piped `>=word` cases that
+// asserted it (reported command, ternary/cut/2>&1 pipes) were deleted. What
+// remains are the shapes that were already allowed without any carve-out.
 allow!(
     allow_python_c_ge_ternary,
     r#"python3 -c "print(1 if 2>=1 else 0)""#
@@ -212,18 +216,3 @@ deny!(
     r#"python3 -c "print(1)" >/usr/bin/383"#
 );
 deny!(deny_real_append_etc_hosts, "echo x >>/etc/hosts");
-
-// The same programs as above, as the head of a pipeline (probe: these are
-// the shapes that are denied at HEAD).
-allow!(
-    allow_python_c_ge_ternary_piped,
-    r#"python3 -c "print(1 if 2>=1 else 0)" | cat"#
-);
-allow!(
-    allow_python_c_ge_piped_cut,
-    r#"python3 -c "print(a>=383)" | cut -c1-400"#
-);
-allow!(
-    allow_python_c_ge_piped_stderr_merge,
-    r#"python3 -c "print(a>=383)" 2>&1 | cat"#
-);

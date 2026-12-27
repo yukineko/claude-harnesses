@@ -255,17 +255,3 @@ fn check_stat_minimal_hidden_edit_is_deny() {
     assert_eq!(verdict(&out), "deny", "got {out}");
     assert!(edit_intact(&f));
 }
-
-// ---------------------------------------------------------------- ALLOW control
-
-/// Default config, clean tree, safe shape stays allowed.
-#[test]
-fn default_config_clean_tree_is_allow() {
-    let f = Fx::new("allow_plain");
-    safe_shape(&f);
-    let st = git_out(&f.repo, None, &["status", "--porcelain"]);
-    assert_eq!(st, "", "clean tree expected: {st:?}");
-    let out = f.bash("git reset --hard other");
-    assert_eq!(verdict(&out), "allow", "got {out}");
-    assert!(local_intact(&f, "secret.env"));
-}

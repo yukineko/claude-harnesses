@@ -182,17 +182,3 @@ deny!(
     deny_printed_equals_word_piped_to_ssh,
     r#"python3 -c "print('echo 1 >=ls')" | ssh host"#
 );
-
-// Controls: the 19d77004 false positives stay allowed.
-allow!(
-    allow_ctl_print_ge_piped_cat,
-    r#"python3 -c "print(a>=383)" | cat"#
-);
-allow!(
-    allow_ctl_augmented_shift_piped_cat,
-    r#"python3 -c "x=1; x>>=1" | cat"#
-);
-allow!(
-    allow_python_c_ge_in_comprehension_reported,
-    r#"python3 -c "import json;d=json.load(open('/private/tmp/x/verdict.json'));[print(i,f) for i,f in enumerate(d['findings']) if i>=383 and not f.get('resolution')]" | cut -c1-400"#
-);

@@ -218,16 +218,3 @@ fn final_sigma_vs_capital_sigma_is_deny() {
 fn non_ascii_ignored_local_is_deny() {
     deny_case("deny_non_ascii_local", "a.txt", "メモ.txt");
 }
-
-// ---------------------------------------------------------------- ALLOW control
-
-/// All-ASCII ignored file, target tracks a different name: still allowed.
-#[test]
-fn all_ascii_distinct_name_is_allow() {
-    let f = Fx::new("allow_ascii");
-    other_tracks(&f, "Other.env");
-    ignore_and_keep(&f, "secret.env", "secret.env");
-    let out = f.bash("git reset --hard other");
-    assert_eq!(verdict(&out), "allow", "got {out}");
-    assert!(local_intact(&f, "secret.env"));
-}

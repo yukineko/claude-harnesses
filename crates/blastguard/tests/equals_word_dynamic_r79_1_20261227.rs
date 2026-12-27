@@ -185,17 +185,3 @@ deny!(
     deny_dyn_bytes_decode_piped_ssh,
     r#"python3 -c "print(1>=2);print(bytes([62,61]).decode()+'ls')" | ssh host"#
 );
-
-// Controls: the 19d77004 false positives stay allowed.
-allow!(
-    allow_ctl_print_ge_piped_cat,
-    r#"python3 -c "print(a>=383)" | cat"#
-);
-allow!(
-    allow_ctl_augmented_shift_piped_cat,
-    r#"python3 -c "x=1; x>>=1" | cat"#
-);
-allow!(
-    allow_ctl_ge_in_conditional_expr,
-    r#"python3 -c "print(1 if 2>=1 else 0)" | cat"#
-);

@@ -64,12 +64,14 @@ pub(crate) fn bodies_are_data(stripped: &str) -> bool {
 /// the same consequence. No per-language parsing: any occurrence anywhere in the text counts
 /// (over-matching only denies more, CLAUDE.md section 3).
 pub(crate) fn home_spellings<'a>(
+    command: &str,
     paths: impl Iterator<Item = &'a std::path::PathBuf>,
 ) -> Vec<String> {
     let Some(home) = harness_core::config::account_home() else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    let mut rests = Vec::new();
     for a in paths {
         let Ok(rest) = a.strip_prefix(&home) else {
             continue;
@@ -80,6 +82,9 @@ pub(crate) fn home_spellings<'a>(
         for head in ["~", "$HOME", "${HOME}"] {
             out.push(format!("{head}/{rest}"));
         }
+        rests.push(rest.to_string());
     }
+    // `~<login name>/<rest>` (backlog 9aecb71c): the own name and any unresolvable name.
+    out.extend(crate::tilde_user::text_spellings(command, &rests));
     out
 }

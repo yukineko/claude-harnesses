@@ -664,6 +664,7 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
                 .filter_map(|a| a.to_str())
                 .map(str::to_string)
                 .chain(crate::textwords::home_spellings(
+                    command,
                     area.canonical.iter().chain(area.spelled.iter()),
                 ))
                 .find(|a| command.contains(a.as_str()))

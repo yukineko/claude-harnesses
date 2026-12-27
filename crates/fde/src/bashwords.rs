@@ -270,6 +270,14 @@ fn plain_word_paths(w: &Word, write: bool, home: Option<&str>) -> Vec<WordPath> 
                 spelled: w.spelled.clone(),
                 path,
             }),
+            // An unresolvable `~user` word may be the state dir: undetermined leading part,
+            // denied as a write argument (like `~$USER`). Other failures stay `Escaping`.
+            Err(why) if crate::tilde_user::is_user_form(cand) => out.push(WordPath::Unresolvable {
+                prefixes: vec![String::new()],
+                write,
+                kind: Unres::Other,
+                why: format!("the Bash word `{}` {why}", w.spelled),
+            }),
             Err(why) => out.push(WordPath::Unresolvable {
                 prefixes: Vec::new(),
                 write: false,
@@ -678,7 +686,15 @@ fn expand_tilde(chars: &[(char, bool)], home: Option<&str>) -> Result<String, St
         .position(|&(c, q)| c == '/' && !q)
         .unwrap_or(chars.len());
     if end != 1 {
-        return Err("starts with a `~user` form".to_string());
+        // `~<name>` (backlog 9aecb71c): the account's own name is the account home, another
+        // name its passwd home; an unresolvable name stays an `Err` (undetermined).
+        return match crate::tilde_user::home_of_prefix(&chars[..end]) {
+            Some(h) => Ok(format!(
+                "{h}{}",
+                chars[end..].iter().map(|&(c, _)| c).collect::<String>()
+            )),
+            None => Err("starts with a `~user` form that does not resolve".to_string()),
+        };
     }
     match home {
         Some(h) if !h.is_empty() => {
@@ -703,6 +719,16 @@ fn fixed_prefixes(w: &Word, home: Option<&str>) -> Vec<String> {
         match cand.first() {
             Some(&('~', false)) => match (cand.get(1), home) {
                 (Some(&('/', _)), Some(h)) if !h.is_empty() => format!("{h}{}", chars(&cand[1..])),
+                (Some(&(c, _)), _) if c != '/' => {
+                    let end = cand
+                        .iter()
+                        .position(|&(c, _)| c == '/')
+                        .unwrap_or(cand.len());
+                    match crate::tilde_user::home_of_prefix(&cand[..end]) {
+                        Some(h) => format!("{h}{}", chars(&cand[end..])),
+                        None => String::new(),
+                    }
+                }
                 _ => String::new(),
             },
             _ => chars(cand),
@@ -1898,7 +1924,7 @@ mod tests {
             "echo \"$HOME\"",
             "echo `pwd`",
             "echo {a,b}",
-            "ls ~root",
+            "ls ~nonexistentuser123",
             "echo 'abc",
             "echo \"abc",
             "echo x\\",

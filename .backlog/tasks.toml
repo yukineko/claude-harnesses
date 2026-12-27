@@ -1821,26 +1821,6 @@ rev = 0
 untestable = "RED テストは crates/fde/tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs（ignore 中）。独立検証 (5) の攻撃形を対照テストに入れること"
 
 [[task]]
-id = "0368414e"
-title = "fde gate: push.toml を prefix に持つパス（push.toml/target.toml、push.toml/../target.toml）への書き込みが 0.1.479 以前から allow。push.toml が通常ファイルの間は無害だが、別手段で push.toml を symlink にされると state 書き込みになる"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798409458
-updated_at = 1798409458
-weight = 0.0
-issue_number = 2251
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2251"
-rev = 0
-untestable = "独立検証 (5) F2（UNVERIFIED）。実際の書き込みは未実証（gate が passwd の home を使うため sandbox home を作れない）。dbff045b と一緒に直す"
-
-[[task]]
 id = "d922f717"
 title = "fde gate: ~ で綴り glob や文字クラスを含む state dir への書き込み（cp x ~/.fde/target.t*、tee ~/.fde/*.toml、echo x > ~/.fde/t*、cp x ~/.fde/pu[s]h.toml）が allow。絶対パスの同じ形は deny"
 project = "/Users/yuki/src/harness"

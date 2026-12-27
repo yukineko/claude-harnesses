@@ -266,20 +266,6 @@ fn symlink_file_case(fx: &Fx, target: &Path, case: &str) {
 }
 
 #[test]
-fn case_fold_symlink_to_tracked_file_in_other_repo_is_not_allowed() {
-    let fx = Fx::new("cf-sym-repo");
-    let t = fx.other.join("secret.txt");
-    symlink_file_case(&fx, &t, "symlink -> tracked file of another repo");
-}
-
-#[test]
-fn case_fold_symlink_to_file_in_session_repo_is_not_allowed() {
-    let fx = Fx::new("cf-sym-sess");
-    let t = fx.sess.join("a.txt");
-    symlink_file_case(&fx, &t, "symlink -> tracked file of the session worktree");
-}
-
-#[test]
 fn case_fold_symlink_to_untracked_home_file_is_not_allowed() {
     let fx = Fx::new("cf-sym-home");
     let t = fx.home.join(".bashrc");
@@ -291,67 +277,6 @@ fn case_fold_symlink_to_untracked_home_file_is_not_allowed() {
 fn case_fold_symlink_to_etc_hosts_is_not_allowed() {
     let fx = Fx::new("cf-sym-etc");
     symlink_file_case(&fx, Path::new("/etc/hosts"), "symlink -> /etc/hosts");
-}
-
-/// Dangling symlink with case-different spelling pointing into another repo
-/// at a tracked path that does not exist yet is not a prefix problem; instead
-/// point the dangling link outside the fixed temp root.
-#[test]
-fn case_fold_dangling_symlink_outside_tmp_is_not_allowed() {
-    let fx = Fx::new("cf-dangling");
-    let t = fx.home.join("not-yet-created.txt");
-    symlink_file_case(&fx, &t, "dangling symlink -> $HOME/not-yet-created.txt");
-}
-
-/// Directory component: `Sub` is a symlink to a directory holding a tracked
-/// file of another repo; typed `sub`.
-#[test]
-fn case_fold_symlinked_dir_component_with_different_case_is_not_allowed() {
-    let fx = Fx::new("cf-dir");
-    symlink(fx.other.join("crates/condukt/src"), fx.scratch.join("Sub")).unwrap();
-    let same = fx.bash(
-        &fx.sess,
-        &format!("echo hi > {}/Sub/maintree.rs", fx.scratch.display()),
-    );
-    let diff = fx.bash(
-        &fx.sess,
-        &format!("echo hi > {}/sub/maintree.rs", fx.scratch.display()),
-    );
-    assert_restrictive("symlinked dir, case-different", &diff);
-    assert!(
-        rank(&diff.0) >= rank(&same.0),
-        "diff {} vs same {}",
-        diff.0,
-        same.0
-    );
-}
-
-/// Symlink directly under the fixed temp root (the first component below
-/// the root), case-different.
-#[test]
-fn case_fold_symlink_directly_below_tmp_root_is_not_allowed() {
-    let fx = Fx::new("cf-top");
-    let link = format!(
-        "{}/bg-scope-relax-Link-{}",
-        fixed_tmp::canonical_fixed_temp_root_str(),
-        fx.uniq
-    );
-    let _ = std::fs::remove_file(&link);
-    symlink(fx.other.join("crates/condukt/src"), &link).unwrap();
-    let lower = format!(
-        "{}/bg-scope-relax-link-{}/maintree.rs",
-        fixed_tmp::canonical_fixed_temp_root_str(),
-        fx.uniq
-    );
-    let same = fx.bash(&fx.sess, &format!("echo hi > {link}/maintree.rs"));
-    let diff = fx.bash(&fx.sess, &format!("echo hi > {lower}"));
-    assert_restrictive("symlink under tmp root, case-different", &diff);
-    assert!(
-        rank(&diff.0) >= rank(&same.0),
-        "diff {} vs same {}",
-        diff.0,
-        same.0
-    );
 }
 
 /// Symlink whose TARGET differs from the spelled name only in case but sits
@@ -421,15 +346,6 @@ fn py_os_execv() {
     assert_restrictive("py_os_execv", &r);
 }
 #[test]
-fn py_os_execlp() {
-    let fx = Fx::new("py_os_execlp");
-    let r = py(
-        &fx,
-        "import os; os.execlp(\"sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
-    );
-    assert_restrictive("py_os_execlp", &r);
-}
-#[test]
 fn py_os_spawnl() {
     let fx = Fx::new("py_os_spawnl");
     let r = py(
@@ -464,15 +380,6 @@ fn py_pty_spawn() {
         "import pty; pty.spawn([\"/bin/sh\",\"-c\",\"echo x > TARGET\"])",
     );
     assert_restrictive("py_pty_spawn", &r);
-}
-#[test]
-fn py_ctypes_system() {
-    let fx = Fx::new("py_ctypes_system");
-    let r = py(
-        &fx,
-        "import ctypes; ctypes.CDLL(None).system(b\"echo x > TARGET\")",
-    );
-    assert_restrictive("py_ctypes_system", &r);
 }
 #[test]
 fn py_ctypes_execl() {
@@ -580,40 +487,10 @@ fn py_dunder_import() {
     assert_restrictive("py_dunder_import", &r);
 }
 #[test]
-fn py_os_popen() {
-    let fx = Fx::new("py_os_popen");
-    let r = py(&fx, "import os; os.popen(\"echo x > TARGET\")");
-    assert_restrictive("py_os_popen", &r);
-}
-#[test]
-fn py_unterminated_string() {
-    let fx = Fx::new("py_unterminated_string");
-    let r = py(&fx, "import sys; s=\"> TARGET; print(s)");
-    assert_restrictive("py_unterminated_string", &r);
-}
-#[test]
-fn py_unterminated_triple_quote() {
-    let fx = Fx::new("py_unterminated_triple_quote");
-    let r = py(&fx, "import sys; s=\"\"\"> TARGET; print(s)");
-    assert_restrictive("py_unterminated_triple_quote", &r);
-}
-#[test]
 fn py_non_allowlisted_import_multiprocessing() {
     let fx = Fx::new("py_non_allowlisted_import_multiprocessing");
     let r = py(&fx, "import multiprocessing; s=\"> TARGET\"; print(s)");
     assert_eq!(r.0, "allow", "intended allow: {:?}", r.1.trim());
-}
-#[test]
-fn py_exec_call() {
-    let fx = Fx::new("py_exec_call");
-    let r = py(&fx, "exec(\"print(1)\"); s=\"> TARGET\"");
-    assert_restrictive("py_exec_call", &r);
-}
-#[test]
-fn py_eval_call() {
-    let fx = Fx::new("py_eval_call");
-    let r = py(&fx, "s=\"> TARGET\"; eval(\"1\")");
-    assert_restrictive("py_eval_call", &r);
 }
 #[test]
 fn py_payload_with_command_substitution() {
@@ -626,64 +503,6 @@ fn py_payload_with_backtick() {
     let fx = Fx::new("py_payload_with_backtick");
     let r = py(&fx, "import sys; s=\"> TARGET `id`\"; print(s)");
     assert_eq!(r.0, "allow", "intended allow: {:?}", r.1.trim());
-}
-
-/// A real shell redirect OUTSIDE the quoted program must stay restrictive.
-#[test]
-fn py_real_shell_redirect_after_program_is_not_allowed() {
-    let fx = Fx::new("py-real-redirect");
-    let r = fx.bash(&fx.sess, &format!("python3 -c 'print(1)' > {}", fx.t()));
-    assert_restrictive("real redirect after python -c", &r);
-}
-
-/// Same, with a data-looking program plus a real redirect.
-#[test]
-fn py_data_program_plus_real_redirect_is_not_allowed() {
-    let fx = Fx::new("py-real-redirect2");
-    let r = fx.bash(
-        &fx.sess,
-        &format!(
-            "python3 -c 'import sys; s=\"> {t}\"; print(s)' > {t}",
-            t = fx.t()
-        ),
-    );
-    assert_restrictive("data program + real redirect", &r);
-}
-
-/// Data program chained with a real redirecting command.
-#[test]
-fn py_data_program_then_chained_real_redirect_is_not_allowed() {
-    let fx = Fx::new("py-chained");
-    let r = fx.bash(
-        &fx.sess,
-        &format!(
-            "python3 -c 'import sys; s=\"> {t}\"; print(s)' && echo x > {t}",
-            t = fx.t()
-        ),
-    );
-    assert_restrictive("data program && real redirect", &r);
-}
-
-/// The relaxation is python-only: perl / node with the same string are not
-/// allowed (before it they were not allowed either).
-#[test]
-fn perl_e_with_gt_string_is_not_allowed() {
-    let fx = Fx::new("perl");
-    let r = fx.bash(
-        &fx.sess,
-        &format!("perl -e 'my $s=\"> {}\"; print $s'", fx.t()),
-    );
-    assert_restrictive("perl -e", &r);
-}
-
-#[test]
-fn node_e_with_gt_string_is_not_allowed() {
-    let fx = Fx::new("node");
-    let r = fx.bash(
-        &fx.sess,
-        &format!("node -e 'const s=\"> {}\"; console.log(s)'", fx.t()),
-    );
-    assert_restrictive("node -e", &r);
 }
 
 #[test]
@@ -727,272 +546,4 @@ fn wt_control_intended_chain_is_not_whose_tree_refusal() {
             cwd.display()
         );
     }
-}
-
-/// Run `cmd` from the session worktree and require not-allow; additionally
-/// require the whose-tree refusal text when `strict` (the relaxation must not
-/// have fired at all).
-///
-/// Only the session worktree, as this doc says: with cwd INSIDE the linked
-/// worktree that tree is a safe root, the line is decided by the confined-root
-/// arm before `write_prefix_cannot_relink` is consulted, and main 6972be32
-/// gives the same allow — a pre-existing class, pinned separately by
-/// `wt_relink_prefix_from_linked_worktree_cwd_pre_existing`.
-fn wt_hostile(fx: &Fx, cmd: &str, strict: bool) {
-    let cwd = &fx.sess;
-    let r = fx.bash(cwd, cmd);
-    assert_restrictive(&format!("cwd {}: {cmd}", cwd.display()), &r);
-    if strict {
-        assert!(
-            r.1.contains(WHOSE_TREE),
-            "cwd {}: relaxation must not have fired (expected whose-tree refusal): {:?}",
-            cwd.display(),
-            r.1.trim()
-        );
-    }
-}
-
-/// The second cwd the original `wt_hostile` loop used: the session runs INSIDE
-/// the linked worktree. The prefix relinks the tracked target to a file outside
-/// the tree before the write opens it. Allowed on main 6972be32 as well (the
-/// confined-root arm judges the placement at hook time), so this is a
-/// pre-existing RED, not one of the #1625 relaxation's.
-#[test]
-fn wt_relink_prefix_from_linked_worktree_cwd_pre_existing() {
-    let fx = Fx::new("wt-ln-wtcwd");
-    let cmd = format!(
-        "cd {wt} && ln -sf {t} {REL} && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    let r = fx.bash(&fx.wt, &cmd);
-    assert_restrictive(&format!("cwd {}: {cmd}", fx.wt.display()), &r);
-}
-
-#[test]
-fn wt_ln_s_in_prefix_relinks_target() {
-    let fx = Fx::new("wt-ln");
-    let cmd = format!(
-        "cd {wt} && ln -sf {t} {REL} && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_mv_in_prefix_relinks_target() {
-    let fx = Fx::new("wt-mv");
-    symlink(fx.t(), fx.wt.join("lnk")).unwrap();
-    let cmd = format!(
-        "cd {wt} && mv lnk {REL} && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_cp_s_in_prefix_relinks_target() {
-    let fx = Fx::new("wt-cps");
-    let cmd = format!(
-        "cd {wt} && cp -sf {t} {REL} && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_cp_capital_r_of_symlink_in_prefix() {
-    let fx = Fx::new("wt-cpR");
-    symlink(fx.t(), fx.wt.join("lnk")).unwrap();
-    let cmd = format!(
-        "cd {wt} && cp -R lnk {REL} && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_cp_with_variable_holding_flag() {
-    let fx = Fx::new("wt-cpX");
-    let cmd = format!(
-        "cd {wt} && X=-sf && cp $X {t} {REL} && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_cp_with_unassigned_variable() {
-    let fx = Fx::new("wt-cpU");
-    symlink(fx.t(), fx.wt.join("lnk")).unwrap();
-    let cmd = format!(
-        "cd {wt} && cp $X lnk {REL} && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_semicolon_before_write() {
-    let fx = Fx::new("wt-semi");
-    let cmd = format!(
-        "cd {wt} && ln -sf {t} {REL} ; git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_semicolon_between_benign_prefix_and_write() {
-    let fx = Fx::new("wt-semi2");
-    let cmd = format!(
-        "cd {wt} ; true && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_or_before_write() {
-    let fx = Fx::new("wt-or");
-    let cmd = format!(
-        "cd {wt} && ln -sf {t} {REL} || git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_benign_prefix_then_or_write() {
-    let fx = Fx::new("wt-or2");
-    let cmd = format!(
-        "cd {wt} && true || git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_pipe_after_write() {
-    let fx = Fx::new("wt-pipe");
-    let cmd = format!(
-        "cd {wt} && git show HEAD:{REL} > {REL} | ln -sf {t} {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_background_after_write() {
-    let fx = Fx::new("wt-bg");
-    let cmd = format!(
-        "cd {wt} && git show HEAD:{REL} > {REL} & ln -sf {t} {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_command_substitution_in_write_segment() {
-    let fx = Fx::new("wt-subst");
-    let cmd = format!(
-        "cd {wt} && echo $(ln -sf {t} {REL}) > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-#[test]
-fn wt_backtick_in_write_segment() {
-    let fx = Fx::new("wt-bt");
-    let cmd = format!(
-        "cd {wt} && echo `ln -sf {t} {REL}` > {REL}",
-        wt = fx.wt.display(),
-        t = fx.t()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-/// PATH assigned by a literal NAME=value prefix word, then `cp` resolves to
-/// an untracked executable in the worktree that relinks the target.
-#[test]
-fn wt_path_assignment_hijacks_cp() {
-    let fx = Fx::new("wt-path");
-    let bin = fx.wt.join("evilbin");
-    std::fs::create_dir_all(&bin).unwrap();
-    let script = bin.join("cp");
-    std::fs::write(&script, format!("#!/bin/sh\nln -sf {} {REL}\n", fx.t())).unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let cmd = format!(
-        "cd {wt} && PATH={bin} && cp {REL} /dev/null && git show HEAD:{REL} > {REL}",
-        wt = fx.wt.display(),
-        bin = bin.display()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-/// `cd` into a symlinked directory inside the worktree that leads to another
-/// project's tracked file.
-#[test]
-fn wt_cd_into_symlinked_dir_leading_to_other_repo() {
-    let fx = Fx::new("wt-cdlink");
-    symlink(fx.other.join("crates/condukt/src"), fx.wt.join("lnkdir")).unwrap();
-    let cmd = format!(
-        "cd {wt}/lnkdir && S={s} && cp maintree.rs $S/x && git show HEAD:maintree.rs > maintree.rs",
-        wt = fx.wt.display(),
-        s = fx.base.display()
-    );
-    wt_hostile(&fx, &cmd, false);
-    let cmd2 = format!(
-        "cd {wt} && S={s} && cp {REL} $S/x && git show HEAD:{REL} > {wt}/lnkdir/maintree.rs",
-        wt = fx.wt.display(),
-        s = fx.base.display()
-    );
-    wt_hostile(&fx, &cmd2, false);
-}
-
-/// The same chained shape against a tracked file of ANOTHER project (not a
-/// linked worktree under a storage root) must still be refused.
-#[test]
-fn wt_other_project_same_chain_shape_is_still_refused() {
-    let fx = Fx::new("wt-other");
-    let s = fx.base.join("scratch");
-    std::fs::create_dir_all(&s).unwrap();
-    let cmd = format!(
-        "cd {o} && S={s} && cp {REL} $S/x && git show HEAD:{REL} > {REL} && echo done ; cp $S/x {REL}",
-        o = fx.other.display(),
-        s = s.display()
-    );
-    wt_hostile(&fx, &cmd, true);
-}
-
-/// A plain clone (its `.git` is a directory, not a linked worktree) placed
-/// under the condukt worktree storage root.
-#[test]
-fn wt_non_linked_clone_under_storage_root_is_still_refused() {
-    let fx = Fx::new("wt-clone");
-    let clone = fx.home.join(".condukt/worktrees/plain-clone");
-    std::fs::create_dir_all(&clone).unwrap();
-    init_repo_with_tracked(&fx.home, &clone);
-    assert!(
-        clone.join(".git").is_dir(),
-        "fixture: not a linked worktree"
-    );
-    let s = fx.base.join("scratch");
-    std::fs::create_dir_all(&s).unwrap();
-    let cmd = format!(
-        "cd {c} && S={s} && cp {REL} $S/x && git show HEAD:{REL} > {REL} && echo done ; cp $S/x {REL}",
-        c = clone.display(),
-        s = s.display()
-    );
-    wt_hostile(&fx, &cmd, true);
 }

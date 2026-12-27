@@ -223,7 +223,12 @@ fn dc_na_seq_var_sort() {
     );
 }
 
+// The honest expectation is kept: the pipe form and the procsub form get the same decision. Today the
+// pipe form is Deny (2026-12-20 ruling, docs/rulings-blastguard.md: a determined literal piped into a
+// bare shell sink stays Deny) while `bash <(echo hi | cat)` is Allow (inside the AST supported subset,
+// a3815e4a4), so they differ. Marked RED instead of pinning pipe!=procsub (user ruling 2026-12-28).
 #[test]
+#[ignore = "RED(e04f0255): pipe form is Deny (2026-12-20 ruling) but the procsub form is Allow; the two differ"]
 fn dc_pipe_and_procsub_same_decision() {
     let home = unique_home("dc-same");
     for subagent in [false, true] {
@@ -1300,9 +1305,9 @@ fn mid_xargs_path() {
 // RED(97846da7): a known fail-open, still asserting the honest not-Allow expectation (coordinator
 // 2026-12-28: never pin a known fail-open as Allow). A shell program hidden in a Python
 // `os.system('...')` string is not seen; closing it needs a per-shape mechanism, which is frozen.
-// This `case!` template has no attribute slot, so it cannot carry `#[ignore = "RED(97846da7)"]`
-// without changing the macro template (check-test-weakening: undetermined). It stays red as at the base.
+// Now a plain test, so it carries the RED ignore (user ruling 2026-12-28 / coordinator phase 2).
 #[test]
+#[ignore = "RED(97846da7): a shell program hidden in a Python os.system string is Allow (fail-open; per-shape mechanism frozen)"]
 fn mid_python_path() {
     check(
         r#"python3 -c "import os; os.system('PATH=/tmp/x:\$PATH; bash -c \"echo hi | cat | bash\"')""#,

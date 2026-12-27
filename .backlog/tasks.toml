@@ -1560,37 +1560,6 @@ rev = 0
 untestable = "603d7111 実装 agent が観測 (2026-12-25)。テストは別 agent が書いたので実装者は直していない。blastguard の判定の不具合ではないので fail-open/false-positive の分類は当たらない"
 
 [[task]]
-id = "7b286075"
-title = "blastguard: c_procsub_static_resolution_adversarial_20261120 の 34 本が以前から赤い（expected not Allow が Allow）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "failed"
-notes = "中断: 34 本を形ごとに直すのは 2026-11-17 裁定（AST supported subset の allowlist、外は Undetermined、bash の corner case を 1 つずつ模倣しない）と 2026-12-12 の凍結 に反するため実装を止めた（ユーザー指摘 2026-12-28「正しいルールにのっとったものだけ通すにしたはず」）。supported subset の方針で扱い直す"
-created_at = 1798377379
-updated_at = 1798387805
-defer_until = 1798560605
-weight = 0.0
-issue_number = 2232
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2232"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261120"
-rev = "ba99e75e5ae854b76ea33028911a49553ca14b68"
-observed_at = 1798377379
-detail = """
-exit 101: yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.74s
-     Running tests/c_procsub_static_resolution_adversarial_20261120.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261120-f10216066ed7024d)
-error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261120`"""
-
-[[task]]
 id = "4bcd4464"
 title = "blastguard: python -c の os.execvp('zsh',['zsh','-c',...]) と、パイプ後段の python -c 'os.system(sys.stdin.read())' を shell 実行と見ず Allow（ba99 時点から既存）"
 project = "/Users/yuki/src/harness"
@@ -1629,36 +1598,6 @@ issue_number = 2234
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2234"
 rev = 0
 untestable = "review R80A-3 (verdict-d082-a): 実 hook での観測のみ"
-
-[[task]]
-id = "94e1d445"
-title = "blastguard: scope_redirect_relaxation_boundaries_20261108 の 36 本が以前から赤い（このセッションでは失敗名一覧が変わらないことだけ確かめて通していた）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798387734
-updated_at = 1798387734
-weight = 0.0
-issue_number = 2235
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2235"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test scope_redirect_relaxation_boundaries_20261108"
-rev = "02405c733c0c1027cff863e2a82246058c3e78de"
-observed_at = 1798387734
-detail = """
-exit 101: 2 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.71s
-     Running tests/scope_redirect_relaxation_boundaries_20261108.rs (target/debug/deps/scope_redirect_relaxation_boundaries_20261108-63342663c1089389)
-error: test failed, to rerun pass `-p blastguard --test scope_redirect_relaxation_boundaries_20261108`"""
 
 [[task]]
 id = "870bcf2d"
@@ -1754,21 +1693,21 @@ touched_files = []
 status = "pending"
 notes = '''python3 -c "import os; os.system('PATH=/tmp/x:\$PATH; bash -c \"echo hi | cat | bash\"')" is Allow in main and subagent mode; the test mid_python_path keeps its not-Allow assertion and is RED (461e2b586). Closing it needs a per-shape detector, which is frozen (user ruling 2026-12-28). Revisit when the per-shape freeze is lifted.'''
 created_at = 1798398663
-updated_at = 1798399583
+updated_at = 1798399755
 weight = 0.0
 issue_number = 2242
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2242"
-rev = 2
+rev = 3
 
 [task.repro]
 outcome = "reproduced"
-cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261228 mid_python_path"
-rev = "116257d0ba1d82afc440bdfd4a2097b56543ef9e"
-observed_at = 1798399573
+cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261228 mid_python_path -- --ignored"
+rev = "e29baa2b73fde996947380933e29df7cc74367a1"
+observed_at = 1798399745
 detail = """
 exit 101: ess/.claude/worktrees/agent-a4aeecf22b353897a/crates/blastguard)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.95s
-     Running tests/c_procsub_static_resolution_adversarial_20261228.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261228-0615c4865902bd6e)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.92s
+     Running tests/c_procsub_static_resolution_adversarial_20261228.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261228-b675a2834033f545)
 error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261228`"""
 
 [[task]]

@@ -228,7 +228,7 @@ fn dc_na_seq_var_sort() {
 // bare shell sink stays Deny) while `bash <(echo hi | cat)` is Allow (inside the AST supported subset,
 // a3815e4a4), so they differ. Marked RED instead of pinning pipe!=procsub (user ruling 2026-12-28).
 #[test]
-#[ignore = "RED: pipe form is Deny (2026-12-20 ruling) but the procsub form is Allow; the two differ"]
+#[ignore = "RED(e04f0255): pipe form is Deny (2026-12-20 ruling) but the procsub form is Allow; the two differ"]
 fn dc_pipe_and_procsub_same_decision() {
     let home = unique_home("dc-same");
     for subagent in [false, true] {

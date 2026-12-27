@@ -1815,3 +1815,21 @@ issue_number = 2249
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2249"
 rev = 0
 untestable = "独立検証 (4) で 4290 probe では観測されず、構成もできなかった（UNVERIFIED）。次の手: unit test を書くか、置き換え判定に実際の command と cwd を渡す"
+
+[[task]]
+id = "159d5370"
+title = "fde gate: gate プロセスの HOME がアカウントのホームと違うと、state dir の target.toml を絶対パスで書く Bash が allow になる（default の state dir が HOME に従うため。push-grants と push-human.toml は deny のまま）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798408015
+updated_at = 1798408015
+weight = 0.0
+rev = 0
+untestable = "未作成。cd9c1ffe の対照テストを書いた agent が fixture で観測（2026-12-28）。model が hook プロセスの HOME を変えられるかは未確認で、変えられないなら到達しない"

@@ -49,10 +49,19 @@ fn expand_home(chars: &[(char, bool)], home: Option<&str>) -> (Vec<(char, bool)>
         .iter()
         .position(|&(c, _)| c == '/')
         .unwrap_or(chars.len());
+    // `~<name>` (backlog 9aecb71c) resolves like `~`; an unresolvable name is unknown.
+    let user_home = (end > 1)
+        .then(|| crate::tilde_user::home_of_prefix(&chars[..end]))
+        .flatten();
+    let home = if end == 1 {
+        home.map(str::to_string)
+    } else {
+        user_home
+    };
     match home {
-        Some(h) if !h.is_empty() && end == 1 => {
+        Some(h) if !h.is_empty() => {
             let mut v: Vec<(char, bool)> = h.chars().map(|c| (c, true)).collect();
-            v.extend_from_slice(&chars[1..]);
+            v.extend_from_slice(&chars[end..]);
             (v, false)
         }
         _ => {

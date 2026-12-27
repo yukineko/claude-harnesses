@@ -1977,5 +1977,7 @@ notes = ""
 created_at = 1798413972
 updated_at = 1798413972
 weight = 0.0
+issue_number = 2266
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2266"
 rev = 0
 untestable = "Observed 2026-12-28; how P-driver should treat frozen rows is a design decision (skip vs block), not yet determined"

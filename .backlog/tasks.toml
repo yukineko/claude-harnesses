@@ -1901,3 +1901,21 @@ issue_number = 2260
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2260"
 rev = 0
 untestable = "独立検証 (11) で観測（書き込みは実行せず）。次: 独立 RED → 行き先を論理・物理の両方で解決し、symlink 成分の後の .. は判定不能として deny"
+
+[[task]]
+id = "8cb6582f"
+title = "fde gate: インタプリタの program 文字列の中の brace 展開（os.system の中の ~{<user>,root}/.fde/target.toml）が allow。shell に直接書いた形は deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798412665
+updated_at = 1798412665
+weight = 0.0
+rev = 0
+untestable = "独立検証 (11) で観測。f18a1bc5 の修正（.f の後の { を見る規則）で塞がるか確認してから閉じる"

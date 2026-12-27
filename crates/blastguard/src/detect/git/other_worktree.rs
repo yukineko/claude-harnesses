@@ -171,6 +171,37 @@ fn git_probe(dir: &str, args: &[&str]) -> Determination<String> {
     }
 }
 
+/// Is any `filter.*` git config key visible to the repo at `dir` (any scope:
+/// system, global, local, worktree, `include`d)? `git config --get-regexp
+/// '^filter\.'` exit 0 is `Known(true)`; exit 1 with empty output is
+/// `Known(false)`; any other exit, output on exit 1, or probe failure is
+/// `Undetermined` (review R84-1).
+fn any_filter_driver_configured(dir: &str) -> Determination<bool> {
+    let mut cmd = std::process::Command::new("git");
+    harness_core::git_env::scrub(&mut cmd).arg("-C").arg(dir);
+    cmd.args([
+        "--no-optional-locks",
+        "config",
+        "--get-regexp",
+        "^filter\\.",
+    ]);
+    match harness_core::boundary::run_with_timeout(&mut cmd, std::time::Duration::from_millis(3000))
+    {
+        Determination::Known(out) => {
+            let code = out.code();
+            match out.stdout_allowing(&[0, 1]) {
+                Determination::Known(_) if code == 0 => Determination::known(true),
+                Determination::Known(s) if s.trim().is_empty() => Determination::known(false),
+                Determination::Known(_) => Determination::undetermined(
+                    "git config filter probe exited 1 with output".to_string(),
+                ),
+                Determination::Undetermined(u) => Determination::Undetermined(u),
+            }
+        }
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
 /// Is the commit `HEAD` of the checkout at `dir` kept alive by some ref other
 /// than `HEAD` and the currently checked-out branch? `Known(true)` ONLY when
 /// `git rev-parse --symbolic-full-name HEAD` and `git for-each-ref --contains
@@ -326,10 +357,10 @@ fn tree_has_submodule_or_filter(dir: &str, rev: &str) -> Determination<bool> {
             return Determination::known(true);
         }
         let name = path.rsplit('/').next().unwrap_or(path);
-        if name == ".gitmodules" {
+        if name.eq_ignore_ascii_case(".gitmodules") {
             return Determination::known(true);
         }
-        if name == ".gitattributes" {
+        if name.eq_ignore_ascii_case(".gitattributes") {
             let spec = format!("{rev}:{path}");
             match git_probe(dir, &["cat-file", "blob", &spec]) {
                 Determination::Known(s) => {
@@ -390,7 +421,10 @@ fn local_info_attributes_mention_filter(dir: &str) -> Determination<bool> {
 /// when HEAD's tree or the target's tree has a gitlink (mode 160000) or a
 /// `.gitmodules` path (`submodule.recurse` makes reset recurse into it), or when
 /// any `.gitattributes` in either tree, or `.git/info/attributes`, mentions the
-/// token `filter` (clean/smudge filters rewrite what reset writes) (review R83-1).
+/// token `filter` (clean/smudge filters rewrite what reset writes) (review R83-1),
+/// or when any `filter.*` config key exists in any scope (review R84-1). The
+/// `.gitattributes` / `.gitmodules` basenames match ASCII-case-insensitively
+/// (review R84-2).
 fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
     let spec = format!("{target}^{{commit}}");
     let commit = match git_probe(dir, &["rev-parse", "--verify", "--end-of-options", &spec]) {
@@ -408,6 +442,11 @@ fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
         }
     }
     match local_info_attributes_mention_filter(dir) {
+        Determination::Known(false) => {}
+        Determination::Known(true) => return Determination::known(true),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    }
+    match any_filter_driver_configured(dir) {
         Determination::Known(false) => {}
         Determination::Known(true) => return Determination::known(true),
         Determination::Undetermined(u) => return Determination::Undetermined(u),

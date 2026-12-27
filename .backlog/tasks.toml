@@ -1706,3 +1706,32 @@ updated_at = 1798387783
 weight = 0.0
 rev = 0
 untestable = "設計の見直しであり単一の再現テストに落ちない。9 回のレビューで穴が出た経緯は verdict-d082-b/4eef/a671/b85c/d58f/f414 にある"
+
+[[task]]
+id = "2de64ba4"
+title = "blastguard: scope_redirect_relaxation_boundaries_20261108 が以前から赤い（未起票のまま通していた）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "blastguard",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798387755
+updated_at = 1798387755
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test scope_redirect_relaxation_boundaries_20261108"
+rev = "c5bdc706857d1d7a00d98d735e1759bed8b1e62f"
+observed_at = 1798387755
+detail = """
+exit 101: sers/yuki/src/harness/.worktrees/distill-backlog-d5e9/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.22s
+     Running tests/scope_redirect_relaxation_boundaries_20261108.rs (target/debug/deps/scope_redirect_relaxation_boundaries_20261108-63342663c1089389)
+error: test failed, to rerun pass `-p blastguard --test scope_redirect_relaxation_boundaries_20261108`"""

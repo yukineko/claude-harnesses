@@ -314,9 +314,14 @@ pub(crate) fn primary_tree_reset_is_safe(dir: &str, target: &str) -> bool {
 /// untracked here? `Known(false)` ONLY when the target resolves to a commit,
 /// every probe exits 0, and no path tracked by the target equals, lies under,
 /// or is a parent of an ignored/untracked entry (directory entries are
-/// collapsed by `--directory`, hence the prefix match both ways). Any probe
-/// failure or an unresolvable target is `Undetermined`, which the caller
-/// treats as deny.
+/// collapsed by `--directory`, hence the prefix match both ways). Paths are
+/// compared after Unicode lowercasing ALWAYS, regardless of `core.ignorecase`:
+/// on a case-insensitive filesystem `Secret.env` and `secret.env` are one file
+/// (review R81-1), and a false deny is acceptable. NOT covered: NFC/NFD
+/// normalization differences (no normalization is available without a new
+/// dependency). A path that is not valid UTF-8 makes the probe output
+/// undeterminable, hence deny. Any probe failure or an unresolvable target is
+/// `Undetermined`, which the caller treats as deny.
 fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
     let spec = format!("{target}^{{commit}}");
     let commit = match git_probe(dir, &["rev-parse", "--verify", "--end-of-options", &spec]) {
@@ -345,19 +350,26 @@ fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
             Determination::Undetermined(u) => return Determination::Undetermined(u),
         }
     }
-    let entries: Vec<&str> = local
+    let entries: Vec<String> = local
         .iter()
         .flat_map(|s| s.split('\0'))
         .map(|e| e.trim_end_matches('/'))
         .filter(|e| !e.is_empty())
+        .map(str::to_lowercase)
         .collect();
-    let clash = tracked.split('\0').filter(|t| !t.is_empty()).any(|t| {
-        entries.iter().any(|e| {
-            t == *e
-                || t.strip_prefix(e).is_some_and(|r| r.starts_with('/'))
-                || e.strip_prefix(t).is_some_and(|r| r.starts_with('/'))
-        })
-    });
+    let clash = tracked
+        .split('\0')
+        .filter(|t| !t.is_empty())
+        .map(str::to_lowercase)
+        .any(|t| {
+            entries.iter().any(|e| {
+                t == *e
+                    || t.strip_prefix(e.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
+                    || e.strip_prefix(t.as_str())
+                        .is_some_and(|r| r.starts_with('/'))
+            })
+        });
     Determination::known(clash)
 }
 

@@ -8,7 +8,8 @@
 //! the state dir. The exception is narrow on purpose (spec A2):
 //!
 //! * the path must be the literal `<home>/.fde/push.toml` (or its canonical
-//!   spelling) — no `.`/`..` component — AND canonicalize to itself, so a
+//!   spelling; for a Bash word also exactly `~/.fde/push.toml`, whose expansion must
+//!   still canonicalize to that file — `~user/` and quoted `"~/..."` are not accepted) — no `.`/`..` component — AND canonicalize to itself, so a
 //!   `push.toml` that is a symlink (into the state dir, `push-grants/`,
 //!   `push-human.toml`, ...) is NOT excepted and is judged by where it points;
 //! * `<home>/.fde` itself being a symlink disables the exception entirely;
@@ -27,6 +28,13 @@ use std::path::{Component, Path, PathBuf};
 use harness_core::verdict::{Determination, Verdict};
 
 use super::{canonical_lenient, BashWord, Checked};
+
+/// The one tilde spelling of the file (backlog cd9c1ffe). Only a Bash word spelled exactly
+/// this is accepted, and only when the word's expansion (the Bash word resolver expands an
+/// unquoted leading `~/` against `$HOME`) canonicalizes to `Exact::canon`, i.e. to the account
+/// home's file; `~user/`, a quoted `"~/..."` (the shell does not expand it, so it names a
+/// cwd-relative path) and a `$HOME` that differs from the account home all fail that check.
+const TILDE_SPELLING: &str = "~/.fde/push.toml";
 
 /// The exact file: `lit` as spelled under the account home, `canon` with the
 /// `.fde` directory canonicalized.
@@ -139,7 +147,10 @@ pub(super) fn apply(checked: &mut Checked, ex: &Exact, spelled_relative: bool) -
                     canonical: Determination::Known(p),
                     via_glob: false,
                     ..
-                } => is_literal(ex, Path::new(spelled)) && *p == ex.canon,
+                } => {
+                    (is_literal(ex, Path::new(spelled)) || spelled == TILDE_SPELLING)
+                        && *p == ex.canon
+                }
                 _ => false,
             };
             if !words.iter().any(is_exact) {
@@ -150,7 +161,10 @@ pub(super) fn apply(checked: &mut Checked, ex: &Exact, spelled_relative: bool) -
             }
             words.retain(|w| !is_exact(w));
             let mut t = text.clone();
-            for pat in [ex.lit.to_str(), ex.canon.to_str()].into_iter().flatten() {
+            for pat in [ex.lit.to_str(), ex.canon.to_str(), Some(TILDE_SPELLING)]
+                .into_iter()
+                .flatten()
+            {
                 t = scrub_one(&t, pat);
             }
             *text = t;

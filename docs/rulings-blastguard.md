@@ -957,3 +957,11 @@ User ruling 2026-12-28 (AskUserQuestion, choices verbatim): 7b286075 / 94e1d445 
 
 **Context:** the 34 (c_procsub_static_resolution_adversarial_20261120) + 36 (scope_redirect_relaxation_boundaries_20261108) long-red tests are system-harm fail-opens (/etc/hosts writable via an Allow). Per-shape fixes were stopped (2026-11-17 subset ruling, 2026-12-12 freeze).
 **How to apply:** an Allow-producing relaxation (procsub/pipe static resolution, redirect scope relaxation) applies only when the whole construct evaluates inside the AST supported subset; anything else is Undetermined (main Ask / subagent Deny). No new per-shape rules. a89deeca (non-harm FP) was cancelled as frozen.
+
+User rulings 2026-12-28 follow-up (AskUserQuestion, choices verbatim), after commit a3815e4a4 narrowed the procsub relaxation:
+- 14 existing Allow pins now outside the subset → 「pin を not Allow に付け替え (Recommended)」 (no widening of `resolution_fixed`).
+- c_procsub leftovers (ctl_pipe_echo_cat_bash, dc_pipe_and_procsub_same_decision, nest_bash_with_file_arg, mid_python_path) → 「裁定に合わせて付け替え (Recommended)」: re-anchor to the 2026-12-20 ruling; mid_python_path (needs a per-shape mechanism) stays frozen in backlog.
+- 94e1d445 → 「裁定で不要として閉じる (Recommended)」.
+- Undetermined procsub program → 「両方 Deny のまま (Recommended)」: Deny in main and subagent (same as the pipe form).
+
+**Correction:** the earlier 2026-12-28 entry called 94e1d445 a system-harm fail-open ("/etc/hosts writable"). That was wrong: its 36 tests assert refusal of writes into another repo's tracked file, a decision removed by the 2026-12-08 ruling; `/etc/hosts` writes were checked to be Deny. Also, the earlier "main Ask / subagent Deny" wording is superseded by the last bullet for this relaxation.

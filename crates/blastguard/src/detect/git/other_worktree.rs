@@ -162,13 +162,82 @@ pub(super) fn other_worktree_discard(dir: &str, what: &str, include_ignored: boo
 fn git_probe(dir: &str, args: &[&str]) -> Determination<String> {
     let mut cmd = std::process::Command::new("git");
     harness_core::git_env::scrub(&mut cmd).arg("-C").arg(dir);
-    cmd.args(["--no-optional-locks", "-c", "core.fsmonitor=false"]);
+    // Stricter stat refresh than the repo may configure (review R85-1): a
+    // weakened `core.trustctime` / `core.checkStat` can hide a same-size edit
+    // with a restored mtime. Shared by every probe; the flags can only make a
+    // tree look dirtier. `status` may refresh the index (as `git status` does).
+    cmd.args([
+        "--no-optional-locks",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.trustctime=true",
+        "-c",
+        "core.checkStat=default",
+    ]);
     cmd.args(args);
     match harness_core::boundary::run_with_timeout(&mut cmd, std::time::Duration::from_millis(3000))
     {
         Determination::Known(out) => out.stdout_allowing(&[0]),
         Determination::Undetermined(why) => Determination::Undetermined(why),
     }
+}
+
+/// `git config [--bool] --get <key>` in `dir`: `Known(None)` when unset (exit 1,
+/// empty output), `Known(Some(trimmed value))` on exit 0, anything else
+/// (invalid value, spawn failure, timeout, other exit) `Undetermined`.
+fn config_value(dir: &str, key: &str, as_bool: bool) -> Determination<Option<String>> {
+    let mut cmd = std::process::Command::new("git");
+    harness_core::git_env::scrub(&mut cmd).arg("-C").arg(dir);
+    cmd.args(["--no-optional-locks", "config"]);
+    if as_bool {
+        cmd.arg("--bool");
+    }
+    cmd.args(["--get", key]);
+    match harness_core::boundary::run_with_timeout(&mut cmd, std::time::Duration::from_millis(3000))
+    {
+        Determination::Known(out) => {
+            let code = out.code();
+            match out.stdout_allowing(&[0, 1]) {
+                Determination::Known(s) if code == 0 => {
+                    Determination::known(Some(s.trim().to_string()))
+                }
+                Determination::Known(s) if s.trim().is_empty() => Determination::known(None),
+                Determination::Known(_) => {
+                    Determination::undetermined(format!("git config {key} exited 1 with output"))
+                }
+                Determination::Undetermined(u) => Determination::Undetermined(u),
+            }
+        }
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
+/// Is the stat check weakened so a same-size edit with a restored mtime could
+/// stay invisible to `git status` (review R85-1)? `Known(true)` when
+/// `core.trustctime` is set and not true, `core.checkStat` is set and not
+/// `default`, or `core.ignoreStat` is true; unset keys are fine. A probe
+/// failure or an unparseable value is `Undetermined` (the caller denies).
+fn stat_check_weakened(dir: &str) -> Determination<bool> {
+    match config_value(dir, "core.trustctime", true) {
+        Determination::Known(None) => {}
+        Determination::Known(Some(v)) if v == "true" => {}
+        Determination::Known(Some(_)) => return Determination::known(true),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    }
+    match config_value(dir, "core.checkStat", false) {
+        Determination::Known(None) => {}
+        Determination::Known(Some(v)) if v.eq_ignore_ascii_case("default") => {}
+        Determination::Known(Some(_)) => return Determination::known(true),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    }
+    match config_value(dir, "core.ignoreStat", true) {
+        Determination::Known(None) => {}
+        Determination::Known(Some(v)) if v == "false" => {}
+        Determination::Known(Some(_)) => return Determination::known(true),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    }
+    Determination::known(false)
 }
 
 /// Is any `filter.*` git config key visible to the repo at `dir` (any scope:
@@ -422,7 +491,10 @@ fn local_info_attributes_mention_filter(dir: &str) -> Determination<bool> {
 /// `.gitmodules` path (`submodule.recurse` makes reset recurse into it), or when
 /// any `.gitattributes` in either tree, or `.git/info/attributes`, mentions the
 /// token `filter` (clean/smudge filters rewrite what reset writes) (review R83-1),
-/// or when any `filter.*` config key exists in any scope (review R84-1). The
+/// or when any `filter.*` config key exists in any scope (review R84-1), or when
+/// a weakened stat check is configured (`core.trustctime` not true,
+/// `core.checkStat` not default, `core.ignoreStat` true; review R85-1; the
+/// clean probe additionally forces the strict settings via `-c`). The
 /// `.gitattributes` / `.gitmodules` basenames match ASCII-case-insensitively
 /// (review R84-2).
 fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
@@ -447,6 +519,11 @@ fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
         Determination::Undetermined(u) => return Determination::Undetermined(u),
     }
     match any_filter_driver_configured(dir) {
+        Determination::Known(false) => {}
+        Determination::Known(true) => return Determination::known(true),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    }
+    match stat_check_weakened(dir) {
         Determination::Known(false) => {}
         Determination::Known(true) => return Determination::known(true),
         Determination::Undetermined(u) => return Determination::Undetermined(u),

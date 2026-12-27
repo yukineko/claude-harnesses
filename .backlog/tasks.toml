@@ -1628,3 +1628,21 @@ issue_number = 2233
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2233"
 rev = 0
 untestable = "review R80A-2 (verdict-d082-a): 実 hook での観測のみ。テストは別作業者が RED として書く必要がある"
+
+[[task]]
+id = "6b079041"
+title = "blastguard filter_chain: uniq の数字だけの位置引数（入出力ファイル名）と sort -T DIR を純粋なフィルタとして通す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798379020
+updated_at = 1798379020
+weight = 0.0
+rev = 0
+untestable = "review R80A-3 (verdict-d082-a): 実 hook での観測のみ"

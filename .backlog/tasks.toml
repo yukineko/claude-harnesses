@@ -1811,5 +1811,7 @@ notes = ""
 created_at = 1798403314
 updated_at = 1798403314
 weight = 0.0
+issue_number = 2249
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2249"
 rev = 0
 untestable = "独立検証 (4) で 4290 probe では観測されず、構成もできなかった（UNVERIFIED）。次の手: unit test を書くか、置き換え判定に実際の command と cwd を渡す"

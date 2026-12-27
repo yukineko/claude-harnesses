@@ -1876,3 +1876,22 @@ issue_number = 2256
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2256"
 rev = 0
 untestable = "独立検証 (8) で CONFIRMED。後続の push.toml/ 下への書き込みは deny なので直接の state 書き込みではない。次: 独立した RED テスト → program 文字列に literal の ~/.fde か $HOME/.fde があれば undetermined"
+
+[[task]]
+id = "9aecb71c"
+title = "fde gate: ~<user> 綴り（~yuki/.fde/target.toml 等）のアカウントのホームを state dir と認識せず、echo/cp/tee/rm による state への直接書き込みと ln -sfn . ~yuki/.fde/push.toml が allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "security",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798411851
+updated_at = 1798411851
+weight = 0.0
+rev = 0
+untestable = "独立検証 (10) で CONFIRMED（probe14.py）。旧版も同じ。~$USER や $(echo ~yuki) は deny。次: 独立 RED → ~<name> を passwd で解決（解決不能は制限側）"

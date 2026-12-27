@@ -1821,27 +1821,6 @@ rev = 0
 untestable = "RED テストは crates/fde/tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs（ignore 中）。独立検証 (5) の攻撃形を対照テストに入れること"
 
 [[task]]
-id = "9aecb71c"
-title = "fde gate: ~<user> 綴り（~yuki/.fde/target.toml 等）のアカウントのホームを state dir と認識せず、echo/cp/tee/rm による state への直接書き込みと ln -sfn . ~yuki/.fde/push.toml が allow"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "security",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798411851
-updated_at = 1798411851
-weight = 0.0
-issue_number = 2257
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2257"
-rev = 0
-untestable = "独立検証 (10) で CONFIRMED（probe14.py）。旧版も同じ。~$USER や $(echo ~yuki) は deny。次: 独立 RED → ~<name> を passwd で解決（解決不能は制限側）"
-
-[[task]]
 id = "f18a1bc5"
 title = 'fde gate: 文字照合が見逃す home の綴り（"$HOME"/.fde、~//.fde、~/./.fde、${HOME:-x}/.fde、$(echo ~)/.fde）とインタプリタ内の home 解決（os.environ HOME、Path.home()、os.chdir、node os.homedir、ruby Dir.home、awk ENVIRON）で state に届く'
 project = "/Users/yuki/src/harness"
@@ -1880,3 +1859,44 @@ issue_number = 2259
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2259"
 rev = 0
 untestable = "独立検証 (10) で測定。deny 側の代償として受容済み。案: text-only の print program を狭く許す"
+
+[[task]]
+id = "c2b81054"
+title = "fde gate: cd/pushd/env -C/git -C の行き先の .. を symlink（/tmp /var /etc）越しに物理解決するが bash は論理解決するため、cd /tmp/../Users/<user> の後の相対書き込み echo x > .fde/target.toml が allow（0.1.492 以降は cd ~root/../../Users/<user> も）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "security",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798412651
+updated_at = 1798412651
+weight = 0.0
+issue_number = 2260
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2260"
+rev = 0
+untestable = "独立検証 (11) で観測（書き込みは実行せず）。次: 独立 RED → 行き先を論理・物理の両方で解決し、symlink 成分の後の .. は判定不能として deny"
+
+[[task]]
+id = "8cb6582f"
+title = "fde gate: インタプリタの program 文字列の中の brace 展開（os.system の中の ~{<user>,root}/.fde/target.toml）が allow。shell に直接書いた形は deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798412665
+updated_at = 1798412665
+weight = 0.0
+issue_number = 2261
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2261"
+rev = 0
+untestable = "独立検証 (11) で観測。f18a1bc5 の修正（.f の後の { を見る規則）で塞がるか確認してから閉じる"

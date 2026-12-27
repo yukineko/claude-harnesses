@@ -123370,3 +123370,67 @@ untestable = "2026-12-28 に 1 回だけ観測、その後 7 回連続 green。�
 [task.closure]
 reason = "duplicate"
 duplicate_of = "e17b5d71"
+
+[[task]]
+id = "9aecb71c"
+title = "fde gate: ~<user> 綴り（~yuki/.fde/target.toml 等）のアカウントのホームを state dir と認識せず、echo/cp/tee/rm による state への直接書き込みと ln -sfn . ~yuki/.fde/push.toml が allow"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "security",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798411851
+updated_at = 1798412647
+weight = 0.0
+issue_number = 2257
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2257"
+issue_closed_at = 1798412650
+rev = 1
+untestable = "独立検証 (10) で CONFIRMED（probe14.py）。旧版も同じ。~$USER や $(echo ~yuki) は deny。次: 独立 RED → ~<name> を passwd で解決（解決不能は制限側）"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_tilde_user_9aecb71c_20261228"
+exit = 0
+passed = 5
+rev = "0a7b82d0051467d1b2a2168593b7f44d2c4bb180"
+observed_at = 1798412640
+output_digest = "sha256:7752669cb93875064488963543ac992ecefb208398c80ab9a0fa680ff53339f0"
+excerpt = """
+
+running 5 tests
+test tilde_user_glob_denied ... ok
+test tilde_user_in_interpreter_program_denied ... ok
+test tilde_unresolvable_user_denied ... ok
+test control_tilde_user_read_non_state_allowed ... ok
+test direct_state_writes_via_tilde_user_denied ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.68s
+
+   Compiling fde v0.1.492 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+warning: function `home` is never used
+  --> crates/fde/tests/gate_tilde_user_9aecb71c_20261228.rs:69:4
+   |
+69 | fn home() -> String {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `fde` (test "gate_tilde_user_9aecb71c_20261228") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.35s
+     Running tests/gate_tilde_user_9aecb71c_20261228.rs (target/debug/deps/gate_tilde_user_9aecb71c_20261228-61fd6b2707b13bf6)
+"""
+
+[task.closure.red]
+rev = "ae89aaab8f65ab8ba0f52726bad211890b3f05ed"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

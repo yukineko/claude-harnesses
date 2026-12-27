@@ -110,7 +110,7 @@ pub(crate) mod fileops;
 pub(crate) mod find_xargs;
 mod function_calls;
 mod gh_call;
-mod git;
+pub(crate) mod git;
 #[cfg(test)]
 mod git_apply_patch_tests;
 mod git_call;

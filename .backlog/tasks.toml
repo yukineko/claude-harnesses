@@ -1777,6 +1777,8 @@ notes = "Both 'adb --one-device X pull /sdcard/x /etc/hosts' and 'cd /etc && adb
 created_at = 1798399316
 updated_at = 1798399316
 weight = 0.0
+issue_number = 2243
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2243"
 rev = 0
 
 [task.repro]

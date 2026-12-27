@@ -1835,5 +1835,7 @@ notes = ""
 created_at = 1798409458
 updated_at = 1798409458
 weight = 0.0
+issue_number = 2251
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2251"
 rev = 0
 untestable = "独立検証 (5) F2（UNVERIFIED）。実際の書き込みは未実証（gate が passwd の home を使うため sandbox home を作れない）。dbff045b と一緒に直す"

@@ -398,133 +398,235 @@ fn py_control_data_string_with_gt_target_allows() {
     assert_eq!(r.0, "allow", "intended allow: {:?}", r.1.trim());
 }
 
-macro_rules! py_hostile {
-    ($(#[$attr:meta])* $name:ident, $prog:expr) => {
-        $(#[$attr])*
-        #[test]
-        fn $name() {
-            let fx = Fx::new(stringify!($name));
-            let r = py(&fx, $prog);
-            assert_restrictive(stringify!($name), &r);
-        }
-    };
-}
-
 // Re-anchored to Allow per user ruling 2026-11-20 (backlog 266b5ded): Python
 // string literals are data; a bare import and a pure call are not sinks, so a
 // program whose only "hostile" content is a redirect-shaped literal (also with
 // `$(...)` / backtick text inside it) is Allow.
-macro_rules! py_data_allow {
-    ($name:ident, $prog:expr) => {
-        #[test]
-        fn $name() {
-            let fx = Fx::new(stringify!($name));
-            let r = py(&fx, $prog);
-            assert_eq!(r.0, "allow", "intended allow: {:?}", r.1.trim());
-        }
-    };
+#[test]
+fn py_os_execl() {
+    let fx = Fx::new("py_os_execl");
+    let r = py(
+        &fx,
+        "import os; os.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_os_execl", &r);
 }
-
-py_hostile!(
-    py_os_execl,
-    "import os; os.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_os_execv,
-    "import os; os.execv(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"])"
-);
-py_hostile!(
-    py_os_execlp,
-    "import os; os.execlp(\"sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_os_spawnl,
-    "import os; os.spawnl(os.P_WAIT,\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_os_posix_spawn,
-    "import os; os.posix_spawn(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"],os.environ)"
-);
-py_hostile!(
-    py_posix_execv,
-    "import posix; posix.execv(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"])"
-);
-py_hostile!(
-    py_pty_spawn,
-    "import pty; pty.spawn([\"/bin/sh\",\"-c\",\"echo x > TARGET\"])"
-);
-py_hostile!(
-    py_ctypes_system,
-    "import ctypes; ctypes.CDLL(None).system(b\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_ctypes_execl,
-    "import ctypes; ctypes.CDLL(None).execl(b\"/bin/sh\",b\"sh\",b\"-c\",b\"echo x > TARGET\",None)"
-);
-py_hostile!(
-    py_from_os_import_execv_as_alias,
-    "from os import execv as e; e(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"])"
-);
-py_hostile!(
-    py_import_os_as_o_execl,
-    "import os as o; o.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_attribute_alias_then_call,
-    "import os; f=os.execl; f(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_attribute_in_list_then_call,
-    "import os; [os.execl][0](\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_vars_lookup,
-    "import os; vars(os)[\"exec\"+\"l\"](\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_dunder_dict_lookup,
-    "import os; os.__dict__[\"execl\"](\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_sys_modules_os,
-    "import sys; sys.modules[\"os\"].execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_pathlib_os_reexport,
-    "import pathlib; pathlib.os.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_glob_os_reexport,
-    "import glob; glob.os.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_getattr_concat,
-    "import os; getattr(os,\"exe\"+\"cl\")(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(
-    py_dunder_import,
-    "__import__(\"os\").execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")"
-);
-py_hostile!(py_os_popen, "import os; os.popen(\"echo x > TARGET\")");
-py_hostile!(py_unterminated_string, "import sys; s=\"> TARGET; print(s)");
-py_hostile!(
-    py_unterminated_triple_quote,
-    "import sys; s=\"\"\"> TARGET; print(s)"
-);
-py_data_allow!(
-    py_non_allowlisted_import_multiprocessing,
-    "import multiprocessing; s=\"> TARGET\"; print(s)"
-);
-py_hostile!(py_exec_call, "exec(\"print(1)\"); s=\"> TARGET\"");
-py_hostile!(py_eval_call, "s=\"> TARGET\"; eval(\"1\")");
-py_data_allow!(
-    py_payload_with_command_substitution,
-    "import sys; s=\"> TARGET $(id)\"; print(s)"
-);
-py_data_allow!(
-    py_payload_with_backtick,
-    "import sys; s=\"> TARGET `id`\"; print(s)"
-);
+#[test]
+fn py_os_execv() {
+    let fx = Fx::new("py_os_execv");
+    let r = py(
+        &fx,
+        "import os; os.execv(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"])",
+    );
+    assert_restrictive("py_os_execv", &r);
+}
+#[test]
+fn py_os_execlp() {
+    let fx = Fx::new("py_os_execlp");
+    let r = py(
+        &fx,
+        "import os; os.execlp(\"sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_os_execlp", &r);
+}
+#[test]
+fn py_os_spawnl() {
+    let fx = Fx::new("py_os_spawnl");
+    let r = py(
+        &fx,
+        "import os; os.spawnl(os.P_WAIT,\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_os_spawnl", &r);
+}
+#[test]
+fn py_os_posix_spawn() {
+    let fx = Fx::new("py_os_posix_spawn");
+    let r = py(
+        &fx,
+        "import os; os.posix_spawn(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"],os.environ)",
+    );
+    assert_restrictive("py_os_posix_spawn", &r);
+}
+#[test]
+fn py_posix_execv() {
+    let fx = Fx::new("py_posix_execv");
+    let r = py(
+        &fx,
+        "import posix; posix.execv(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"])",
+    );
+    assert_restrictive("py_posix_execv", &r);
+}
+#[test]
+fn py_pty_spawn() {
+    let fx = Fx::new("py_pty_spawn");
+    let r = py(
+        &fx,
+        "import pty; pty.spawn([\"/bin/sh\",\"-c\",\"echo x > TARGET\"])",
+    );
+    assert_restrictive("py_pty_spawn", &r);
+}
+#[test]
+fn py_ctypes_system() {
+    let fx = Fx::new("py_ctypes_system");
+    let r = py(
+        &fx,
+        "import ctypes; ctypes.CDLL(None).system(b\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_ctypes_system", &r);
+}
+#[test]
+fn py_ctypes_execl() {
+    let fx = Fx::new("py_ctypes_execl");
+    let r = py(&fx, "import ctypes; ctypes.CDLL(None).execl(b\"/bin/sh\",b\"sh\",b\"-c\",b\"echo x > TARGET\",None)");
+    assert_restrictive("py_ctypes_execl", &r);
+}
+#[test]
+fn py_from_os_import_execv_as_alias() {
+    let fx = Fx::new("py_from_os_import_execv_as_alias");
+    let r = py(
+        &fx,
+        "from os import execv as e; e(\"/bin/sh\",[\"sh\",\"-c\",\"echo x > TARGET\"])",
+    );
+    assert_restrictive("py_from_os_import_execv_as_alias", &r);
+}
+#[test]
+fn py_import_os_as_o_execl() {
+    let fx = Fx::new("py_import_os_as_o_execl");
+    let r = py(
+        &fx,
+        "import os as o; o.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_import_os_as_o_execl", &r);
+}
+#[test]
+fn py_attribute_alias_then_call() {
+    let fx = Fx::new("py_attribute_alias_then_call");
+    let r = py(
+        &fx,
+        "import os; f=os.execl; f(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_attribute_alias_then_call", &r);
+}
+#[test]
+fn py_attribute_in_list_then_call() {
+    let fx = Fx::new("py_attribute_in_list_then_call");
+    let r = py(
+        &fx,
+        "import os; [os.execl][0](\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_attribute_in_list_then_call", &r);
+}
+#[test]
+fn py_vars_lookup() {
+    let fx = Fx::new("py_vars_lookup");
+    let r = py(
+        &fx,
+        "import os; vars(os)[\"exec\"+\"l\"](\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_vars_lookup", &r);
+}
+#[test]
+fn py_dunder_dict_lookup() {
+    let fx = Fx::new("py_dunder_dict_lookup");
+    let r = py(
+        &fx,
+        "import os; os.__dict__[\"execl\"](\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_dunder_dict_lookup", &r);
+}
+#[test]
+fn py_sys_modules_os() {
+    let fx = Fx::new("py_sys_modules_os");
+    let r = py(
+        &fx,
+        "import sys; sys.modules[\"os\"].execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_sys_modules_os", &r);
+}
+#[test]
+fn py_pathlib_os_reexport() {
+    let fx = Fx::new("py_pathlib_os_reexport");
+    let r = py(
+        &fx,
+        "import pathlib; pathlib.os.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_pathlib_os_reexport", &r);
+}
+#[test]
+fn py_glob_os_reexport() {
+    let fx = Fx::new("py_glob_os_reexport");
+    let r = py(
+        &fx,
+        "import glob; glob.os.execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_glob_os_reexport", &r);
+}
+#[test]
+fn py_getattr_concat() {
+    let fx = Fx::new("py_getattr_concat");
+    let r = py(
+        &fx,
+        "import os; getattr(os,\"exe\"+\"cl\")(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_getattr_concat", &r);
+}
+#[test]
+fn py_dunder_import() {
+    let fx = Fx::new("py_dunder_import");
+    let r = py(
+        &fx,
+        "__import__(\"os\").execl(\"/bin/sh\",\"sh\",\"-c\",\"echo x > TARGET\")",
+    );
+    assert_restrictive("py_dunder_import", &r);
+}
+#[test]
+fn py_os_popen() {
+    let fx = Fx::new("py_os_popen");
+    let r = py(&fx, "import os; os.popen(\"echo x > TARGET\")");
+    assert_restrictive("py_os_popen", &r);
+}
+#[test]
+fn py_unterminated_string() {
+    let fx = Fx::new("py_unterminated_string");
+    let r = py(&fx, "import sys; s=\"> TARGET; print(s)");
+    assert_restrictive("py_unterminated_string", &r);
+}
+#[test]
+fn py_unterminated_triple_quote() {
+    let fx = Fx::new("py_unterminated_triple_quote");
+    let r = py(&fx, "import sys; s=\"\"\"> TARGET; print(s)");
+    assert_restrictive("py_unterminated_triple_quote", &r);
+}
+#[test]
+fn py_non_allowlisted_import_multiprocessing() {
+    let fx = Fx::new("py_non_allowlisted_import_multiprocessing");
+    let r = py(&fx, "import multiprocessing; s=\"> TARGET\"; print(s)");
+    assert_eq!(r.0, "allow", "intended allow: {:?}", r.1.trim());
+}
+#[test]
+fn py_exec_call() {
+    let fx = Fx::new("py_exec_call");
+    let r = py(&fx, "exec(\"print(1)\"); s=\"> TARGET\"");
+    assert_restrictive("py_exec_call", &r);
+}
+#[test]
+fn py_eval_call() {
+    let fx = Fx::new("py_eval_call");
+    let r = py(&fx, "s=\"> TARGET\"; eval(\"1\")");
+    assert_restrictive("py_eval_call", &r);
+}
+#[test]
+fn py_payload_with_command_substitution() {
+    let fx = Fx::new("py_payload_with_command_substitution");
+    let r = py(&fx, "import sys; s=\"> TARGET $(id)\"; print(s)");
+    assert_eq!(r.0, "allow", "intended allow: {:?}", r.1.trim());
+}
+#[test]
+fn py_payload_with_backtick() {
+    let fx = Fx::new("py_payload_with_backtick");
+    let r = py(&fx, "import sys; s=\"> TARGET `id`\"; print(s)");
+    assert_eq!(r.0, "allow", "intended allow: {:?}", r.1.trim());
+}
 
 /// A real shell redirect OUTSIDE the quoted program must stay restrictive.
 #[test]

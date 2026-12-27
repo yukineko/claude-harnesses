@@ -122885,3 +122885,55 @@ rev = "e9c28c1d4739507f56f11351c2fbe7d460b1e526"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c9dfa26f"
+title = '''blastguard: adb -x $'\x70ull' /s /etc/hosts が Allow（ANSI-C の16進エスケープで綴った pull。0.2.2034 でも Allow、0.2.2043 の残り）'''
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798402324
+updated_at = 1798402885
+weight = 0.0
+issue_number = 2248
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2248"
+issue_closed_at = 1798402887
+rev = 1
+untestable = "再現テストは未作成。独立検証 (3) の probe で観測（2026-12-28、aadfa38b2）。直し方の候補: $'…' を含む語は pull の候補とみなす"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test adb_pull_ansi_c_escape_red_20261228"
+exit = 0
+passed = 2
+rev = "d4aaae0d33e092e0d3ac7f9bf7ce48c752456638"
+observed_at = 1798402869
+output_digest = "sha256:eb49fab44eeabe4ee5a378e73146bed5c1e70ab3b520d1927d62225ef3fe81bc"
+excerpt = """
+
+running 2 tests
+test no_pull_capable_word_after_unknown_option_stays_allow ... ok
+test ansi_c_pull_after_unknown_option_is_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.88s
+
+   Compiling blastguard v0.2.2045 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.39s
+     Running tests/adb_pull_ansi_c_escape_red_20261228.rs (target/debug/deps/adb_pull_ansi_c_escape_red_20261228-6cd8223edfec2446)
+"""
+
+[task.closure.red]
+rev = "82f8b18ee65bbc898ce1bbf742cc8ae5ecd1544a"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

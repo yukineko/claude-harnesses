@@ -19,7 +19,13 @@
 //!   set aside; any other word touching a protected area still denies the whole
 //!   command, so `ln -s <protected> push.toml`, `mv|cp <protected> push.toml`,
 //!   `cp a push.toml <state>/x` and `push.toml.bak` are all still denied. The
-//!   cwd is never excepted (cwd in `<home>/.fde` denies).
+//!   cwd is never excepted (cwd in `<home>/.fde` denies);
+//! * (backlog 0368414e) only a content read/write of the exact file is excepted:
+//!   a Bash word that goes below it (`push.toml/x`, `push.toml/../x`,
+//!   `push.toml/./x`, `push.toml/`) is denied outright in either spelling, and a
+//!   command that has `ln`/`mkdir`/`mv`/`cp`/`rm`... (see `ENTRY_COMMANDS`) next
+//!   to the exact word is denied — otherwise `ln -sfn . push.toml` followed by
+//!   a write below it would write the state dir in two allowed commands.
 
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -118,6 +124,108 @@ fn scrub_one(text: &str, pat: &str) -> String {
     out
 }
 
+/// Commands that create/replace/remove the `push.toml` directory entry (link,
+/// directory, rename, copy-as-destination, delete) rather than read or write
+/// its content. They are never excepted (backlog 0368414e).
+const ENTRY_COMMANDS: &[&str] = &[
+    "ln", "link", "mkdir", "mv", "cp", "rm", "rmdir", "unlink", "install", "rsync", "ditto",
+    "truncate", "touch", "chmod", "chown", "chgrp", "tar", "unzip",
+];
+
+/// The word spelled as an absolute path (`~/` expanded to `home`), without
+/// normalizing `.` / `..` — `None` for a relative or non-path spelling.
+fn spelled_absolute(spelled: &str, home: &Path) -> Option<String> {
+    if let Some(rest) = spelled.strip_prefix("~/") {
+        return Some(format!("{}/{}", home.to_str()?, rest));
+    }
+    spelled.starts_with('/').then(|| spelled.to_string())
+}
+
+/// `s` goes strictly below `pat` (`pat/...`, including `pat/` and `pat/..`).
+fn strictly_below(s: &str, pat: &str) -> bool {
+    s.strip_prefix(pat)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// A word that uses `push.toml` as a directory (`push.toml/x`, `push.toml/../x`,
+/// `push.toml/./x`, `push.toml/`), by its spelling or by where it resolves. Such a
+/// word is never the exact file: if `push.toml` is a symlink or a directory it
+/// reaches the state dir through it (backlog 0368414e).
+fn under_push_toml(ex: &Exact, w: &BashWord) -> bool {
+    let BashWord::Path {
+        spelled,
+        canonical,
+        raw,
+        ..
+    } = w
+    else {
+        return false;
+    };
+    let strictly = |p: &Path| p.starts_with(&ex.canon) && p != ex.canon;
+    if strictly(raw) || matches!(canonical, Determination::Known(p) if strictly(p)) {
+        return true;
+    }
+    let Some(home) = ex.lit.parent().and_then(Path::parent) else {
+        return true;
+    };
+    let Some(s) = spelled_absolute(spelled, home) else {
+        return false;
+    };
+    [ex.lit.to_str(), ex.canon.to_str()]
+        .into_iter()
+        .flatten()
+        .any(|pat| strictly_below(&s, pat))
+}
+
+/// Deny verdict for a Bash command that treats `push.toml` as anything but a
+/// plain content read/write of the exact file; `None` when it does not.
+fn bash_misuse(ex: &Exact, words: &[BashWord], text: &str) -> Option<Verdict> {
+    if let Some(w) = words.iter().find(|w| under_push_toml(ex, w)) {
+        let spelled = match w {
+            BashWord::Path { spelled, .. } => spelled.as_str(),
+            _ => "",
+        };
+        return Some(Verdict::violation(format!(
+            "the word `{spelled}` uses {} as a directory: only the exact file push.toml is \
+             writable, never a path below it",
+            ex.lit.display()
+        )));
+    }
+    let is_exact = |w: &BashWord| exact_word(ex, w);
+    if !words.iter().any(is_exact) {
+        return None;
+    }
+    let Some(cmds) = crate::bashwords::simple_commands(text) else {
+        return Some(Verdict::undetermined(
+            "the command does not lex, so a link/mkdir/rename/copy/remove of push.toml cannot be \
+             ruled out",
+        ));
+    };
+    let entry_op = cmds.iter().flatten().flatten().any(|w| {
+        let base = w.rsplit('/').next().unwrap_or(w);
+        ENTRY_COMMANDS.contains(&base)
+    });
+    entry_op.then(|| {
+        Verdict::violation(format!(
+            "{} may only be read or written as a file; link, mkdir, mv, cp, rm and the like on it \
+             are not excepted",
+            ex.lit.display()
+        ))
+    })
+}
+
+fn exact_word(ex: &Exact, w: &BashWord) -> bool {
+    match w {
+        BashWord::Path {
+            spelled,
+            canonical: Determination::Known(p),
+            via_glob: false,
+            ..
+        } => is_literal(ex, Path::new(spelled)) && *p == ex.canon,
+        _ => false,
+    }
+}
+
 /// Set the exact `push.toml` aside in `checked` (see the module doc).
 /// `spelled_relative`: an Edit-tool path the payload gave relative to the cwd (never excepted).
 pub(super) fn apply(checked: &mut Checked, ex: &Exact, spelled_relative: bool) -> Applied {
@@ -133,15 +241,10 @@ pub(super) fn apply(checked: &mut Checked, ex: &Exact, spelled_relative: bool) -
             }
         }
         Checked::Bash { words, text, .. } => {
-            let is_exact = |w: &BashWord| match w {
-                BashWord::Path {
-                    spelled,
-                    canonical: Determination::Known(p),
-                    via_glob: false,
-                    ..
-                } => is_literal(ex, Path::new(spelled)) && *p == ex.canon,
-                _ => false,
-            };
+            if let Some(v) = bash_misuse(ex, words, text) {
+                return Applied::Verdict(v);
+            }
+            let is_exact = |w: &BashWord| exact_word(ex, w);
             if !words.iter().any(is_exact) {
                 return Applied::Unchanged;
             }

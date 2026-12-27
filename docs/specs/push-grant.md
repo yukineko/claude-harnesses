@@ -54,7 +54,9 @@ AI が決める経路がある。`fde push-grant --delegated --verdict FILE <rem
   `push = "human"` があれば、push.toml がどうであれ委任 push-grant は exit 1。無ければ上書きなし。読めない・壊れている・
   通常ファイルでない・64 KiB 超は判定不能で拒否。gate は `push-human.toml`・`push-grants`・state dir へのモデルの書き込みを拒否し、
   `<pw_dir>/.fde/push.toml` ちょうど 1 ファイルだけを例外として許可する（symlink 先・hardlink（link 数が 1 でない）・
-  `..`・cwd 相対・`.fde` 自体が symlink・保護パスを source にする `ln`/`mv`/`cp`・1 コマンドで保護パスにも書くものは拒否）。
+  `..`・cwd 相対・`.fde` 自体が symlink・保護パスを source にする `ln`/`mv`/`cp`・1 コマンドで保護パスにも書くものは拒否）。さらに push.toml の**内容の読み書きだけ**が例外で、push.toml を
+  ディレクトリとして使う語（`push.toml/x`・`push.toml/../x`・`push.toml/./x`・`push.toml/`。絶対・`~` の両綴り）と、push.toml ちょうどの語と同じコマンドにある
+  `ln`/`mkdir`/`mv`/`cp`/`rm` 等の entry 操作は拒否する（backlog 0368414e）。
   ホームが判定不能なときも拒否する。この上書きは verdict の author≠verifier と git の事実の判定とは別軸で、それらは変わらない。
 - grant を書く前に、`overwatch record-finding` で review entry を記録し、その stdout の JSON が `recorded == true` でなければ
   exit 2 で grant を書かない。人間の AskUserQuestion の経路には review entry は要らない。

@@ -122532,3 +122532,38 @@ error: test failed, to rerun pass `-p blastguard --test scope_redirect_relaxatio
 [task.closure]
 reason = "duplicate"
 duplicate_of = "94e1d445"
+
+[[task]]
+id = "a89deeca"
+title = "blastguard: quoted_heredoc_python_gt_fp_20261107 の 2 本が以前から赤い（失敗名一覧の一致だけ確かめて通していた）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "2026-12-28 ユーザー裁定: system-harm ではない FP なので 2026-12-12 の blastguard 凍結の対象として閉じる"
+created_at = 1798387758
+updated_at = 1798390924
+weight = 0.0
+issue_number = 2236
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2236"
+issue_closed_at = 1798390927
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test quoted_heredoc_python_gt_fp_20261107"
+rev = "02405c733c0c1027cff863e2a82246058c3e78de"
+observed_at = 1798387758
+detail = """
+exit 101: mpiling blastguard v0.2.2032 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.96s
+     Running tests/quoted_heredoc_python_gt_fp_20261107.rs (target/debug/deps/quoted_heredoc_python_gt_fp_20261107-8047b1d7717725ca)
+error: test failed, to rerun pass `-p blastguard --test quoted_heredoc_python_gt_fp_20261107`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "2026-12-28 ユーザー裁定: system-harm ではない FP なので 2026-12-12 の blastguard 凍結の対象として閉じる"

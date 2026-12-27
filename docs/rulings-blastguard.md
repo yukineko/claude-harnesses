@@ -952,3 +952,8 @@ User ruling 2026-12-23 (AskUserQuestion, "74af2ff8: blastguard は `find . | xar
 
 **Context:** supersedes the find carve-out of the ruling above for recursive consumers only. The files a `find` prints are decided by the filesystem, so the target of a recursive remover fed by `find` is undetermined.
 **How to apply:** `src/mission.rs` `feed_is_determined`: only a literal echo/printf is a determined feed for `undetermined_recursive_xargs`; `find … | xargs rm -rf` / `-I{} rm -rf {}` is Deny. Unchanged: non-recursive consumers (`find … | xargs rm -f`), `find -delete`, `xargs rm -f < list`, `xargs grep|echo`, `rm -rf build`. Spec: docs/specs/blastguard-policy.md section 7 item 6.
+
+User ruling 2026-12-28 (AskUserQuestion, choices verbatim): 7b286075 / 94e1d445 → 「緩和を subset に絞る (Recommended)」; a89deeca → 「凍結として cancel (Recommended)」.
+
+**Context:** the 34 (c_procsub_static_resolution_adversarial_20261120) + 36 (scope_redirect_relaxation_boundaries_20261108) long-red tests are system-harm fail-opens (/etc/hosts writable via an Allow). Per-shape fixes were stopped (2026-11-17 subset ruling, 2026-12-12 freeze).
+**How to apply:** an Allow-producing relaxation (procsub/pipe static resolution, redirect scope relaxation) applies only when the whole construct evaluates inside the AST supported subset; anything else is Undetermined (main Ask / subagent Deny). No new per-shape rules. a89deeca (non-harm FP) was cancelled as frozen.

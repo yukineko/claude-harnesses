@@ -1941,3 +1941,21 @@ issue_number = 2263
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2263"
 rev = 0
 untestable = "観測のみ。原因未調査。次: 失敗時の出力を取り、共有の一時ディレクトリや並列実行との競合を調べる"
+
+[[task]]
+id = "c497e183"
+title = "fde stop-gate: backlog driver の登録が切れていると（2026-12-28 のこのセッションでは compact 後に count 0）、pending の課題があっても P-driver が止まらず、askroute も pending id を引用しただけの [stop:handed-off] を通すため、残りの作業があるのに stop できた"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798413688
+updated_at = 1798413688
+weight = 0.0
+rev = 0
+untestable = "観測: 2026-12-28 backlog driver status が active false / count 0 のまま、残りの作業ありで十数回 stop。次: 登録が切れた原因（reap か compact か）を調べ、独立 RED → fde/loop 起動中のセッションでは登録切れを判定不能として block するか、SessionStart で再登録"

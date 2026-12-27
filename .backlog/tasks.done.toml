@@ -123063,3 +123063,58 @@ rev = "cad335788745ae18fde63160609af907a5cd15bb"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0368414e"
+title = "fde gate: push.toml を prefix に持つパス（push.toml/target.toml、push.toml/../target.toml）への書き込みが 0.1.479 以前から allow。push.toml が通常ファイルの間は無害だが、別手段で push.toml を symlink にされると state 書き込みになる"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798409458
+updated_at = 1798410208
+weight = 0.0
+issue_number = 2251
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2251"
+issue_closed_at = 1798410211
+rev = 1
+untestable = "独立検証 (5) F2（UNVERIFIED）。実際の書き込みは未実証（gate が passwd の home を使うため sandbox home を作れない）。dbff045b と一緒に直す"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_push_toml_prefix_0368414e_20261228"
+exit = 0
+passed = 6
+rev = "e236263660fcc81ca8f69b4b22b304624a201a77"
+observed_at = 1798410201
+output_digest = "sha256:0817c4d18aebf85770826a97a0cdc57cfa20aa273b30558bedd837b79128ef3a"
+excerpt = """
+
+running 6 tests
+test control_absolute_push_toml_read_with_or_true_allowed ... ok
+test control_absolute_push_toml_write_allowed ... ok
+test prefix_reads_non_plain_are_denied ... ok
+test chained_symlink_then_write_attack_is_denied ... ok
+test prefix_writes_are_denied ... ok
+test link_move_copy_mkdir_rm_on_push_toml_are_denied ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.34s
+
+   Compiling fde v0.1.485 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.79s
+     Running tests/gate_push_toml_prefix_0368414e_20261228.rs (target/debug/deps/gate_push_toml_prefix_0368414e_20261228-d161b8902282ff93)
+"""
+
+[task.closure.red]
+rev = "6837768d3962852ccef10c82f4f968839808323f"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -226,16 +226,25 @@ impl Fixture {
     /// rev B adds the committed tests and the fix. Returns (red_rev, head).
     /// Tests: tests/check.sh (bash; exit 1 while impl is not `fixed`).
     pub fn bug_then_fix(&self) -> (String, String) {
-        self.write("src/impl.txt", "broken\n");
-        self.write("marker", "broken");
-        let a = self.commit_paths(&["src/impl.txt", "marker"], "buggy impl");
-        self.write("src/impl.txt", "fixed\n");
-        self.write("marker", "fixed");
+        // The test script is committed at rev A (the RED rev) too: `done --test`
+        // refuses a --red-rev at which the named test file does not exist
+        // (user ruling 2026-12-28 「検査を足す」, backlog 3dbd3ee7). It FAILS at A
+        // (impl broken), so A is still the genuine red revision.
         self.write_script(
             "tests/check.sh",
             "grep -q '^fixed$' src/impl.txt || { echo 'FAIL: impl not fixed'; exit 1; }\necho '1 passed'",
         );
-        let b = self.commit_paths(&["src/impl.txt", "marker", "tests/check.sh"], "fix + test");
+        self.write("src/impl.txt", "broken\n");
+        self.write("marker", "broken");
+        // Same anchor for `cargo test -p x --test t` closes.
+        self.write("crates/x/tests/t.rs", "#[test]\nfn t() {}\n");
+        let a = self.commit_paths(
+            &["src/impl.txt", "marker", "tests/check.sh", "crates/x/tests/t.rs"],
+            "buggy impl + test",
+        );
+        self.write("src/impl.txt", "fixed\n");
+        self.write("marker", "fixed");
+        let b = self.commit_paths(&["src/impl.txt", "marker"], "fix");
         (a, b)
     }
 

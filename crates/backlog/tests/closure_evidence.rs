@@ -173,7 +173,7 @@ fn fake_cargo_test_is_on_the_allowlist() {
     let f = Fixture::new("cargook");
     let (red, _) = f.bug_then_fix();
     let id = f.add("t");
-    let o = f.run(&["done", &id, "--test", "cargo test -p x", "--red-rev", &red]);
+    let o = f.run(&["done", &id, "--test", "cargo test -p x --test t", "--red-rev", &red]);
     assert_eq!(
         o.code,
         0,
@@ -191,7 +191,7 @@ fn zero_passed_is_refused() {
     f.write("marker", "empty");
     f.commit_paths(&["marker"], "marker empty");
     let id = f.add("t");
-    let o = f.run(&["done", &id, "--test", "cargo test -p x", "--red-rev", &red]);
+    let o = f.run(&["done", &id, "--test", "cargo test -p x --test t", "--red-rev", &red]);
     assert_refused_unchanged(
         &f,
         &id,
@@ -251,7 +251,7 @@ fn spawn_failure_is_refused() {
     let (red, _) = f.bug_then_fix();
     f.write_exec_shim("cargo", "#!/nonexistent/interpreter\n");
     let id = f.add("t");
-    let o = f.run(&["done", &id, "--test", "cargo test -p x", "--red-rev", &red]);
+    let o = f.run(&["done", &id, "--test", "cargo test -p x --test t", "--red-rev", &red]);
     assert_refused_unchanged(&f, &id, "pending", &o, "spawn failure is Undetermined");
 }
 
@@ -335,11 +335,14 @@ fn red_rev_where_test_already_passes_is_accepted_red_not_executed() {
 fn build_failure_at_red_rev_is_not_observed_and_not_recorded_as_red() {
     let f = Fixture::new("buildred");
     f.write("marker", "nobuild");
-    let a = f.commit_paths(&["marker"], "pre-feature: api absent");
+    // Fixture anchor (user ruling 2026-12-28 「検査を足す」): the named test file
+    // exists AT the red rev.
+    f.write("crates/x/tests/t.rs", "#[test]\nfn t() {}\n");
+    let a = f.commit_paths(&["marker", "crates/x/tests/t.rs"], "pre-feature: api absent");
     f.write("marker", "fixed");
     f.commit_paths(&["marker"], "feature lands");
     let id = f.add("feature");
-    let o = f.run(&["done", &id, "--test", "cargo test -p x", "--red-rev", &a]);
+    let o = f.run(&["done", &id, "--test", "cargo test -p x --test t", "--red-rev", &a]);
     assert_eq!(o.code, 0, "{}", o.both());
     let r = f.row(&id)["closure"]["red"].clone();
     assert_eq!(r["kind"], "not-executed", "{r}");
@@ -354,11 +357,12 @@ fn build_failure_at_red_rev_is_not_observed_and_not_recorded_as_red() {
 fn fake_cargo_close_is_accepted_and_red_is_recorded_not_executed() {
     let f = Fixture::new("behavred");
     f.write("marker", "broken");
-    let a = f.commit_paths(&["marker"], "buggy");
+    f.write("crates/x/tests/t.rs", "#[test]\nfn t() {}\n");
+    let a = f.commit_paths(&["marker", "crates/x/tests/t.rs"], "buggy");
     f.write("marker", "fixed");
     f.commit_paths(&["marker"], "fixed");
     let id = f.add("t");
-    let o = f.run(&["done", &id, "--test", "cargo test -p x", "--red-rev", &a]);
+    let o = f.run(&["done", &id, "--test", "cargo test -p x --test t", "--red-rev", &a]);
     assert_eq!(o.code, 0, "{}", o.both());
     assert_eq!(f.row(&id)["closure"]["red"]["kind"], "not-executed");
 }
@@ -413,13 +417,14 @@ fn red_run_leaves_no_temp_worktree_behind() {
 
 fn obsolete_scenario(f: &Fixture) -> String {
     f.write("old.txt", "legacy surface\n");
-    let a = f.commit_paths(&["old.txt"], "old surface exists");
-    f.commit_rm("old.txt", "old surface removed");
+    // Fixture anchor (user ruling 2026-12-28 「検査を足す」): the test script is
+    // committed AT rev `a` (where it fails: the old surface exists).
     f.write_script(
         "tests/gone.sh",
         "test ! -e old.txt || { echo 'old surface still present'; exit 1; }\necho '1 passed'",
     );
-    f.commit_paths(&["tests/gone.sh"], "test old surface is gone");
+    let a = f.commit_paths(&["old.txt", "tests/gone.sh"], "old surface exists + test");
+    f.commit_rm("old.txt", "old surface removed");
     a
 }
 

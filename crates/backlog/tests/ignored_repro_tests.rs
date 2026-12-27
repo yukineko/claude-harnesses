@@ -202,7 +202,14 @@ fn fixed_pair(tag: &str) -> (Fixture, String) {
     let f = Fixture::new(tag);
     f.write_exec_shim("cargo", FAKE_CARGO_IGNORED);
     f.write("marker", "broken");
-    let red = f.commit_paths(&["marker"], "bug present");
+    // Fixture anchor (user ruling 2026-12-28 「検査を足す」): `done` refuses a
+    // --red-rev at which the named test file is absent, so the ignored RED test
+    // file is committed AT the red rev (as `broken_fixture` does).
+    f.write(
+        "crates/x/tests/ign.rs",
+        "#[test]\n#[ignore = \"RED: x\"]\nfn repro_ignored_one() {\n    panic!(\"bug\");\n}\n",
+    );
+    let red = f.commit_paths(&["marker", "crates/x/tests/ign.rs"], "bug present");
     f.write("marker", "fixed");
     f.commit_paths(&["marker"], "fix");
     (f, red)
@@ -216,7 +223,7 @@ fn done(f: &Fixture, id: &str, cmd: &str, red: &str) -> Out {
 fn done_with_ignored_test_now_passing_is_accepted() {
     let (f, red) = fixed_pair("done-ign-ok");
     let id = f.add("t");
-    let o = done(&f, &id, IGN, &red);
+    let o = done(&f, &id, IGN_TESTED, &red);
     assert_eq!(o.code, 0, "ignored test RED->GREEN closes: {}", o.both());
     assert_eq!(f.status(&id), "done");
 }
@@ -229,7 +236,7 @@ fn control_done_with_ignored_test_still_failing_is_refused() {
     f.write("README.txt", "y\n");
     f.commit_paths(&["README.txt"], "unrelated change");
     let id = f.add("t");
-    let o = done(&f, &id, IGN, &red);
+    let o = done(&f, &id, IGN_TESTED, &red);
     assert_refused_unchanged(&f, &id, "pending", &o, "ignored test still fails at HEAD");
 }
 
@@ -239,8 +246,8 @@ fn control_done_with_zero_tests_run_is_refused() {
     let (f, red) = fixed_pair("done-ign-zero");
     let id = f.add("t");
     for cmd in [
-        "cargo test -p x",
-        "cargo test -p x no_such_test -- --ignored",
+        "cargo test -p x --test ign",
+        "cargo test -p x --test ign no_such_test -- --ignored",
     ] {
         let o = done(&f, &id, cmd, &red);
         assert_refused_unchanged(&f, &id, "pending", &o, cmd);

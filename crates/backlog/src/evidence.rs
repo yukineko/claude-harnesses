@@ -1042,6 +1042,101 @@ pub const RED_NOT_EXECUTED_NOTE: &str = "RED was NOT executed: backlog done's RE
      rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, \
      never run";
 
+/// Refuse unless the test file `cmd` names exists in the tree of `red`
+/// (user ruling 2026-12-28; backlog 3dbd3ee7). Static `git ls-tree` check only:
+/// RED is still never executed. A pre-fix revision that does not contain the
+/// test could not have observed it fail, so the claim is refused.
+///
+/// How the file is identified (anything unidentifiable is refused, because
+/// "cannot determine" is not "exists"):
+/// * `bash|sh <script>`: the script path.
+/// * `cargo test ... --test NAME` / `--test=NAME`: `<dir>/tests/NAME.rs` or
+///   `<dir>/tests/NAME/main.rs` for any `<dir>`.
+/// * `pytest ...` / `python3 -m pytest ...`: every `*.py` argument (any
+///   `::node` suffix stripped); all must exist, and there must be at least one.
+fn require_test_file_at_rev(root: &Path, cmd: &TestCmd, red: &str) -> Result<(), String> {
+    let missing = |what: &str| {
+        format!(
+            "--red-rev {red}: {what} does not exist at that revision, so the claimed pre-fix \
+             revision could not have observed the test fail; name a revision that contains the \
+             test file"
+        )
+    };
+    let words: Vec<&str> = cmd.text.split_whitespace().collect();
+    match cmd.runner {
+        Runner::Script => {
+            let script = cmd.script.as_deref().ok_or_else(|| {
+                "cannot determine the test script of this command; refusing".to_string()
+            })?;
+            if tracked_at(root, red, script)? {
+                Ok(())
+            } else {
+                Err(missing(&format!("the test script {script}")))
+            }
+        }
+        Runner::CargoTest => {
+            let mut name: Option<&str> = None;
+            let mut i = 0;
+            while i < words.len() {
+                if let Some(v) = words[i].strip_prefix("--test=") {
+                    name = Some(v);
+                } else if words[i] == "--test" {
+                    name = words.get(i + 1).copied();
+                }
+                i += 1;
+            }
+            let name = match name {
+                Some(n) if !n.is_empty() && !n.starts_with('-') && !n.contains('/') => n,
+                _ => {
+                    return Err(format!(
+                        "--red-rev {red}: cannot tell which test file {:?} runs; name an \
+                         integration test target with `--test NAME` so its existence at the \
+                         revision can be checked",
+                        cmd.text
+                    ))
+                }
+            };
+            let tree = git_ok(root, &["ls-tree", "-r", "--name-only", red])?;
+            let flat = format!("tests/{name}.rs");
+            let dir = format!("tests/{name}/main.rs");
+            let found = tree.lines().any(|l| {
+                l == flat
+                    || l == dir
+                    || l.ends_with(&format!("/{flat}"))
+                    || l.ends_with(&format!("/{dir}"))
+            });
+            if found {
+                Ok(())
+            } else {
+                Err(missing(&format!(
+                    "an integration test target `{name}` (tests/{name}.rs or tests/{name}/main.rs)"
+                )))
+            }
+        }
+        Runner::Pytest => {
+            let files: Vec<&str> = words
+                .iter()
+                .map(|w| w.split("::").next().unwrap_or(w))
+                .filter(|w| w.ends_with(".py") && !w.starts_with('-'))
+                .collect();
+            if files.is_empty() {
+                return Err(format!(
+                    "--red-rev {red}: cannot tell which test file {:?} runs; name the pytest \
+                     file (`<path>.py`) so its existence at the revision can be checked",
+                    cmd.text
+                ));
+            }
+            for f in files {
+                let f = f.strip_prefix("./").unwrap_or(f);
+                if !tracked_at(root, red, f)? {
+                    return Err(missing(&format!("the test file {f}")));
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
 /// Run a `done --test` close: GREEN at HEAD in the (clean) working tree.
 ///
 /// The RED run is ABOLISHED (user ruling 2026-11-08: 「backlog doneのRED実行は
@@ -1067,6 +1162,7 @@ pub fn run_green_with_claimed_red(
              must be on this history"
         ));
     }
+    require_test_file_at_rev(root, cmd, &red)?;
     preflight(root, cmd, &head)?;
 
     // GREEN at HEAD.

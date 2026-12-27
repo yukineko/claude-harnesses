@@ -359,7 +359,7 @@ use vars::{
 
 use redirect::{
     append_target_occurrences, dequoted_target_recovery, line_append_targets, line_targets,
-    physical_redirect_spelling, place_redirect_target, redirect_target_candidates,
+    physical_redirect_spelling, place_redirect_target, redirect_target_candidates_in,
     redirect_target_is_safe, redirect_target_occurrences, redirect_target_undeterminable,
     redirect_targets,
 };
@@ -487,24 +487,24 @@ struct Ctx<'a> {
     /// all — see [`worktree_rm_eligible`]. Computed once from the whole command
     /// line in [`Ctx::new`] and carried unchanged into every derived context.
     worktree_rm_eligible: bool,
-    /// Whether the TOP-LEVEL command may use the deletion-principle verdicts
-    /// at all — literal ([`deletion_rm_eligible`]), literal with `.`/`..`
-    /// operand components resolved physically, and `/tmp` wildcard — see
-    /// [`DeletionEligibility`]. Computed once in [`Ctx::new`], carried unchanged.
+    /// Whether the TOP-LEVEL command may use the deletion-principle verdicts at all — literal
+    /// ([`deletion_rm_eligible`]), literal with `.`/`..` operand components resolved physically,
+    /// and `/tmp` wildcard — see [`DeletionEligibility`]. Computed once in [`Ctx::new`].
     deletion_rm_eligible: DeletionEligibility,
-    /// Whether the TOP-LEVEL command may lift the protected-path rule for a
-    /// path inside a linked worktree checkout at all — see
-    /// [`Ctx::in_worktree_checkout`] and [`checkout_exempt_eligible`].
-    /// Computed once in [`Ctx::new`], carried unchanged into derived contexts.
+    /// Whether the TOP-LEVEL command may lift the protected-path rule for a path inside a
+    /// linked worktree checkout at all — see [`Ctx::in_worktree_checkout`] and
+    /// [`checkout_exempt_eligible`]. Computed once in [`Ctx::new`], carried unchanged.
     checkout_exempt_eligible: bool,
-    /// `Some(words after git)` ONLY when the TOP-LEVEL command line (or the
-    /// `REST` of a [`literal_cd_and_rest`] line) is ONE plain `git` command
-    /// ([`git_worktree_eligible`]): the precondition of the git
-    /// working-tree-discard `Allow` inside a linked worktree checkout (user
-    /// ruling 2026-11-07). The git arm compares it with the words it is
-    /// judging, so a NESTED git invocation (an alias body, `bisect run git …`)
-    /// never inherits it. Computed once in [`Ctx::new`], carried unchanged.
+    /// `Some(words after git)` ONLY when the TOP-LEVEL command line (or the `REST` of a
+    /// [`literal_cd_and_rest`] line) is ONE plain `git` command ([`git_worktree_eligible`]):
+    /// the precondition of the git working-tree-discard `Allow` inside a linked worktree
+    /// checkout (user ruling 2026-11-07). The git arm compares it with the words it is
+    /// judging, so a NESTED git invocation (an alias body, `bisect run git …`) never
+    /// inherits it. Computed once in [`Ctx::new`], carried unchanged.
     git_eligible_rest: Option<String>,
+    /// True ONLY when the TOP-LEVEL line is one python stage piped through pure text filters
+    /// and nothing else ([`interpreter::python_output_ends_in_filters`], R79-1).
+    python_output_is_filtered: bool,
     /// `Some` ONLY while [`interpreter_code_verdict`] runs its shell pass over
     /// interpreter PROGRAM TEXT (user ruling R2, 2026-10-14). A truncating
     /// redirect whose target cannot be determined (it carries a shell
@@ -567,6 +567,7 @@ impl<'a> Ctx<'a> {
             checkout_exempt_eligible: eligible(checkout_exempt_eligible),
             git_eligible_rest: git_worktree_eligible(command)
                 .or_else(|| tied_rest.and_then(git_worktree_eligible)),
+            python_output_is_filtered: interpreter::python_output_ends_in_filters(command),
             program_text_redirects: None,
             cwd_prefix: None,
             names_fixed: readings::chain_names_fixed(),
@@ -1135,7 +1136,7 @@ fn detect_bash_rules_after_source(cmd: &str, depth: usize, ctx: &Ctx<'_>) -> Dec
         // place stays the raw token, keeping the pre-existing verdict (see
         // `redirect_target_candidates`).
         let raw_spelled = raw_target.clone();
-        for target in redirect_target_candidates(rcmd, seg_idx, &seg_cwds, raw_target) {
+        for target in redirect_target_candidates_in(ctx, rcmd, seg_idx, &seg_cwds, raw_target) {
             // `..` kept for the symlink resolver (see `physical_redirect_spelling`).
             let physical = physical_redirect_spelling(seg_idx, &seg_cwds, &target);
             let target = match place_redirect_target(rcmd, seg_idx, &seg_cwds, target) {
@@ -1413,7 +1414,7 @@ does not parse that body, but blastguard cannot show the program does not use it
             .and_then(|occ| occ.get(occurrence))
             .map(|(seg_idx, _)| *seg_idx);
         let raw_spelled = raw_target.clone();
-        for target in redirect_target_candidates(rcmd, seg_idx, &seg_cwds, raw_target) {
+        for target in redirect_target_candidates_in(ctx, rcmd, seg_idx, &seg_cwds, raw_target) {
             let physical = physical_redirect_spelling(seg_idx, &seg_cwds, &target);
             let target = match place_redirect_target(rcmd, seg_idx, &seg_cwds, target) {
                 Ok(placed) => placed,

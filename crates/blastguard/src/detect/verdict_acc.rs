@@ -29,7 +29,7 @@ use crate::model::Decision;
 /// [`decision_to_verdict`]/[`verdict_to_decision`]) rather than re-implemented.
 #[derive(Default)]
 pub(super) struct VerdictAcc {
-    // Holds at most one Undetermined (the first one seen) — a Violation is
+    // Holds at most one Undetermined (the first one seen, or a later one the mission filter keeps over a droppable first) — a Violation is
     // resolved and returned by `record` immediately so it never sits here,
     // and Clean carries nothing worth keeping.
     rest: Vec<Verdict>,
@@ -49,12 +49,28 @@ impl VerdictAcc {
                 // the last one. `Verdict::worst_of` joins every `Undetermined`
                 // reason it is handed, so recording just the first is what
                 // preserves that "first wins" behavior through to `finish`.
-                if !self
+                //
+                // Exception: the mission filter drops an Ask whose reason it does not
+                // keep (`mission::reason_is_kept`) and keeps one it does (a system-harm
+                // refusal such as the `adb pull` destination). A later kept Ask
+                // therefore replaces an earlier one the filter would drop; otherwise
+                // the earlier, droppable reason hides it and the line falls to Allow.
+                let held = self
                     .rest
                     .iter()
-                    .any(|r| matches!(r, Verdict::Undetermined(_)))
-                {
-                    self.rest.push(v);
+                    .position(|r| matches!(r, Verdict::Undetermined(_)));
+                match held {
+                    None => self.rest.push(v),
+                    Some(i) => {
+                        if let (Verdict::Undetermined(old), Verdict::Undetermined(new)) =
+                            (&self.rest[i], &v)
+                        {
+                            let kept = |r: &str| crate::mission::reason_is_kept(r, None, None);
+                            if !kept(old.as_str()) && kept(new.as_str()) {
+                                self.rest[i] = v;
+                            }
+                        }
+                    }
                 }
                 None
             }

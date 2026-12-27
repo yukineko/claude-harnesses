@@ -1803,3 +1803,33 @@ exit 101:  1.26s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 8.95s
      Running tests/node_adb_holes_red_20261205.rs (target/debug/deps/node_adb_holes_red_20261205-1c2744317a67356f)
 error: test failed, to rerun pass `-p blastguard --test node_adb_holes_red_20261205`"""
+
+[[task]]
+id = "e04f0255"
+title = "blastguard: pipe form 'echo hi | cat | bash' is Deny but procsub form 'bash <(echo hi | cat)' is Allow (dc_pipe_and_procsub_same_decision RED)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "frozen",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = "Pipe form Deny per ruling 2026-12-20 (literal-feeder-and-command-brace-stay-deny); procsub form Allow since a3815e4a4 (inside the AST supported subset). The test keeps the honest same-decision expectation and is ignored as RED; frozen: aligning them is a per-shape decision needing a ruling."
+created_at = 1798399708
+updated_at = 1798399708
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261228 dc_pipe_and_procsub_same_decision -- --ignored"
+rev = "770c88dccd2901d23735bbc54d5528aa19c2348b"
+observed_at = 1798399708
+detail = """
+exit 101: led; 0 ignored; 0 measured; 133 filtered out; finished in 0.65s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/c_procsub_static_resolution_adversarial_20261228.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261228-a3332bd173199b99)
+error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261228`"""

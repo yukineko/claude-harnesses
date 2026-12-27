@@ -99,7 +99,12 @@ forge・condukt のスケジューラが再利用）。
   同じ shape 制約（単一コマンド・global は `-C <dir>` 1 回まで・`<ref>` は 1 語で option でも `HEAD` でもない）
   のもとで、上と同じ clean probe が positive に clean を報告し、かつ
   `git for-each-ref --contains HEAD refs/heads refs/remotes refs/tags` が exit 0 で、現在のブランチでも
-  symbolic ref（`refs/remotes/*/HEAD` 等）でもない ref を 1 つ以上返すときだけ allow。
+  symbolic ref（`refs/remotes/*/HEAD` 等）でもない ref を 1 つ以上返すときだけ allow。さらに
+  `<ref>` が commit に解決でき、その追跡パス（`git ls-tree -r --name-only -z`）が、現在の tree で
+  ignored または untracked のパス（`git ls-files --others --exclude-standard [--ignored] -z --directory`、
+  ディレクトリは前方一致・親子どちらも）と 1 つも重ならないことも要る（review R80B-1: clean probe は
+  ignored を見ないので、target が追跡する ignored ファイルは reset --hard で黙って上書きされる）。
+  重なり・probe 失敗・非 0・解決不能な target は deny（fail-closed）。
   `--recurse-submodules` 等の追加 option、`-c` / `--git-dir` 等の global、probe 失敗は deny のまま —
   `detect/git.rs` の `reset_hard_in_clean_primary_tree_head_kept` と `mission.rs` の `safe_primary_reset_hard`）、
   `checkout --force`/`-f`、`checkout -- .`（whole-tree）、`switch -f/--discard-changes`、

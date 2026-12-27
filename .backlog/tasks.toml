@@ -1624,5 +1624,7 @@ notes = ""
 created_at = 1798379006
 updated_at = 1798379006
 weight = 0.0
+issue_number = 2233
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2233"
 rev = 0
 untestable = "review R80A-2 (verdict-d082-a): 実 hook での観測のみ。テストは別作業者が RED として書く必要がある"

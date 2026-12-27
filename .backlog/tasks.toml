@@ -1937,5 +1937,7 @@ notes = ""
 created_at = 1798413358
 updated_at = 1798413358
 weight = 0.0
+issue_number = 2263
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2263"
 rev = 0
 untestable = "観測のみ。原因未調査。次: 失敗時の出力を取り、共有の一時ディレクトリや並列実行との競合を調べる"

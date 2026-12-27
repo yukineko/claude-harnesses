@@ -135,7 +135,7 @@ tool = "git"
 [[rule]]
 id       = "git-reset-hard-deny"
 decision = "deny"
-reason   = "git reset --hard discards working-tree changes (allowed only for `git reset --hard HEAD` run in a linked worktree checkout that a git status probe positively reports clean)"
+reason   = "git reset --hard discards working-tree changes (allowed only when a git status probe positively reports the tree clean and either it is `git reset --hard HEAD` in a linked worktree checkout, or it is `git reset --hard <ref>` in a primary working tree whose current HEAD commit is also reachable from another ref than HEAD and the checked-out branch)"
 [rule.match]
 tool = "git"
 "git.seen_any" = ["reset_hard"]

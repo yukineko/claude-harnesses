@@ -4,7 +4,7 @@
 //! classifies the checkout, the discard arms there consult
 //! [`managed_discard`].
 
-use super::{Determination, Probe};
+use super::{Ctx, Determination, Probe};
 use crate::facts::git::{seen_class as sc, Seen};
 
 /// Which linked worktree checkout, if any, a git working-tree-discard runs in
@@ -158,6 +158,57 @@ pub(super) fn other_worktree_discard(dir: &str, what: &str, include_ignored: boo
     }
 }
 
+/// One bounded git probe in `dir`: Known(stdout) only on exit 0.
+fn git_probe(dir: &str, args: &[&str]) -> Determination<String> {
+    let mut cmd = std::process::Command::new("git");
+    harness_core::git_env::scrub(&mut cmd).arg("-C").arg(dir);
+    cmd.args(["--no-optional-locks", "-c", "core.fsmonitor=false"]);
+    cmd.args(args);
+    match harness_core::boundary::run_with_timeout(&mut cmd, std::time::Duration::from_millis(3000))
+    {
+        Determination::Known(out) => out.stdout_allowing(&[0]),
+        Determination::Undetermined(why) => Determination::Undetermined(why),
+    }
+}
+
+/// Is the commit `HEAD` of the checkout at `dir` kept alive by some ref other
+/// than `HEAD` and the currently checked-out branch? `Known(true)` ONLY when
+/// `git rev-parse --symbolic-full-name HEAD` and `git for-each-ref --contains
+/// HEAD` over refs/heads, refs/remotes and refs/tags both exit 0 and at least
+/// one listed ref is neither the current branch nor a symbolic ref (a
+/// `refs/remotes/*/HEAD` symref may resolve to the current branch itself, so a
+/// symref never counts). Any probe failure is `Undetermined`; no such ref is
+/// `Known(false)`; the caller keeps its Deny for both.
+pub(super) fn head_kept_by_other_ref(dir: &str) -> Determination<bool> {
+    let current = match git_probe(dir, &["rev-parse", "--symbolic-full-name", "HEAD"]) {
+        Determination::Known(s) => s.trim().to_string(),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    };
+    if current.is_empty() {
+        return Determination::undetermined("empty output from rev-parse HEAD".to_string());
+    }
+    let listing = match git_probe(
+        dir,
+        &[
+            "for-each-ref",
+            "--contains",
+            "HEAD",
+            "--format=%(refname)%09%(symref)",
+            "refs/heads",
+            "refs/remotes",
+            "refs/tags",
+        ],
+    ) {
+        Determination::Known(s) => s,
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    };
+    let kept = listing.lines().any(|l| match l.split_once('\t') {
+        Some((name, symref)) => symref.is_empty() && !name.is_empty() && name != current,
+        None => false,
+    });
+    Determination::known(kept)
+}
+
 /// Does the git checkout at `dir` hold nothing a working-tree discard could
 /// destroy? `Known(true)` ONLY when `git status --porcelain=v1 -z
 /// --untracked-files=all --ignore-submodules=none` (plus `--ignored` when
@@ -167,20 +218,7 @@ pub(super) fn other_worktree_discard(dir: &str, what: &str, include_ignored: boo
 /// non-`H` tag is `Known(false)`; spawn failure, timeout, signal or any other
 /// exit is `Undetermined`.
 pub(super) fn linked_checkout_is_clean(dir: &str, include_ignored: bool) -> Determination<bool> {
-    // One bounded git probe in `dir`: Known(stdout) only on exit 0.
-    let probe = |args: &[&str]| -> Determination<String> {
-        let mut cmd = std::process::Command::new("git");
-        harness_core::git_env::scrub(&mut cmd).arg("-C").arg(dir);
-        cmd.args(["--no-optional-locks", "-c", "core.fsmonitor=false"]);
-        cmd.args(args);
-        match harness_core::boundary::run_with_timeout(
-            &mut cmd,
-            std::time::Duration::from_millis(3000),
-        ) {
-            Determination::Known(out) => out.stdout_allowing(&[0]),
-            Determination::Undetermined(why) => Determination::Undetermined(why),
-        }
-    };
+    let probe = |args: &[&str]| git_probe(dir, args);
     // `--ignore-submodules=none` overrides `submodule.<name>.ignore` /
     // `diff.ignoreSubmodules` config that would otherwise hide dirty
     // submodule content from the status probe.
@@ -210,4 +248,76 @@ pub(super) fn linked_checkout_is_clean(dir: &str, include_ignored: bool) -> Dete
         ),
         Determination::Undetermined(u) => Determination::Undetermined(u),
     }
+}
+
+/// `git reset --hard <ref>` in a PRIMARY working tree (its `.git` is a
+/// directory) loses nothing when the tree is clean and its HEAD commit is also
+/// reachable from another ref. True ONLY when: the line is one plain git
+/// command; the words after `reset` are exactly `--hard` and one ordinary
+/// (non-option, not the literal `HEAD`, which stays Deny as the 9352d929 suite
+/// pins for a primary tree) target; the only global option is at most one `-C <dir>`;
+/// `<dir>/.git` is observed to be a directory; the shared clean probe
+/// ([`linked_checkout_is_clean`], same untracked-file policy as the linked
+/// worktree case) reports `Known(true)`; and [`head_kept_by_other_ref`] reports
+/// `Known(true)`. Any probe failure or ambiguity is false and the caller keeps
+/// its Deny.
+pub(super) fn reset_hard_in_clean_primary_tree_head_kept(
+    ctx: &Ctx<'_>,
+    rest: &[&str],
+    idx: usize,
+) -> bool {
+    if ctx.git_eligible_rest.as_deref() != Some(rest.join(" ").as_str()) {
+        return false;
+    }
+    let ops = &rest[idx + 1..];
+    let targets: Vec<&&str> = ops.iter().filter(|o| **o != "--hard").collect();
+    if ops.len() != 2
+        || targets.len() != 1
+        || targets[0].is_empty()
+        || *targets[0] == "HEAD"
+        || targets[0].starts_with('-')
+    {
+        return false;
+    }
+    let Some(dir) = plain_git_dir(ctx, rest, idx) else {
+        return false;
+    };
+    primary_tree_reset_is_safe(&dir)
+}
+
+/// The tree-state half of [`reset_hard_in_clean_primary_tree_head_kept`]:
+/// `<dir>/.git` is observed to be a directory, the tree is positively clean and
+/// HEAD is kept by another ref. Shared with the mission filter, which
+/// re-imposes the main-checkout Deny on the command words and must give it up
+/// under exactly this condition.
+pub(crate) fn primary_tree_reset_is_safe(dir: &str) -> bool {
+    match std::fs::symlink_metadata(std::path::Path::new(dir).join(".git")) {
+        Ok(m) if m.file_type().is_dir() => {}
+        Ok(_) | Err(_) => return false,
+    }
+    matches!(
+        linked_checkout_is_clean(dir, false),
+        Determination::Known(true)
+    ) && matches!(head_kept_by_other_ref(dir), Determination::Known(true))
+}
+
+/// The directory git runs in for a command whose only global option is at
+/// most one `-C <dir>`: the placed, `..`-free absolute path, or None.
+pub(super) fn plain_git_dir(ctx: &Ctx<'_>, rest: &[&str], idx: usize) -> Option<String> {
+    let globals = &rest[..idx];
+    let base = ctx.base_for("git");
+    let dir = match globals {
+        [] => base?.to_string(),
+        ["-C", d] => {
+            let Determination::Known(d) = ctx.scope.lexical_absolute(d, base) else {
+                return None;
+            };
+            d
+        }
+        _ => return None,
+    };
+    if !dir.starts_with('/') || dir.split('/').any(|c| c == "..") {
+        return None;
+    }
+    Some(dir)
 }

@@ -111,6 +111,7 @@ pub(crate) mod find_xargs;
 mod function_calls;
 mod gh_call;
 mod git;
+pub(crate) use git::primary_tree_reset_is_safe;
 #[cfg(test)]
 mod git_apply_patch_tests;
 mod git_call;

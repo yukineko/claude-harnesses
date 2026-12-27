@@ -693,7 +693,43 @@ fn bulk_discard_in_main(cmd: &str, cwd: Option<&str>) -> bool {
         "switch" => short('f') || flag("--force") || flag("--discard-changes"),
         _ => false,
     };
-    wide && runs_in_main_checkout(cmd, cwd)
+    wide && runs_in_main_checkout(cmd, cwd) && !safe_primary_reset_hard(cmd, cwd)
+}
+
+/// Want 4e7485ea: `git [-C <dir>] reset --hard <ref>` on a clean primary tree whose HEAD commit
+/// another ref keeps loses nothing, so the main-only Deny is given up for it. Only that exact
+/// shape (nothing else on the line, no other global option, one ordinary target) qualifies;
+/// the tree-state check is the detector's own ([`crate::detect::primary_tree_reset_is_safe`]),
+/// so anything it cannot positively observe keeps the Deny.
+fn safe_primary_reset_hard(cmd: &str, cwd: Option<&str>) -> bool {
+    if cmd.trim().contains([
+        ';', '&', '|', '(', ')', '{', '}', '$', '`', '<', '>', '\n', '\\', '*', '?', '[', '~',
+    ]) {
+        return false;
+    }
+    let w = path_words(cmd);
+    let (c_dir, tail) = match w.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["git", "reset", rest @ ..] => (None, rest.to_vec()),
+        ["git", "-C", d, "reset", rest @ ..] => (Some((*d).to_string()), rest.to_vec()),
+        _ => return false,
+    };
+    let ok_shape = match tail.as_slice() {
+        ["--hard", t] | [t, "--hard"] => !t.is_empty() && *t != "HEAD" && !t.starts_with('-'),
+        _ => false,
+    };
+    if !ok_shape {
+        return false;
+    }
+    let dir = match (c_dir, cwd) {
+        (Some(d), _) if d.starts_with('/') => d,
+        (Some(d), Some(b)) => format!("{}/{}", b.trim_end_matches('/'), d),
+        (None, Some(b)) => b.to_string(),
+        _ => return false,
+    };
+    if !dir.starts_with('/') || dir.split('/').any(|c| c == "..") {
+        return false;
+    }
+    crate::detect::primary_tree_reset_is_safe(&dir)
 }
 
 /// `git worktree remove [-f] <path>` where `<path>` is a main checkout (its `.git`

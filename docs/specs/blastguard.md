@@ -94,7 +94,14 @@ forge・condukt のスケジューラが再利用）。
   〈linked worktree checkout をディスクで観測〉、かつ `git status --porcelain=v1 -z --untracked-files=all
   --ignore-submodules=none` が exit 0・出力空、`git ls-files -v -z` が exit 0 で全 entry が `H`
   〈assume-unchanged / skip-worktree なし〉のときだけ allow。probe 失敗・timeout・非 0・それ以外の出力は
-  deny のまま — `detect/git.rs` の `reset_hard_head_in_clean_linked_worktree`）、
+  deny のまま — `detect/git.rs` の `reset_hard_head_in_clean_linked_worktree`。
+  もう一つの例外 4e7485ea: primary working tree（`.git` がディレクトリ）での `git reset --hard <ref>` は、
+  同じ shape 制約（単一コマンド・global は `-C <dir>` 1 回まで・`<ref>` は 1 語で option でも `HEAD` でもない）
+  のもとで、上と同じ clean probe が positive に clean を報告し、かつ
+  `git for-each-ref --contains HEAD refs/heads refs/remotes refs/tags` が exit 0 で、現在のブランチでも
+  symbolic ref（`refs/remotes/*/HEAD` 等）でもない ref を 1 つ以上返すときだけ allow。
+  `--recurse-submodules` 等の追加 option、`-c` / `--git-dir` 等の global、probe 失敗は deny のまま —
+  `detect/git.rs` の `reset_hard_in_clean_primary_tree_head_kept` と `mission.rs` の `safe_primary_reset_hard`）、
   `checkout --force`/`-f`、`checkout -- .`（whole-tree）、`switch -f/--discard-changes`、
   `stash` の `-a/--all/-u`（追跡外・無視ファイルを working-tree から除去）、`git rm`（`--cached` 含む・
   保護パス target のみ）、および `checkout`/`restore` の operand が保護パスの場合。**通常のパスへの

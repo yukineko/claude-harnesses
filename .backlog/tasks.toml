@@ -1569,14 +1569,15 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "pending"
-notes = ""
+status = "failed"
+notes = "中断: 34 本を形ごとに直すのは 2026-11-17 裁定（AST supported subset の allowlist、外は Undetermined、bash の corner case を 1 つずつ模倣しない）と 2026-12-12 の凍結 に反するため実装を止めた（ユーザー指摘 2026-12-28「正しいルールにのっとったものだけ通すにしたはず」）。supported subset の方針で扱い直す"
 created_at = 1798377379
-updated_at = 1798377379
+updated_at = 1798387805
+defer_until = 1798560605
 weight = 0.0
 issue_number = 2232
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2232"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"

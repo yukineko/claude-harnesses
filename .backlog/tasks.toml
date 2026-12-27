@@ -1872,5 +1872,7 @@ notes = ""
 created_at = 1798410646
 updated_at = 1798410646
 weight = 0.0
+issue_number = 2254
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2254"
 rev = 0
 untestable = "2026-12-28 に 1 回だけ観測、その後 7 回連続 green。再現手順が無い。次: テストが account home を使う箇所を洗い、state を隔離する"

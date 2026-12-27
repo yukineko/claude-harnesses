@@ -1804,5 +1804,7 @@ notes = ""
 created_at = 1798400054
 updated_at = 1798400054
 weight = 0.0
+issue_number = 2246
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2246"
 rev = 0
 untestable = "未作成。詳細メモ: 同じターンで、fde の push 許可サブコマンド名を notes に含んだだけの backlog add も deny された（引数内の語でコマンドを判定する疑い）。help 呼び出しの deny と for ループ変数の deny は意図どおり/自分の書き方の問題"

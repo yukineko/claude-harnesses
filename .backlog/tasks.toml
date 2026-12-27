@@ -1897,3 +1897,21 @@ issue_number = 2257
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2257"
 rev = 0
 untestable = "独立検証 (10) で CONFIRMED（probe14.py）。旧版も同じ。~$USER や $(echo ~yuki) は deny。次: 独立 RED → ~<name> を passwd で解決（解決不能は制限側）"
+
+[[task]]
+id = "f18a1bc5"
+title = 'fde gate: 文字照合が見逃す home の綴り（"$HOME"/.fde、~//.fde、~/./.fde、${HOME:-x}/.fde、$(echo ~)/.fde）とインタプリタ内の home 解決（os.environ HOME、Path.home()、os.chdir、node os.homedir、ruby Dir.home、awk ENVIRON）で state に届く'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798411865
+updated_at = 1798411865
+weight = 0.0
+rev = 0
+untestable = "独立検証 (10) で CONFIRMED（probe13.py）。回帰ではない。案: home を解決する構成を使うインタプリタ program は text-only と示せない限り deny。独立 RED から"

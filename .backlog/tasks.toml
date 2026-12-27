@@ -1921,3 +1921,21 @@ issue_number = 2262
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2262"
 rev = 0
 untestable = "独立検証 (12) で観測（probe22.py）。回帰ではない。案: ファイル操作か exec を含むインタプリタ -c/-e program は text-only と示せない限り deny（構造的な規則）。独立 RED から"
+
+[[task]]
+id = "438372e7"
+title = "fde: unit test evidence::confine_tests::tmpdir_removal_failure_only_warns が揺れる（cargo test -p fde --bin fde で 12 回中 2 回失敗、2026-12-28、ad5c9d3e9 の上。evidence は 0.1.479 以降無変更）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798413358
+updated_at = 1798413358
+weight = 0.0
+rev = 0
+untestable = "観測のみ。原因未調査。次: 失敗時の出力を取り、共有の一時ディレクトリや並列実行との競合を調べる"

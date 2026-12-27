@@ -669,12 +669,15 @@ fn touches(req: &Checked, area: &Area, links: &LinkScan) -> Touch {
                 ))
                 .find(|a| command.contains(a.as_str()))
             {
-                // The path text alone is not a write target. When the area allows it and
-                // every command is a text-only program, the word checks below still judge
-                // every word that is itself a path (so `echo x > <area>/f` stays a Hit).
+                // Path text alone is no write target: if the area allows it and every command
+                // is text-only, the word checks below still judge each path word (`echo x > <area>/f` hits).
                 if !(area.text_mention_ok && crate::textwords::names_area_only_as_text(command)) {
                     return Touch::Hit(format!("the Bash command names {a}"));
                 }
+            }
+            let hs = crate::textwords::home_state_text(command, &area.canonical);
+            if let Some(w) = hs.filter(|_| area.text_mention_ok) {
+                return Touch::Hit(w);
             }
             // N10: from here the cwd is canonical and OUTSIDE the area. An
             // unresolvable word keeps the area guarded only when

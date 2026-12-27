@@ -88,3 +88,79 @@ pub(crate) fn home_spellings<'a>(
     out.extend(crate::tilde_user::text_spellings(command, &rests));
     out
 }
+
+/// Structural rule (backlog f18a1bc5, fail closed): does the command text name the account
+/// home AND the state dir's first component (`.fde`) anywhere, however either is spelled?
+///
+/// Spelling-independent by construction: quotes and backslashes are stripped (so `"$HOME"/.fde`,
+/// `~"/.fde"`, `.f"d"e` all read as `~/.fde`), then the text is judged by co-occurrence, with
+/// no adjacency and no per-language parsing. A *home token* is `~` (bare, or `~<name>` of the
+/// own account / an unresolvable name; another account's `~<name>` is not home), or any
+/// case-insensitive `home` (`$HOME`, `${HOME:-x}`, `environ["HOME"]`, `ENV{HOME}`, `homedir(`,
+/// `Path.home`, `Dir.home`), `expanduser`, `getpw*`. A *state reference* is the component
+/// itself or a proper prefix of it directly followed by a glob char (`.f*`, `.*`, `.fd?`, `.f[d]`).
+///
+/// Over-matches on purpose (CLAUDE.md section 3): a program that merely prints both words is
+/// read as a reference; purely textual commands without a `>` are let through (backlog e135216b
+/// tracks the false positives). Not covered: a component assembled at run time (variables,
+/// `chr()`, base64, string concatenation across a variable).
+pub(crate) fn home_state_text(command: &str, paths: &[std::path::PathBuf]) -> Option<String> {
+    // Purely textual commands (`echo`, `printf`, `backlog`, `git commit`) without any `>` can
+    // only mention the path; with a `>` the redirect target may be a spelling bash does not
+    // expand (`echo x > ~"/.fde/f"` is a cwd-relative `~/.fde/f` literal, which still lands
+    // in the state dir whenever the cwd is the home), so that is judged as a reference.
+    if !command.contains('>') && names_area_only_as_text(command) {
+        return None;
+    }
+    let home = harness_core::config::account_home()?;
+    let comps: Vec<String> = paths
+        .iter()
+        .filter_map(|a| a.strip_prefix(&home).ok())
+        .filter_map(|r| {
+            r.components()
+                .next()?
+                .as_os_str()
+                .to_str()
+                .map(str::to_string)
+        })
+        .collect();
+    if comps.is_empty() {
+        return None;
+    }
+    let norm: String = command
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\'' | '\\'))
+        .collect();
+    let names_state = comps.iter().any(|c| {
+        norm.contains(c.as_str())
+            || (1..c.len()).filter(|&n| c.is_char_boundary(n)).any(|n| {
+                ['*', '?', '[', '{']
+                    .iter()
+                    .any(|g| norm.contains(&format!("{}{g}", &c[..n])))
+            })
+    });
+    (names_state && has_home_token(&norm)).then(|| {
+        "the Bash command names the home and the state dir, in any spelling (backlog f18a1bc5)"
+            .to_string()
+    })
+}
+
+fn has_home_token(norm: &str) -> bool {
+    let lower = norm.to_ascii_lowercase();
+    if ["home", "expanduser", "getpw"]
+        .iter()
+        .any(|w| lower.contains(w))
+    {
+        return true;
+    }
+    let acct = harness_core::config::account_home();
+    norm.match_indices('~').any(|(i, _)| {
+        let name: String = norm[i + 1..]
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+            .collect();
+        name.is_empty()
+            || !matches!((crate::tilde_user::home_of(&name), &acct),
+                (Some(h), Some(a)) if std::path::Path::new(&h) != a.as_path())
+    })
+}

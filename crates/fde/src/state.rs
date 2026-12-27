@@ -124,10 +124,7 @@ pub fn write_bytes_atomic(path: &Path, bytes: &[u8]) -> Determination<()> {
             .map(|d| d.subsec_nanos())
             .unwrap_or(0);
         let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let mut tmp_name = std::ffi::OsString::from(".");
-        tmp_name.push(name);
-        tmp_name.push(format!(".tmp.{}.{seq}.{nanos:08x}", std::process::id()));
-        tmp = dir.join(tmp_name);
+        tmp = dir.join(atomic_tmp_name(name, std::process::id(), seq, nanos));
         let mut oo = std::fs::OpenOptions::new();
         oo.write(true).create_new(true);
         #[cfg(unix)]
@@ -251,9 +248,72 @@ pub fn remove_if_present(path: &Path) -> Determination<()> {
     }
 }
 
+/// Name of the atomic writer's temp file: `.<name>.tmp.<pid>.<seq>.<nanos:08x>`.
+/// The single source of the format; [`is_atomic_tmp_name`] parses exactly this.
+fn atomic_tmp_name(name: &std::ffi::OsStr, pid: u32, seq: u64, nanos: u32) -> std::ffi::OsString {
+    let mut tmp_name = std::ffi::OsString::from(".");
+    tmp_name.push(name);
+    tmp_name.push(format!(".tmp.{pid}.{seq}.{nanos:08x}"));
+    tmp_name
+}
+
+/// True iff `name` is exactly an [`atomic_tmp_name`] product: leading `.`, a non-empty
+/// base, then `.tmp.<pid decimal>.<seq decimal>.<nanos hex, >= 8 digits>` and nothing else.
+/// A name merely containing `.tmp.` does not match. Used to tolerate the vanishing of a
+/// concurrent writer's temp file during a directory scan (a temp file is never a target dir).
+pub fn is_atomic_tmp_name(name: &std::ffi::OsStr) -> bool {
+    let Some(name) = name.to_str() else {
+        return false;
+    };
+    let mut it = name.rsplitn(4, '.');
+    let (Some(nanos), Some(seq), Some(pid), Some(rest)) =
+        (it.next(), it.next(), it.next(), it.next())
+    else {
+        return false;
+    };
+    let dec = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let Some(base) = rest.strip_suffix(".tmp") else {
+        return false;
+    };
+    dec(pid)
+        && dec(seq)
+        && nanos.len() >= 8
+        && nanos
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        && base.len() > 1
+        && base.starts_with('.')
+}
+
 #[cfg(test)]
 #[allow(clippy::panic)]
 mod tests {
+    #[test]
+    fn atomic_tmp_matcher_exact_only() {
+        use super::{atomic_tmp_name, is_atomic_tmp_name};
+        use std::ffi::OsStr;
+        let n = atomic_tmp_name(OsStr::new("registration.json"), 4242, 7, 5);
+        assert!(is_atomic_tmp_name(&n), "{n:?}");
+        assert!(is_atomic_tmp_name(OsStr::new(".x.tmp.1.2.0000abcd")));
+        for bad in [
+            "x.tmp.y",
+            "foo.tmp.123",
+            "x.tmp.1.2.00000000",
+            ".x.tmp.1.2",
+            ".x.tmp.a.2.00000000",
+            ".x.tmp.1.b.00000000",
+            ".x.tmp.1.2.0000000",
+            ".x.tmp.1.2.0000000g",
+            "..tmp.1.2.00000000",
+            ".tmp.1.2.00000000",
+            ".x.tmp.1.2.00000000.bak",
+            ".x.tmp.1.2.00000000/",
+            "",
+        ] {
+            assert!(!is_atomic_tmp_name(OsStr::new(bad)), "{bad}");
+        }
+    }
+
     // R2: the read-modify-write of a state file is serialized by
     // `locked_update(lock_path, bound, closure)`; the closure returns a
     // `Determination<T>` and the helper returns that same `Determination<T>`

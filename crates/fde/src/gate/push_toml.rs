@@ -177,8 +177,51 @@ fn under_push_toml(ex: &Exact, w: &BashWord) -> bool {
         .any(|pat| strictly_below(&s, pat))
 }
 
+/// Program names whose string arguments run as shell code (`-c` payloads, `eval`).
+const SHELL_RUNNERS: &[&str] = &[
+    "bash", "sh", "zsh", "dash", "ksh", "ash", "mksh", "fish", "eval",
+];
+const MAX_PAYLOAD_DEPTH: usize = 3;
+
+/// Whether any word of `cmds` is an [`ENTRY_COMMANDS`] program, looking inside the string
+/// arguments of a command that runs a shell (`bash -c '...'`, `eval '...'`; backlog c13488fb:
+/// the absolute spelling inside a wrapper was one opaque word and so was never inspected).
+/// `None` when a payload does not lex or the nesting is too deep (undeterminable).
+fn has_entry_command(cmds: &[Vec<Option<String>>], depth: usize) -> Option<bool> {
+    let mut found = false;
+    for cmd in cmds {
+        let base = |w: &String| w.rsplit('/').next().unwrap_or(w).to_string();
+        if cmd
+            .iter()
+            .flatten()
+            .any(|w| ENTRY_COMMANDS.contains(&base(w).as_str()))
+        {
+            found = true;
+        }
+        if !cmd
+            .iter()
+            .flatten()
+            .any(|w| SHELL_RUNNERS.contains(&base(w).as_str()))
+        {
+            continue;
+        }
+        if depth >= MAX_PAYLOAD_DEPTH {
+            return None;
+        }
+        for w in cmd.iter().flatten().filter(|w| !w.starts_with('-')) {
+            let inner = crate::bashwords::simple_commands(w)?;
+            if has_entry_command(&inner, depth + 1)? {
+                found = true;
+            }
+        }
+    }
+    Some(found)
+}
+
 /// Deny verdict for a Bash command that treats `push.toml` as anything but a
 /// plain content read/write of the exact file; `None` when it does not.
+/// Entry commands are also searched inside `bash -c` / `sh -c` / `eval` strings; an
+/// unparsable inner string is denied (undetermined).
 fn bash_misuse(ex: &Exact, words: &[BashWord], text: &str) -> Option<Verdict> {
     if let Some(w) = words.iter().find(|w| under_push_toml(ex, w)) {
         let spelled = match w {
@@ -201,10 +244,14 @@ fn bash_misuse(ex: &Exact, words: &[BashWord], text: &str) -> Option<Verdict> {
              ruled out",
         ));
     };
-    let entry_op = cmds.iter().flatten().flatten().any(|w| {
-        let base = w.rsplit('/').next().unwrap_or(w);
-        ENTRY_COMMANDS.contains(&base)
-    });
+    let entry_op =
+        match has_entry_command(&cmds, 0) {
+            Some(b) => b,
+            None => return Some(Verdict::undetermined(
+                "a `bash -c` / `sh -c` / `eval` payload next to push.toml does not lex or nests \
+                 too deeply, so a link/mkdir/rename/copy/remove of push.toml cannot be ruled out",
+            )),
+        };
     entry_op.then(|| {
         Verdict::violation(format!(
             "{} may only be read or written as a file; link, mkdir, mv, cp, rm and the like on it \

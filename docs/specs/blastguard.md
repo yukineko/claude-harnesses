@@ -103,7 +103,10 @@ forge・condukt のスケジューラが再利用）。
   `<ref>` が commit に解決でき、その追跡パス（`git ls-tree -r --name-only -z`）が、現在の tree で
   ignored または untracked のパス（`git ls-files --others --exclude-standard [--ignored] -z --directory`、
   ディレクトリは前方一致・親子どちらも）と 1 つも重ならないことも要る（review R80B-1: clean probe は
-  ignored を見ないので、target が追跡する ignored ファイルは reset --hard で黙って上書きされる）。
+  ignored を見ないので、target が追跡する ignored ファイルは reset --hard で黙って上書きされる）。この比較は core.ignorecase に関わらず常に
+  Unicode 小文字化して行う（review R81-1: macOS 等では `Secret.env` と `secret.env` は同一ファイル。
+  偽の deny は許容）。NFC/NFD 正規化差は未対応（新規依存なしでは不可）。非 UTF-8 パスは probe 出力が
+  判定不能になり deny。
   重なり・probe 失敗・非 0・解決不能な target は deny（fail-closed）。
   `--recurse-submodules` 等の追加 option、`-c` / `--git-dir` 等の global、probe 失敗は deny のまま —
   `detect/git.rs` の `reset_hard_in_clean_primary_tree_head_kept` と `mission.rs` の `safe_primary_reset_hard`）、

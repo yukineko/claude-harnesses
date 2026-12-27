@@ -518,3 +518,12 @@ project = "/Users/yuki/src/harness"
 status = "dropped"
 captured_at = 1798134262
 drop_reason = '完了: RED d019f5ed3（別の作業者）/ fix 57c1e6b77（blastguard 0.2.1990。二重引用符内のエスケープされた \$( はリテラル、nice / stdbuf / builtin 越しも制限）。review verdict-ab11 push（エスケープの偶奇で fail-open なし、R77-2/3 REFUTED）。R77-1 の文書のずれは 652a4a73b で修正。pushed 652a4a73b、--canary で rollout 済み'
+
+[[want]]
+id = "4e7485ea"
+title = "blastguard: main の作業ツリーでの git reset --hard <ref> を、作業ツリーが clean かつ現 HEAD が別の ref から到達可能なときは allow にする（ユーザー依頼 2026-12-27「こういうのも依頼するくらいなら、allowしたい」）"
+notes = "現状: 'git reset --hard discards working-tree changes (allowed only for git reset --hard HEAD run in a linked worktree checkout that a git status probe positively reports clean)' で deny され、人間に ! で打たせていた。条件: (1) git status probe が clean と正に報告、(2) 現 HEAD が HEAD 以外の ref（branch/remote/tag）から到達可能＝commit を失わない。どちらか判定不能なら従来どおり deny。"
+priority = "p1"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798377568

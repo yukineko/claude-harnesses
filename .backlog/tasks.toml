@@ -1774,3 +1774,18 @@ exit 101: led; 0 ignored; 0 measured; 133 filtered out; finished in 0.65s
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
      Running tests/c_procsub_static_resolution_adversarial_20261228.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261228-a3332bd173199b99)
 error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261228`"""
+
+[[task]]
+id = "3dbd3ee7"
+title = "backlog done: --red-rev に --test のテストファイルが存在しない rev を渡しても受理される"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798399838
+updated_at = 1798399838
+weight = 0.0
+rev = 0
+untestable = "未作成。7b286075/94e1d445 を e6d77ed5b で閉じたが、そこに _20261228.rs は無い。backlog done の RED 判定を読んで再現を書くのが次の手"

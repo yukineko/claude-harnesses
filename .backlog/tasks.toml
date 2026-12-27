@@ -1569,14 +1569,15 @@ tags = [
     "p2",
 ]
 touched_files = []
-status = "pending"
-notes = ""
+status = "failed"
+notes = "中断: 34 本を形ごとに直すのは 2026-11-17 裁定（AST supported subset の allowlist、外は Undetermined、bash の corner case を 1 つずつ模倣しない）と 2026-12-12 の凍結 に反するため実装を止めた（ユーザー指摘 2026-12-28「正しいルールにのっとったものだけ通すにしたはず」）。supported subset の方針で扱い直す"
 created_at = 1798377379
-updated_at = 1798377379
+updated_at = 1798387805
+defer_until = 1798560605
 weight = 0.0
 issue_number = 2232
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2232"
-rev = 0
+rev = 1
 
 [task.repro]
 outcome = "reproduced"
@@ -1628,3 +1629,83 @@ issue_number = 2234
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2234"
 rev = 0
 untestable = "review R80A-3 (verdict-d082-a): 実 hook での観測のみ"
+
+[[task]]
+id = "94e1d445"
+title = "blastguard: scope_redirect_relaxation_boundaries_20261108 の 36 本が以前から赤い（このセッションでは失敗名一覧が変わらないことだけ確かめて通していた）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798387734
+updated_at = 1798387734
+weight = 0.0
+issue_number = 2235
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2235"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test scope_redirect_relaxation_boundaries_20261108"
+rev = "02405c733c0c1027cff863e2a82246058c3e78de"
+observed_at = 1798387734
+detail = """
+exit 101: 2 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.71s
+     Running tests/scope_redirect_relaxation_boundaries_20261108.rs (target/debug/deps/scope_redirect_relaxation_boundaries_20261108-63342663c1089389)
+error: test failed, to rerun pass `-p blastguard --test scope_redirect_relaxation_boundaries_20261108`"""
+
+[[task]]
+id = "a89deeca"
+title = "blastguard: quoted_heredoc_python_gt_fp_20261107 の 2 本が以前から赤い（失敗名一覧の一致だけ確かめて通していた）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798387758
+updated_at = 1798387758
+weight = 0.0
+issue_number = 2236
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2236"
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test quoted_heredoc_python_gt_fp_20261107"
+rev = "02405c733c0c1027cff863e2a82246058c3e78de"
+observed_at = 1798387758
+detail = """
+exit 101: mpiling blastguard v0.2.2032 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.96s
+     Running tests/quoted_heredoc_python_gt_fp_20261107.rs (target/debug/deps/quoted_heredoc_python_gt_fp_20261107-8047b1d7717725ca)
+error: test failed, to rerun pass `-p blastguard --test quoted_heredoc_python_gt_fp_20261107`"""
+
+[[task]]
+id = "870bcf2d"
+title = "blastguard: 19d77004 の =word carve-out（filter_chain のフィルタ名リスト）と want 4e7485ea の main での reset --hard allow（危険条件の列挙）は 2026-11-17 裁定（AST supported subset の allowlist、外は Undetermined、bash の corner case を 1 つずつ模倣しない）と 2026-12-12 の凍結 に反する形ごとの継ぎ足し。supported subset の方針で作り直すか戻すかを決める"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798387783
+updated_at = 1798387783
+weight = 0.0
+issue_number = 2237
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2237"
+rev = 0
+untestable = "設計の見直しであり単一の再現テストに落ちない。9 回のレビューで穴が出た経緯は verdict-d082-b/4eef/a671/b85c/d58f/f414 にある"

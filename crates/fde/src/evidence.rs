@@ -1843,7 +1843,13 @@ mod confine_tests {
         fs::remove_dir_all(&dir).unwrap();
         let ledger: Ledger = serde_json::from_slice(&f.ledger().unwrap()).unwrap();
         assert_eq!(ledger.records.len(), 2);
-        assert_eq!(ledger.records[0], ledger.records[1]);
+        // recorded_at is wall-clock secs (runs may straddle a second): bound it
+        // separately, compare every other field exactly.
+        let (mut a, mut b) = (ledger.records[0].clone(), ledger.records[1].clone());
+        let (ta, tb) = (a.recorded_at.take(), b.recorded_at.take());
+        let (ta, tb) = (ta.expect("recorded_at"), tb.expect("recorded_at"));
+        assert!(ta.abs_diff(tb) <= 5, "recorded_at {ta} vs {tb}");
+        assert_eq!(a, b);
     }
 
     fn env_of(pairs: Vec<(&'static str, PathBuf)>) -> impl Fn(&str) -> Option<OsString> {

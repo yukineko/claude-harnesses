@@ -109,6 +109,10 @@ forge・condukt のスケジューラが再利用）。
   非 ASCII バイトを含めば衝突ありとみなして deny（review R82-1: Unicode 大小畳み込み・NFC/NFD 正規化は
   新規依存なしでは正しく行えない。`-z` なので git は名前を quote しない）。非 UTF-8 パスは probe 出力が
   判定不能になり deny。
+  HEAD または target の tree に gitlink（mode 160000）か `.gitmodules` があれば deny、いずれかの tree の
+  任意ディレクトリの `.gitattributes`（または `.git/info/attributes`）に `filter` の語があれば deny
+  （review R83-1: `submodule.recurse` で reset が submodule に再帰し、filter は書き込み内容を変える。
+  保守的に「filter を含む行」はすべて deny。probe 失敗も deny）。
   重なり・probe 失敗・非 0・解決不能な target は deny（fail-closed）。
   `--recurse-submodules` 等の追加 option、`-c` / `--git-dir` 等の global、probe 失敗は deny のまま —
   `detect/git.rs` の `reset_hard_in_clean_primary_tree_head_kept` と `mission.rs` の `safe_primary_reset_hard`）、

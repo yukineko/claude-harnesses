@@ -1801,3 +1801,21 @@ issue_number = 2250
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2250"
 rev = 0
 untestable = "未作成。cd9c1ffe の対照テストを書いた agent が fixture で観測（2026-12-28）。model が hook プロセスの HOME を変えられるかは未確認で、変えられないなら到達しない"
+
+[[task]]
+id = "dbff045b"
+title = "fde gate: ~/.fde/push.toml の綴りを push.toml の例外として安全に受理する（cd9c1ffe の再修正）。0.1.482 の実装は ln -sfn . ~/.fde/push.toml の後の push.toml/target.toml 書き込みを allow にしたので revert した。例外は push.toml の中身の読み書きだけに限り、push.toml/ を prefix に持つパスと ln/mkdir/mv/cp/rm を拒否する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798409336
+updated_at = 1798409336
+weight = 0.0
+rev = 0
+untestable = "RED テストは crates/fde/tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs（ignore 中）。独立検証 (5) の攻撃形を対照テストに入れること"

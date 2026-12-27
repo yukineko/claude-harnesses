@@ -43,12 +43,7 @@ const MISSING: &str = "/nonexistent-83bc6c92/removed-worktree";
 fn git(dir: &Path, args: &[&str]) {
     let st = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args([
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "init.defaultBranch=main",
-        ])
+        .args(["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
         .args(args)
         .current_dir(dir)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -88,11 +83,7 @@ fn set_master_raw(f: &Fixture, stored: &str) {
     let common = f.project.join(".git");
     let digest = Sha256::digest(common.to_string_lossy().as_bytes());
     let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-    let dir = f
-        .home
-        .join(".session-master")
-        .join("groups")
-        .join(&hex[..16]);
+    let dir = f.home.join(".session-master").join("groups").join(&hex[..16]);
     fs::create_dir_all(&dir).unwrap();
     let state = serde_json::json!({"master": stored});
     fs::write(dir.join("state.json"), state.to_string()).unwrap();
@@ -134,16 +125,10 @@ fn own_driver_record_of_a_removed_worktree_blocks() {
     let f = repo(MEMBER);
     set_master_raw(&f, MASTER);
     let wt = f.project.join("wt-removed");
-    git(
-        &f.project,
-        &["worktree", "add", "-b", "gone", wt.to_str().unwrap()],
-    );
+    git(&f.project, &["worktree", "add", "-b", "gone", wt.to_str().unwrap()]);
     let wt_s = wt.to_string_lossy().into_owned();
     register_for(&f, &wt_s, MEMBER);
-    git(
-        &f.project,
-        &["worktree", "remove", "--force", wt.to_str().unwrap()],
-    );
+    git(&f.project, &["worktree", "remove", "--force", wt.to_str().unwrap()]);
     assert!(!wt.exists());
     assert_wants_block(&f.run(false));
 }

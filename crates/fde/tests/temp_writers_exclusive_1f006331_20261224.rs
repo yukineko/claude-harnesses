@@ -119,18 +119,13 @@ fn seed_legacy(e: &Engagement) -> (PathBuf, String) {
             fs::copy(ent.path(), legacy.join(ent.file_name())).unwrap();
         }
     }
-    assert!(
-        legacy.join("registration.json").is_file(),
-        "fixture: legacy registration"
-    );
+    assert!(legacy.join("registration.json").is_file(), "fixture: legacy registration");
     (legacy, key)
 }
 
 fn scoped_target(e: &Engagement, key: &str) -> PathBuf {
     match scope::resolve(e.root()) {
-        Determination::Known(s) => scope::scoped_dir(&e.state.path, &s)
-            .join("targets")
-            .join(key),
+        Determination::Known(s) => scope::scoped_dir(&e.state.path, &s).join("targets").join(key),
         Determination::Undetermined(why) => panic!("fixture: scope undetermined: {why:?}"),
     }
 }

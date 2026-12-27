@@ -1725,5 +1725,7 @@ notes = ""
 created_at = 1798389295
 updated_at = 1798389295
 weight = 0.0
+issue_number = 2239
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2239"
 rev = 0
 untestable = "凍結中（2026-12-12）の allow 側の形ごとの修正は禁止。supported subset の方針（870bcf2d）で扱うまで着手しない"

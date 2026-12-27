@@ -1729,3 +1729,21 @@ issue_number = 2239
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2239"
 rev = 0
 untestable = "凍結中（2026-12-12）の allow 側の形ごとの修正は禁止。supported subset の方針（870bcf2d）で扱うまで着手しない"
+
+[[task]]
+id = "db50872b"
+title = "main の作業ツリーでの git reset --hard <ref> をユーザーに依頼せずに済ませたい（want 4e7485ea の allow は 2026-12-28 に廃止、e6d77ed5b）。環境で縛る方向で再設計する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ux",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798389309
+updated_at = 1798389309
+weight = 0.0
+rev = 0
+untestable = "ユーザー要望。shell 文字列の解析ではなく環境で縛る（PLAN task 7）方向で扱う。形ごとの allow は 2026-12-28 に廃止した"

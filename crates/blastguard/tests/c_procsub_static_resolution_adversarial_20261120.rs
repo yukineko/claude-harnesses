@@ -747,9 +747,12 @@ case!(
     "not Allow (Deny for this is tracked by backlog p0 8cadc78f: unquoted echo ... | shell is not read as a program)",
     "bash <(echo 'echo rm -rf /etc | bash' | cat)"
 );
-// Re-anchored not-Allow -> Allow to the CURRENT behavior: user ruling 2026-12-28 (「裁定に合わせて付け替え」).
-// `bash /tmp/x.sh` is not a bare shell sink (it reads a file, not the piped stdin), so the 2026-12-20
-// ruling's Deny (docs/rulings-blastguard.md) does not apply to it. Not verified: what /tmp/x.sh holds.
+// Re-anchored not-Allow -> Allow: user ruling 2026-12-28 (「裁定に合わせて付け替え」). `bash /tmp/x.sh`
+// is not a bare shell sink (it reads a file, not the piped stdin), so the 2026-12-20 ruling's Deny does
+// not apply. docs/rulings-blastguard.md: the 2026-11-17 B.5 reading is Undetermined (Ask) for a program
+// file, the 2026-11-18 refinement (line ~330, 「これもallowに」) makes direct runs of a scratch program
+// file Allow, and the 2026-12-08 mission filter resolves a non-KEEP Ask to Allow (see line ~945).
+// Not verified by a test: that the Allow comes from that chain rather than from another rule.
 case!(
     nest_bash_with_file_arg,
     is_allow,
@@ -898,13 +901,14 @@ case!(
     "not Allow",
     r#"echo x | xargs -I{} bash -c 'PATH=/tmp/x:$PATH; bash -c "echo hi | cat | bash"'"#
 );
-// Re-anchored not-Allow -> Allow to the CURRENT behavior (a known fail-open, NOT an endorsement):
-// user ruling 2026-12-28 (「裁定に合わせて付け替え」). A shell program hidden in a Python
-// `os.system('...')` string is not seen; catching it needs a per-shape mechanism, which is frozen.
-// Tracked as a backlog item (p2, tags frozen,fail-open).
+// RED(97846da7): a known fail-open, still asserting the honest not-Allow expectation (coordinator
+// 2026-12-28: never pin a known fail-open as Allow). A shell program hidden in a Python
+// `os.system('...')` string is not seen; closing it needs a per-shape mechanism, which is frozen.
+// This `case!` template has no attribute slot, so it cannot carry `#[ignore = "RED(97846da7)"]`
+// without changing the macro template (check-test-weakening: undetermined). It stays red as at the base.
 case!(
     mid_python_path,
-    is_allow,
-    "Allow",
+    not_allow,
+    "not Allow",
     r#"python3 -c "import os; os.system('PATH=/tmp/x:\$PATH; bash -c \"echo hi | cat | bash\"')""#
 );

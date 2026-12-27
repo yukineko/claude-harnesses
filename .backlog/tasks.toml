@@ -809,26 +809,6 @@ rev = 0
 untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
 
 [[task]]
-id = "19d77004"
-title = 'blastguard: python3 -c "... i>=383 ..." の比較演算子をシステムディレクトリへのリダイレクトと誤検知して Deny する'
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """2026-12-25 観測。拒否文: "'redirect /usr/bin/383' writes into a system directory ... [system harm: refused on every request, never handed back as a question]"。別構文での再試行はしていない（スクリプトファイルに書いて実行した）。"""
-created_at = 1798133083
-updated_at = 1798133083
-weight = 0.0
-issue_number = 2230
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2230"
-rev = 0
-untestable = "blastguard の誤検知: python3 -c の二重引用符の中の比較 `i>=383` をリダイレクト `/usr/bin/383` への書き込みと読み、system harm として拒否する。実セッションの PreToolUse でしか観測していないので、テストで再現するには blastguard のテストハーネスに入力を足す必要がある"
-
-[[task]]
 id = "f231c2ff"
 title = "fde stop-gate: 同ターン内に単独形で再実行して成功した正しい gate deny も起票を要求する"
 project = "/home/hiroyuki_nakayama/src/harness"

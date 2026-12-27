@@ -1831,5 +1831,7 @@ notes = ""
 created_at = 1798408015
 updated_at = 1798408015
 weight = 0.0
+issue_number = 2250
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2250"
 rev = 0
 untestable = "未作成。cd9c1ffe の対照テストを書いた agent が fixture で観測（2026-12-28）。model が hook プロセスの HOME を変えられるかは未確認で、変えられないなら到達しない"

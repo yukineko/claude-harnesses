@@ -1961,3 +1961,21 @@ issue_number = 2264
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2264"
 rev = 0
 untestable = "観測: 2026-12-28 backlog driver status が active false / count 0 のまま、残りの作業ありで十数回 stop。次: 登録が切れた原因（reap か compact か）を調べ、独立 RED → fde/loop 起動中のセッションでは登録切れを判定不能として block するか、SessionStart で再登録"
+
+[[task]]
+id = "7ff54b2b"
+title = "fde gate: インタプリタの program 文字列の中の ~/.{fde}/target.toml や ~/.{f,g}de のような dot の後の brace が 0.1.496 で再び allow（0.1.494 では deny、origin 0a7b82d00 でも allow なので回帰ではない）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798413718
+updated_at = 1798413718
+weight = 0.0
+rev = 0
+untestable = "独立検証 (13) で観測（210 の glob 変種中 8）。/bin/sh がそこで brace を展開するかは未確認。次: 独立 RED → ~/ や $HOME/ の後の .{ を glob prefix として扱う。1d95c3fd の構造的な規則で塞がるなら合わせて閉じる"

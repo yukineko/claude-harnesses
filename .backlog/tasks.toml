@@ -1876,3 +1876,21 @@ issue_number = 2254
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2254"
 rev = 0
 untestable = "2026-12-28 に 1 回だけ観測、その後 7 回連続 green。再現手順が無い。次: テストが account home を使う箇所を洗い、state を隔離する"
+
+[[task]]
+id = "e17b5d71"
+title = "fde gate: 共有の .fde/gate-seen/ を走査中に別プロセスが *.tmp.* を消すと 'fde: undetermined, so denied: cannot stat .../gate-seen/...tmp.<pid>' で正当な Bash を deny する（並行セッションで実運用の誤 deny。テストの対照が揺れる原因 be7eee68）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798411029
+updated_at = 1798411029
+weight = 0.0
+rev = 0
+untestable = "独立検証 (8) とこのセッションで繰り返し観測（2026-12-28、gate_state_glob_wrapper の control 3 本、prefix の control 2 本）。次: 競合を再現する RED テスト → 消えた *.tmp.* を許容するか temp を走査対象の外へ"

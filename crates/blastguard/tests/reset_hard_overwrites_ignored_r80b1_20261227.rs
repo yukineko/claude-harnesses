@@ -1,6 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE (review R87): kept as a deny regression. The primary-tree `git reset --hard`
+//! allow this case once guarded (want 4e7485ea) was abolished per user ruling
+//! 2026-12-28; primary-tree `git reset --hard` is now always denied. The prose below
+//! describes the original RED, not current behaviour.
 //! RED for review R80B-1 (want 4e7485ea): `git reset --hard <ref>` in a clean primary
-//! tree whose HEAD is kept by another ref is allowed, but the clean probe does not look
+//! tree whose HEAD is kept by another ref was once allowed, but the clean probe did not look
 //! at ignored files. If the TARGET ref tracks a path that is ignored locally, reset
 //! --hard silently overwrites the local file (data loss). Desired: deny.
 //! DOES NOT PROVE: subagent payloads, nested ignored dirs, case-insensitive FS clashes.

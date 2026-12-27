@@ -1,3 +1,7 @@
+//! NOTE (review R87): kept as a deny regression. The `=word` allow carve-out this case
+//! once guarded (backlog 19d77004) was abolished per user ruling 2026-12-28; the
+//! verdict asserted below is the plain deny. Any prose below describing an allow
+//! describes the original RED, not current behaviour.
 //! Review R78B-1 (backlog 19d77004): a `>=word` printed by Python program text
 //! that is then run as shell must still be refused.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

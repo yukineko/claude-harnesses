@@ -1,4 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE (review R87): kept as a deny regression. The primary-tree `git reset --hard`
+//! allow this case once guarded (want 4e7485ea) was abolished per user ruling
+//! 2026-12-28; primary-tree `git reset --hard` is now always denied. The prose below
+//! describes the original RED, not current behaviour.
 //! RED for review R83-1 (want 4e7485ea): with `submodule.recurse=true`, `git reset --hard
 //! other` recurses into submodule `sm`; `other` moves the gitlink to a commit that tracks
 //! `secret`, overwriting an ignored `sm/secret` (ignored via .git/modules/sm/info/exclude).

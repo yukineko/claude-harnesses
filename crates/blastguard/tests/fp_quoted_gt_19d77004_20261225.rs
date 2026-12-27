@@ -1,3 +1,6 @@
+//! NOTE (review R87): the deny cases here are kept as deny regressions. The `=word`
+//! allow carve-out they once guarded (backlog 19d77004) was abolished per user ruling
+//! 2026-12-28. Allow assertions below are only for shapes allowed without any carve-out.
 //! Backlog 19d77004 (false positive): a `>` / `>=` inside a quoted
 //! interpreter argument is not a redirect.
 //!

@@ -1957,5 +1957,7 @@ notes = ""
 created_at = 1798413688
 updated_at = 1798413688
 weight = 0.0
+issue_number = 2264
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2264"
 rev = 0
 untestable = "観測: 2026-12-28 backlog driver status が active false / count 0 のまま、残りの作業ありで十数回 stop。次: 登録が切れた原因（reap か compact か）を調べ、独立 RED → fde/loop 起動中のセッションでは登録切れを判定不能として block するか、SessionStart で再登録"

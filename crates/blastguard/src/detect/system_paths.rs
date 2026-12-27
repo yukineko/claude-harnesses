@@ -167,7 +167,10 @@ enum AdbPull<'a> {
     NotPull,
     /// A global option before the subcommand that is not known to take (or
     /// not take) a value: where `pull` starts, hence its destination, is
-    /// undeterminable.
+    /// undeterminable (and `pull` can still be the subcommand: a literal
+    /// `pull` word or a non-literal word is present). The mission filter keeps
+    /// this Ask a Deny by its reason text (`mission::KEEP_SRC_REASON_PREFIXES`;
+    /// the shared `syspaths-unresolved-ask` rule id is not kept).
     UnknownOption,
     /// One operand only: `adb` writes into the cwd.
     Cwd,
@@ -185,7 +188,17 @@ fn adb_pull_dest<'a>(words: &[&'a str]) -> AdbPull<'a> {
         if matches!(w, "-s" | "-H" | "-P" | "-t" | "-L") {
             it.next();
         } else if w.starts_with('-') {
-            return AdbPull::UnknownOption;
+            // The subcommand is undeterminable only when `pull` could still be
+            // it: some word is literally `pull`, or a word is not a literal
+            // (an expansion could spell it). With neither, no `pull` can run.
+            let could_pull = words
+                .iter()
+                .any(|x| *x == "pull" || x.contains(['$', '`', '*', '?', '[', '{']));
+            return if could_pull {
+                AdbPull::UnknownOption
+            } else {
+                AdbPull::NotPull
+            };
         } else {
             if w != "pull" {
                 return AdbPull::NotPull;

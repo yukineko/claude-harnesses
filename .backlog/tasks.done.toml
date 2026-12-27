@@ -122822,3 +122822,66 @@ rev = "e6d77ed5b2455464804215a5ac442a8fbc159884"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e3f33fe0"
+title = "blastguard: adb pull to /etc/hosts is Allow when the destination follows --one-device X or a cd /etc (fail-open, system harm)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = "Both 'adb --one-device X pull /sdcard/x /etc/hosts' and 'cd /etc && adb pull /sdcard/hosts' are Allow, expected Deny. Also failed at a3815e4a4^ (e6d77ed5b), so not from the procsub narrowing. System-harm holes are not frozen. Not fixed here."
+created_at = 1798399316
+updated_at = 1798400813
+weight = 0.0
+issue_number = 2243
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2243"
+issue_closed_at = 1798400815
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test node_adb_holes_red_20261205 adb_pull_unresolved_destination_is_deny"
+rev = "461e2b586ca66fc35f5f5dbb85f57888001db17e"
+observed_at = 1798399316
+detail = """
+exit 101:  1.26s
+
+   Compiling blastguard v0.2.2037 (/Users/yuki/src/harness/.claude/worktrees/agent-a4aeecf22b353897a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.95s
+     Running tests/node_adb_holes_red_20261205.rs (target/debug/deps/node_adb_holes_red_20261205-1c2744317a67356f)
+error: test failed, to rerun pass `-p blastguard --test node_adb_holes_red_20261205`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test node_adb_holes_red_20261205 adb_pull_unresolved_destination_is_deny"
+exit = 0
+passed = 1
+rev = "8eae5215cdd97d9c6efc1920e2fe457fae2b4576"
+observed_at = 1798400801
+output_digest = "sha256:4b5774742d47ea0fe1fd7aaf2d80258c1525001c17e4522336d19a833dafa654"
+excerpt = """
+
+running 1 test
+test adb_pull_unresolved_destination_is_deny ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 1.33s
+
+   Compiling blastguard v0.2.2041 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.61s
+     Running tests/node_adb_holes_red_20261205.rs (target/debug/deps/node_adb_holes_red_20261205-0dcf9ba1aee13e05)
+"""
+
+[task.closure.red]
+rev = "e9c28c1d4739507f56f11351c2fbe7d460b1e526"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

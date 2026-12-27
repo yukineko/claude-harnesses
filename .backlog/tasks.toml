@@ -1749,3 +1749,23 @@ issue_number = 2240
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2240"
 rev = 0
 untestable = "ユーザー要望。shell 文字列の解析ではなく環境で縛る（PLAN task 7）方向で扱う。形ごとの allow は 2026-12-28 に廃止した"
+
+[[task]]
+id = "5e0a860c"
+title = "blastguard tests: fp_quoted_gt_19d77004_20261225.rs のヘッダ（22-28 行付近）が廃止前の RED の説明を残している（review R88-4）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p3",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798389343
+updated_at = 1798389343
+weight = 0.0
+issue_number = 2241
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2241"
+rev = 0
+untestable = "コメントだけの修正で、テストで観測できる挙動が無い"

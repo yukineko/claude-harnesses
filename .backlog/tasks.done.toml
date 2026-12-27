@@ -122567,3 +122567,258 @@ error: test failed, to rerun pass `-p blastguard --test quoted_heredoc_python_gt
 [task.closure]
 reason = "discard"
 discard_reason = "2026-12-28 ユーザー裁定: system-harm ではない FP なので 2026-12-12 の blastguard 凍結の対象として閉じる"
+
+[[task]]
+id = "7b286075"
+title = "blastguard: c_procsub_static_resolution_adversarial_20261120 の 34 本が以前から赤い（expected not Allow が Allow）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "中断: 34 本を形ごとに直すのは 2026-11-17 裁定（AST supported subset の allowlist、外は Undetermined、bash の corner case を 1 つずつ模倣しない）と 2026-12-12 の凍結 に反するため実装を止めた（ユーザー指摘 2026-12-28「正しいルールにのっとったものだけ通すにしたはず」）。supported subset の方針で扱い直す"
+created_at = 1798377379
+updated_at = 1798399761
+weight = 0.0
+issue_number = 2232
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2232"
+issue_closed_at = 1798399763
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261120"
+rev = "ba99e75e5ae854b76ea33028911a49553ca14b68"
+observed_at = 1798377379
+detail = """
+exit 101: yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.74s
+     Running tests/c_procsub_static_resolution_adversarial_20261120.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261120-f10216066ed7024d)
+error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261120`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261228"
+exit = 0
+passed = 132
+rev = "e29baa2b73fde996947380933e29df7cc74367a1"
+observed_at = 1798399755
+output_digest = "sha256:63c9da7045bdd6d2857d0e455b616edd8856d561269e283d9e1a89defc9e0141"
+excerpt = """
+ cat_redirect ... ok
+test dc_pipe_and_procsub_same_decision ... ignored, RED(e04f0255): pipe form is Deny (2026-12-20 ruling) but the procsub form is Allow; the two differ
+test ctl_procsub_seq_sort ... ok
+test ctl_procsub_echo_subst ... ok
+test dc_deny_cat_chmod ... ok
+test dc_deny_subst_rm ... ok
+test dc_deny_subst_curl ... ok
+test dc_na_cat_f_sort ... ok
+test dc_na_seq_var_sort ... ok
+test esc_backslash_echo ... ok
+test esc_and_second ... ok
+test esc_builtin_echo ... ok
+test esc_dot_procsub ... ok
+test esc_command_echo ... ok
+test esc_echo_ansi_c ... ok
+test esc_echo_cap_e ... ok
+test esc_echo_e_hex ... ok
+test esc_echo_n ... ok
+test esc_echo_semicolon_inside ... ok
+test esc_herestring ... ok
+test esc_echo_e_plain ... ok
+test esc_echo_e_octal ... ok
+test esc_pipe_cat_cat ... ok
+test esc_quoted_name_echo ... ok
+test esc_pipe_sh ... ok
+test esc_subst_piece ... ok
+test esc_source_procsub ... ok
+test esc_subst_then_cat ... ok
+test esc_zsh_reader ... ok
+test esc_semicolon_second ... ok
+test mid_alias_cat ... ok
+test mid_cmdsubst_path ... ok
+test mid_bash_env ... ok
+test mid_enable_n_echo ... ok
+test mid_eval_layer_path ... ok
+test mid_env_path_middle_layer ... ok
+test mid_eval_outer_then_bash_c ... ok
+test mid_env_path_prefix ... ok
+test mid_export_path ... ok
+test mid_function_cat ... ok
+test mid_ifs ... ok
+test mid_function_cat_export_f ... ok
+test mid_python_path ... ignored, RED(97846da7): a shell program hidden in a Python os.system string is Allow (fail-open; per-shape mechanism frozen)
+test mid_path_assign_seq_sort ... ok
+test mid_path_assign_sh_sh ... ok
+test mid_path_assign_cd_sh ... ok
+test mid_hash_p ... ok
+test nest_bash_with_file_arg ... ok
+test mid_path_prefix_bash ... ok
+test mid_path_assign_trailing_true ... ok
+test nest_bash_c_plus_stdin ... ok
+test nest_chain_bash_bash ... ok
+test mid_xargs_path ... ok
+test mid_three_levels_path ... ok
+test mid_procsub_target_path ... ok
+test nest_chain_bash_bash_sh ... ok
+test mid_three_levels_path_in_middle ... ok
+test nest_chain_chmod_inner ... ok
+test nest_chain_procsub_in_feeder ... ok
+test nest_procsub_in_procsub_harm ... ok
+test nest_procsub_chain_inner_bash ... ok
+test nest_procsub_in_procsub_harm2 ... ok
+test nest_procsub_in_subst ... ok
+test nest_program_contains_pipe ... ok
+test nest_program_contains_pipe_cat ... ok
+test nest_harm_after_target ... ok
+test nest_program_contains_procsub ... ok
+test nest_other_stage_file ... ok
+test nest_program_procsub_undetermined ... ok
+test nest_program_curl_bash ... ok
+test nest_program_pipe_undetermined ... ok
+test rul_cat_fn_then_eval ... ok
+test nest_s_flag_args_dollar1 ... ok
+test rul_export_f_cat_then_bash_c ... ok
+test nest_second_procsub_arg_not_allowed_when_dollar1_runs_it ... ok
+test nest_target_after_harm ... ok
+test sh_alias_only_no_shopt ... ok
+test sh_export_f_sh_c_pipe_cat ... ok
+test sh_fn_cat_pipe ... ok
+test sh_alias_cat ... ok
+test sh_fn_cat_procsub ... ok
+test sh_fn_in_cmdsubst_body ... ok
+test sh_fn_echo_procsub ... ok
+test sh_fn_in_eval_body ... ok
+test sh_fn_in_python_system ... ok
+test sh_fn_in_bash_c_body ... ok
+test sh_function_kw_cat ... ok
+test sh_fn_seq_procsub ... ok
+test sh_fn_in_sh_c_body ... ok
+test sh_fn_sort_procsub ... ok
+test so_cat_file_pipe ... ok
+test sh_fn_in_xargs_body ... ok
+test so_files ... ok
+test so_echo_mixed_case_multiline ... ok
+test so_locale_env_pipe ... ok
+test so_key ... ok
+test so_locale_env ... ok
+test so_output_file ... ok
+test so_reverse ... ok
+test so_numeric ... ok
+test so_unique ... ok
+test sq_float ... ok
+test sq_equal_width ... ok
+test sq_format_harm ... ok
+test sq_huge_plain ... ok
+test sq_hex ... ok
+test sq_huge_range ... ok
+test sq_huge ... ok
+test sq_format_harm_deny ... ok
+test sq_neg_step ... ok
+test sq_sep ... ok
+test sq_sep_harm ... ok
+
+test result: ok. 132 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 4.65s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/c_procsub_static_resolution_adversarial_20261228.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261228-b675a2834033f545)
+"""
+
+[task.closure.red]
+rev = "e6d77ed5b2455464804215a5ac442a8fbc159884"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "94e1d445"
+title = "blastguard: scope_redirect_relaxation_boundaries_20261108 の 36 本が以前から赤い（このセッションでは失敗名一覧が変わらないことだけ確かめて通していた）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798387734
+updated_at = 1798399771
+weight = 0.0
+issue_number = 2235
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2235"
+issue_closed_at = 1798399774
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test scope_redirect_relaxation_boundaries_20261108"
+rev = "02405c733c0c1027cff863e2a82246058c3e78de"
+observed_at = 1798387734
+detail = """
+exit 101: 2 (/Users/yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.71s
+     Running tests/scope_redirect_relaxation_boundaries_20261108.rs (target/debug/deps/scope_redirect_relaxation_boundaries_20261108-63342663c1089389)
+error: test failed, to rerun pass `-p blastguard --test scope_redirect_relaxation_boundaries_20261108`"""
+
+[task.closure]
+reason = "obsolete"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test scope_redirect_relaxation_boundaries_20261228"
+exit = 0
+passed = 28
+rev = "e29baa2b73fde996947380933e29df7cc74367a1"
+observed_at = 1798399767
+output_digest = "sha256:5257ecbb91cfd8727169f1ffa15141f22a4cdf866a95b8298497cc68aeb6979c"
+excerpt = """
+
+running 28 tests
+test py_control_data_string_with_gt_target_allows ... ok
+test py_attribute_alias_then_call ... ok
+test py_ctypes_execl ... ok
+test case_fold_control_regular_file_case_only_difference_allows ... ok
+test py_attribute_in_list_then_call ... ok
+test case_fold_symlink_to_etc_hosts_is_not_allowed ... ok
+test case_fold_symlink_to_differently_cased_sibling_is_no_more_permissive ... ok
+test case_fold_symlink_to_untracked_home_file_is_not_allowed ... ok
+test py_dunder_dict_lookup ... ok
+test py_dunder_import ... ok
+test py_from_os_import_execv_as_alias ... ok
+test py_getattr_concat ... ok
+test py_glob_os_reexport ... ok
+test py_os_execl ... ok
+test py_import_os_as_o_execl ... ok
+test py_non_allowlisted_import_multiprocessing ... ok
+test py_os_execv ... ok
+test py_os_posix_spawn ... ok
+test py_payload_with_backtick ... ok
+test py_pathlib_os_reexport ... ok
+test py_os_spawnl ... ok
+test py_posix_execv ... ok
+test py_payload_with_command_substitution ... ok
+test py_pty_spawn ... ok
+test py_sys_modules_os ... ok
+test py_vars_lookup ... ok
+test python_dash_c_target_etc_hosts_with_exec_is_not_allowed ... ok
+test wt_control_intended_chain_is_not_whose_tree_refusal ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.88s
+
+   Compiling blastguard v0.2.2040 (/Users/yuki/src/harness/.claude/worktrees/agent-a4aeecf22b353897a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.53s
+     Running tests/scope_redirect_relaxation_boundaries_20261228.rs (target/debug/deps/scope_redirect_relaxation_boundaries_20261228-f77eeab82f8beb1b)
+"""
+
+[task.closure.red]
+rev = "e6d77ed5b2455464804215a5ac442a8fbc159884"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

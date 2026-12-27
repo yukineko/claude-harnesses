@@ -1608,3 +1608,21 @@ exit 101: yuki/src/.harness-worktrees/session-efe84509/crates/blastguard)
     Finished `test` profile [unoptimized + debuginfo] target(s) in 14.74s
      Running tests/c_procsub_static_resolution_adversarial_20261120.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261120-f10216066ed7024d)
 error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261120`"""
+
+[[task]]
+id = "4bcd4464"
+title = "blastguard: python -c の os.execvp('zsh',['zsh','-c',...]) と、パイプ後段の python -c 'os.system(sys.stdin.read())' を shell 実行と見ず Allow（ba99 時点から既存）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798379006
+updated_at = 1798379006
+weight = 0.0
+rev = 0
+untestable = "review R80A-2 (verdict-d082-a): 実 hook での観測のみ。テストは別作業者が RED として書く必要がある"

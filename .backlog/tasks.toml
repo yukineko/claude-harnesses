@@ -1775,3 +1775,21 @@ issue_number = 2246
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2246"
 rev = 0
 untestable = "未作成。詳細メモ: 同じターンで、fde の push 許可サブコマンド名を notes に含んだだけの backlog add も deny された（引数内の語でコマンドを判定する疑い）。help 呼び出しの deny と for ループ変数の deny は意図どおり/自分の書き方の問題"
+
+[[task]]
+id = "e6f92af2"
+title = "blastguard: e3f33fe0 の adb 判定不能を mission KEEP に理由文の prefix で残している。理由文が変わると黙って Allow に戻る。専用 rule id（rules/system_paths.toml、保護パスなので人間の承認が要る）に移して KEEP をその id にする"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798400921
+updated_at = 1798400921
+weight = 0.0
+rev = 0
+untestable = "設計の付け替え。現在の挙動は node_adb_holes_red_20261205 が固定している（1563e3556）"

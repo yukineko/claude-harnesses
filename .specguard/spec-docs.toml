@@ -1690,3 +1690,8 @@ reason = "Section 'C2 採掘器 (`overwatch mine`, want e5db3eb4)': CLI, inputs,
 path = "crates/overwatch/src/audit_cli.rs"
 doc = "docs/specs/overwatch.md"
 reason = "Section 監査ログの検証と export (overwatch audit, want a14a2095 / B6): verify/export CLI, exit codes 0 intact / 1 broken (first bad seq) / 2 undetermined / 3 intact but recorded append failures, rotated segments verified as one chain, temp+rename export of all segments (refused on exit 3), and the stated gap (trailing-line deletion is undetectable by the chain alone; head hash for an external anchor)."
+
+[[spec]]
+path = "crates/blastguard/src/detect/interpreter/filter_chain.rs"
+doc = "docs/specs/blastguard.md"
+reason = "bullet 'python -c の program text 中の >=word は、条件がそろうときだけ zsh の =word 展開の redirect と読まない (backlog 19d77004)': filter_chain.rs implements condition (3) python_output_ends_in_filters - the whole line is one python stage followed only by allowlisted pure filters, no redirect except 2>&1, no list operators, $, backticks or parens; anything undeterminable keeps the =word candidate (Deny)."

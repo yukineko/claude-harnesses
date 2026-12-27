@@ -258,8 +258,10 @@ pub(super) fn linked_checkout_is_clean(dir: &str, include_ignored: bool) -> Dete
 /// pins for a primary tree) target; the only global option is at most one `-C <dir>`;
 /// `<dir>/.git` is observed to be a directory; the shared clean probe
 /// ([`linked_checkout_is_clean`], same untracked-file policy as the linked
-/// worktree case) reports `Known(true)`; and [`head_kept_by_other_ref`] reports
-/// `Known(true)`. Any probe failure or ambiguity is false and the caller keeps
+/// worktree case) reports `Known(true)`; [`head_kept_by_other_ref`] reports
+/// `Known(true)`; and the target tracks no path that is ignored or untracked
+/// in this tree (the clean probe ignores ignored files, which a reset to a
+/// ref tracking them would overwrite; review R80B-1). Any probe failure or ambiguity is false and the caller keeps
 /// its Deny.
 pub(super) fn reset_hard_in_clean_primary_tree_head_kept(
     ctx: &Ctx<'_>,
@@ -282,15 +284,18 @@ pub(super) fn reset_hard_in_clean_primary_tree_head_kept(
     let Some(dir) = plain_git_dir(ctx, rest, idx) else {
         return false;
     };
-    primary_tree_reset_is_safe(&dir)
+    primary_tree_reset_is_safe(&dir, targets[0])
 }
 
 /// The tree-state half of [`reset_hard_in_clean_primary_tree_head_kept`]:
-/// `<dir>/.git` is observed to be a directory, the tree is positively clean and
-/// HEAD is kept by another ref. Shared with the mission filter, which
-/// re-imposes the main-checkout Deny on the command words and must give it up
-/// under exactly this condition.
-pub(crate) fn primary_tree_reset_is_safe(dir: &str) -> bool {
+/// `<dir>/.git` is observed to be a directory, the tree is positively clean,
+/// HEAD is kept by another ref, and the reset `target` tracks no path that is
+/// ignored or untracked in this tree (review R80B-1: the clean probe does not
+/// see ignored files, yet `reset --hard` overwrites them when the target
+/// tracks them). Shared with the mission filter, which re-imposes the
+/// main-checkout Deny on the command words and must give it up under exactly
+/// this condition.
+pub(crate) fn primary_tree_reset_is_safe(dir: &str, target: &str) -> bool {
     match std::fs::symlink_metadata(std::path::Path::new(dir).join(".git")) {
         Ok(m) if m.file_type().is_dir() => {}
         Ok(_) | Err(_) => return false,
@@ -299,6 +304,61 @@ pub(crate) fn primary_tree_reset_is_safe(dir: &str) -> bool {
         linked_checkout_is_clean(dir, false),
         Determination::Known(true)
     ) && matches!(head_kept_by_other_ref(dir), Determination::Known(true))
+        && matches!(
+            target_clobbers_local_paths(dir, target),
+            Determination::Known(false)
+        )
+}
+
+/// Would `git reset --hard <target>` overwrite a path that is ignored or
+/// untracked here? `Known(false)` ONLY when the target resolves to a commit,
+/// every probe exits 0, and no path tracked by the target equals, lies under,
+/// or is a parent of an ignored/untracked entry (directory entries are
+/// collapsed by `--directory`, hence the prefix match both ways). Any probe
+/// failure or an unresolvable target is `Undetermined`, which the caller
+/// treats as deny.
+fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
+    let spec = format!("{target}^{{commit}}");
+    let commit = match git_probe(dir, &["rev-parse", "--verify", "--end-of-options", &spec]) {
+        Determination::Known(s) => s.trim().to_string(),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    };
+    if commit.is_empty() {
+        return Determination::undetermined("empty output resolving reset target".to_string());
+    }
+    let tracked = match git_probe(dir, &["ls-tree", "-r", "--name-only", "-z", &commit]) {
+        Determination::Known(s) => s,
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    };
+    let mut local = Vec::new();
+    for extra in [&["--ignored"][..], &[][..]] {
+        let mut args = vec![
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+            "-z",
+            "--directory",
+        ];
+        args.extend_from_slice(extra);
+        match git_probe(dir, &args) {
+            Determination::Known(s) => local.push(s),
+            Determination::Undetermined(u) => return Determination::Undetermined(u),
+        }
+    }
+    let entries: Vec<&str> = local
+        .iter()
+        .flat_map(|s| s.split('\0'))
+        .map(|e| e.trim_end_matches('/'))
+        .filter(|e| !e.is_empty())
+        .collect();
+    let clash = tracked.split('\0').filter(|t| !t.is_empty()).any(|t| {
+        entries.iter().any(|e| {
+            t == *e
+                || t.strip_prefix(e).is_some_and(|r| r.starts_with('/'))
+                || e.strip_prefix(t).is_some_and(|r| r.starts_with('/'))
+        })
+    });
+    Determination::known(clash)
 }
 
 /// The directory git runs in for a command whose only global option is at
@@ -320,4 +380,55 @@ pub(super) fn plain_git_dir(ctx: &Ctx<'_>, rest: &[&str], idx: usize) -> Option<
         return None;
     }
     Some(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+    use super::*;
+
+    fn run(dir: &std::path::Path, args: &[&str]) {
+        let st = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(st.status.success(), "git {args:?}: {st:?}");
+    }
+
+    /// An ignored DIRECTORY `build/` collapses to one entry; a target that
+    /// tracks `build/x` must still be seen as clobbering it (R80B-1).
+    #[test]
+    fn target_tracking_file_under_ignored_dir_clobbers() {
+        let d = std::env::temp_dir().join(format!("bg_r80b_unit_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        run(&d, &["init", "-q", "-b", "main"]);
+        std::fs::write(d.join(".gitignore"), "build/\n").unwrap();
+        run(&d, &["add", ".gitignore"]);
+        run(&d, &["commit", "-q", "-m", "base"]);
+        run(&d, &["checkout", "-q", "-b", "other"]);
+        std::fs::create_dir_all(d.join("build")).unwrap();
+        std::fs::write(d.join("build/x"), "t").unwrap();
+        run(&d, &["add", "-f", "build/x"]);
+        run(&d, &["commit", "-q", "-m", "track"]);
+        run(&d, &["checkout", "-q", "main"]);
+        std::fs::create_dir_all(d.join("build")).unwrap();
+        std::fs::write(d.join("build/x"), "local").unwrap();
+        let p = d.to_str().unwrap();
+        let clash = target_clobbers_local_paths(p, "other");
+        let unresolvable = target_clobbers_local_paths(p, "no-such-ref");
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(matches!(clash, Determination::Known(true)));
+        assert!(matches!(unresolvable, Determination::Undetermined(_)));
+    }
 }

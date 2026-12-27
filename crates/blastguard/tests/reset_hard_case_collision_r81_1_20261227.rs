@@ -1,5 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! RED for review R81-1 (want 4e7485ea): `git reset --hard <ref>` is allowed when the
+//! NOTE (review R87): kept as a deny regression. The primary-tree `git reset --hard`
+//! allow this case once guarded (want 4e7485ea) was abolished per user ruling
+//! 2026-12-28; primary-tree `git reset --hard` is now always denied. The prose below
+//! describes the original RED, not current behaviour.
+//! RED for review R81-1 (want 4e7485ea): `git reset --hard <ref>` was once allowed when the
 //! target tracks `Secret.env` and the local ignored file is `secret.env` (or dir `Dir/x`
 //! vs ignored `dir/`). On a case-insensitive FS (macOS) these are the same path, so the
 //! reset overwrites the ignored file (data loss). Desired: deny. The target commit is

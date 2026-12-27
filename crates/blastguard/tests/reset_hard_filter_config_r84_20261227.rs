@@ -1,5 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-//! RED for review R84 (want 4e7485ea): the primary-tree `git reset --hard <ref>` allow misses
+//! NOTE (review R87): kept as a deny regression. The primary-tree `git reset --hard`
+//! allow this case once guarded (want 4e7485ea) was abolished per user ruling
+//! 2026-12-28; primary-tree `git reset --hard` is now always denied. The prose below
+//! describes the original RED, not current behaviour.
+//! RED for review R84 (want 4e7485ea): the (since abolished) primary-tree `git reset --hard <ref>` allow missed
 //! (R84-1) a filter declared via `core.attributesFile` / global config with `filter.X.clean`
 //! configured, and (R84-2) a tracked case-variant `.GitAttributes` / `.GitModules`.
 //! Master decision (fail-closed): deny whenever ANY `filter.*` git config key is visible to
@@ -219,7 +223,7 @@ fn head_tracks_content(f: &Fx, path: &str, content: &str) {
     git_out(&f.repo, None, &["checkout-index", "-f", "-a"]);
 }
 
-/// Standard safe-allow shape: `other` adds an unrelated file, an ignored local file exists.
+/// Fixture shape (formerly the standard safe-allow shape; now denied): `other` adds an unrelated file, an ignored local file exists.
 fn safe_shape(f: &Fx) {
     other_tracks(f, "Other.env");
     ignore_and_keep(f, "secret.env", "secret.env");

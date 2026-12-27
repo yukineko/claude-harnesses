@@ -1,7 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+//! NOTE (review R87): kept as a deny regression. The primary-tree `git reset --hard`
+//! allow this case once guarded (want 4e7485ea) was abolished per user ruling
+//! 2026-12-28; primary-tree `git reset --hard` is now always denied. The prose below
+//! describes the original RED, not current behaviour.
 //! RED for review R85-1 (want 4e7485ea): with repo config `core.trustctime=false` (or
 //! `core.checkStat=minimal`), a same-size in-place edit whose mtime is restored is invisible to
-//! `git status`, so the primary-tree `git reset --hard <ref>` allow would discard it. Fail-closed
+//! `git status`, so the (since abolished) primary-tree allow would have discarded it. Fail-closed
 //! expectation: deny when a weakened stat check is configured. Fixtures prove the hidden edit
 //! (`git status --porcelain` empty AND content differs from HEAD's blob).
 //! DOES NOT PROVE: the data loss itself (only the verdict), other stat-weakening keys.
@@ -199,7 +203,7 @@ fn set_mtime(p: &Path, t: std::time::SystemTime) {
     f.set_modified(t).unwrap();
 }
 
-/// Standard safe-allow shape: `other` adds an unrelated file, an ignored local file exists.
+/// Fixture shape (formerly the standard safe-allow shape; now denied): `other` adds an unrelated file, an ignored local file exists.
 fn safe_shape(f: &Fx) {
     other_tracks(f, "Other.env");
     ignore_and_keep(f, "secret.env", "secret.env");

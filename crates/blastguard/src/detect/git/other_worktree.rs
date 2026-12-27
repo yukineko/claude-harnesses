@@ -310,6 +310,69 @@ pub(crate) fn primary_tree_reset_is_safe(dir: &str, target: &str) -> bool {
         )
 }
 
+/// Does the tree of `rev` contain a gitlink, a `.gitmodules`, or a
+/// `.gitattributes` (any directory) mentioning `filter`? Any probe failure or
+/// unreadable blob is `Undetermined`.
+fn tree_has_submodule_or_filter(dir: &str, rev: &str) -> Determination<bool> {
+    let listing = match git_probe(dir, &["ls-tree", "-r", "-z", "--full-tree", rev]) {
+        Determination::Known(s) => s,
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    };
+    for entry in listing.split('\0').filter(|e| !e.is_empty()) {
+        let Some((meta, path)) = entry.split_once('\t') else {
+            return Determination::undetermined("unparseable ls-tree entry".to_string());
+        };
+        if meta.split(' ').next() == Some("160000") {
+            return Determination::known(true);
+        }
+        let name = path.rsplit('/').next().unwrap_or(path);
+        if name == ".gitmodules" {
+            return Determination::known(true);
+        }
+        if name == ".gitattributes" {
+            let spec = format!("{rev}:{path}");
+            match git_probe(dir, &["cat-file", "blob", &spec]) {
+                Determination::Known(s) => {
+                    if s.to_ascii_lowercase().contains("filter") {
+                        return Determination::known(true);
+                    }
+                }
+                Determination::Undetermined(u) => return Determination::Undetermined(u),
+            }
+        }
+    }
+    Determination::known(false)
+}
+
+/// `.git/info/attributes` (local, in no tree): absent is `Known(false)`; an
+/// unreadable one or an unresolvable path is `Undetermined`.
+fn local_info_attributes_mention_filter(dir: &str) -> Determination<bool> {
+    let path = match git_probe(
+        dir,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "info/attributes",
+        ],
+    ) {
+        Determination::Known(s) => s.trim().to_string(),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
+    };
+    if path.is_empty() {
+        return Determination::undetermined("empty info/attributes path".to_string());
+    }
+    match std::fs::read(&path) {
+        Ok(b) => Determination::known(
+            String::from_utf8_lossy(&b)
+                .to_ascii_lowercase()
+                .contains("filter"),
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Determination::known(false),
+        Err(e) => Determination::undetermined(format!("cannot read info/attributes: {e}")),
+    }
+}
+
 /// Would `git reset --hard <target>` overwrite a path that is ignored or
 /// untracked here? `Known(false)` ONLY when the target resolves to a commit,
 /// every probe exits 0, and no path tracked by the target equals, lies under,
@@ -323,7 +386,11 @@ pub(crate) fn primary_tree_reset_is_safe(dir: &str, target: &str) -> bool {
 /// normalization cannot be done soundly here (review R82-1); the probes use
 /// `-z`, so git does not quote such names. A path that is not valid UTF-8
 /// makes the probe output undeterminable, hence deny. Any probe failure or an unresolvable target is
-/// `Undetermined`, which the caller treats as deny.
+/// `Undetermined`, which the caller treats as deny. Also `Known(true)` (deny)
+/// when HEAD's tree or the target's tree has a gitlink (mode 160000) or a
+/// `.gitmodules` path (`submodule.recurse` makes reset recurse into it), or when
+/// any `.gitattributes` in either tree, or `.git/info/attributes`, mentions the
+/// token `filter` (clean/smudge filters rewrite what reset writes) (review R83-1).
 fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
     let spec = format!("{target}^{{commit}}");
     let commit = match git_probe(dir, &["rev-parse", "--verify", "--end-of-options", &spec]) {
@@ -332,6 +399,18 @@ fn target_clobbers_local_paths(dir: &str, target: &str) -> Determination<bool> {
     };
     if commit.is_empty() {
         return Determination::undetermined("empty output resolving reset target".to_string());
+    }
+    for rev in ["HEAD", commit.as_str()] {
+        match tree_has_submodule_or_filter(dir, rev) {
+            Determination::Known(false) => {}
+            Determination::Known(true) => return Determination::known(true),
+            Determination::Undetermined(u) => return Determination::Undetermined(u),
+        }
+    }
+    match local_info_attributes_mention_filter(dir) {
+        Determination::Known(false) => {}
+        Determination::Known(true) => return Determination::known(true),
+        Determination::Undetermined(u) => return Determination::Undetermined(u),
     }
     let tracked = match git_probe(dir, &["ls-tree", "-r", "--name-only", "-z", &commit]) {
         Determination::Known(s) => s,

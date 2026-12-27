@@ -1787,5 +1787,7 @@ notes = ""
 created_at = 1798399838
 updated_at = 1798399838
 weight = 0.0
+issue_number = 2245
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2245"
 rev = 0
 untestable = "未作成。7b286075/94e1d445 を e6d77ed5b で閉じたが、そこに _20261228.rs は無い。backlog done の RED 判定を読んで再現を書くのが次の手"

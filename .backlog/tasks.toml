@@ -1820,6 +1820,8 @@ notes = "Pipe form Deny per ruling 2026-12-20 (literal-feeder-and-command-brace-
 created_at = 1798399708
 updated_at = 1798399708
 weight = 0.0
+issue_number = 2244
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2244"
 rev = 0
 
 [task.repro]

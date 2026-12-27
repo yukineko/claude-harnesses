@@ -175,6 +175,16 @@ const KEEP_SRC_REASON_PREFIXES: &[(&str, Principle)] = &[
         "git: this deletes, renames or moves the main branch ref",
         Principle::Main,
     ),
+    // system: `adb pull` whose host-side destination cannot be determined from the supported
+    // subset (`detect::system_paths::system_mutation_facts`; backlog e3f33fe0, ruling
+    // 2026-11-17: undetermined is not clean). The shared `syspaths-unresolved-ask` rule id is
+    // NOT kept (it also covers expansion-dependent paths, whose FP tests expect Allow), so the
+    // two adb reasons are kept by their own text.
+    (
+        "`adb` has an unknown global option before the subcommand",
+        Principle::System,
+    ),
+    ("`adb` has a pull into an unknown cwd", Principle::System),
     // internal: every "rules failed to load" Deny (the rule files are the hook's own state)
     ("blastguard rules failed to load", Principle::Internal),
 ];

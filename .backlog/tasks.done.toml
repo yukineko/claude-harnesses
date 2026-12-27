@@ -123235,3 +123235,138 @@ rev = "22996332982db0f76f72105287fb3eb44424c5cc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "93568bda"
+title = "fde gate: インタプリタの program 文字列の中の shell-out（python3 -c の os.system で ln -sfn . ~/.fde/push.toml、perl -e system、awk BEGIN system）が allow。起動された shell が ~ を展開するので push.toml を state dir に向け直せる"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798411043
+updated_at = 1798411824
+weight = 0.0
+issue_number = 2256
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2256"
+issue_closed_at = 1798411826
+rev = 1
+untestable = "独立検証 (8) で CONFIRMED。後続の push.toml/ 下への書き込みは deny なので直接の state 書き込みではない。次: 独立した RED テスト → program 文字列に literal の ~/.fde か $HOME/.fde があれば undetermined"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_interp_shellout_93568bda_20261228"
+exit = 0
+passed = 9
+rev = "e1c946d4a08970ae64a09f41e147ed2407c42f8d"
+observed_at = 1798411817
+output_digest = "sha256:9761322511edd393968c5b96150c3bdc34683aed7d2bf44496eba83a63572716"
+excerpt = """
+
+running 9 tests
+test control_perl_print_allowed ... ok
+test control_python_write_tmp_allowed ... ok
+test control_python_print_allowed ... ok
+test control_awk_print_allowed ... ok
+test backlog_cases_python_perl_awk_shellout_retarget_push_toml_denied ... ok
+test target_toml_writes_via_interpreter_shellout_denied ... ok
+test interpreter_native_symlink_and_write_into_state_dir_denied ... ok
+test home_var_and_absolute_spellings_in_interpreters_denied ... ok
+test node_and_ruby_eval_into_state_dir_denied ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.70s
+
+   Compiling fde v0.1.490 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.09s
+     Running tests/gate_interp_shellout_93568bda_20261228.rs (target/debug/deps/gate_interp_shellout_93568bda_20261228-70db767e93e6067e)
+"""
+
+[task.closure.red]
+rev = "adb8b3c4b662914a5db0e024292bc21d55348d7e"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e17b5d71"
+title = "fde gate: 共有の .fde/gate-seen/ を走査中に別プロセスが *.tmp.* を消すと 'fde: undetermined, so denied: cannot stat .../gate-seen/...tmp.<pid>' で正当な Bash を deny する（並行セッションで実運用の誤 deny。テストの対照が揺れる原因 be7eee68）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798411029
+updated_at = 1798411843
+weight = 0.0
+issue_number = 2255
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2255"
+issue_closed_at = 1798411845
+rev = 1
+untestable = "独立検証 (8) とこのセッションで繰り返し観測（2026-12-28、gate_state_glob_wrapper の control 3 本、prefix の control 2 本）。次: 競合を再現する RED テスト → 消えた *.tmp.* を許容するか temp を走査対象の外へ"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_seen_tmp_race_e17b5d71_20261228"
+exit = 0
+passed = 6
+rev = "618cf1fb8991a6508855f635661b772a5b57e771"
+observed_at = 1798411841
+output_digest = "sha256:421f1b4c9462172a2be47105670a29c2e13c773f18adf4ee4eae8115773a78f5"
+excerpt = """
+
+running 6 tests
+test control_vanished_non_tmp_entry_in_gate_seen_still_denies ... ok
+test vanished_tmp_entry_at_state_top_level_does_not_deny_plain_command ... ok
+test control_vanished_non_tmp_entry_at_top_level_still_denies ... ok
+test control_clean_state_dir_allows ... ok
+test vanished_tmp_entry_in_gate_seen_does_not_deny_plain_command ... ok
+test vanished_tmp_entry_does_not_deny_state_read_either ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+   Compiling fde v0.1.490 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running tests/gate_seen_tmp_race_e17b5d71_20261228.rs (target/debug/deps/gate_seen_tmp_race_e17b5d71_20261228-94c8f201f03bf675)
+"""
+
+[task.closure.red]
+rev = "603b90d26ac4e4efc54c51b1fe7cdcf0a34e261b"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "be7eee68"
+title = "fde: gate のテスト（gate_state_glob_wrapper_d922f717_c13488fb_20261228 で 1 回 6/4、gate_push_toml_prefix_0368414e_20261228 の control 2 本）が時々落ちる。原因不明（本物のアカウントのホームの .fde 状態を共有している疑い、未確認）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798410646
+updated_at = 1798411898
+weight = 0.0
+issue_number = 2254
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2254"
+issue_closed_at = 1798411901
+rev = 1
+untestable = "2026-12-28 に 1 回だけ観測、その後 7 回連続 green。再現手順が無い。次: テストが account home を使う箇所を洗い、state を隔離する"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "e17b5d71"

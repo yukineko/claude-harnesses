@@ -1821,63 +1821,6 @@ rev = 0
 untestable = "RED テストは crates/fde/tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs（ignore 中）。独立検証 (5) の攻撃形を対照テストに入れること"
 
 [[task]]
-id = "be7eee68"
-title = "fde: gate のテスト（gate_state_glob_wrapper_d922f717_c13488fb_20261228 で 1 回 6/4、gate_push_toml_prefix_0368414e_20261228 の control 2 本）が時々落ちる。原因不明（本物のアカウントのホームの .fde 状態を共有している疑い、未確認）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798410646
-updated_at = 1798410646
-weight = 0.0
-issue_number = 2254
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2254"
-rev = 0
-untestable = "2026-12-28 に 1 回だけ観測、その後 7 回連続 green。再現手順が無い。次: テストが account home を使う箇所を洗い、state を隔離する"
-
-[[task]]
-id = "e17b5d71"
-title = "fde gate: 共有の .fde/gate-seen/ を走査中に別プロセスが *.tmp.* を消すと 'fde: undetermined, so denied: cannot stat .../gate-seen/...tmp.<pid>' で正当な Bash を deny する（並行セッションで実運用の誤 deny。テストの対照が揺れる原因 be7eee68）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798411029
-updated_at = 1798411029
-weight = 0.0
-issue_number = 2255
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2255"
-rev = 0
-untestable = "独立検証 (8) とこのセッションで繰り返し観測（2026-12-28、gate_state_glob_wrapper の control 3 本、prefix の control 2 本）。次: 競合を再現する RED テスト → 消えた *.tmp.* を許容するか temp を走査対象の外へ"
-
-[[task]]
-id = "93568bda"
-title = "fde gate: インタプリタの program 文字列の中の shell-out（python3 -c の os.system で ln -sfn . ~/.fde/push.toml、perl -e system、awk BEGIN system）が allow。起動された shell が ~ を展開するので push.toml を state dir に向け直せる"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798411043
-updated_at = 1798411043
-weight = 0.0
-issue_number = 2256
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2256"
-rev = 0
-untestable = "独立検証 (8) で CONFIRMED。後続の push.toml/ 下への書き込みは deny なので直接の state 書き込みではない。次: 独立した RED テスト → program 文字列に literal の ~/.fde か $HOME/.fde があれば undetermined"
-
-[[task]]
 id = "9aecb71c"
 title = "fde gate: ~<user> 綴り（~yuki/.fde/target.toml 等）のアカウントのホームを state dir と認識せず、echo/cp/tee/rm による state への直接書き込みと ln -sfn . ~yuki/.fde/push.toml が allow"
 project = "/Users/yuki/src/harness"

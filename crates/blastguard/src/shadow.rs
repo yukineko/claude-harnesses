@@ -294,10 +294,19 @@ fn compose_detect_with_tee(
         if let harness_core::verdict::Determination::Undetermined(why) =
             crate::detect::split_command_list(command)
         {
+            // The split Deny outranks a restrictive legacy verdict, and its own reason
+            // is not a mission-kept one: alone it would replace (and so hide) the
+            // legacy reason (an `adb pull` into a system path, `$'pull'`), which the
+            // mission filter keeps by its text. The legacy reason therefore stays
+            // FIRST in the sentence (`mission::kept` matches prefixes).
+            let reason = match &legacy {
+                Decision::Deny(r) | Decision::Ask(r) => format!("{r}; {}", why.as_str()),
+                Decision::Allow => why.as_str().to_string(),
+            };
             return compose(
                 command,
                 legacy,
-                Outcome::Covered(Decision::Deny(why.as_str().to_string())),
+                Outcome::Covered(Decision::Deny(reason)),
                 Some("split-undeterminable"),
             );
         }

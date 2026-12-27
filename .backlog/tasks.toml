@@ -1756,5 +1756,7 @@ notes = '''python3 -c "import os; os.system('PATH=/tmp/x:\$PATH; bash -c \"echo 
 created_at = 1798398663
 updated_at = 1798398663
 weight = 0.0
+issue_number = 2242
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2242"
 rev = 0
 untestable = "the hole is pinned (as current behavior) by crates/blastguard/tests/c_procsub_static_resolution_adversarial_20261120.rs::mid_python_path; closing it needs a per-shape detector (parsing Python string literals for a shell program), and per-shape mechanisms are frozen (user ruling 2026-12-28)"

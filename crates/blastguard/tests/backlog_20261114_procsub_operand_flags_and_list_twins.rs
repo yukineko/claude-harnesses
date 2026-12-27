@@ -204,8 +204,12 @@ fn control_harmless_procsubs_are_allowed() {
 }
 
 #[test]
-fn control_unprovable_procsub_program_is_allow_outside_2b() {
-    // Policy 2026-12-08: an undeterminable procsub program carries no 2b item -> Allow.
-    let failures = run_all(&[("cat-f", "bash < <(cat f)")], "ctl-cat", |d| d == "allow");
+fn control_unprovable_procsub_program_is_not_allow_outside_the_subset() {
+    // Was: Policy 2026-12-08 pinned Allow (an undeterminable procsub program carries no 2b item).
+    // Re-anchored to not-Allow: user ruling 2026-12-28 (pin -> not Allow); commit a3815e4a4 narrowed the
+    // procsub relaxation to the AST supported subset, so this shape (outside the subset) is now Deny.
+    let failures = run_all(&[("cat-f", "bash < <(cat f)")], "ctl-cat", |d| {
+        d == "deny" || d == "ask"
+    });
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -809,3 +809,7 @@ S3 does not implement these.
 4. **Non-path detectors** (git push / branch -D, gh, high_blast tiers,
    osascript, …): stay as legacy detectors beside `judge`, or migrate into
    Table B?
+
+### Process-substitution program entry condition (user ruling 2026-12-28)
+
+A shell / interpreter whose program is a process substitution (`bash <(...)`, `bash < <(...)`, `exec 3< <(...); bash <&3`) is Allow only when the whole construct is inside this subset: `resolution_fixed` holds for the line and every derived text, the body is a determined producer (`determined_output::procsub_program_texts`), and the computed program is itself accepted. Anything else is Undetermined and refused (`complex.rs::interp_feed`, Deny in main and subagent; the pipe form `echo hi | bash` stays Deny per ruling 2026-12-20).

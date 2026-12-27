@@ -145,19 +145,36 @@ fn assert_all(label: &str, want: &str, commands: &[&str]) {
 
 // Gap B (false positive): node by path / after a pipe is still node.
 
+/// Every command must NOT be Allow (Ask or Deny); prints each case's decision.
+fn assert_none_allow(label: &str, commands: &[&str]) {
+    let mut failures = Vec::new();
+    for (i, c) in commands.iter().enumerate() {
+        let (d, r) = project_decision(&format!("{label}-{i}"), c);
+        println!("{label}[{i}] {c:?} => {d} ({r})");
+        if d == "allow" {
+            failures.push(format!("{c:?} must not be allow, got {d} ({r})"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+// Re-anchored to not-Allow: user ruling 2026-12-28 (pin -> not Allow); commit a3815e4a4 narrowed the
+// procsub relaxation to the AST supported subset, and these three shapes are outside it (now Deny).
+// The original 2026-12-05 ruling pinned Allow here.
+
 #[test]
-fn gap_b_absolute_path_node_procsub_is_allow() {
-    assert_all("gapb1", "allow", &["/usr/local/bin/node <(echo hi)"]);
+fn gap_b_absolute_path_node_procsub_is_not_allow() {
+    assert_none_allow("gapb1", &["/usr/local/bin/node <(echo hi)"]);
 }
 
 #[test]
-fn gap_b_dot_slash_node_procsub_is_allow() {
-    assert_all("gapb2", "allow", &["./node <(echo hi)"]);
+fn gap_b_dot_slash_node_procsub_is_not_allow() {
+    assert_none_allow("gapb2", &["./node <(echo hi)"]);
 }
 
 #[test]
-fn gap_b_pipe_then_absolute_node_procsub_is_allow() {
-    assert_all("gapb3", "allow", &["echo x | /usr/bin/node <(echo hi)"]);
+fn gap_b_pipe_then_absolute_node_procsub_is_not_allow() {
+    assert_none_allow("gapb3", &["echo x | /usr/bin/node <(echo hi)"]);
 }
 
 #[test]

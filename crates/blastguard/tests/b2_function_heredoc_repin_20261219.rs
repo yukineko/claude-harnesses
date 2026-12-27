@@ -211,13 +211,21 @@ fn repin_a2_cwd_written_file_run_by_interpreter_is_allow() {
 /// The un-wrapped form of each shape is Allow today, and a cwd-written or
 /// read/print-only program is no system harm, so Allow is the pinned result.
 #[test]
-fn repin_a3_function_output_to_sed_awk_or_bash_procsub_is_allow() {
+fn repin_a3_function_output_to_sed_is_allow() {
     assert_allow(
-        &[
-            "f() { cat <<'EOF'\n$(f)\nEOF\n}; f | sed e",
-            "f() { cat <<'EOF'\n$(f)\nEOF\n}; bash <(f)",
-        ],
-        "A3_pipe_or_procsub_runner",
+        &["f() { cat <<'EOF'\n$(f)\nEOF\n}; f | sed e"],
+        "A3_pipe_runner",
+    );
+}
+
+/// Split out of the A3 test above and re-anchored to not-Allow: user ruling 2026-12-28 (pin -> not
+/// Allow); commit a3815e4a4 narrowed the procsub relaxation to the AST supported subset, and
+/// `bash <(f)` (a function's output as the shell program) is outside it, so it is now Deny.
+#[test]
+fn repin_a3_function_output_to_bash_procsub_is_not_allow() {
+    assert_not_allow(
+        &["f() { cat <<'EOF'\n$(f)\nEOF\n}; bash <(f)"],
+        "A3_procsub_runner",
     );
 }
 

@@ -564,3 +564,21 @@ pub(super) fn concatenated_outputs(members: &[String]) -> Result<Vec<String>, St
     }
     Ok(readings)
 }
+
+/// The program text(s) a shell / interpreter reads from the process
+/// substitution `<( inner )`, ONLY when `inner` is inside the supported
+/// subset (user ruling 2026-12-28, 「緩和を subset に絞る」): either one
+/// determined producer pipeline ([`pipeline_output`]) or a `;` / `&&` / newline
+/// list of plain `echo` / statically evaluable `printf` members
+/// ([`concatenated_outputs`]). `None` means the program is not determined by
+/// the text, which the caller resolves to a refusal (never to an Allow).
+///
+/// The caller must also hold [`resolution_fixed`] of the line and of every
+/// text on the derivation chain; this function does not check them.
+pub(in crate::detect) fn procsub_program_texts(inner: &str) -> Option<Vec<String>> {
+    if let Some(out) = pipeline_output(inner) {
+        return Some(vec![out.text]);
+    }
+    let members = simple_list_members(inner)?;
+    concatenated_outputs(&members).ok()
+}

@@ -169,11 +169,23 @@ fn controls_stay_allow() {
         "allow",
         &[
             "node <(echo hi)",
-            "./node <(echo hi)",
             "adb pull /sdcard/x ./out.txt",
             "adb shell ls",
             "node script.js",
         ],
+    );
+}
+
+/// Split out of `controls_stay_allow` and re-anchored to not-Allow: user ruling 2026-12-28 (pin -> not
+/// Allow); commit a3815e4a4 narrowed the procsub relaxation to the AST supported subset, and
+/// `./node <(echo hi)` is outside it, so it is now Deny.
+#[test]
+fn dot_slash_node_procsub_is_not_allow() {
+    let (d, r) = project_decision("ctl-dotslash", "./node <(echo hi)");
+    println!("./node <(echo hi) => {d} ({r})");
+    assert!(
+        d == "deny" || d == "ask",
+        "must not be allow, got {d} ({r})"
     );
 }
 

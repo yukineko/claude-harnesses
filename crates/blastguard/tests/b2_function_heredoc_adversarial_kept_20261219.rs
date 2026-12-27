@@ -325,7 +325,6 @@ fn function_emitting_a_quoted_body_to_a_runner_is_not_allow() {
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; f | awk '{system($0)}'",
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; f | sed e",
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; f | at now",
-            "f() { cat <<'EOF'\n$(f)\nEOF\n}; bash <(f)",
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; f > x.sh; bash x.sh",
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; f > x.json; sh x.json",
             "f() { tee x.json <<'EOF'\n$(f)\nEOF\n}; f; sh x.json",
@@ -334,6 +333,9 @@ fn function_emitting_a_quoted_body_to_a_runner_is_not_allow() {
     );
     assert_not_allow(
         &[
+            // Moved here from the Allow list above: user ruling 2026-12-28 (pin -> not Allow); commit
+            // a3815e4a4 narrowed the procsub relaxation to the AST supported subset, so `bash <(f)` is Deny.
+            "f() { cat <<'EOF'\n$(f)\nEOF\n}; bash <(f)",
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; f | bash",
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; bash -c \"$(f)\"",
             "f() { cat <<'EOF'\n$(f)\nEOF\n}; $(f)",

@@ -57,7 +57,13 @@ fn red_with_test_result_failed_and_unrelated_could_not_compile_is_behavioural() 
     // alongside an unrelated crate's "could not compile".
     f.write("src/impl.txt", "broken\n");
     f.write("marker", "mixed");
-    let red = f.commit_paths(&["src/impl.txt", "marker"], "buggy impl");
+    // Fixture anchor (user ruling 2026-12-28 「検査を足す」): the named test
+    // file must exist AT the red rev.
+    f.write("crates/x/tests/subject.rs", "#[test]\nfn subject_behaves() {}\n");
+    let red = f.commit_paths(
+        &["src/impl.txt", "marker", "crates/x/tests/subject.rs"],
+        "buggy impl",
+    );
     // Rev B: the fix; the same command is GREEN.
     f.write("src/impl.txt", "fixed\n");
     f.write("marker", "fixed");
@@ -65,7 +71,7 @@ fn red_with_test_result_failed_and_unrelated_could_not_compile_is_behavioural() 
     f.commit_paths(&["src/impl.txt", "marker", "tests/check.sh"], "fix + test");
 
     let id = f.add("gh1347 subject");
-    let o = f.run(&["done", &id, "--test", "cargo test -p x", "--red-rev", &red]);
+    let o = f.run(&["done", &id, "--test", "cargo test -p x --test subject", "--red-rev", &red]);
     // The literal build marker is redacted from this test's own failure
     // message: the message is part of THIS test's RED output, and an
     // unredacted copy would make `backlog add --repro-test` hit issue #1347

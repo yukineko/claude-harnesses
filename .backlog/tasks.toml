@@ -1760,3 +1760,34 @@ issue_number = 2242
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2242"
 rev = 0
 untestable = "the hole is pinned (as current behavior) by crates/blastguard/tests/c_procsub_static_resolution_adversarial_20261120.rs::mid_python_path; closing it needs a per-shape detector (parsing Python string literals for a shell program), and per-shape mechanisms are frozen (user ruling 2026-12-28)"
+
+[[task]]
+id = "e3f33fe0"
+title = "blastguard: adb pull to /etc/hosts is Allow when the destination follows --one-device X or a cd /etc (fail-open, system harm)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "system-harm",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = "Both 'adb --one-device X pull /sdcard/x /etc/hosts' and 'cd /etc && adb pull /sdcard/hosts' are Allow, expected Deny. Also failed at a3815e4a4^ (e6d77ed5b), so not from the procsub narrowing. System-harm holes are not frozen. Not fixed here."
+created_at = 1798399316
+updated_at = 1798399316
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test node_adb_holes_red_20261205 adb_pull_unresolved_destination_is_deny"
+rev = "461e2b586ca66fc35f5f5dbb85f57888001db17e"
+observed_at = 1798399316
+detail = """
+exit 101:  1.26s
+
+   Compiling blastguard v0.2.2037 (/Users/yuki/src/harness/.claude/worktrees/agent-a4aeecf22b353897a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.95s
+     Running tests/node_adb_holes_red_20261205.rs (target/debug/deps/node_adb_holes_red_20261205-1c2744317a67356f)
+error: test failed, to rerun pass `-p blastguard --test node_adb_holes_red_20261205`"""

@@ -866,6 +866,42 @@ fn reduced_group_alternatives(inner: &str) -> Option<Vec<String>> {
     sequence_items(inner).ok().flatten()
 }
 
+/// [`redirect_target_candidates`] for the redirect arms of `detect_bash`, with
+/// ONE deliberate exception to "never empty" (backlog 19d77004): a target
+/// spelled `=word` found in program text proven to be Python data
+/// ([`super::interpreter::ProgramTextSink::redirects_are_data`]) AND whose every
+/// literal `>=` is Python operator syntax outside string literals
+/// ([`super::interpreter::ProgramTextSink::equals_word_is_operator`]) AND whose
+/// whole command line sends the python stage's output only to the terminal or a
+/// chain of pure text filters ([`Ctx::python_output_is_filtered`], R79-1) yields
+/// NO candidate. zsh equals expansion (`>=word` -> `/usr/bin/word`) is a SHELL
+/// rule; there the `>=` is Python's comparison operator (or `>>=` augmented
+/// assignment), so no path is written. A `>=word` inside a string literal keeps
+/// its candidate, and so does any program whose output goes elsewhere: Python
+/// may BUILD `>=word` at runtime (`'>'+'=ls'`, `chr(62)`), which is undecidable
+/// to rule out, and print it for a shell to run. The program text is re-scanned
+/// as shell only when it is kept (a non-final pipeline stage is not retired to
+/// `pass`).
+/// Every other target, and every `=word` outside such program text (a real
+/// outer-shell `>=word`), goes through [`redirect_target_candidates`] unchanged.
+pub(super) fn redirect_target_candidates_in(
+    ctx: &Ctx<'_>,
+    cmd: &str,
+    seg_idx: Option<usize>,
+    seg_cwds: &[CwdState],
+    raw: String,
+) -> Vec<String> {
+    if raw.starts_with('=')
+        && ctx.python_output_is_filtered
+        && ctx
+            .program_text_redirects
+            .is_some_and(|s| s.redirects_are_data && s.equals_word_is_operator)
+    {
+        return Vec::new();
+    }
+    redirect_target_candidates(cmd, seg_idx, seg_cwds, raw)
+}
+
 fn redirect_target_candidates_one(
     cmd: &str,
     seg_idx: Option<usize>,

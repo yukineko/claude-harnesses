@@ -69,10 +69,7 @@ fn symlink_planted_at_every_possible_temp_name_is_not_followed() {
     let q = dir.join("questions.md");
     if is_symlink(&q) {
         let t = std::fs::read_link(&q).unwrap();
-        assert_ne!(
-            t, victim,
-            "questions.md must not become a link to the victim"
-        );
+        assert_ne!(t, victim, "questions.md must not become a link to the victim");
     }
 }
 
@@ -93,11 +90,7 @@ fn final_path_preexisting_symlink_is_replaced_not_followed() {
         show(&out)
     );
     let q = dir.join("questions.md");
-    assert!(
-        !is_symlink(&q),
-        "questions.md must be a regular file: {}",
-        show(&out)
-    );
+    assert!(!is_symlink(&q), "questions.md must be a regular file: {}", show(&out));
     assert!(std::fs::read_to_string(&q).unwrap().contains(Q1));
 }
 

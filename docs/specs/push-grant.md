@@ -53,7 +53,7 @@ AI が決める経路がある。`fde push-grant --delegated --verdict FILE <rem
 - **人間専用の上書きは `<pw_dir>/.fde/push-human.toml`**（fde-t23 R2）。人間が自分で作る（例: `printf 'push = "human"\n' > ~/.fde/push-human.toml`）。
   `push = "human"` があれば、push.toml がどうであれ委任 push-grant は exit 1。無ければ上書きなし。読めない・壊れている・
   通常ファイルでない・64 KiB 超は判定不能で拒否。gate は `push-human.toml`・`push-grants`・state dir へのモデルの書き込みを拒否し、
-  `<pw_dir>/.fde/push.toml` ちょうど 1 ファイルだけを例外として許可する（Bash の語としては絶対 path に加え、引用なしの先頭 `~/.fde/push.toml` も同じ file として許可する。展開結果が上の file に正規化されない `~user/`・引用付き `"~/..."` は許可しない。拒否: symlink 先・hardlink（link 数が 1 でない）・
+  `<pw_dir>/.fde/push.toml` ちょうど 1 ファイルだけを例外として許可する（symlink 先・hardlink（link 数が 1 でない）・
   `..`・cwd 相対・`.fde` 自体が symlink・保護パスを source にする `ln`/`mv`/`cp`・1 コマンドで保護パスにも書くものは拒否）。
   ホームが判定不能なときも拒否する。この上書きは verdict の author≠verifier と git の事実の判定とは別軸で、それらは変わらない。
 - grant を書く前に、`overwatch record-finding` で review entry を記録し、その stdout の JSON が `recorded == true` でなければ

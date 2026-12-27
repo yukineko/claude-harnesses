@@ -1276,7 +1276,7 @@ fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
             }
         }
     }
-    out
+    cd_out::with_logical_twins(out)
 }
 
 /// Whether the request touches the gone root `root`: `Hit` when the raw or

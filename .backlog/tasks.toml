@@ -1764,6 +1764,9 @@ rev = 1
 outcome = "reproduced"
 cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261120 mid_python_path"
 rev = "461e2b586ca66fc35f5f5dbb85f57888001db17e"
+observed_at = 1798399341
+detail = """
+exit 101: error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261120`"""
 
 [[task]]
 id = "e3f33fe0"

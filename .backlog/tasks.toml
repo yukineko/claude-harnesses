@@ -1812,5 +1812,7 @@ notes = ""
 created_at = 1798402324
 updated_at = 1798402324
 weight = 0.0
+issue_number = 2248
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2248"
 rev = 0
 untestable = "再現テストは未作成。独立検証 (3) の probe で観測（2026-12-28、aadfa38b2）。直し方の候補: $'…' を含む語は pull の候補とみなす"

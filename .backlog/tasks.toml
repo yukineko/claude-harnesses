@@ -1913,5 +1913,7 @@ notes = ""
 created_at = 1798411865
 updated_at = 1798411865
 weight = 0.0
+issue_number = 2258
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2258"
 rev = 0
 untestable = "独立検証 (10) で CONFIRMED（probe13.py）。回帰ではない。案: home を解決する構成を使うインタプリタ program は text-only と示せない限り deny。独立 RED から"

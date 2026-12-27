@@ -10,6 +10,7 @@
   - `--claim` は払い出す前に候補の保存済み repro を HEAD で再実行する（下の「保留は無い」参照）。再現すれば払い出し、再現しない・実証されないなら**自動で cancel** して次の候補へ進み、再実行が完了したが判定不能（test target が手元に無い、0 件実行など）ならその候補だけを飛ばして（pending のまま、stderr に通知）次の候補へ進み、claim できる候補が残らなければ拒否する（非 0）。再実行が完了しなかった（タイムアウト、シグナルなど）なら即座に claim を拒否する（非 0、行は触らない）
 - `done <id>` — タスクを**証拠付きで**完了マークする: `--test CMD --red-rev REV`（`--reason fixed|already-fixed|obsolete`）・`--doc-only COMMIT`・`--duplicate-of ID`。この 3 形式のちょうど 1 つが必要。素の `done <id>` は拒否される
   - **`done` は RED を実行しない**（ユーザー裁定 2026-11-08「backlog doneのRED実行はそもそも全面廃止でいい」）。一時 worktree も、HEAD テストファイルの上書きも、`--red-rev` での実行も無い。実行するのは HEAD での GREEN だけで、その終了ステータス・`<N> passed` 判定・判定不能時の拒否は従来どおり。`--red-rev` は依然必須で、commit に解決できない・HEAD の祖先でない場合は（ビルド無しで）拒否する。解決した rev は**主張された rev としてのみ** `closure.red` に `rev` / `executed = false` / `kind = "not-executed"` / `note`（裁定の引用）で記録され、`exit` は記録されない。この closure は「RED を検証済み」とは読めない: `audit-closures` は `green-only`、`list` は `closed:green` と表示する。`--red-overlay` は削除した（上書きそのものが無くなったため。渡すと usage エラー）。旧形式の closure（`exit` と `kind = "behavioural"` を持つ実測 RED）はそのまま読める。
+  - **`--red-rev` の静的検査（ユーザー裁定 2026-12-28）**: CMD が指すテストファイル（`bash|sh` のスクリプト、`cargo test --test NAME` の `<dir>/tests/NAME.rs` または `<dir>/tests/NAME/main.rs`、pytest の `.py`）が REV の tree に存在しなければ拒否する（`git ls-tree`。RED は実行しない）。ファイルを特定できない CMD（`--lib`・名前フィルタのみ等）と git の判定不能も拒否（fail-closed）。
 - `fail <id>` — タスクを失敗マークする (`--reason`)。再実行を 2 日先送りする
 - `cancel <id> --reason R` — 「やらないと決めた」としてテスト無しで閉じ、`discard` closure として記録する
 - `defer <id>` — **廃止**（ユーザー裁定 2026-11-13「保留はありえない実証されないならclose,実証されたらopen」）。常に非 0 で拒否し、何も書かない。保留状態は存在しない
@@ -76,7 +77,7 @@ backlog want specify ID --criteria FILE | --untestable REASON  # captured -> spe
 backlog want ready ID --repro-test CMD                        # CMD が behavioural FAIL のときだけ ready（それ以外は exit 非0・無書込）
 backlog want promote ID | --next                              # ready -> queued。通常の `backlog add --repro-test` 門を通す（p1 + want:ID タグ、冪等）。--next は `backlog next` が p2/空のときだけ 1 件
 backlog want done ID / backlog want drop ID --reason R       # queued -> done / dropped（理由必須）。未知 ID は exit 2
-backlog done <id> --test "cargo test -p x" --red-rev <rev>  # 解決する（HEAD で GREEN を実測。REV は記録のみで RED は実行しない）
+backlog done <id> --test "cargo test -p x --test NAME" --red-rev <rev>  # 解決する（HEAD で GREEN を実測。REV は記録のみで RED は実行しないが、CMD が指すテストファイルが REV に存在しなければ拒否: 2026-12-28）
 backlog done <id> --doc-only <commit>                        # または doc だけの祖先 commit
 backlog done <id> --duplicate-of <id>                        # または重複
 backlog fail <id> --reason "blocked"                         # 2 日先送りする（2 日後に pending へ戻る）

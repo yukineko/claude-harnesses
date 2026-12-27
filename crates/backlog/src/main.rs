@@ -213,7 +213,10 @@ enum Command {
         /// The pre-fix commit (required with --test). It must resolve to a
         /// commit that is an ancestor of HEAD; it is recorded as a claim
         /// (closure.red.executed = false). The test is NOT run there: the
-        /// RED run was abolished by user ruling 2026-11-08.
+        /// RED run was abolished by user ruling 2026-11-08. The test file the
+        /// command names (script path, `cargo test --test NAME`, pytest file)
+        /// must exist at REV (`git ls-tree`; user ruling 2026-12-28); a command
+        /// whose file cannot be identified is refused.
         #[arg(long = "red-rev")]
         red_rev: Option<String>,
 

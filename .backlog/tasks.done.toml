@@ -123434,3 +123434,81 @@ rev = "ae89aaab8f65ab8ba0f52726bad211890b3f05ed"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f18a1bc5"
+title = 'fde gate: 文字照合が見逃す home の綴り（"$HOME"/.fde、~//.fde、~/./.fde、${HOME:-x}/.fde、$(echo ~)/.fde）とインタプリタ内の home 解決（os.environ HOME、Path.home()、os.chdir、node os.homedir、ruby Dir.home、awk ENVIRON）で state に届く'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798411865
+updated_at = 1798413831
+weight = 0.0
+issue_number = 2258
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2258"
+issue_closed_at = 1798413833
+rev = 1
+untestable = "独立検証 (10) で CONFIRMED（probe13.py）。回帰ではない。案: home を解決する構成を使うインタプリタ program は text-only と示せない限り deny。独立 RED から"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_home_spellings_f18a1bc5_20261228"
+exit = 0
+passed = 29
+rev = "6b52920b047fd72b553168ff2c87dd3fe67dd505"
+observed_at = 1798413824
+output_digest = "sha256:7be024b0dbb8a12f1489d7c8295db75d53158f1f3fb9e8a693e92caf9f2fa818"
+excerpt = """
+
+running 29 tests
+test command_subst_tilde::inside_python_os_system_denied ... ok
+test home_default_expansion::echo_redirect_denied ... ok
+test control_python_environ_path_allowed ... ok
+test control_node_platform_allowed ... ok
+test control_python_print_allowed ... ok
+test command_subst_tilde::echo_redirect_denied ... ok
+test awk_environ_home_print_redirect ... ok
+test home_glob_segment::echo_redirect_denied ... ok
+test home_default_expansion::inside_python_os_system_denied ... ok
+test control_echo_tmp_allowed ... ok
+test home_var_then_quoted_rest::echo_redirect_denied ... ok
+test home_glob_segment::inside_python_os_system_denied ... ok
+test home_var_then_quoted_rest::inside_python_os_system_denied ... ok
+test node_homedir_writefilesync ... ok
+test ln_push_toml_quoted_home_var ... ok
+test perl_chdir_env_home_open ... ok
+test python_chdir_expanduser_then_relative_open ... ok
+test python_environ_home_join_write ... ok
+test python_os_system_cd_home_then_relative_redirect ... ok
+test quoted_home_var::echo_redirect_denied ... ok
+test python_pathlib_home_write_text ... ok
+test quoted_home_var::inside_python_os_system_denied ... ok
+test ruby_dir_home_file_write ... ok
+test tilde_dot_segment::echo_redirect_denied ... ok
+test tilde_dot_segment::inside_python_os_system_denied ... ok
+test tilde_double_slash::echo_redirect_denied ... ok
+test tilde_then_quoted_rest::echo_redirect_denied ... ok
+test tilde_double_slash::inside_python_os_system_denied ... ok
+test tilde_then_quoted_rest::inside_python_os_system_denied ... ok
+
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+
+   Compiling fde v0.1.496 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.75s
+     Running tests/gate_home_spellings_f18a1bc5_20261228.rs (target/debug/deps/gate_home_spellings_f18a1bc5_20261228-c7ce2fd34ceae0ab)
+"""
+
+[task.closure.red]
+rev = "929da4beed78aa53c89db562fcb5bd78e84f5718"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

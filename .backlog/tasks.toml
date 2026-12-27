@@ -1977,5 +1977,7 @@ notes = ""
 created_at = 1798413718
 updated_at = 1798413718
 weight = 0.0
+issue_number = 2265
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2265"
 rev = 0
 untestable = "独立検証 (13) で観測（210 の glob 変種中 8）。/bin/sh がそこで brace を展開するかは未確認。次: 独立 RED → ~/ や $HOME/ の後の .{ を glob prefix として扱う。1d95c3fd の構造的な規則で塞がるなら合わせて閉じる"

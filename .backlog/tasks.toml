@@ -1917,5 +1917,7 @@ notes = ""
 created_at = 1798412665
 updated_at = 1798412665
 weight = 0.0
+issue_number = 2261
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2261"
 rev = 0
 untestable = "独立検証 (11) で観測。f18a1bc5 の修正（.f の後の { を見る規則）で塞がるか確認してから閉じる"

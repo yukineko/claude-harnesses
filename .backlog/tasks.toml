@@ -1795,3 +1795,21 @@ issue_number = 2247
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2247"
 rev = 0
 untestable = "設計の付け替え。現在の挙動は node_adb_holes_red_20261205 が固定している（1563e3556）"
+
+[[task]]
+id = "b3596b03"
+title = "blastguard verdict_acc: 後から出た kept Ask が先の Ask を置き換える判定（c9dfa26f、0.2.2045）が reason_is_kept(.., None, None) でコマンド・cwd を見ない。Main 原則の rule でだけ残る先の Ask を、proven line で given_up_for_proven_line に落とされる後の Ask が置き換える経路が無いことは未証明"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798403314
+updated_at = 1798403314
+weight = 0.0
+rev = 0
+untestable = "独立検証 (4) で 4290 probe では観測されず、構成もできなかった（UNVERIFIED）。次の手: unit test を書くか、置き換え判定に実際の command と cwd を渡す"

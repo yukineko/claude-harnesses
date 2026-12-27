@@ -56,3 +56,30 @@ pub(crate) fn bodies_are_data(stripped: &str) -> bool {
         None => false,
     })
 }
+
+/// Home-relative spellings (`~/rest`, `$HOME/rest`, `${HOME}/rest`) of the `paths` that lie
+/// under the account home. An interpreter program string (`python3 -c`, `perl -e`, `awk`,
+/// `node -e`, `ruby -e`) expands these itself (shell-out, `expanduser`, `File.expand_path`),
+/// so the gate matches them as plain command text exactly like the absolute spelling, with
+/// the same consequence. No per-language parsing: any occurrence anywhere in the text counts
+/// (over-matching only denies more, CLAUDE.md section 3).
+pub(crate) fn home_spellings<'a>(
+    paths: impl Iterator<Item = &'a std::path::PathBuf>,
+) -> Vec<String> {
+    let Some(home) = harness_core::config::account_home() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for a in paths {
+        let Ok(rest) = a.strip_prefix(&home) else {
+            continue;
+        };
+        let Some(rest) = rest.to_str().filter(|r| !r.is_empty()) else {
+            continue;
+        };
+        for head in ["~", "$HOME", "${HOME}"] {
+            out.push(format!("{head}/{rest}"));
+        }
+    }
+    out
+}

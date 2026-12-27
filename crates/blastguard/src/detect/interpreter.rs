@@ -8,6 +8,8 @@ use crate::facts::interpreter::{class, InterpreterFacts};
 
 mod code_building;
 mod comments;
+pub(super) mod filter_chain;
+pub(in crate::detect) use filter_chain::python_output_ends_in_filters;
 pub(super) mod inert_literal;
 mod invocation;
 mod judge;
@@ -893,11 +895,18 @@ pub(super) struct ProgramTextSink {
     /// True ONLY for an inline Python program ([`PythonReader::InlineEval`])
     /// in which EVERY `>=` / `>>=` is Python operator syntax outside string
     /// literals and comments ([`python_payload_gt_equals_is_operator`]; an untokenisable
-    /// program answers false). Only then is a `=word` redirect target found in
-    /// its text (zsh equals expansion) dropped as a Python comparison. A `>=word`
-    /// inside a literal keeps the candidate (deny): Python may print that
-    /// literal for a shell to run (`> s.sh && sh s.sh`, `| ssh host`). This
-    /// governs `=word` targets only; other targets follow `redirects_are_data`.
+    /// program answers false). This is the LITERAL half of the `=word`
+    /// carve-out; the other half is WHERE the output goes
+    /// ([`Ctx::python_output_is_filtered`], review R79-1): the whole command line
+    /// must be one python stage ending at the terminal or in a chain of pure text
+    /// filters (cat without a file, cut, head, tail, grep, wc, sort, uniq, tr, jq,
+    /// less), with no redirection and no other segment (`&&`, `;`, `||`). Only
+    /// when BOTH hold is a `=word` redirect target found in the program text (zsh
+    /// equals expansion) dropped as a Python comparison. Otherwise the candidate
+    /// is kept (deny): Python may print a `>=word` it wrote in a literal or BUILT
+    /// at runtime (`'>'+'=ls'`, `chr(62)+chr(61)`), undecidable to rule out, for a
+    /// shell to run (`> s.sh && sh s.sh`, `| ssh host`). This governs `=word`
+    /// targets only; other targets follow `redirects_are_data`.
     pub(super) equals_word_is_operator: bool,
     /// True ONLY when the program text being re-scanned as shell is PYTHON
     /// (a [`PythonReader`] other than `NotPython`), so it is text a shell

@@ -1912,5 +1912,7 @@ notes = ""
 created_at = 1798411043
 updated_at = 1798411043
 weight = 0.0
+issue_number = 2256
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2256"
 rev = 0
 untestable = "独立検証 (8) で CONFIRMED。後続の push.toml/ 下への書き込みは deny なので直接の state 書き込みではない。次: 独立した RED テスト → program 文字列に literal の ~/.fde か $HOME/.fde があれば undetermined"

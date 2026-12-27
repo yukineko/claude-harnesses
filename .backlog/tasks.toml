@@ -1855,5 +1855,7 @@ notes = ""
 created_at = 1798410165
 updated_at = 1798410165
 weight = 0.0
+issue_number = 2252
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2252"
 rev = 0
 untestable = "独立検証 (7) で CONFIRMED（13d9ed040 以降すべての版で同じ）。probe は scratchpad の probe11.py。次: 独立した RED テスト → glob を含む ~ の語を絶対パスと同じに扱う"

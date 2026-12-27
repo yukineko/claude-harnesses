@@ -1859,3 +1859,18 @@ issue_number = 2253
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2253"
 rev = 0
 untestable = "独立検証 (7) で CONFIRMED。次: 独立した RED テスト → bash -c / eval の文字列の中も ENTRY_COMMANDS の検査に通す"
+
+[[task]]
+id = "be7eee68"
+title = "fde: gate のテスト（gate_state_glob_wrapper_d922f717_c13488fb_20261228 で 1 回 6/4、gate_push_toml_prefix_0368414e_20261228 の control 2 本）が時々落ちる。原因不明（本物のアカウントのホームの .fde 状態を共有している疑い、未確認）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798410646
+updated_at = 1798410646
+weight = 0.0
+rev = 0
+untestable = "2026-12-28 に 1 回だけ観測、その後 7 回連続 green。再現手順が無い。次: テストが account home を使う箇所を洗い、state を隔離する"

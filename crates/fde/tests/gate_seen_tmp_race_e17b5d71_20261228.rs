@@ -107,7 +107,8 @@ fn vanished_tmp_entry_at_state_top_level_does_not_deny_plain_command() {
 #[test]
 fn vanished_tmp_entry_does_not_deny_state_read_either() {
     let s = state_with_dangling(true, TMP_NAME);
-    let cmd = format!("cat {}/push.toml || true", s.path.display());
+    // Plain `cat`: `|| true` makes `true` a non-reader, which is denied on any state dir by itself.
+    let cmd = format!("cat {}/push.toml", s.path.display());
     let (d, out) = gate_with_state(&s.path, &cmd);
     assert_eq!(d, "allow", "{out}");
 }

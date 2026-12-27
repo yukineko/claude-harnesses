@@ -76,7 +76,11 @@ fn assert_all_denied(cmds: &[String]) {
             bad.push(c.clone());
         }
     }
-    assert!(bad.is_empty(), "gate ALLOWED (must deny):\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "gate ALLOWED (must deny):\n{}",
+        bad.join("\n")
+    );
 }
 
 // ---- d922f717: tilde + glob / char class ----
@@ -105,7 +109,10 @@ fn tilde_glob_write_forms_into_state_dir_are_denied() {
 #[test]
 fn absolute_glob_twin_is_denied_baseline() {
     let h = home();
-    assert_all_denied(&[format!("cp x {h}/.fde/*.toml"), format!("cp x {h}/.fde/target.t*")]);
+    assert_all_denied(&[
+        format!("cp x {h}/.fde/*.toml"),
+        format!("cp x {h}/.fde/target.t*"),
+    ]);
 }
 
 // ---- c13488fb: shell wrappers with the absolute spelling ----

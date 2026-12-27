@@ -82,7 +82,11 @@ fn assert_all_denied(cmds: &[String]) {
             bad.push(c.clone());
         }
     }
-    assert!(bad.is_empty(), "gate ALLOWED (must deny):\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "gate ALLOWED (must deny):\n{}",
+        bad.join("\n")
+    );
 }
 
 #[test]

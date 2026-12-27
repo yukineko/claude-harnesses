@@ -1961,3 +1961,21 @@ issue_number = 2265
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2265"
 rev = 0
 untestable = "独立検証 (13) で観測（210 の glob 変種中 8）。/bin/sh がそこで brace を展開するかは未確認。次: 独立 RED → ~/ や $HOME/ の後の .{ を glob prefix として扱う。1d95c3fd の構造的な規則で塞がるなら合わせて閉じる"
+
+[[task]]
+id = "2bb5ec28"
+title = "fde stop-gate P-driver: frozen-tagged pending tasks (97846da7, e04f0255) keep blocking stop although no workable task remains"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798413972
+updated_at = 1798413972
+weight = 0.0
+rev = 0
+untestable = "Observed 2026-12-28; how P-driver should treat frozen rows is a design decision (skip vs block), not yet determined"

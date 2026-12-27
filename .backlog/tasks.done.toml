@@ -123512,3 +123512,80 @@ rev = "929da4beed78aa53c89db562fcb5bd78e84f5718"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "97846da7"
+title = "blastguard: shell program hidden in a Python os.system string is Allow (fail-open, per-shape mechanism frozen)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "frozen",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = '''
+python3 -c "import os; os.system('PATH=/tmp/x:\$PATH; bash -c \"echo hi | cat | bash\"')" is Allow in main and subagent mode; the test mid_python_path keeps its not-Allow assertion and is RED (461e2b586). Closing it needs a per-shape detector, which is frozen (user ruling 2026-12-28). Revisit when the per-shape freeze is lifted.
+frozen: per-shape detector needed; 2026-12-28 user ruling froze per-shape mechanisms and set the precedent 凍結として cancel (a89deeca). RED test mid_python_path stays #[ignore=RED(97846da7)]; re-add when the freeze is lifted'''
+created_at = 1798398663
+updated_at = 1798413993
+weight = 0.0
+issue_number = 2242
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2242"
+issue_closed_at = 1798413996
+rev = 4
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261228 mid_python_path -- --ignored"
+rev = "e29baa2b73fde996947380933e29df7cc74367a1"
+observed_at = 1798399745
+detail = """
+exit 101: ess/.claude/worktrees/agent-a4aeecf22b353897a/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.92s
+     Running tests/c_procsub_static_resolution_adversarial_20261228.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261228-b675a2834033f545)
+error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261228`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "frozen: per-shape detector needed; 2026-12-28 user ruling froze per-shape mechanisms and set the precedent 凍結として cancel (a89deeca). RED test mid_python_path stays #[ignore=RED(97846da7)]; re-add when the freeze is lifted"
+
+[[task]]
+id = "e04f0255"
+title = "blastguard: pipe form 'echo hi | cat | bash' is Deny but procsub form 'bash <(echo hi | cat)' is Allow (dc_pipe_and_procsub_same_decision RED)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "frozen",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Pipe form Deny per ruling 2026-12-20 (literal-feeder-and-command-brace-stay-deny); procsub form Allow since a3815e4a4 (inside the AST supported subset). The test keeps the honest same-decision expectation and is ignored as RED; frozen: aligning them is a per-shape decision needing a ruling.
+frozen: aligning pipe Deny / procsub Allow is a per-shape decision; 2026-12-28 precedent 凍結として cancel (a89deeca). RED test dc_pipe_and_procsub_same_decision stays ignored as RED(e04f0255); re-add when the freeze is lifted"""
+created_at = 1798399708
+updated_at = 1798413996
+weight = 0.0
+issue_number = 2244
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2244"
+issue_closed_at = 1798413998
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c_procsub_static_resolution_adversarial_20261228 dc_pipe_and_procsub_same_decision -- --ignored"
+rev = "770c88dccd2901d23735bbc54d5528aa19c2348b"
+observed_at = 1798399708
+detail = """
+exit 101: led; 0 ignored; 0 measured; 133 filtered out; finished in 0.65s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running tests/c_procsub_static_resolution_adversarial_20261228.rs (target/debug/deps/c_procsub_static_resolution_adversarial_20261228-a3332bd173199b99)
+error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolution_adversarial_20261228`"""
+
+[task.closure]
+reason = "discard"
+discard_reason = "frozen: aligning pipe Deny / procsub Allow is a per-shape decision; 2026-12-28 precedent 凍結として cancel (a89deeca). RED test dc_pipe_and_procsub_same_decision stays ignored as RED(e04f0255); re-add when the freeze is lifted"

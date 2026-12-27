@@ -1859,3 +1859,21 @@ issue_number = 2252
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2252"
 rev = 0
 untestable = "独立検証 (7) で CONFIRMED（13d9ed040 以降すべての版で同じ）。probe は scratchpad の probe11.py。次: 独立した RED テスト → glob を含む ~ の語を絶対パスと同じに扱う"
+
+[[task]]
+id = "c13488fb"
+title = "fde gate: bash -c や eval の中の ln -sfn . <home>/.fde/push.toml が allow（直接の形は deny）。別のコマンドで push.toml の下に書けば state 書き込みになる"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798410179
+updated_at = 1798410179
+weight = 0.0
+rev = 0
+untestable = "独立検証 (7) で CONFIRMED。次: 独立した RED テスト → bash -c / eval の文字列の中も ENTRY_COMMANDS の検査に通す"

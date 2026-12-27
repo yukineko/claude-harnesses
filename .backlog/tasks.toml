@@ -1875,5 +1875,7 @@ notes = ""
 created_at = 1798410179
 updated_at = 1798410179
 weight = 0.0
+issue_number = 2253
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2253"
 rev = 0
 untestable = "独立検証 (7) で CONFIRMED。次: 独立した RED テスト → bash -c / eval の文字列の中も ENTRY_COMMANDS の検査に通す"

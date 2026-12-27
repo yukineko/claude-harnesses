@@ -1024,6 +1024,19 @@ forge・condukt のスケジューラが再利用）。
   main tree など）にも当たらなければ Allow になる（`.claude/**` は保護対象外。ユーザー裁定 2026-12-10）。
   `real_join` と redirect の挙動は変えない。
   着地先は hook の判定時点のファイルシステムで決まる（判定と実行の間に別プロセスが張り替える形は防げない）。
+- **`python -c` の program text 中の `>=word` は、条件がそろうときだけ zsh の `=word` 展開の redirect と読まない（backlog 19d77004、
+  review R78B-1・R79-1、`detect/redirect.rs` の `redirect_target_candidates_in`、`detect/interpreter/python_file.rs`、
+  `detect/interpreter/filter_chain.rs`、tests/fp_quoted_gt_19d77004_20261225.rs・equals_word_reaches_shell_r78b1_20261226.rs・
+  equals_word_dynamic_r79_1_20261227.rs）** — program text を shell として読み直す pass は `print(a>=383)` の `>=383` を
+  `>` と target `=383` と読み、zsh の equals 展開で `/usr/bin/383`（system directory）への書き込みとして Deny していた。
+  `=word` の候補を落とすのは次の 3 つがすべて成り立つときだけ: (1) program text が Python のデータと証明できる
+  （`redirects_are_data`）、(2) program 中の literal な `>=`・`>>=` がすべて文字列・コメントの外の演算子
+  （`equals_word_is_operator`。文字列の中に `>=word` があれば候補を残す）、(3) コマンド行全体が python の 1 段と、その後ろの
+  純粋なフィルタ（引数なしの `cat`・`cut`・`head`・`tail`・`grep`・`wc`・`sort`・`uniq`・`tr`・`jq`・`less`）だけで、
+  `2>&1` 以外の redirect・`&&`・`;`・`||`・`&`・改行・`$`・backtick・括弧が無い（`python_output_is_filtered`）。
+  (3) は、実行時に組み立てた `>=word`（`'>'+'=ls'`・`chr(62)`）が shell・ファイル・ssh に届く形を残すための条件で、
+  プログラムが `>=word` を出力しないことは証明できないので出力の行き先で判定する。どれかが判定不能なら候補を残す（Deny）。
+  外側の shell の `>=word`・`> =word` には従来どおり equals 展開を適用する。
 - **非 shell・非 Python のコードファイルへ書く quoted here-document の本文は shell 行として読まない
   （user ruling 2026-11-08、issue #1602、tests/backlog_cd_redirect_fp_20261107.rs）** — `detect_bash` の
   手順 0c。`heredoc::non_shell_code_file_here_document` が、`.py` の手順 0b と同じ形（前行は

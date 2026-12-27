@@ -707,3 +707,7 @@ is a backlog driver only when `/fde:loop` is explicitly invoked (crates/fde/skil
 P-branch block (own unmerged committed branch) is unchanged: it applies to every session and is bounded (merge clears it).
 
 Amendment 2026-12-22 (user ruling 「動いている間は通知だけ」, spec fde-stopgate-bg): while the Stop payload's `background_tasks` has >= 1 element, the P-branch (unmerged owned branch) is no longer a block but a `systemMessage` advisory (no `decision`; it names the branch and says a merge is still needed) and a row goes to `stop-advisory.jsonl` when the final output is an advisory. When the background work ends the block returns. Undeterminable ownership still blocks on the first stop; P-driver and P-condukt blocks are unchanged.
+
+User rulings 2026-12-28 (AskUserQuestion, choices verbatim):
+- backlog 3dbd3ee7 → 「検査を足す (Recommended)」: `backlog done --test CMD --red-rev REV` refuses when the test file CMD names does not exist at REV (git ls-tree). RED is still not executed (the 2026-11-08 ruling stays).
+- fde gate: a quoted mention of the push-grant subcommand inside another program's argument (e.g. `backlog add --untestable "..."`) → 「今のまま deny (Recommended)」. Only echo / printf / grep / git commit stay excused; reword the text instead.

@@ -351,6 +351,13 @@ fn targets_in(dir: &Path) -> Determination<Vec<ResolvedTarget>> {
         match std::fs::metadata(&path) {
             Ok(m) if m.is_dir() => {}
             Ok(_) => continue,
+            // Vanished atomic-writer temp file (see `state::is_atomic_tmp_name`): never a target.
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && state::is_atomic_tmp_name(&entry.file_name()) =>
+            {
+                continue
+            }
             Err(e) => {
                 return Determination::undetermined(format!(
                     "cannot stat state entry {}: {e}",

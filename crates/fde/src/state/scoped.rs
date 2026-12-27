@@ -97,7 +97,8 @@ pub fn scope_target_roots(state_dir: &Path) -> Determination<Vec<PathBuf>> {
     Determination::known(out)
 }
 
-/// Sub-directories of `dir`; an absent `dir` is empty, any other failure `Undetermined`.
+/// Sub-directories of `dir`; an absent `dir` is empty, any other failure `Undetermined`
+/// (except a vanished exact atomic-writer temp entry, which is skipped).
 fn list_dirs(dir: &Path) -> Determination<Vec<PathBuf>> {
     let rd = match std::fs::read_dir(dir) {
         Ok(rd) => rd,
@@ -119,6 +120,12 @@ fn list_dirs(dir: &Path) -> Determination<Vec<PathBuf>> {
         match std::fs::metadata(ent.path()) {
             Ok(m) if m.is_dir() => v.push(ent.path()),
             Ok(_) => {}
+            // A concurrent atomic writer's temp file renamed away between read_dir and
+            // stat: a temp file is never a target dir. Only NotFound AND an exact
+            // atomic-temp name is skipped; every other failure stays undetermined.
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && super::is_atomic_tmp_name(&ent.file_name()) => {}
             Err(e) => {
                 return Determination::undetermined(format!(
                     "cannot stat {}: {e}",

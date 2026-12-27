@@ -1086,19 +1086,72 @@ fn span_fetches(script: &ast::Script, span: &std::ops::Range<usize>, context: Co
 /// fetches, an fd the text does not show being written with a literal, a command substitution as
 /// the `-e` / `-c` program -- is fed an undetermined program, exactly like `curl x | bash`.
 ///
-/// * `bash <(curl x)`, `exec 3< <(curl x); bash <&3`: Deny.
+/// * `bash <(curl x)`, `exec 3< <(curl x); bash <&3`: Deny. So is ANY process substitution a shell reads as its program unless it is inside the supported subset (user ruling 2026-12-28): the line and its derivation chain pass `resolution_fixed` AND the body is a determined producer (`procsub_program_texts`: echo / seq / cat / sort pipeline, or a list of plain echo / evaluable printf), AND the computed program is itself acceptable. `bash <(ls)`, `bash <(cat f)`, `X=1; bash <(echo hi)` are Deny.
 /// * `perl -e "$(curl x)"`, `sh -c "$(...)"`, `python3 -c "$(...)"` (the whole program is a
 ///   substitution), or a substitution in `-e` / `-c` that fetches: Deny.
 /// * `bash <&3` / `bash <&"$fd"` (an fd nothing in the line fills with a literal) and a perl
 ///   `-e` program in double quotes that holds an expansion: Ask in main, Deny in a subagent.
 /// * `bash <&'$fd'` (a dup target that is not a number and not an expansion): Deny.
 ///
-/// Not refused: `bash script.sh`, `bash -c 'literal'`, `bash <(echo LIT)`, `bash -n f`,
+/// Not refused: `bash script.sh`, `bash -c 'literal'`, `bash -n f`,
 /// `exec 3<<< 'LIT'; bash <&3` (a literal the embedded-program judge reads). Wrapped runners
 /// (`env bash <&3`) are not looked through here. A line the parser cannot read is `None`
 /// (the existing paths judge it).
 pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
+    interp_feed_at(cmd, true, 0)
+}
+
+/// Nesting bound of the derivation chain [`interp_feed_at`] follows (a program a substitution
+/// computes, a literal `-c` / `eval` body). Past it the program is not determined.
+const FEED_MAX_DEPTH: usize = 4;
+
+/// The body of the process substitution word `raw` (`<(inner)`), `None` for any other spelling.
+fn procsub_inner(raw: &str) -> Option<&str> {
+    raw.strip_prefix("<(")?.strip_suffix(')')
+}
+
+/// Whether the process substitution `raw` (`<(inner)`), read as the PROGRAM of a shell, is
+/// REFUSED (user ruling 2026-12-28, 「緩和を subset に絞る」): the static resolution of its
+/// output (backlog 40dc52c0) is the only way such a program is not undetermined, and it applies
+/// only when the whole construct evaluates inside the supported subset --
+/// `chain_fixed` (nothing on the line or on the derivation chain can change what `echo` /
+/// `seq` / `cat` / `sort` run: `resolution_fixed`), the body is a modelled producer
+/// (`procsub_program_texts`) and the program it computes is itself acceptable here. Anything
+/// else is Undetermined, which is a refusal, never an Allow.
+fn procsub_program_refused(raw: &str, chain_fixed: bool, depth: usize) -> bool {
+    use super::payload::determined_output::{procsub_program_texts, resolution_fixed};
+    if !chain_fixed || depth >= FEED_MAX_DEPTH {
+        return true;
+    }
+    let Some(texts) = procsub_inner(raw).and_then(procsub_program_texts) else {
+        return true;
+    };
+    texts
+        .iter()
+        .any(|text| interp_feed_at(text, resolution_fixed(text), depth + 1).is_some())
+}
+
+/// [`interp_feed_at`] of a literal body (a shell `-c` program, an `eval` operand) one level down
+/// the derivation chain. Past the depth bound a body that still spells a process substitution is
+/// not determined: refused.
+fn nested_body_feed(body: &str, chain_fixed: bool, depth: usize) -> Option<InterpFeed> {
+    if depth >= FEED_MAX_DEPTH {
+        return body.contains("<(").then(|| {
+            InterpFeed::Deny("blastguard: derived program nested too deep to determine".to_string())
+        });
+    }
+    interp_feed_at(body, chain_fixed, depth + 1)
+}
+
+fn interp_feed_at(cmd: &str, chain_fixed: bool, depth: usize) -> Option<InterpFeed> {
     let t = table()?;
+    // The line's own names (a function, an assignment, a command that is not modelled) are only
+    // looked at when a program source needs them; computed at most once.
+    let fixed_cell = std::cell::OnceCell::new();
+    let fixed = || {
+        chain_fixed
+            && *fixed_cell.get_or_init(|| super::payload::determined_output::resolution_fixed(cmd))
+    };
     let Analysis::Known(script) = ast::analyze_with_function_definitions(cmd) else {
         return None;
     };
@@ -1114,6 +1167,15 @@ pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
             continue;
         };
         let name = base(lit(head).unwrap_or(&head.raw));
+        // `eval 'literal'`: the joined literal operands are a text on the derivation chain.
+        if name == "eval" {
+            let operands: Option<Vec<&str>> = argv.iter().skip(1).map(lit).collect();
+            if let Some(body) = operands.filter(|o| !o.is_empty()).map(|o| o.join(" ")) {
+                if let Some(f) = nested_body_feed(&body, fixed(), depth) {
+                    return Some(f);
+                }
+            }
+        }
         if is_program_runner(name) {
             // 0. program text from `/dev/fd/<expansion>`: an fd the text does not show
             if argv
@@ -1134,9 +1196,31 @@ pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
             // 1. program text from a process substitution
             for w in argv.iter().skip(1) {
                 if w.raw.starts_with("<(")
-                    && span_fetches(&script, &w.span, Context::ProcessSubstitution)
+                    && (span_fetches(&script, &w.span, Context::ProcessSubstitution)
+                        || procsub_program_refused(&w.raw, fixed(), depth))
                 {
                     return deny("実行内容が決まらない");
+                }
+            }
+            // 1b. program text from stdin: `bash < <(…)` (no script operand, or `-s`)
+            let reads_stdin = !argv
+                .iter()
+                .skip(1)
+                .any(|w| lit(w).is_none_or(|s| !s.starts_with('-')))
+                || argv.iter().skip(1).any(|w| lit(w) == Some("-s"));
+            for r in &c.redirects {
+                if reads_stdin
+                    && r.op == RedirOp::In
+                    && r.target == RedirTarget::ProcessSubstitution
+                    && matches!(r.fd, None | Some(0))
+                {
+                    let text = cmd.get(r.span.clone()).unwrap_or("");
+                    let refused = text
+                        .find("<(")
+                        .is_none_or(|at| procsub_program_refused(&text[at..], fixed(), depth));
+                    if refused {
+                        return deny("実行内容が決まらない");
+                    }
                 }
             }
             // 2. program text from a dup of a descriptor
@@ -1184,6 +1268,15 @@ pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
                 };
                 if takes_program {
                     if let Some(p) = argv.get(i + 1) {
+                        // A shell's literal `-c` body is a text on the derivation chain: the
+                        // same rule holds for the program sources inside it, with the chain's
+                        // names-fixed condition narrowed by this line.
+                        let is_shell = matches!(name, "sh" | "bash" | "zsh" | "dash" | "ksh");
+                        if let Some(body) = lit(p).filter(|_| is_shell) {
+                            if let Some(f) = nested_body_feed(body, fixed(), depth) {
+                                return Some(f);
+                            }
+                        }
                         if let Some(f) = program_operand_feed(&script, p, perl_like) {
                             match f {
                                 true => return deny("実行内容が決まらない"),
@@ -1203,10 +1296,12 @@ pub fn interp_feed(cmd: &str) -> Option<InterpFeed> {
             let Some(fd) = r.fd else { continue };
             match (&r.op, &r.target) {
                 (RedirOp::In, RedirTarget::ProcessSubstitution) => {
-                    fds.push((
-                        fd,
-                        span_fetches(&script, &r.span, Context::ProcessSubstitution),
-                    ));
+                    let text = cmd.get(r.span.clone()).unwrap_or("");
+                    let refused = span_fetches(&script, &r.span, Context::ProcessSubstitution)
+                        || text
+                            .find("<(")
+                            .is_none_or(|at| procsub_program_refused(&text[at..], fixed(), depth));
+                    fds.push((fd, refused));
                 }
                 (RedirOp::HereString | RedirOp::HereDoc, _) => fds.push((fd, false)),
                 _ => {}

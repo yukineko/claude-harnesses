@@ -26,7 +26,6 @@ fn decide(cmd: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(a0754e25): remote_gate denies git grep with a double-quoted slash regex"]
 fn double_quoted_slash_regex_git_grep_is_allowed() {
     let d = decide(r####"git grep -ho "/[a-z]*" -- client"####);
     assert!(

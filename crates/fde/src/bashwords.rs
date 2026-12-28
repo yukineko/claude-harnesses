@@ -1269,6 +1269,26 @@ fn command_writes(cmd: &Word, rest: Vec<&Word>) -> bool {
         git_writes(rest)
     } else if name == "sed" || name == "gsed" {
         !sed_is_read_only(&rest)
+    } else if name == "file" {
+        // `file -C` writes a `.mgc`, `-m` / `-f` read caller-chosen files: only
+        // an allowlist of option-free or purely-display flags is read-only
+        // (46272c14). Any other option, `--`, or an expansion keeps the deny.
+        rest.iter().any(|w| {
+            w.expansion.is_some() || {
+                let l = literal(w);
+                l.starts_with('-')
+                    && !matches!(
+                        l.as_str(),
+                        "-b" | "-i"
+                            | "-L"
+                            | "-h"
+                            | "-z"
+                            | "--mime"
+                            | "--mime-type"
+                            | "--brief"
+                    )
+            }
+        })
     } else {
         !READ_ONLY_COMMANDS.contains(&name)
     }
@@ -1473,7 +1493,7 @@ const READERS: &[&str] = &[
 /// (`cargo -C`, `python3 -m pip --target`, `export CARGO_TARGET_DIR=d && cargo
 /// build`, ...) are listed on `NOPATH_COMMANDS`. Every other name (apart from `git`, `sed` and
 /// the peeled wrappers) is write-capable. This is [`READERS`] without `file`
-/// (`file -C` writes a `.mgc` into the cwd), plus commands that only print,
+/// (`file -C` writes a `.mgc` into the cwd; `command_writes` accepts `file` only with the display flags `-b -i -L -h -z --mime --mime-type --brief`), plus commands that only print,
 /// test or filter. A command that can write through an option or a program
 /// (`awk`, `sort`, `uniq`, `split`, `tee`, ...) does not belong here.
 const READ_ONLY_COMMANDS: &[&str] = &[

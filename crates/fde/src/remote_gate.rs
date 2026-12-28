@@ -93,7 +93,9 @@ pub(crate) fn human_only_files(checked: &Checked, fde_home: &Path, home: &Path) 
 ///
 /// Which words are glob candidates depends on the command. The precise path
 /// ([`quoted_glob_words`]) is taken only when both hold:
-/// (i) the command has no `"`, `$`, backtick or `#` anywhere, no `<` `>` `(`
+/// (i) the command has no `$`, backtick or `#` anywhere, every `"` closes and
+/// holds no backslash (a double-quoted word is then literal, like a single-quoted
+/// one), no `<` `>` `(`
 /// `)` `{` `}` outside single quotes, and no `&` outside single quotes other
 /// than as part of `&&`;
 /// (ii) every simple command (split at `;` `&&` `||` `|` and newline outside
@@ -148,7 +150,7 @@ struct Word {
 /// (its conditions (i) and (ii)), `None` otherwise. A single quote that is
 /// never closed is dropped and what follows it is read as unquoted.
 fn quoted_glob_words(command: &str) -> Option<Vec<Word>> {
-    if command.contains(['"', '$', '`', '#']) {
+    if command.contains(['$', '`', '#']) {
         return None;
     }
     let mut commands: Vec<Vec<Word>> = vec![Vec::new()];
@@ -176,6 +178,23 @@ fn quoted_glob_words(command: &str) -> Option<Vec<Word>> {
                 w.quoted = true;
                 if chars.clone().any(|q| q == '\'') {
                     w.value.extend(chars.by_ref().take_while(|&q| q != '\''));
+                }
+            }
+            '"' => {
+                // Bash does not glob inside double quotes. Without `$`, a
+                // backtick (rejected above) or a backslash the text is literal;
+                // an unterminated or backslash-bearing one is undetermined.
+                let w = word.get_or_insert_with(Word::default);
+                w.quoted = true;
+                if !chars.clone().any(|q| q == '"') {
+                    return None;
+                }
+                for q in chars.by_ref() {
+                    match q {
+                        '"' => break,
+                        '\\' => return None,
+                        _ => w.value.push(q),
+                    }
                 }
             }
             '\\' => match chars.next() {

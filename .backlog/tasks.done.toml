@@ -123974,3 +123974,176 @@ rev = "ad5c9d3e93c908258b4c530e16bbf4ec19cda1f7"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "6b14dbae"
+title = "fde loop: キューが空でも charter からの補充をしていない driver の stop を stop-gate が block し、charter が要彫り直しなら AI が彫り直して fde decide を残す（2026-12-28 裁定）。補充の記録は取った時点の .backlog の指紋に結び付け、古い記録では block する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798427806
+updated_at = 1798431322
+weight = 0.0
+issue_number = 2267
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2267"
+issue_closed_at = 1798431325
+rev = 1
+untestable = "RED は branch worktree-agent-a26cf6afca5df58f7（8d085c999、13 本）。実装 9cac04423 は 13/13。鮮度（store_fingerprint）の RED を同じ作者が追加中。merge は push (16) の後"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stop_gate_charter_refill_20261228"
+exit = 0
+passed = 18
+rev = "d6cdd200b7e5455b547c2fe8c3c91e2ab703fe13"
+observed_at = 1798431314
+output_digest = "sha256:03a45f1003afcd11f97a516c4ed3a9aca1edb19d35f20390c4bbf8c75527ba03"
+excerpt = """
+
+running 18 tests
+test nothing_to_refill_with_clear_charter_allows ... ok
+test fresh_produced_record_allows ... ok
+test empty_queue_without_refill_record_blocks_naming_charter_refill ... ok
+test needs_recarve_blocks_naming_recarve_not_ask ... ok
+test skill_3_1b_not_clear_neither_asks_nor_goes_to_step_4 ... ok
+test skill_3_1b_not_clear_recarves_and_records_decision ... ok
+test skill_3_1b_writes_the_refill_record ... ok
+test garbage_record_blocks_fail_closed ... ok
+test nothing_to_refill_with_not_clear_charter_blocks_naming_recarve ... ok
+test produced_refill_allows_at_p_driver ... ok
+test explicit_user_stop_still_allows_without_refill_record ... ok
+test record_without_store_fingerprint_is_stale ... ok
+test recarved_but_refill_not_redone_blocks_naming_refill ... ok
+test record_of_another_session_does_not_count ... ok
+test tasks_toml_changed_since_record_is_stale ... ok
+test undetermined_refill_blocks ... ok
+test unreadable_store_blocks ... ok
+test wants_toml_changed_since_record_is_stale ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.36s
+
+   Compiling fde v0.1.511 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.66s
+     Running tests/stop_gate_charter_refill_20261228.rs (target/debug/deps/stop_gate_charter_refill_20261228-5214ddc89ba4ca1b)
+"""
+
+[task.closure.red]
+rev = "8d085c999d8351b9d07993dd6b5e91a15b90ee73"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c497e183"
+title = "fde stop-gate: backlog driver の登録が切れていると（2026-12-28 のこのセッションでは compact 後に count 0）、pending の課題があっても P-driver が止まらず、askroute も pending id を引用しただけの [stop:handed-off] を通すため、残りの作業があるのに stop できた"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798413688
+updated_at = 1798431328
+weight = 0.0
+issue_number = 2264
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2264"
+issue_closed_at = 1798431331
+rev = 1
+untestable = "観測: 2026-12-28 backlog driver status が active false / count 0 のまま、残りの作業ありで十数回 stop。次: 登録が切れた原因（reap か compact か）を調べ、独立 RED → fde/loop 起動中のセッションでは登録切れを判定不能として block するか、SessionStart で再登録"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stop_gate_driver_lapse_c497e183_20261228"
+exit = 0
+passed = 7
+rev = "d6cdd200b7e5455b547c2fe8c3c91e2ab703fe13"
+observed_at = 1798431326
+output_digest = "sha256:21afab8bf7d886b7273dcb9c32c2ae1e92a047a0ced38e7f5d19a48942357ee0"
+excerpt = """
+
+running 7 tests
+test r4_no_marker_reaped_registration_is_unaffected ... ok
+test r3_marker_and_session_absent_from_status_also_blocks ... ok
+test r3_marker_and_reaped_registration_blocks_naming_the_lapse ... ok
+test r1_prompt_submit_heartbeats_a_registered_session ... ok
+test r3_marker_with_live_registration_and_no_work_does_not_lapse_block ... ok
+test r1_stop_gate_heartbeats_even_when_it_allows ... ok
+test r1_stop_gate_heartbeats_a_registered_session ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+   Compiling fde v0.1.511 (/Users/yuki/src/.harness-worktrees/session-39e842e8/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+     Running tests/stop_gate_driver_lapse_c497e183_20261228.rs (target/debug/deps/stop_gate_driver_lapse_c497e183_20261228-e22d6bd4acf80f1a)
+"""
+
+[task.closure.red]
+rev = "4c376843cb7e5ba1ef36935eb78cad8ff4fda611"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "e6f92af2"
+title = "blastguard: e3f33fe0 の adb 判定不能を mission KEEP に理由文の prefix で残している。理由文が変わると黙って Allow に戻る。専用 rule id（rules/system_paths.toml、保護パスなので人間の承認が要る）に移して KEEP をその id にする"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798400921
+updated_at = 1798431332
+weight = 0.0
+issue_number = 2247
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2247"
+issue_closed_at = 1798431335
+rev = 1
+untestable = "設計の付け替え。現在の挙動は node_adb_holes_red_20261205 が固定している（1563e3556）"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test adb_mission_keep_by_id_e6f92af2_20261228"
+exit = 0
+passed = 2
+rev = "d6cdd200b7e5455b547c2fe8c3c91e2ab703fe13"
+observed_at = 1798431331
+output_digest = "sha256:98b9526cfbe794b09c83b1285939c1e347192df18192a03206d5a6d7809f0dcd"
+excerpt = """
+
+running 2 tests
+test adb_class_is_kept_deny_even_when_reason_text_matches_no_keep_prefix ... ok
+test control_unrelated_id_with_non_keep_reason_is_not_forced_deny ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running tests/adb_mission_keep_by_id_e6f92af2_20261228.rs (target/debug/deps/adb_mission_keep_by_id_e6f92af2_20261228-d2428408694adabe)
+"""
+
+[task.closure.red]
+rev = "3ef85f1ea7c6d8e001ad097a5fbe5bea9e112a9c"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

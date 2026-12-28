@@ -1680,26 +1680,6 @@ rev = 0
 untestable = "コメントだけの修正で、テストで観測できる挙動が無い"
 
 [[task]]
-id = "e6f92af2"
-title = "blastguard: e3f33fe0 の adb 判定不能を mission KEEP に理由文の prefix で残している。理由文が変わると黙って Allow に戻る。専用 rule id（rules/system_paths.toml、保護パスなので人間の承認が要る）に移して KEEP をその id にする"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798400921
-updated_at = 1798400921
-weight = 0.0
-issue_number = 2247
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2247"
-rev = 0
-untestable = "設計の付け替え。現在の挙動は node_adb_holes_red_20261205 が固定している（1563e3556）"
-
-[[task]]
 id = "b3596b03"
 title = "blastguard verdict_acc: 後から出た kept Ask が先の Ask を置き換える判定（c9dfa26f、0.2.2045）が reason_is_kept(.., None, None) でコマンド・cwd を見ない。Main 原則の rule でだけ残る先の Ask を、proven line で given_up_for_proven_line に落とされる後の Ask が置き換える経路が無いことは未証明"
 project = "/Users/yuki/src/harness"
@@ -1740,26 +1720,6 @@ rev = 0
 untestable = "独立検証 (10) で測定。deny 側の代償として受容済み。案: text-only の print program を狭く許す"
 
 [[task]]
-id = "c497e183"
-title = "fde stop-gate: backlog driver の登録が切れていると（2026-12-28 のこのセッションでは compact 後に count 0）、pending の課題があっても P-driver が止まらず、askroute も pending id を引用しただけの [stop:handed-off] を通すため、残りの作業があるのに stop できた"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798413688
-updated_at = 1798413688
-weight = 0.0
-issue_number = 2264
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2264"
-rev = 0
-untestable = "観測: 2026-12-28 backlog driver status が active false / count 0 のまま、残りの作業ありで十数回 stop。次: 登録が切れた原因（reap か compact か）を調べ、独立 RED → fde/loop 起動中のセッションでは登録切れを判定不能として block するか、SessionStart で再登録"
-
-[[task]]
 id = "2bb5ec28"
 title = "fde stop-gate P-driver: frozen-tagged pending tasks (97846da7, e04f0255) keep blocking stop although no workable task remains"
 project = "/Users/yuki/src/harness"
@@ -1778,26 +1738,6 @@ issue_number = 2266
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2266"
 rev = 0
 untestable = "Observed 2026-12-28; how P-driver should treat frozen rows is a design decision (skip vs block), not yet determined"
-
-[[task]]
-id = "6b14dbae"
-title = "fde loop: キューが空でも charter からの補充をしていない driver の stop を stop-gate が block し、charter が要彫り直しなら AI が彫り直して fde decide を残す（2026-12-28 裁定）。補充の記録は取った時点の .backlog の指紋に結び付け、古い記録では block する"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798427806
-updated_at = 1798427806
-weight = 0.0
-issue_number = 2267
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2267"
-rev = 0
-untestable = "RED は branch worktree-agent-a26cf6afca5df58f7（8d085c999、13 本）。実装 9cac04423 は 13/13。鮮度（store_fingerprint）の RED を同じ作者が追加中。merge は push (16) の後"
 
 [[task]]
 id = "96a4e1d4"

@@ -32,10 +32,20 @@ touched_files = []
 status = "pending"
 notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
 created_at = 1797932429
-updated_at = 1797932429
+updated_at = 1798459912
 weight = 0.0
-rev = 0
-untestable = "Stop hook が transcript 上の複合コマンドの中の add の成否を区別できるかは、transcript fixture を組む設計を決めてからでないと観測を固定できない"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stop_gate_c2_masked_add_4659370e_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459911
+detail = """
+exit 101: `cargo fix --test "stop_gate_c2_masked_add_4659370e_20261228" -p fde` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running tests/stop_gate_c2_masked_add_4659370e_20261228.rs (target/debug/deps/stop_gate_c2_masked_add_4659370e_20261228-1b17700020b9fc86)
+error: test failed, to rerun pass `-p fde --test stop_gate_c2_masked_add_4659370e_20261228`"""
 
 [[task]]
 id = "e43b2721"
@@ -123,10 +133,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1797990176
-updated_at = 1797990176
+updated_at = 1798459908
 weight = 0.0
-rev = 0
-untestable = """手順書の記述漏れ（文書）。2026-12-23 session c80e262a で model 未指定の Agent 起動 4 件が '[modelguard] implementer spawn (subagent_type "") must use a Sonnet model (user ruling 2026-11-27); got "<none>". Pass model: "sonnet".' で deny。references/c-d-red-fix.md に model: sonnet を明記する"""
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test skill_model_sonnet_1e3347c6_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459907
+detail = """
+exit 101: tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/skill_model_sonnet_1e3347c6_20261228.rs (target/debug/deps/skill_model_sonnet_1e3347c6_20261228-79d696792e178a9b)
+error: test failed, to rerun pass `-p fde --test skill_model_sonnet_1e3347c6_20261228`"""
 
 [[task]]
 id = "35dfe27a"
@@ -217,10 +237,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1797991970
-updated_at = 1797991970
+updated_at = 1798459906
 weight = 0.0
-rev = 0
-untestable = "gate の判定範囲の判断。2026-12-23 session c80e262a: (1) push-grant の --help（パイプ付き）が 'the only form the model may run is exactly one ... --delegated --verdict PATH URL REF SHA' で deny（単独で通るかは未確認）。(2) backlog add --title/--untestable の引用符付き文字列に push-grant のコマンド名を書いただけで同じ理由で deny（呼び出していないのに名指し扱い）。(3) 同 session の forget に '; echo' を連結した deny は呼び出し側の誤り（gate は正しい）"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_push_grant_help_6b55d1e5_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459904
+detail = """
+exit 101: nings (run `cargo fix --test "gate_push_grant_help_6b55d1e5_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running tests/gate_push_grant_help_6b55d1e5_20261228.rs (target/debug/deps/gate_push_grant_help_6b55d1e5_20261228-04fc20313509c423)
+error: test failed, to rerun pass `-p fde --test gate_push_grant_help_6b55d1e5_20261228`"""
 
 [[task]]
 id = "a5882b37"
@@ -493,10 +523,20 @@ touched_files = []
 status = "pending"
 notes = "観測 2026-12-24: harness セッション(a12784b8)が積んだ p-048e5aaa(harness の e55ff40d の判断)が、隣の AEGIS セッション(pid 414199)の fde stop-gate に出て、ユーザーが「こちらでは何もしない」と答え resolve された。判断は未了のまま消え、harness 側で p-cc336691 として積み直した。同じく p-246a2abe / p-3a79f67a も AEGIS 側で表示されている。pending に project(repo root)を持たせ、stop-gate は自分の repo の pending だけ出すべき。"
 created_at = 1798074998
-updated_at = 1798074998
+updated_at = 1798459910
 weight = 0.0
-rev = 0
-untestable = "複数セッション・複数 repo の統合事象。単体テストは pending の project 付与と同時に書く"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test pending_cross_repo_2cfe57fb_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459909
+detail = """
+exit 101: tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running tests/pending_cross_repo_2cfe57fb_20261228.rs (target/debug/deps/pending_cross_repo_2cfe57fb_20261228-28bf496af5b03683)
+error: test failed, to rerun pass `-p fde --test pending_cross_repo_2cfe57fb_20261228`"""
 
 [[task]]
 id = "65d23497"
@@ -517,10 +557,20 @@ notes = """
 また、`fde push-grant ... ; echo "rc=$?"` の連結は gate に「the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA`」で拒否された(gate は正しい。案内に単独呼び出しであることの明記が無い)。
 直し方: pre-push の premises 行と fde skill (f) に、verdict の必須キー(decision="push"、remote_url、ref、sha、author≠verifier、findings)と単独呼び出しの形を書く。"""
 created_at = 1798076436
-updated_at = 1798076436
+updated_at = 1798459911
 weight = 0.0
-rev = 0
-untestable = "案内文の欠落(文書と実装の食い違い)"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test prepush_delegated_guidance_65d23497_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459910
+detail = """
+exit 101: ki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/prepush_delegated_guidance_65d23497_20261228.rs (target/debug/deps/prepush_delegated_guidance_65d23497_20261228-43c3505e2282539d)
+error: test failed, to rerun pass `-p fde --test prepush_delegated_guidance_65d23497_20261228`"""
 
 [[task]]
 id = "ff81623c"
@@ -700,10 +750,20 @@ touched_files = []
 status = "pending"
 notes = 'fde-053110dd の仮定 A3 で残した誤検知 (2026-12-25)。remote_gate の glob_reaches は、二重引用符で囲んだ regex (例: git grep -ho "/[a-z]*" -- client) を、今も trust store への glob とみなして deny する。053110dd の修正で精密に判定するのは、単引用符だけを使い、許可表 (cd・ls・cat・wc・uniq・sort・head・tail・grep・git grep の読み取りオプション) に当たるコマンドだけ。二重引用符の中は ${...} の入れ子などシェルの規則が複雑で、精密に再現できないため deny 側に残した (検証 F9)。直すなら crate::bashwords の字句解析を再利用する案を検討する。制限側に倒れた誤検知なので p2。'
 created_at = 1798162662
-updated_at = 1798162662
+updated_at = 1798459907
 weight = 0.0
-rev = 0
-untestable = "053110dd の修正 (未 merge) の後でないと、正しい RED を書けない。修正後に repro を付ける"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_git_grep_dq_regex_a0754e25_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459906
+detail = """
+exit 101: un `cargo fix --test "gate_git_grep_dq_regex_a0754e25_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/gate_git_grep_dq_regex_a0754e25_20261228.rs (target/debug/deps/gate_git_grep_dq_regex_a0754e25_20261228-b4822b5cb162de00)
+error: test failed, to rerun pass `-p fde --test gate_git_grep_dq_regex_a0754e25_20261228`"""
 
 [[task]]
 id = "59146913"
@@ -919,10 +979,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798172998
-updated_at = 1798172998
+updated_at = 1798459904
 weight = 0.0
-rev = 0
-untestable = "00c750c2 のテスト agent が観測。file -C は書き込むので、file を読み取り扱いにするなら -C/--compile を除く形が要る。backlog_00c750c2_file_compile_writes.rs の current_..._is_denied が今の挙動を固定している"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_file_cmd_state_46272c14_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459887
+detail = """
+exit 101: warnings (run `cargo fix --test "gate_file_cmd_state_46272c14_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.53s
+     Running tests/gate_file_cmd_state_46272c14_20261228.rs (target/debug/deps/gate_file_cmd_state_46272c14_20261228-ad06805da6eb8907)
+error: test failed, to rerun pass `-p fde --test gate_file_cmd_state_46272c14_20261228`"""
 
 [[task]]
 id = "b8fd0c0a"
@@ -1394,12 +1464,22 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798428020
-updated_at = 1798428020
+updated_at = 1798459914
 weight = 0.0
 issue_number = 2268
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2268"
-rev = 0
-untestable = "失敗の原因は未調査。main 460cc8fa1 での再現は未確認"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p6_delegation_audit -- --ignored an_askuserquestion_stop_answer_allows_without_the_audit"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459913
+detail = """
+exit 101: piling fde v0.1.520 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running tests/stage3_p6_delegation_audit.rs (target/debug/deps/stage3_p6_delegation_audit-a0ff4cfa6334b1e7)
+error: test failed, to rerun pass `-p fde --test stage3_p6_delegation_audit`"""
 
 [[task]]
 id = "d0690df8"
@@ -1474,12 +1554,22 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798431434
-updated_at = 1798431434
+updated_at = 1798459915
 weight = 0.0
 issue_number = 2275
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2275"
-rev = 0
-untestable = "main で再現するかを先に確かめる"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test wants_order_r2_loop_skill_20261223 -- --ignored whole_skill_"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459915
+detail = """
+exit 101: ivate/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests/wants_order_r2_loop_skill_20261223.rs (target/debug/deps/wants_order_r2_loop_skill_20261223-013c0b9d050469af)
+error: test failed, to rerun pass `-p fde --test wants_order_r2_loop_skill_20261223`"""
 
 [[task]]
 id = "415d239f"

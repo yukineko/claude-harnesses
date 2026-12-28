@@ -1954,5 +1954,7 @@ notes = ""
 created_at = 1798428020
 updated_at = 1798428020
 weight = 0.0
+issue_number = 2268
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2268"
 rev = 0
 untestable = "失敗の原因は未調査。main 460cc8fa1 での再現は未確認"

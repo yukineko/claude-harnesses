@@ -125879,3 +125879,103 @@ untestable = "2026-12-25 push 前検証 F1/F2 と bd2f39be。有効な RED は�
 [task.closure]
 reason = "doc-only"
 doc_only_commit = "284eb59c25bcb1d3440062777edb89f457db7dbf"
+
+[[task]]
+id = "4659370e"
+title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
+created_at = 1797932429
+updated_at = 1798460679
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stop_gate_c2_masked_add_4659370e_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459911
+detail = """
+exit 101: `cargo fix --test "stop_gate_c2_masked_add_4659370e_20261228" -p fde` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running tests/stop_gate_c2_masked_add_4659370e_20261228.rs (target/debug/deps/stop_gate_c2_masked_add_4659370e_20261228-1b17700020b9fc86)
+error: test failed, to rerun pass `-p fde --test stop_gate_c2_masked_add_4659370e_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stop_gate_c2_masked_add_4659370e_20261228"
+exit = 0
+passed = 3
+rev = "e6ba14280e15f0528db320baba247edb8f0d4b84"
+observed_at = 1798460672
+output_digest = "sha256:608cb6459cac2208010151b89900ecc7ae2a7542ab14d5d33d921761c56cb2e2"
+excerpt = """
+
+running 3 tests
+test backlog_add_with_or_true_does_not_count_as_filed ... ok
+test backlog_add_followed_by_echo_does_not_count_as_filed ... ok
+test backlog_add_piped_to_tail_does_not_count_as_filed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+
+   Compiling fde v0.1.521 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+warning: unused import: `Engagement`
+  --> crates/fde/tests/stop_gate_c2_masked_add_4659370e_20261228.rs:22:48
+   |
+22 | use common::{code, fde_bin, git, show, stdout, Engagement, TempPlace, TEST_SESSION_ID};
+   |                                                ^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: constant `UNDETERMINED` is never used
+  --> crates/fde/tests/stop_gate_c2_masked_add_4659370e_20261228.rs:28:7
+   |
+28 | const UNDETERMINED: &str = "判定できなかった";
+   |       ^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `injected_meta` is never used
+  --> crates/fde/tests/stop_gate_c2_masked_add_4659370e_20261228.rs:39:4
+   |
+39 | fn injected_meta(text: &str) -> Value {
+   |    ^^^^^^^^^^^^^
+
+warning: function `task_notification` is never used
+  --> crates/fde/tests/stop_gate_c2_masked_add_4659370e_20261228.rs:44:4
+   |
+44 | fn task_notification() -> Value {
+   |    ^^^^^^^^^^^^^^^^^
+
+warning: function `assert_silent` is never used
+   --> crates/fde/tests/stop_gate_c2_masked_add_4659370e_20261228.rs:204:4
+    |
+204 | fn assert_silent(out: &Output) {
+    |    ^^^^^^^^^^^^^
+
+warning: function `assert_visible_undetermined` is never used
+   --> crates/fde/tests/stop_gate_c2_masked_add_4659370e_20261228.rs:213:4
+    |
+213 | fn assert_visible_undetermined(out: &Output) {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `fde` (test "stop_gate_c2_masked_add_4659370e_20261228") generated 6 warnings (run `cargo fix --test "stop_gate_c2_masked_add_4659370e_20261228" -p fde` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.29s
+     Running tests/stop_gate_c2_masked_add_4659370e_20261228.rs (target/debug/deps/stop_gate_c2_masked_add_4659370e_20261228-3963932386987307)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

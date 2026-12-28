@@ -1991,3 +1991,36 @@ issue_number = 2281
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2281"
 rev = 0
 untestable = "理由文の改善。gate の判定（deny）は正しい"
+
+[[task]]
+id = "f60bf16b"
+title = "DoD-C5: B2 の残ギャップ 5 件（$HOME 起点の再帰 Grep、一覧外の reader、ssh -i、DNS 経路、env; curl の別セグメント過剰 deny）を独立 agent の RED→GREEN で閉じるか、未対応と理由を明記"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "want:996f5016",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = """
+charter current_gap
+(promoted from want 996f5016)"""
+created_at = 1798432415
+updated_at = 1798432415
+weight = 2.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_gaps_996f5016_20261228"
+rev = "960d814d9d9e64bbb6bbaebc7a841c615a082b95"
+observed_at = 1798432415
+detail = """
+exit 101: _separate_segments_is_not_denied
+
+test result: FAILED. 9 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running tests/b2_gaps_996f5016_20261228.rs (target/debug/deps/b2_gaps_996f5016_20261228-ae0991310abfb50d)
+error: test failed, to rerun pass `-p blastguard --test b2_gaps_996f5016_20261228`"""

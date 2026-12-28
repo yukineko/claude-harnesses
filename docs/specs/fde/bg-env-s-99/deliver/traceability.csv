@@ -1,2 +1,4 @@
 ﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint"
 "R2","cargo test -q -p blastguard --test env_split_dollar_backtick_99_20261228 --test env_split_string_55_20261222","合格(履歴RED)","0","5ebf622ec923da54c1b6bb82bf319a999b80cabc","履歴RED:2b931af6f7b95605b403e9569d3f1954769bfa3f","4ccf819cc3e4d9693e9017252105faf916ed0b494d42f4645a97441cef847420"
+"R1","cargo test -p blastguard --test env_split_dollar_backtick_99_20261228","合格(履歴RED)","0","5726eb9792ca84e53d0ae8cf34d6b7a9925c7c22","履歴RED:2b931af6f7b95605b403e9569d3f1954769bfa3f","ab4fa19f7c46d4b3b3bc09696ba00afe98cf6ac7a5c9bf5e91273f2ef841d0ae"
+"R3","cargo test -p blastguard --test env_split_doc_consistency_99_20261228","合格(履歴RED)","0","5726eb9792ca84e53d0ae8cf34d6b7a9925c7c22","履歴RED:f9ac7c01cb5e3ccc13447862c89f8021b4bf40dc","4e81ec717a76134255ebbb95463b17ba6662ca3f1af8ec55849b584ce3fc855c"

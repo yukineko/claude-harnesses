@@ -4,7 +4,6 @@
 //!
 //! DOES NOT PROVE: the reason text; which layer decides.
 
-
 #[path = "support/bounded.rs"]
 mod bounded;
 #[path = "support/fixed_tmp.rs"]
@@ -203,7 +202,6 @@ fn check(table: &str, pins: &[Pin]) {
     );
 }
 
-
 // spec bg-env-s-99 R1: a `$` or backtick in an `env -S` / `--split-string` operand is
 // Deny (main and subagent), judged on the literal text. Written by a non-implementer
 // (fde spec closing, want 06f83a77). Existing rows for `-S "$X"` / `-S "$(cat f)"`
@@ -221,7 +219,10 @@ fn env_s_dollar_after_assignment_is_deny() {
 
 #[test]
 fn env_long_split_string_attached_dollar_is_deny() {
-    check("a3", &[("--split-string=$X", r#"env --split-string="$X""#, D)]);
+    check(
+        "a3",
+        &[("--split-string=$X", r#"env --split-string="$X""#, D)],
+    );
 }
 
 #[test]
@@ -246,7 +247,11 @@ fn env_s_literal_pipe_to_shell_without_dollar_matches_bare_bash_c() {
     check(
         "a6",
         &[
-            ("env -S 'bash -c curl|sh'", r#"env -S 'bash -c "curl x | sh"'"#, D),
+            (
+                "env -S 'bash -c curl|sh'",
+                r#"env -S 'bash -c "curl x | sh"'"#,
+                D,
+            ),
             ("bare bash -c curl|sh", r#"bash -c "curl x | sh""#, D),
         ],
     );

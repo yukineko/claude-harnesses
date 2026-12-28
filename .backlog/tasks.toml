@@ -1938,3 +1938,21 @@ issue_number = 2267
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2267"
 rev = 0
 untestable = "RED は branch worktree-agent-a26cf6afca5df58f7（8d085c999、13 本）。実装 9cac04423 は 13/13。鮮度（store_fingerprint）の RED を同じ作者が追加中。merge は push (16) の後"
+
+[[task]]
+id = "96a4e1d4"
+title = "fde test stage3_p6_delegation_audit::an_askuserquestion_stop_answer_allows_without_the_audit が失敗（fugu-router の delegation-audit block。8d085c999 と 422e3b3ab で観測、main では未確認）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798428020
+updated_at = 1798428020
+weight = 0.0
+rev = 0
+untestable = "失敗の原因は未調査。main 460cc8fa1 での再現は未確認"

@@ -2042,5 +2042,7 @@ notes = ""
 created_at = 1798432548
 updated_at = 1798432548
 weight = 0.0
+issue_number = 2283
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2283"
 rev = 0
 untestable = "promote の書き戻しの前提と want の手順の不整合。どちらに合わせるかを決める"

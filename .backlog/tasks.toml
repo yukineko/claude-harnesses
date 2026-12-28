@@ -1934,5 +1934,7 @@ notes = ""
 created_at = 1798427806
 updated_at = 1798427806
 weight = 0.0
+issue_number = 2267
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2267"
 rev = 0
 untestable = "RED は branch worktree-agent-a26cf6afca5df58f7（8d085c999、13 本）。実装 9cac04423 は 13/13。鮮度（store_fingerprint）の RED を同じ作者が追加中。merge は push (16) の後"

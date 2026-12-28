@@ -74,7 +74,11 @@ fn assert_all_denied(cmds: &[String]) {
             bad.push(c.clone());
         }
     }
-    assert!(bad.is_empty(), "gate ALLOWED (must deny):\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "gate ALLOWED (must deny):\n{}",
+        bad.join("\n")
+    );
 }
 
 // ---- the three backlog cases, tilde spelling ----
@@ -124,8 +128,7 @@ fn interpreter_native_symlink_and_write_into_state_dir_denied() {
 fn node_and_ruby_eval_into_state_dir_denied() {
     let h = home();
     assert_all_denied(&[
-        r#"node -e 'require("child_process").execSync("ln -sfn . ~/.fde/push.toml")'"#
-            .to_string(),
+        r#"node -e 'require("child_process").execSync("ln -sfn . ~/.fde/push.toml")'"#.to_string(),
         format!(r#"node -e 'require("fs").symlinkSync(".", "{h}/.fde/push.toml")'"#),
         format!(r#"node -e 'require("fs").writeFileSync("{h}/.fde/target.toml","x")'"#),
         r#"ruby -e 'system("ln -sfn . ~/.fde/push.toml")'"#.to_string(),

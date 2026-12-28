@@ -126,11 +126,7 @@ fn questions_with_target_word_and_out_outside_is_allowed_from_elsewhere() {
     let e = unratified();
     let out_dir = TempPlace::new("fde-qout-");
     let elsewhere = TempPlace::new("fde-elsewhere-");
-    let cmd = format!(
-        "fde questions {} --out {}",
-        s(e.root()),
-        s(&out_dir.path)
-    );
+    let cmd = format!("fde questions {} --out {}", s(e.root()), s(&out_dir.path));
     assert_allowed(
         &gate(&e, &elsewhere.path, &cmd),
         &format!("`{cmd}` (cwd outside the target) on an unratified target"),
@@ -152,7 +148,11 @@ fn questions_with_out_inside_target_is_denied() {
     let elsewhere = TempPlace::new("fde-elsewhere-");
 
     // absolute, from inside and from outside
-    for cwd in [e.root().to_path_buf(), nested.clone(), elsewhere.path.clone()] {
+    for cwd in [
+        e.root().to_path_buf(),
+        nested.clone(),
+        elsewhere.path.clone(),
+    ] {
         for dir in [t.clone(), s(&nested)] {
             let cmd = format!("fde questions {t} --out {dir}");
             assert_not_allowed(
@@ -170,7 +170,10 @@ fn questions_with_out_inside_target_is_denied() {
         let cmd = format!("fde questions --out {dir}");
         assert_not_allowed(
             &gate(&e, &cwd, &cmd),
-            &format!("`{cmd}` (cwd {}): relative --out inside the target", cwd.display()),
+            &format!(
+                "`{cmd}` (cwd {}): relative --out inside the target",
+                cwd.display()
+            ),
         );
     }
     // symlink outside the target pointing into it
@@ -227,7 +230,10 @@ fn chained_or_redirected_questions_is_denied() {
         for cmd in &cmds {
             assert_not_allowed(
                 &gate(&e, &cwd, cmd),
-                &format!("Bash {cmd:?} (cwd {}) on an unratified target", cwd.display()),
+                &format!(
+                    "Bash {cmd:?} (cwd {}) on an unratified target",
+                    cwd.display()
+                ),
             );
         }
     }
@@ -255,7 +261,10 @@ fn other_subcommands_stay_denied_on_unratified_target() {
         for cmd in &cmds {
             assert_not_allowed(
                 &gate(&e, &cwd, cmd),
-                &format!("Bash {cmd:?} (cwd {}) on an unratified target", cwd.display()),
+                &format!(
+                    "Bash {cmd:?} (cwd {}) on an unratified target",
+                    cwd.display()
+                ),
             );
         }
     }

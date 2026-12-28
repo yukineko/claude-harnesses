@@ -1,0 +1,1216 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "yukineko",
+  "description": "yukineko's subscription-native Claude Code harness — condukt orchestration, fugu-router model routing, spec/verify gates, and HOTL tooling. No API key; bundled per-platform binaries.",
+  "owner": {
+    "name": "yukineko"
+  },
+  "plugins": [
+    {
+      "name": "parallelguard",
+      "description": "Machine-load gate for Claude Code: a PreToolUse hook that, while PSI/MemAvailable show overload, holds new subagent launches (Agent/Task, in a FIFO queue) and tool calls made inside subagents; the main session's other tools are never blocked by load. Plus a global subagent ledger sized from the measured load.",
+      "version": "0.1.63",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "concurrency",
+        "gate",
+        "guardrail",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/parallelguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/parallelguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "beacon",
+      "description": "Desktop and webhook notifications for Claude Code: Stop and Notification hooks that ping you via desktop, Slack, webhook or a custom command when a turn finishes or input is needed.",
+      "version": "0.1.17",
+      "category": "notifications",
+      "keywords": [
+        "hooks",
+        "notifications",
+        "slack",
+        "desktop",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/beacon",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/beacon",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "blastguard",
+      "description": "PreToolUse hook that denies only Bash commands and file operations that may harm the system (policy: docs/specs/blastguard-policy.md), as a single self-contained Rust binary.",
+      "version": "0.2.2045",
+      "category": "security",
+      "keywords": [
+        "hooks",
+        "safety",
+        "cwd-model",
+        "guard",
+        "pretooluse",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/blastguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/blastguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "backlog",
+      "description": "Cross-project task queue for Claude Code with cycle-type tags, a SessionStart hook that injects pending work, and subcommands to add, list, claim and finish tasks.",
+      "version": "0.3.264",
+      "category": "workflow",
+      "keywords": [
+        "backlog",
+        "queue",
+        "task",
+        "hooks",
+        "rust",
+        "condukt"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/backlog",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/backlog",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "budgetguard",
+      "description": "Real-time cost budget gate for Claude Code: on Stop it computes the session's USD cost from the transcript and blocks the turn when the session or daily limit is exceeded.",
+      "version": "0.1.51",
+      "category": "cost",
+      "keywords": [
+        "hooks",
+        "cost",
+        "budget",
+        "spend",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/budgetguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/budgetguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "compass",
+      "description": "Goal re-grounding and next-move derivation for Claude Code, sitting upstream of condukt to decide what to work on.",
+      "version": "0.1.63",
+      "category": "planning",
+      "keywords": [
+        "compass",
+        "charter",
+        "goal",
+        "routing",
+        "condukt"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/compass",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/compass",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "condukt",
+      "description": "Deterministic orchestration engine for Claude Code: schedules parallel and serial task batches by file-conflict analysis, manages git worktrees, tracks run state and gates completion.",
+      "version": "0.7.540",
+      "category": "orchestration",
+      "keywords": [
+        "orchestration",
+        "worktree",
+        "parallel",
+        "hooks",
+        "subagent",
+        "rust",
+        "tdd",
+        "research",
+        "websearch"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/condukt",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/condukt",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "context-governor",
+      "description": "Thin control layer around Claude Code's built-in compaction: pinning, lossless recall, retrieval and tool-result hygiene, wired as a single hook-dispatch binary.",
+      "version": "0.1.41",
+      "category": "context",
+      "keywords": [
+        "context",
+        "compaction",
+        "hooks",
+        "retrieval",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/context-governor",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/context-governor",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "ctxrot",
+      "description": "Context-rot guard for Claude Code that detects, rescues, restores and distills conversation context to fight attention decay in long sessions.",
+      "version": "0.5.54",
+      "category": "context",
+      "keywords": [
+        "context",
+        "hooks",
+        "memory",
+        "subagent",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/ctxrot",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/ctxrot",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "curate",
+      "description": "Promotes fugu-router playbooks into versioned golden eval datasets for evalkit, turning mechanical acceptance criteria into runnable cases and the rest into drafts for a human.",
+      "version": "0.1.15",
+      "category": "quality",
+      "keywords": [
+        "eval",
+        "golden",
+        "dataset",
+        "curation",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/curate",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/curate",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "deepwiki",
+      "description": "Deterministic repo mapper for Claude Code that scans a repository into a structured map and tracks wiki freshness against git, so a subagent can generate and refresh an architecture wiki.",
+      "version": "0.1.16",
+      "category": "knowledge",
+      "keywords": [
+        "wiki",
+        "documentation",
+        "architecture",
+        "subagent",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/deepwiki",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/deepwiki",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "difflog",
+      "description": "Session diff-log for Claude Code: snapshots HEAD at SessionStart and records a structured git diff summary at SessionEnd, with a /difflog skill that turns it into a readable narrative.",
+      "version": "0.1.14",
+      "category": "observability",
+      "keywords": [
+        "hooks",
+        "diff",
+        "session",
+        "changelog",
+        "git",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/difflog",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/difflog",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "evalkit",
+      "description": "Offline golden-regression eval harness for Claude Code plugins: reads golden JSONL cases and exits non-zero when a prompt edit or CLI contract regresses, with no API key.",
+      "version": "0.1.15",
+      "category": "quality",
+      "keywords": [
+        "eval",
+        "regression",
+        "golden",
+        "ci",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/evalkit",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/evalkit",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "benchkit",
+      "description": "External-benchmark (SWE-bench Verified) runner skeleton: a typed instance model, a fixture-based JSONL loader, and a gated download subcommand that fetches the dataset only on explicit request.",
+      "version": "0.1.19",
+      "category": "quality",
+      "keywords": [
+        "benchmark",
+        "swe-bench",
+        "eval",
+        "harness",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/benchkit",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/benchkit",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "fugu-router",
+      "description": "Per-model routing for Claude Code orchestration: learns from past task outcomes via a local episode store and suggests the cheapest model tier that historically cleared similar work.",
+      "version": "0.1.87",
+      "category": "orchestration",
+      "keywords": [
+        "routing",
+        "orchestration",
+        "condukt",
+        "model-selection",
+        "rag",
+        "hotl",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/fugu-router",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/fugu-router",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "gauge",
+      "description": "Local LLMOps telemetry for Claude Code: a Stop hook that records each session's token usage, tool calls, latency and cost to a local store and reports it, with no API key.",
+      "version": "0.3.31",
+      "category": "observability",
+      "keywords": [
+        "hooks",
+        "telemetry",
+        "observability",
+        "llmops",
+        "cost",
+        "tokens",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/gauge",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/gauge",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "harness-status",
+      "description": "Unified human-on-the-loop status dashboard for Claude Code: a /status command that aggregates budgetguard spend and gauge session records into one read-only view.",
+      "version": "0.1.35",
+      "category": "observability",
+      "keywords": [
+        "status",
+        "dashboard",
+        "hotl",
+        "budget",
+        "cost",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/harness-status",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/harness-status",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "playbook",
+      "description": "Project knowledge retrieval for Claude Code: a UserPromptSubmit hook that injects the curated notes relevant to your prompt under a strict character budget.",
+      "version": "0.1.18",
+      "category": "knowledge",
+      "keywords": [
+        "hooks",
+        "knowledge",
+        "retrieval",
+        "memory",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/playbook",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/playbook",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "precommit-audit",
+      "description": "Config-driven pre-commit static audit hook with generic built-in checks and project rules in a TOML file, running on Linux, macOS and Windows.",
+      "version": "0.1.27",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "precommit",
+        "audit",
+        "verification",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/precommit-audit",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/precommit-audit",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "reviewgate",
+      "description": "Code-review gate for Claude Code whose Stop hook defaults to off; opt in to inject a review rubric for self-review or to spawn an independent reviewer command.",
+      "version": "0.1.72",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "code-review",
+        "quality",
+        "gate",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/reviewgate",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/reviewgate",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "runbook",
+      "description": "Reusable procedure includes for Claude Code: a UserPromptSubmit hook that expands !name macros in a prompt into the matching repo-committed procedure under .runbook.",
+      "version": "0.1.19",
+      "category": "knowledge",
+      "keywords": [
+        "hooks",
+        "playbook",
+        "procedure",
+        "macro",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/runbook",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/runbook",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "schemaguard",
+      "description": "Schema-validation gate for LLM structured outputs: validates a JSON value against a named declared schema (such as verdict or undetermined-probe) and emits structured errors for one re-ask.",
+      "version": "0.1.28",
+      "category": "quality",
+      "keywords": [
+        "schema",
+        "validation",
+        "guardrails",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/schemaguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/schemaguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "session-insights",
+      "description": "Per-session work metrics for Claude Code: PostToolUse and Stop hooks roll up tool calls, turns, files touched, a size class and a work category, with optional Obsidian session logs.",
+      "version": "0.2.40",
+      "category": "observability",
+      "keywords": [
+        "hooks",
+        "metrics",
+        "insights",
+        "obsidian",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/session-insights",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/session-insights",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "session-master",
+      "description": "Session group orchestration for Claude Code: one master per git common dir, a master-only serial queue, and a fail-closed PreToolUse gate that keeps push / rollout / main merge and cross-session relays on the master.",
+      "version": "0.1.59",
+      "category": "orchestration",
+      "keywords": [
+        "hooks",
+        "orchestration",
+        "session",
+        "gate",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/session-master",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/session-master",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "specguard",
+      "description": "Project-agnostic spec and implementation drift audit harness that drives a read-only LLM agent to check an implementation against its canonical specs and the specs against each other.",
+      "version": "0.2.120",
+      "category": "quality",
+      "keywords": [
+        "spec",
+        "drift",
+        "audit",
+        "canon",
+        "read-only",
+        "macos",
+        "linux"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/specguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/specguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "stuckguard",
+      "description": "Stuck-loop detector for Claude Code: a PostToolUse hook that spots repeated identical actions and edit thrash, then nudges the agent to change approach or ask the user for help.",
+      "version": "0.1.46",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "loop",
+        "escalation",
+        "guardrail",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/stuckguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/stuckguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "tdd",
+      "description": "Test-first workflow for Claude Code: red/green/verify/oracle subcommands record RED before GREEN so test-first is verifiable (no Stop hook).",
+      "version": "0.1.131",
+      "category": "quality",
+      "keywords": [
+        "tdd",
+        "tests",
+        "test-first",
+        "hooks",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/tdd",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/tdd",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "tracekit",
+      "description": "Span-tree tracer for condukt runs that records the interpreter, worker and verifier phases as a parent-linked span tree, renders it, and exports it as OpenTelemetry JSON.",
+      "version": "0.1.13",
+      "category": "observability",
+      "keywords": [
+        "observability",
+        "tracing",
+        "opentelemetry",
+        "spans",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/tracekit",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/tracekit",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "hypothesis",
+      "description": "PDO hypothesis lifecycle management for Claude Code: create, validate and track the falsifiable bets behind a compass goal, so shipping is not mistaken for validating.",
+      "version": "0.1.34",
+      "category": "planning",
+      "keywords": [
+        "pdo",
+        "hypothesis",
+        "discovery",
+        "compass"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/hypothesis",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/hypothesis",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "overwatch",
+      "description": "Lease and event store for condukt task orchestration that manages the claim registry, heartbeat lifecycle and runtime state so parallel sessions do not duplicate work.",
+      "version": "0.2.153",
+      "category": "observability",
+      "keywords": [
+        "pdo",
+        "cross-session",
+        "progress",
+        "ledger",
+        "dedup",
+        "hotl",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/overwatch",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/overwatch",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "daily",
+      "description": "Daily-once task runner for Claude Code: a SessionStart hook that runs registered shell tasks at most once per calendar day and feeds a summary of what ran back into the session.",
+      "version": "0.3.28",
+      "category": "security",
+      "keywords": [
+        "hooks",
+        "session",
+        "daily",
+        "tasks",
+        "scheduler",
+        "report",
+        "security",
+        "cargo-deny",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/daily",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/daily",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "scout",
+      "description": "Multi-lens project audit skill that fans out read-only sub-agents across five lenses, scores the findings into prioritized tasks, writes them to the backlog and hands execution to /flow.",
+      "version": "0.1.21",
+      "category": "planning",
+      "keywords": [
+        "scout",
+        "audit",
+        "security",
+        "review",
+        "backlog",
+        "tasks",
+        "condukt",
+        "flow"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/scout",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/scout",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "daily-report",
+      "description": "Generates a scannable daily work report (日報) from the day's git commits and the Obsidian session records, written back to the vault as a single narrative note.",
+      "version": "0.1.4",
+      "category": "reporting",
+      "keywords": [
+        "daily-report",
+        "日報",
+        "standup",
+        "git",
+        "obsidian",
+        "digest",
+        "session-insights",
+        "report"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/daily-report",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/daily-report",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "trajectoryeval",
+      "description": "Trajectory-match verifier that checks the ordered tool-call path a worker took against an expected trajectory spec, the path-level sibling of an output verifier.",
+      "version": "0.1.18",
+      "category": "quality",
+      "keywords": [
+        "trajectory",
+        "verification",
+        "agentevals",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/trajectoryeval",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/trajectoryeval",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "replaykit",
+      "description": "Trace-to-golden replay regression harness that distils a tracekit-recorded condukt run into an evalkit golden case pinning the run's phase set, error count and cost.",
+      "version": "0.1.10",
+      "category": "quality",
+      "keywords": [
+        "replay",
+        "regression",
+        "evaluation",
+        "trace",
+        "llmops",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/replaykit",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/replaykit",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "propguard",
+      "description": "Property gate for Claude Code that derives invariants from a task's done_criteria and checks the code against them; its Stop hook is not wired by default and must be installed explicitly.",
+      "version": "0.1.80",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "property-based",
+        "invariants",
+        "quality",
+        "gate",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/propguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/propguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "fde",
+      "description": "Forward Deployed Engineer harness: resolves a target repo, keeps a ratified spec per target outside it, denies edits to unratified registered targets, and records a red/green evidence ledger. Implemented: resolve, begin, ratify, status, gate, evidence red/green/pass/verify and report.",
+      "version": "0.1.497",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "gate",
+        "spec",
+        "evidence",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/fde",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/fde",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "jev",
+      "description": "Advisory-only wrapper for jev that returns typed, calibrated decisions as a hint and never as a gate; disabled by default and a structural no-op without an API key.",
+      "version": "0.1.3",
+      "category": "quality",
+      "keywords": [
+        "advisory",
+        "typesafe",
+        "system-one",
+        "calibrated",
+        "classification",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/jev",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/jev",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "onepass",
+      "description": "PreToolUse gate on Agent and Task that allows at most one refutation, verification or audit subagent spawn per user prompt, failing closed when state is unreadable.",
+      "version": "0.1.6",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "subagent",
+        "verification",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/onepass",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/onepass",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "modelguard",
+      "description": "PreToolUse gate on Agent and Task that denies Fable/Mythos models on every subagent spawn and requires a Sonnet model for implementer spawns, failing closed on unparseable payloads.",
+      "version": "0.1.8",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "subagent",
+        "model",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/modelguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/modelguard",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "memgate",
+      "description": "PreToolUse gate on Write/Edit/MultiEdit/NotebookEdit into the auto-memory directory: requires an S4 enforced_by classification (mechanism / backlog / doc, or superseded + supersedes) that exists, keeps MEMORY.md a pure index, and ratchets the directory total toward 10 KB; fails closed.",
+      "version": "0.1.2",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "memory",
+        "gate",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/memgate",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/memgate",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "webqa",
+      "description": "Web QA gate for Claude Code: blocks a Stop until Playwright specs for changed web code pass, and detects test-weakening edits to Playwright specs.",
+      "version": "0.1.14",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "playwright",
+        "e2e",
+        "web",
+        "qa"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/webqa",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/webqa",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "refactor",
+      "description": "Pay-down skill for oversized source files: split one module per commit as pure moves and prove each step behaviour-preserving with a stdlib proof tool (ordered move, line multiset, test-set comparison).",
+      "version": "0.1.1",
+      "category": "quality",
+      "keywords": [
+        "refactor",
+        "split",
+        "pure-move",
+        "proof",
+        "file-growth",
+        "skills"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/refactor",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/refactor",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "hostaudit",
+      "description": "Configuration and operations security audit for servers (ssh, read-only), AWS resources (read-only; security-group fixes only on explicit confirmation) and local Claude Code settings, judged against a fixed baseline with fix instructions for every violation.",
+      "version": "0.1.28",
+      "category": "security",
+      "keywords": [
+        "security",
+        "audit",
+        "ssh",
+        "aws",
+        "security-group",
+        "baseline",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/hostaudit",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/hostaudit",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "answerlang",
+      "description": "Keeps answers and conclusions in the user's language: injects the target language and blocks a Stop whose final answer, or an AskUserQuestion whose questions, are in another script.",
+      "version": "0.1.11",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "language",
+        "i18n",
+        "stop-gate",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/answerlang",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/answerlang",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "cmdstyle",
+      "description": "Tells Claude (and its subagents) up front to write short, simple Bash commands: injects one short style guidance at SessionStart and SubagentStart. Never judges anything.",
+      "version": "0.1.5",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "bash",
+        "style",
+        "subagent",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/cmdstyle",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/cmdstyle",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "interventions",
+      "description": "Intervention ledger: records the human's interventions (Ask answers, gate skips, ships, rulings) by kind and reports counts, never showing an unknown count as zero.",
+      "version": "0.1.6",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "ledger",
+        "autonomy",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/interventions",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/interventions",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "askroute",
+      "description": "Blocks a Stop whose final answer leaves a question or decision request for the user in prose instead of calling AskUserQuestion.",
+      "version": "0.1.19",
+      "category": "quality",
+      "keywords": [
+        "hooks",
+        "stop-gate",
+        "ask-user-question",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/askroute",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/askroute",
+        "ref": "main"
+      }
+    },
+    {
+      "name": "injectguard",
+      "description": "PostToolUse hook that scans Read, Bash and MCP tool output for prompt-injection phrasing, warns the model through additionalContext and logs to the audit log. Advisory only, never blocks.",
+      "version": "0.1.20",
+      "category": "security",
+      "keywords": [
+        "security",
+        "hooks",
+        "prompt-injection",
+        "rust"
+      ],
+      "license": "MIT",
+      "homepage": "https://github.com/yukineko/claude-harnesses/tree/main/crates/injectguard",
+      "author": {
+        "name": "yukineko"
+      },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/yukineko/claude-harnesses.git",
+        "path": "crates/injectguard",
+        "ref": "main"
+      }
+    }
+  ]
+}

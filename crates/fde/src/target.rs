@@ -26,6 +26,17 @@ pub struct ResolvedTarget {
     pub state_key: String,
 }
 
+/// 159d5370: `FDE_STATE_DIR` unset and the state dir (following `$HOME`) differs from the
+/// account home's `.fde` -> that second directory is a state dir the gate must protect too.
+pub(crate) fn guard_alias(
+    checked: &crate::gate::Checked,
+    account_fde: &Path,
+    state: &Path,
+) -> Option<harness_core::verdict::Verdict> {
+    let unset = std::env::var_os(STATE_DIR_ENV).is_none_or(|v| v.is_empty());
+    (unset && account_fde != state).then(|| crate::gate::guard_area(checked, account_fde))?
+}
+
 /// The fde state directory: the `FDE_STATE_DIR` env var when set and
 /// non-empty, else `.fde` under the home directory
 /// (`harness_core::config::home`). `Undetermined` when the env var is unset or

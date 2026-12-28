@@ -1276,7 +1276,7 @@ fn bash_words(command: &str, cwd: &Path, raw_cwd: &Path) -> Vec<BashWord> {
             }
         }
     }
-    out
+    cd_out::with_logical_twins(out)
 }
 
 /// Whether the request touches the gone root `root`: `Hit` when the raw or
@@ -1891,7 +1891,7 @@ fn gone_target_is_foreign(
 /// `None` means "not a state-dir touch": the ordinary steps run.
 fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
     let spelled_relative = matches!(req, Request::Edit { relative: true, .. });
-    let checked = match req {
+    let mut checked = match req {
         Request::Other { .. } => return None,
         Request::Edit { tool, path, .. } => match canonical_lenient(path) {
             Determination::Known(p) => Checked::Path {
@@ -1917,7 +1917,6 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
     // state dir points elsewhere. Undeterminable home: deny. `<home>/.fde/push.toml` (exactly
     // that file, see `push_toml`) is the one file the model may write: it is set aside before
     // the areas are checked, so it is excepted from the state-dir guard too.
-    let mut checked = checked;
     let Some(home) = harness_core::config::account_home() else {
         if let Some(v) = guard_area(&checked, state) {
             return Some(v);
@@ -1938,6 +1937,7 @@ fn state_dir_guard(req: &Request, state: &Path) -> Option<Verdict> {
     guard_area(&checked, state)
         .or_else(|| guard_area(&checked, &fde_home.join("push-grants")))
         .or_else(|| crate::remote_gate::human_only_files(&checked, &fde_home, &home))
+        .or_else(|| crate::target::guard_alias(&checked, &fde_home, state))
 }
 
 /// One protected path of [`state_dir_guard`]: `Some` when `checked` writes

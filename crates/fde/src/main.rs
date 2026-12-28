@@ -133,6 +133,7 @@ mod stop_deny;
 mod stop_gate;
 mod stop_intent;
 mod target;
+mod interp_gate;
 mod textwords;
 mod tilde_user;
 mod wait;

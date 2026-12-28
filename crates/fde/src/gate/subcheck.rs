@@ -27,6 +27,10 @@ use super::{fde_subcommand, readonly, FdeSub};
 /// `bash <<'EOF'` runs its body). Otherwise the whole text is judged, bodies
 /// included.
 pub(super) fn verdict(command: &str) -> Option<Verdict> {
+    // 1d95c3fd: an inline interpreter program whose reach cannot be read off its text.
+    if let Some(v) = crate::interp_gate::verdict(command) {
+        return Some(v);
+    }
     if readonly::is_allowed_fde_readonly(command) {
         return None;
     }

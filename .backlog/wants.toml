@@ -598,8 +598,10 @@ title = "spec autonomy-enforce-1 R1・R7 と harness-wave1 R2 を今の実装に
 notes = "DoD-C4 の残り。close13 (094ea06d1) の報告"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "done"
 captured_at = 1798438211
+untestable = "spec の改訂と fde spec close で閉じた。結果は fde spec pending（exit 0、該当行なし）で確かめた"
+decision_record = "fde-decide-093546898883"
 
 [[want]]
 id = "06f83a77"
@@ -607,5 +609,7 @@ title = "spec bg-9eda-reanchor R1-R3 と bg-env-s-99 R1・R3 を、範囲を変�
 notes = "DoD-C4 の残り"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "done"
 captured_at = 1798438211
+untestable = "spec の改訂・テスト追加と fde spec close で 6 件を閉じた。結果は fde spec pending（exit 0、該当行なし）で確かめた"
+decision_record = "fde-decide-25937afe0040"

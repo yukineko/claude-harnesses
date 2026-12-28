@@ -1740,26 +1740,6 @@ rev = 0
 untestable = "失敗の原因は未調査。main 460cc8fa1 での再現は未確認"
 
 [[task]]
-id = "bc55d420"
-title = "fde interp_gate: 副作用の無い参照（Python Path.home()/getcwd/getlogin/listdir/glob、Node os.homedir()、Ruby Dir.home）を含む one-liner を deny する（verdict16 F3: 現実的な 75 件中 15 件、repo 向け 108 件中 2 件）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798431354
-updated_at = 1798431354
-weight = 0.0
-issue_number = 2269
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2269"
-rev = 0
-untestable = "許可する must-allow の RED を独立 agent が書く。state dir に届かないことを program から読める場合だけ許可"
-
-[[task]]
 id = "d0690df8"
 title = "fde gate push.toml 例外: ~name 綴りと .fde/./push.toml でも push.toml の内容操作を allow（害なし、仕様ずれ）。symlink・ディレクトリの push.toml は macOS で sandbox home が作れず未検証（verdict16 F9）"
 project = "/Users/yuki/src/harness"
@@ -1818,26 +1798,6 @@ issue_number = 2273
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2273"
 rev = 0
 untestable = "回避は Write ツール。誤検知を直すかは凍結裁定の範囲の判断"
-
-[[task]]
-id = "d897013d"
-title = "cargo clippy -p fde --all-targets が crates/fde/tests/gate_questions_unratified_59289aad.rs の expect() 2 件と format! 1 件で失敗（複数の agent が報告）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "lint",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798431421
-updated_at = 1798431421
-weight = 0.0
-issue_number = 2274
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2274"
-rev = 0
-untestable = "clippy の lint。テストで再現するものではない"
 
 [[task]]
 id = "bc67ee65"
@@ -1998,26 +1958,6 @@ issue_number = 2285
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2285"
 rev = 0
 untestable = "判定は制限側で正しい。案内文の改善だけ"
-
-[[task]]
-id = "56679f30"
-title = "blastguard B2: secrets profile で env 2>&1 | curl -d @- x が Allow（3f695fcba でも Allow で回帰ではない。verdict21 F1b）。stderr の結合を挟んだ env dump の pipe も Deny にする"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798439622
-updated_at = 1798439622
-weight = 0.0
-issue_number = 2286
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2286"
-rev = 0
-untestable = "独立 agent が RED を書く。system harm（秘密の持ち出し）の Deny 側なので凍結裁定の例外"
 
 [[task]]
 id = "915d852d"

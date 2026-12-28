@@ -1911,3 +1911,63 @@ FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_fail_closed_w
 FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_script_exists
 FAILED scripts/test_backlog_0802da5f.py::HookRunsScript::test_r3_pre_commit_invokes_check_no_bak
 ============================== 6 failed in 0.35s ==============================="""
+
+[[task]]
+id = "415d239f"
+title = "blastguard spec bg-9eda-reanchor R3: 指定のガードテスト control_bulk_discard_of_main_via_indirection_stays_not_allow が無い（似たテストはあるが acceptance と合わない）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432147
+updated_at = 1798432147
+weight = 0.0
+issue_number = 2278
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2278"
+rev = 0
+untestable = "ガードテストを独立 agent が書き、PASS を記録する"
+
+[[task]]
+id = "f4d1c315"
+title = "blastguard spec bg-9eda-reanchor R2: unknown_writer_main_tree_red_20261208.rs のヘッダが 2026-12-08 裁定の Deny のまま、spec は Allow の probe を求める。再スコープ（5712233d2 ほか）に合わせて spec かテストの記述を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432161
+updated_at = 1798432161
+weight = 0.0
+issue_number = 2279
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2279"
+rev = 0
+untestable = "文書と spec の整合。どちらを正とするかを先に決める"
+
+[[task]]
+id = "1be9dd63"
+title = 'blastguard spec bg-env-s-99 R2: env -S "rm -rf $X" を Deny に固定するテストが無い'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432175
+updated_at = 1798432175
+weight = 0.0
+issue_number = 2280
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2280"
+rev = 0
+untestable = "pin を独立 agent が書く"

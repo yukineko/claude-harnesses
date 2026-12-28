@@ -124776,3 +124776,414 @@ untestable = "設計の見直しであり単一の再現テストに落ちない
 [task.closure]
 reason = "discard"
 discard_reason = "2026-12-28 ユーザー回答「両方残し作り直す」。両方の allow は残す。作り直しは p2 の別課題に積んだ"
+
+[[task]]
+id = "599ce9c6"
+title = "fde test: gate_questions_unratified_59289aad.rs の 67・179 行目で clippy expect_used (cargo clippy -p fde --all-targets が red。5f8ae200 の実装 agent が発見)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "FIXED: clippy expect_used in gate_questions_unratified_59289aad.rs fixed by 0e2227cb7 and 3fd5a80aa; current file line 23: #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]"
+created_at = 1798169283
+updated_at = 1798459192
+weight = 0.0
+rev = 1
+untestable = "clippy の lint 違反。テストではなく clippy で再現する"
+
+[task.closure]
+reason = "discard"
+discard_reason = "FIXED: clippy expect_used in gate_questions_unratified_59289aad.rs fixed by 0e2227cb7 and 3fd5a80aa; current file line 23: #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]"
+
+[[task]]
+id = "68de2a16"
+title = "fde: cargo clippy -p fde --all-targets が main で赤 (crates/fde/tests/gate_questions_unratified_59289aad.rs:67,179 の expect_used)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "clippy",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "FIXED: same clippy expect_used finding as 599ce9c6; 0e2227cb7 + 3fd5a80aa; crates/fde/tests/gate_questions_unratified_59289aad.rs:23 has #![allow(clippy::expect_used ...)]"
+created_at = 1798185673
+updated_at = 1798459193
+weight = 0.0
+rev = 1
+untestable = "a0d3818d 実装 agent が 2026-12-25 に観測。clippy はテストではないので repro-test にできない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "FIXED: same clippy expect_used finding as 599ce9c6; 0e2227cb7 + 3fd5a80aa; crates/fde/tests/gate_questions_unratified_59289aad.rs:23 has #![allow(clippy::expect_used ...)]"
+
+[[task]]
+id = "5e0a860c"
+title = "blastguard tests: fp_quoted_gt_19d77004_20261225.rs のヘッダ（22-28 行付近）が廃止前の RED の説明を残している（review R88-4）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p3",
+]
+touched_files = []
+status = "cancelled"
+notes = "FIXED: 3d33fc1d4 'fix comments after abolishing per-shape carve-outs (review R87)'; current header of fp_quoted_gt_19d77004_20261225.rs says 'the =word allow carve-out they once guarded was abolished per user ruling 2026-12-28'"
+created_at = 1798389343
+updated_at = 1798459193
+weight = 0.0
+issue_number = 2241
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2241"
+issue_closed_at = 1798459196
+rev = 1
+untestable = "コメントだけの修正で、テストで観測できる挙動が無い"
+
+[task.closure]
+reason = "discard"
+discard_reason = "FIXED: 3d33fc1d4 'fix comments after abolishing per-shape carve-outs (review R87)'; current header of fp_quoted_gt_19d77004_20261225.rs says 'the =word allow carve-out they once guarded was abolished per user ruling 2026-12-28'"
+
+[[task]]
+id = "bd50511e"
+title = "fde spec_pending.rs: 「The result of a PASS…」の doc 行が PASS ではなく HISTORY_RED の上に移った（verdict20 F3）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "docs",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "FIXED: 4b6fd008e 'fde spec_pending: move the PASS doc line back above PASS (bd50511e)'; current spec_pending.rs:17-18 '/// The result of a PASS; ...' directly above 'const PASS'"
+created_at = 1798439649
+updated_at = 1798459196
+weight = 0.0
+issue_number = 2288
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2288"
+issue_closed_at = 1798459197
+rev = 1
+untestable = "doc の位置の修正"
+
+[task.closure]
+reason = "discard"
+discard_reason = "FIXED: 4b6fd008e 'fde spec_pending: move the PASS doc line back above PASS (bd50511e)'; current spec_pending.rs:17-18 '/// The result of a PASS; ...' directly above 'const PASS'"
+
+[[task]]
+id = "9a0ad68b"
+title = "fde stop-gate P-wants blocks non-driver member sessions (distill-only) on another session's wants"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "stop-gate",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+member 78d9e3bc (not a registered driver; distill-only) is blocked every stop by P-wants listing master efe84509's 6 wants; only exits are drop/done (concealment). Gate should scope wants to the driver/claimer session. pending p-8b5c8f53.
+FIXED: 4766d00b2 'stop-gate P-wants blocks only the driver or the master, not a member session known to be neither' (user ruling 2026-12-24); p_wants.rs:6-8 quote; cargo test -p fde --test p_wants_member_attribution_e9754ca8_20261224: 9 passed incl. member_session_is_not_blocked_by_the_masters_wants"""
+created_at = 1798044791
+updated_at = 1798459198
+weight = 0.0
+issue_number = 2225
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2225"
+issue_closed_at = 1798459201
+rev = 1
+untestable = "repro needs two live sessions + session-master group; not yet modelled in a test harness"
+
+[task.closure]
+reason = "discard"
+discard_reason = "FIXED: 4766d00b2 'stop-gate P-wants blocks only the driver or the master, not a member session known to be neither' (user ruling 2026-12-24); p_wants.rs:6-8 quote; cargo test -p fde --test p_wants_member_attribution_e9754ca8_20261224: 9 passed incl. member_session_is_not_blocked_by_the_masters_wants"
+
+[[task]]
+id = "f764d93c"
+title = "blastguard: 19d77004 の誤検知（python3 -c の a>=383 を zsh の =word redirect と読んで Deny）が、2026-12-28 の個別対応廃止（e6d77ed5b）で戻った。870bcf2d の supported subset で扱う"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798389295
+updated_at = 1798459202
+weight = 0.0
+issue_number = 2239
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2239"
+issue_closed_at = 1798459205
+rev = 1
+untestable = "凍結中（2026-12-12）の allow 側の形ごとの修正は禁止。supported subset の方針（870bcf2d）で扱うまで着手しない"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "0c441b89"
+
+[[task]]
+id = "db50872b"
+title = "main の作業ツリーでの git reset --hard <ref> をユーザーに依頼せずに済ませたい（want 4e7485ea の allow は 2026-12-28 に廃止、e6d77ed5b）。環境で縛る方向で再設計する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ux",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798389309
+updated_at = 1798459206
+weight = 0.0
+issue_number = 2240
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2240"
+issue_closed_at = 1798459209
+rev = 1
+untestable = "ユーザー要望。shell 文字列の解析ではなく環境で縛る（PLAN task 7）方向で扱う。形ごとの allow は 2026-12-28 に廃止した"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "0c441b89"
+
+[[task]]
+id = "4f40bb15"
+title = 'backlog want promote: ready の want の RED に #[ignore = "backlog RED..."] が無いと、課題を起票した後で id の書き戻しに失敗し want は ready のまま残る（996f5016 → f60bf16b、2026-12-28）。want の手順は RED を ignore なしで書くので、常に失敗する'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "bug",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798432548
+updated_at = 1798459210
+weight = 0.0
+issue_number = 2283
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2283"
+issue_closed_at = 1798459213
+rev = 1
+untestable = "promote の書き戻しの前提と want の手順の不整合。どちらに合わせるかを決める"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "9f9e3551"
+
+[[task]]
+id = "3f3d9c83"
+title = "fde: post-merge フックが main への merge 時に target の worktree を消し、forget の前に root が gone になる（deliver → forget → worktree 削除の順序と食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "fde-loop-fetch 検証 2 回目 M6。.githooks/post-merge の remove-merged-worktree.py は merge したブランチの worktree を消す。fde SKILL (f) の順序 deliver → commit → merge → push-grant → push → forget では forget より前に消える可能性。M7: ignored ファイルの検査を remove-merged-worktree.py と揃える件も同じく p2。"
+created_at = 1798088468
+updated_at = 1798459214
+weight = 0.0
+rev = 1
+untestable = "検証者が経路を辿れず UNVERIFIED（target の root がセッション worktree 以外になる経路・post-merge が実際に消すか）。まず観測が要る"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "c2d4f70b"
+
+[[task]]
+id = "0892d1db"
+title = "fde gate: 引数の文字列に push 許可コマンド名の 2 語が並ぶだけで deny される（字面の誤検知）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+観測 2026-12-24 fde 0.1.422: Bash の引数(git commit -m の本文、backlog add --notes の本文)の中に "fde" と "push-grant" の 2 語が並んでいるだけで、gate が「fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ...」で拒否する。引用された引数の中身は呼び出しではない。-F ファイルや $(cat file) に移すと通る(このメモ自体も 2 回拒否された)。
+期待: コマンド語の位置にある fde push-grant だけを対象にし、引用された引数の文字列は判定しない。"""
+created_at = 1798076465
+updated_at = 1798459215
+weight = 0.0
+rev = 1
+untestable = "gate の語判定の範囲の設計判断"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "6b55d1e5"
+
+[[task]]
+id = "358b9b54"
+title = 'fde gate: 未批准 target が無くても P=$(git rev-parse ...) && sed -i "s/X/$P/" FILE が『fde state directory に届きうる』で deny される (d05925a2 と同じ型の再発)'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798173042
+updated_at = 1798459215
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 912ff647 の spec に provenance を入れるとき。sed -i の対象は scratchpad で state dir ではない。コマンドを分けて回避"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "d05925a2"
+
+[[task]]
+id = "83542f40"
+title = "fde gate: sed の引数文字列中の Rust の env!( を extglob opener と読み、cd を含むコマンドを判定不能で deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798178065
+updated_at = 1798459216
+weight = 0.0
+rev = 1
+untestable = "83cd0f9a テスト agent が 2026-12-25 に観測。逐語: the Bash command uses `cd` and an extglob opener (`!(`, `@(`, `+(`)"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "ec58d8d4"
+
+[[task]]
+id = "d3103f2d"
+title = "fde gate: intake 済み未批准 target への fde begin --spec が deny される (0f050d97 と同じ事例の再発。5f8ae200 で同じパスの spec を書き換えた後に打った。SKILL の『intake した本人・未批准・records 0 なら spec を差し替えられる』と gate の deny が食い違う)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798168826
+updated_at = 1798459217
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 5f8ae200。registered spec は同じパスなので begin は不要で、fde ratify --delegated で通った。SKILL の記述と gate のどちらを直すかは未決"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "0f050d97"
+
+[[task]]
+id = "bab1e330"
+title = "fde gate: intake 本人の未批准 spec 差し替え fde begin --spec が target 名指しで deny される（skill 記述と食い違い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+観測 2026-12-24 fde 0.1.422: intake した本人のセッション(未批准・evidence 0 件)が、target の外の cwd から `fde begin --spec <同じ spec パス> <target の絶対パス>` を実行すると「fde: denied: the Bash command names <target>: registered target ... is not ratified ... ratify it by delegation with `fde ratify --delegated --verdict <file>`」で拒否される。
+fde skill「backlog タスクから始める」は「intake した本人のセッションが、未批准かつ evidence の records が 0 件の間に `fde begin --spec 新spec` を打つと spec だけが差し替わる」と書くが、gate がその呼び出し形を許していない(target の外からでは名指しが要り、名指すと deny)。
+fd157a6d(読み取り専用 fde status の deny)と同じ種類: gate の例外リストに intake 本人の begin 差し替えが無い。"""
+created_at = 1798074139
+updated_at = 1798459217
+weight = 0.0
+rev = 1
+untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "0f050d97"
+
+[[task]]
+id = "18560609"
+title = "fde gate: fde forget をパイプ (| grep | tail) 付きで呼ぶと『human-only』と deny され、単独呼び出しなら通る。理由文が『単独呼び出しでない』ことを主因として示さず誤誘導する (f756bea6 と同型)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798174323
+updated_at = 1798459218
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 912ff647/146dadd3 の後始末で 2 回。単独で再実行して通った。同ターンに未批准 target の cwd から fde decide を打って deny された件 (自分の操作ミス、gate は正しい) と、146dadd3 の実装 agent が for t in ...; do cargo test --test $t の $t で deny された件 (未批准 target がある間の正しい deny) もこの記録に含める"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "a62cd725"
+
+[[task]]
+id = "f231c2ff"
+title = "fde stop-gate: 同ターン内に単独形で再実行して成功した正しい gate deny も起票を要求する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = """
+観測 (2026-12-25, session c66ff521, fde 0.1.429): モデルが `git rev-parse main; fde push-grant --delegated ...; echo` を送り、gate が正しく deny (連結のため)。同じターン内で `fde push-grant --delegated --verdict PATH URL REF SHA` の単独形で再実行して成功し、push も完了した。それでも fde stop-gate は「このターンの gate deny 1 件が、起票されないまま残っている」で停止を block した。正しい deny が同ターンに許可された形で解消された場合でも起票を要求するので、起票が意味のない記録になる。期待: 同じサブコマンドが同ターン内で許可形として成功したら、その deny は解消済みとして数えない (または deny の文言に正しく従った再試行を検出する)。仕様判断を含むので untestable で起票。
+
+事例 2 (2026-12-25): spec を書き換えて批准が外れた target に対する `fde begin` が、正しく deny された (「is not ratified (spec ... changed since ratification ...)」)。対処は委任批准のやり直しで、拒否の後すぐに検証を依頼した。それでも stop-gate は起票を求めて停止を block した。正しい deny で、対処の手順 (ratify --delegated) が拒否文の中で示され、その手順が進行中の場合も、起票を求めている。
+
+事例 3 (2026-12-25): 053110dd が未批准の間に、別の worktree での版 bump で "$PWD" を使い、fde gate が正しく deny した (展開の語は未批准 target がある間は拒否される)。絶対パスで実行し直した。これも起票を求められる正しい deny の例。
+
+事例 4 (2026-12-25): 未批准 target が 4 つある間に cd と glob (crates/fde/src/gate/*.rs) を含む読み取りの grep を打ち、fde gate が正しく deny した (glob と cd の組み合わせは判定不能で制限側)。glob の無い単独の grep で読み直した。"""
+created_at = 1798160035
+updated_at = 1798459219
+weight = 0.0
+rev = 4
+untestable = "解消済みとみなす条件が仕様判断 (未裁定)"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "871b0662"
+
+[[task]]
+id = "aca5eec9"
+title = "fde gate: state dir の読み取り (grep -rl) の拒否文が not writable と書き込みの理由を示す"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-24 session 0b6462d0。fde の state dir を grep -rl で読もうとしたら、拒否文が the fde state directory ... is not writable by the model だった。読み取りでも書き込みの理由が出るので、読めない理由が分からない。また backlog add の notes に state dir のパス文字列を含めるだけでも拒否される（データとしての言及）。"
+created_at = 1798087587
+updated_at = 1798459219
+weight = 0.0
+rev = 1
+untestable = "挙動は設計どおり（skill: state dir を Bash で直接覗かない）。改善要望は拒否文の文言だけで、どの文言が正しいかは仕様判断"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "5dbba811"

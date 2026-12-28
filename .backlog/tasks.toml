@@ -113,11 +113,11 @@ tags = [
 ]
 touched_files = []
 status = "pending"
-notes = "2026-12-22、ループ変数 $t の deny は変数なしで書き直し解消、fde --version の deny は別コマンドで目的を達成したが、Stop hook が両方を未起票として block。C2 は deny 後の成功した再試行を『対処済み』と数えない。さらに 'fde --version' は全語リテラルなのに『subcommand word cannot be statically resolved to a literal』で deny され、gate の誤検知候補。"
+notes = "part 2（fde --version の deny）は既に解消: guard crates/fde/tests/gate_fde_version_f2ab5cfa_20261228.rs が通る。part 1（どの再試行で deny を解消扱いにするか）は C6 の JUDGMENT 処理で D を記録する"
 created_at = 1797933310
-updated_at = 1797933310
+updated_at = 1798459985
 weight = 0.0
-rev = 0
+rev = 1
 untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
 
 [[task]]
@@ -166,24 +166,6 @@ updated_at = 1797990978
 weight = 0.0
 rev = 0
 untestable = "設計判断（spec next-claim-promote A6、2026-12-23）。停滞は制限側として受け入れ済み。want を blocked にして後続の want / p2 を進めるかは人間の裁定が要る"
-
-[[task]]
-id = "b6cb9d4d"
-title = "fde gate: ~/.fde/push.toml を読むだけの Bash（cat）も state dir 名指しとして deny される（SKILL は push.toml を gate 対象外と記載）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797991158
-updated_at = 1797991158
-weight = 0.0
-rev = 0
-untestable = "SKILL.md (f)「push.toml は gate の対象外で、モデルが書いてよい」と gate の挙動の食い違い。2026-12-23 session c80e262a で 'cat ~/.fde/push.toml; ls ~/.fde/push-human.toml' が 'fde: denied: the Bash command names /home/hiroyuki_nakayama/.fde: the fde state directory ... is not writable by the model' で deny。push.toml / push-human.toml の読み取り（と push.toml の書き込み）を例外にするか、SKILL の記載を直す"
 
 [[task]]
 id = "5a705ed1"
@@ -305,25 +287,6 @@ updated_at = 1798001922
 weight = 0.0
 rev = 0
 untestable = "空回りのコスト(ターン数)は実セッションでしか測れず、既存テスト基盤では計測できない"
-
-[[task]]
-id = "5dbba811"
-title = "fde gate: state dir を ls で読むだけのコマンドを『書き込めない』理由で deny する"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "false-positive",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 観測: ls ~/.fde/push-grants の後ろに grep -c を繋いだ読み取りが deny。理由は the fde state directory is not writable by the model。読み取りは書き込みではない。push grant が作られたかを確かめる手段が無い"
-created_at = 1798004424
-updated_at = 1798004424
-weight = 0.0
-rev = 0
-untestable = "観測は 1 件の実セッション deny のみ。gate テストの fixture で state dir を名指す読み取りの形を網羅できるかは未確認"
 
 [[task]]
 id = "635742b4"
@@ -764,24 +727,6 @@ exit 101: un `cargo fix --test "gate_git_grep_dq_regex_a0754e25_20261228" -p fde
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
      Running tests/gate_git_grep_dq_regex_a0754e25_20261228.rs (target/debug/deps/gate_git_grep_dq_regex_a0754e25_20261228-b4822b5cb162de00)
 error: test failed, to rerun pass `-p fde --test gate_git_grep_dq_regex_a0754e25_20261228`"""
-
-[[task]]
-id = "59146913"
-title = "fde remote_gate: 053110dd の精密経路で、git grep の単引用符付き pathspec (git 自身が glob 展開する) が trust store の候補から外れる"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798163952
-updated_at = 1798163952
-weight = 0.0
-rev = 0
-untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pathspec は git が glob として解釈するので、単引用符の中の * でも trust store に届きうる。ただし git grep は repo の外を読まないので実際に届く配置があるかは未観測。読み取りのみ。届く配置が見つかれば --repro-test で書き直す"
 
 [[task]]
 id = "15727b1a"

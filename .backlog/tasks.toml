@@ -1978,3 +1978,21 @@ issue_number = 2284
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2284"
 rev = 0
 untestable = "どちらの rule が先に取るべきかを決めてから、テストか rule の順序を直す"
+
+[[task]]
+id = "68995b1e"
+title = "fde gate: Monitor ツールのコマンドも Bash と同じ規則で判定され、b0=$(git rev-parse ...) のような代入を含む見張りスクリプトをインラインで渡すと undetermined で deny（判定は正しい）。回避はスクリプトをファイルに書いて sh FILE で渡す。skill か deny 文にこの回避を書くか検討"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ux",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798437897
+updated_at = 1798437897
+weight = 0.0
+rev = 0
+untestable = "判定は制限側で正しい。案内文の改善だけ"

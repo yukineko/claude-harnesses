@@ -1279,3 +1279,33 @@ issue_number = 2293
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2293"
 rev = 0
 untestable = "挙動は今のまま。作り直しの前に今の判定を固定するテストを独立 agent が書く"
+
+[[task]]
+id = "427bef8b"
+title = "fde test push_grant_docs::env_confine_v6_anchors が main で落ちる: docs/specs/push-grant.md に anchor「re-run the printed commands」が無い（2026-12-28 実測、e00bfdd26）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "docs",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798461076
+updated_at = 1798461076
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test push_grant_docs"
+rev = "e00bfdd26f73bf54863e269a4d40774a6a9dcb77"
+observed_at = 1798461076
+detail = """
+exit 101: d out; finished in 0.01s
+
+   Compiling fde v0.1.522 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests/push_grant_docs.rs (target/debug/deps/push_grant_docs-34314a4126d341d4)
+error: test failed, to rerun pass `-p fde --test push_grant_docs`"""

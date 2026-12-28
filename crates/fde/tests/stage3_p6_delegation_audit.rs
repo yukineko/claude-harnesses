@@ -371,14 +371,14 @@ fn an_explicit_user_stop_allows_and_does_not_consume_the_audit() {
 }
 
 #[test]
-#[ignore = "RED(96a4e1d4): AskUserQuestion stop answer blocked by fugu-router delegation audit"]
 fn an_askuserquestion_stop_answer_allows_without_the_audit() {
     let env = env_in("continuing", mixed());
     let ask = json!({"type":"assistant","message":{"role":"assistant","content":[
         {"type":"tool_use","id":"toolu_ask","name":"AskUserQuestion","input":{"questions":[]}}]}})
     .to_string();
     let ans = json!({"type":"user","message":{"role":"user","content":[
-        {"type":"tool_result","tool_use_id":"toolu_ask","content":"終了する"}]}})
+        {"type":"tool_result","tool_use_id":"toolu_ask","content":"終了する"}]},
+        "toolUseResult":{"answers":{"q":"終了する"}}})
     .to_string();
     let mut lines = flow_driven(RID);
     lines.push(ask);

@@ -2038,3 +2038,21 @@ issue_number = 2287
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2287"
 rev = 0
 untestable = "R を足すかを決めてから RED"
+
+[[task]]
+id = "bd50511e"
+title = "fde spec_pending.rs: 「The result of a PASS…」の doc 行が PASS ではなく HISTORY_RED の上に移った（verdict20 F3）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "docs",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798439649
+updated_at = 1798439649
+weight = 0.0
+rev = 0
+untestable = "doc の位置の修正"

@@ -851,36 +851,6 @@ rev = 0
 untestable = "review R80A-3 (verdict-d082-a): 実 hook での観測のみ"
 
 [[task]]
-id = "96a4e1d4"
-title = "fde test stage3_p6_delegation_audit::an_askuserquestion_stop_answer_allows_without_the_audit が失敗（fugu-router の delegation-audit block。8d085c999 と 422e3b3ab で観測、main では未確認）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "test",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798428020
-updated_at = 1798459914
-weight = 0.0
-issue_number = 2268
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2268"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test stage3_p6_delegation_audit -- --ignored an_askuserquestion_stop_answer_allows_without_the_audit"
-rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
-observed_at = 1798459913
-detail = """
-exit 101: piling fde v0.1.520 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
-     Running tests/stage3_p6_delegation_audit.rs (target/debug/deps/stage3_p6_delegation_audit-a0ff4cfa6334b1e7)
-error: test failed, to rerun pass `-p fde --test stage3_p6_delegation_audit`"""
-
-[[task]]
 id = "d0690df8"
 title = "fde gate push.toml 例外: ~name 綴りと .fde/./push.toml でも push.toml の内容操作を allow（害なし、仕様ずれ）。symlink・ディレクトリの push.toml は macOS で sandbox home が作れず未検証（verdict16 F9）"
 project = "/Users/yuki/src/harness"

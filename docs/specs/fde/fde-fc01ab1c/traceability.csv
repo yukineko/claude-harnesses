@@ -1,0 +1,7 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint","kind"
+"R1","python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r1","失敗を確認","1","960d814d9d9e64bbb6bbaebc7a841c615a082b95","EV-1","3b6d7a6704060f4b806c51683bdd040625ffb20d820d136ebb6d394a673b4d88",""
+"R1","python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r1","合格","0","1087f3fa860920540ffd96c6094d86b94b790ce0","EV-4","3b6d7a6704060f4b806c51683bdd040625ffb20d820d136ebb6d394a673b4d88",""
+"R2","python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r2","失敗を確認","1","960d814d9d9e64bbb6bbaebc7a841c615a082b95","EV-2","c7c30722caf83f27b37962166337d81b296b4ece769f574bf1b83e9987a703b9",""
+"R2","python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r2","合格","0","1087f3fa860920540ffd96c6094d86b94b790ce0","EV-5","c7c30722caf83f27b37962166337d81b296b4ece769f574bf1b83e9987a703b9",""
+"R3","python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r3","失敗を確認","1","960d814d9d9e64bbb6bbaebc7a841c615a082b95","EV-3","c49e2596fc01180a035e33f67b3e2a063398817a07e8fa5fd1001e2fe43ed85d",""
+"R3","python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r3","合格","0","1087f3fa860920540ffd96c6094d86b94b790ce0","EV-6","c49e2596fc01180a035e33f67b3e2a063398817a07e8fa5fd1001e2fe43ed85d",""

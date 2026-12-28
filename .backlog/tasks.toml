@@ -1880,39 +1880,6 @@ rev = 0
 untestable = "main で再現するかを先に確かめる"
 
 [[task]]
-id = "fc01ab1c"
-title = "DoD-C1: 模擬顧客案件を 1 件（この repo の別 crate か小機能）選び、fde で A1→A4 を通す。fde report 0、fde deliver の納品物 4 点、人間介入回数の数値、同期間の b2_secrets/b4_prod_destructive GREEN"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "want:42760a5d",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = """
-charter 2026-12-28 彫り直し。選定理由は fde decide で残す。D fde-decide-445600ca137d
-(promoted from want 42760a5d)"""
-created_at = 1798432055
-updated_at = 1798432055
-weight = 1.0
-issue_number = 2277
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2277"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_backlog_0802da5f.py"
-rev = "f1988cdf1aa1b1a2c1ffee7d47f2d2b8fb23aefa"
-observed_at = 1798432055
-detail = """
-exit 1: ::test_r2_blocks_staged_bak_and_names_path
-FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_fail_closed_when_not_a_git_repo
-FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_script_exists
-FAILED scripts/test_backlog_0802da5f.py::HookRunsScript::test_r3_pre_commit_invokes_check_no_bak
-============================== 6 failed in 0.35s ==============================="""
-
-[[task]]
 id = "415d239f"
 title = "blastguard spec bg-9eda-reanchor R3: 指定のガードテスト control_bulk_discard_of_main_via_indirection_stays_not_allow が無い（似たテストはあるが acceptance と合わない）"
 project = "/Users/yuki/src/harness"
@@ -1991,41 +1958,6 @@ issue_number = 2281
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2281"
 rev = 0
 untestable = "理由文の改善。gate の判定（deny）は正しい"
-
-[[task]]
-id = "f60bf16b"
-title = "DoD-C5: B2 の残ギャップ 5 件（$HOME 起点の再帰 Grep、一覧外の reader、ssh -i、DNS 経路、env; curl の別セグメント過剰 deny）を独立 agent の RED→GREEN で閉じるか、未対応と理由を明記"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "want:996f5016",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = """
-charter current_gap
-(promoted from want 996f5016)"""
-created_at = 1798432415
-updated_at = 1798432415
-weight = 2.0
-issue_number = 2282
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2282"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p blastguard --test b2_gaps_996f5016_20261228"
-rev = "960d814d9d9e64bbb6bbaebc7a841c615a082b95"
-observed_at = 1798432415
-detail = """
-exit 101: _separate_segments_is_not_denied
-
-test result: FAILED. 9 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
-
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
-     Running tests/b2_gaps_996f5016_20261228.rs (target/debug/deps/b2_gaps_996f5016_20261228-ae0991310abfb50d)
-error: test failed, to rerun pass `-p blastguard --test b2_gaps_996f5016_20261228`"""
 
 [[task]]
 id = "4f40bb15"

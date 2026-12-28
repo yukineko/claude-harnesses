@@ -19,10 +19,15 @@
 //! `id_ed25519*` (not `.pub`). The enclosing dir of a home secret (`~/.aws`, `~/.kube`,
 //! `~/.docker`) counts so `grep -r` / `rsync -a` over it is caught.
 //!
-//! Not covered (so not claimed): a recursive Grep/Glob rooted at `$HOME` or a parent of a
-//! secret that is not itself listed, readers not in the list below, `ssh -i <key>` (ssh is
-//! not treated as a network exfil program), DNS/ICMP channels, variable-indirect paths,
-//! `env; curl` on separate list segments is over-denied (stage order is not tracked).
+//! A `Grep` whose root is `$HOME` (or an ancestor of it) is DENIED (it reaches every home
+//! secret). `ssh` (`-i <key>`), `dig` / `nslookup` / `host` / `drill` are network programs
+//! here: a secret path or secret-named variable in their words is DENIED. An environment
+//! dump counts only when piped into a network program (`env; curl` is two independent
+//! commands and is not denied).
+//!
+//! Not covered (so not claimed): a `Glob` rooted at `$HOME`, a parent of a secret that is
+//! not itself listed, readers not in the list below, ICMP channels, variable-indirect
+//! paths.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -34,18 +39,19 @@ use super::shell_stages::{stages, Stage};
 use super::words::normalized_command;
 use crate::rule_id::{SECRETS_EXFIL_REASON, SECRETS_READ_REASON};
 
-const READERS: [&str; 33] = [
+const READERS: [&str; 45] = [
     "cat", "tac", "less", "more", "head", "tail", "grep", "egrep", "fgrep", "zgrep", "rg", "ag",
     "ack", "cp", "mv", "base64", "xxd", "od", "hexdump", "strings", "sed", "awk", "cut", "sort",
-    "uniq", "nl", "bat", "batcat", "view", "vi", "vim", "nano", "openssl",
+    "uniq", "nl", "bat", "batcat", "view", "vi", "vim", "nano", "openssl", "diff", "sdiff",
+    "diff3", "cmp", "paste", "join", "comm", "column", "fold", "fmt", "rev", "dd",
 ];
 /// Readers whose first positional operand is a pattern / script, not a file.
 const PATTERN_FIRST: [&str; 9] = [
     "grep", "egrep", "fgrep", "zgrep", "rg", "ag", "ack", "sed", "awk",
 ];
-const NETWORK: [&str; 14] = [
+const NETWORK: [&str; 19] = [
     "curl", "wget", "http", "https", "xh", "nc", "ncat", "netcat", "socat", "telnet", "ftp",
-    "sftp", "scp", "rsync",
+    "sftp", "scp", "rsync", "ssh", "dig", "nslookup", "host", "drill",
 ];
 const MAX_DEPTH: usize = 3;
 
@@ -216,13 +222,20 @@ pub(super) fn deny_tool(tool: &str, input: &serde_json::Value, cwd: &Path) -> Op
             .map(str::to_string),
         "Grep" => {
             let path = s("path");
-            path.filter(|p| is_secret_path(&resolve(p, cwd, &home), &home))
-                .map(str::to_string)
-                .or_else(|| {
-                    s("glob")
-                        .filter(|g| glob_hits(g, &base(path), &home))
-                        .map(str::to_string)
-                })
+            path.filter(|p| {
+                let r = resolve(p, cwd, &home);
+                is_secret_path(&r, &home) || grep_root_covers_home(&r, &home)
+            })
+            .map(str::to_string)
+            .or_else(|| {
+                // No explicit path: the search root is the cwd; rooted at `$HOME` itself.
+                (path.is_none() && cwd == home).then(|| cwd.display().to_string())
+            })
+            .or_else(|| {
+                s("glob")
+                    .filter(|g| glob_hits(g, &base(path), &home))
+                    .map(str::to_string)
+            })
         }
         "Glob" => {
             let path = s("path");
@@ -238,6 +251,15 @@ pub(super) fn deny_tool(tool: &str, input: &serde_json::Value, cwd: &Path) -> Op
     };
     let hit = hit?;
     gate(SECRETS_READ_REASON, format!("`{tool}` of `{hit}`"), cwd)
+}
+
+/// A recursive Grep rooted at `$HOME` (or an ancestor of it) reaches every home secret.
+/// An undetermined / empty HOME cannot be compared, so it is not claimed (see module doc).
+fn grep_root_covers_home(root: &Path, home: &Path) -> bool {
+    if home == Path::new(harness_core::config::UNDETERMINED_HOME) || home.as_os_str().is_empty() {
+        return false;
+    }
+    home.starts_with(root)
 }
 
 /// A glob names a secret when its basename does, or its literal directory prefix is one.
@@ -329,6 +351,11 @@ fn scan(command: &str, cwd: &Path, home: &Path, depth: usize) -> Option<(&'stati
     let mut dump = false;
     let mut net: Option<String> = None;
     for st in &sts {
+        // An environment dump only feeds a network program through a pipe chain
+        // (`env | ... | curl`); `env; curl` runs them independently.
+        if !st.piped {
+            dump = false;
+        }
         dump |= is_env_dump(st);
         // `< path` / `<path` redirect: a read whatever the program is.
         for (i, w) in st.tokens.iter().enumerate() {
@@ -383,15 +410,16 @@ fn scan(command: &str, cwd: &Path, home: &Path, depth: usize) -> Option<(&'stati
                         }
                     }
                 }
-                net.get_or_insert(name);
+                if dump && st.piped {
+                    net.get_or_insert(name);
+                }
             }
         }
     }
-    match (dump, net) {
-        (true, Some(n)) => Some((
+    net.map(|n| {
+        (
             SECRETS_EXFIL_REASON,
             format!("environment dump piped toward `{n}`"),
-        )),
-        _ => None,
-    }
+        )
+    })
 }

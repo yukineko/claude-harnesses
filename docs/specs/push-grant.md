@@ -125,7 +125,7 @@ git の credential helper は protocol・host・path（`useHttpPath=true` のと
   固定 path を指す。resolver は実行時に `<アカウント home>/.claude/plugins/installed_plugins.json` から現在の fde@yukineko の installPath を引き、
   `<installPath>/bin/fde git-credential "$@"` を exec する。したがって **fde の version bump・autoUpdate・rollout GC のたびの re-install は要らない**
   （旧版の「cache-bin の path が version ごとに変わるので毎回 re-run」は撤回）。resolver を更新したいとき（`scripts/fde-credential` 自体を変えたとき）だけ
-  `install` を再実行する。実行するまで helper は inert で、`--no-verify` は開いたままである。
+  `install` を含む出力済みコマンドを再実行する（re-run the printed commands。version bump のたびではない）。実行するまで helper は inert で、`--no-verify` は開いたままである。
 - resolver は fail-closed: home は `$HOME` ではなくアカウント DB の pw_dir（`$HOME` は呼び出し側が制御できる）。installPath は絶対 path で、その
   realpath が `<pw_dir>/.claude/plugins/cache/yukineko/fde/` 配下でなければならず、`bin/fde` の realpath も同じ配下で実行可能でなければならない。
   user-scope の install がちょうど 1 つに解決できなければ、stdout には何も出さず（git は「資格情報なし」と読む）、理由を stderr に出して exit 1 する。

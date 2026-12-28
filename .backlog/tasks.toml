@@ -1987,5 +1987,7 @@ notes = ""
 created_at = 1798432400
 updated_at = 1798432400
 weight = 0.0
+issue_number = 2281
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2281"
 rev = 0
 untestable = "理由文の改善。gate の判定（deny）は正しい"

@@ -535,7 +535,7 @@ title = "DoD-C1: 模擬顧客案件を 1 件（この repo の別 crate か小�
 notes = "charter 2026-12-28 彫り直し。選定理由は fde decide で残す。D fde-decide-445600ca137d"
 priority = "p1"
 project = "/Users/yuki/src/harness"
-status = "ready"
+status = "queued"
 captured_at = 1798431462
 criteria = """
 # 42760a5d — DoD-C1: 模擬顧客案件を fde で 1 本通す
@@ -553,6 +553,7 @@ done criteria:
 repro test: `crates/fde/tests/dodc1_case_0802da5f_20261228.rs` — 案件の要件（index に *.bak が無い・pre-commit 検査が .bak の stage を拒む）を検査し、HEAD で FAIL する。
 """
 repro_test = "python3 -m pytest scripts/test_backlog_0802da5f.py"
+task_id = "fc01ab1c"
 
 [[want]]
 id = "e9389fa4"

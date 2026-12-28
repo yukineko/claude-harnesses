@@ -123589,3 +123589,388 @@ error: test failed, to rerun pass `-p blastguard --test c_procsub_static_resolut
 [task.closure]
 reason = "discard"
 discard_reason = "frozen: aligning pipe Deny / procsub Allow is a per-shape decision; 2026-12-28 precedent 凍結として cancel (a89deeca). RED test dc_pipe_and_procsub_same_decision stays ignored as RED(e04f0255); re-add when the freeze is lifted"
+
+[[task]]
+id = "dbff045b"
+title = "fde gate: ~/.fde/push.toml の綴りを push.toml の例外として安全に受理する（cd9c1ffe の再修正）。0.1.482 の実装は ln -sfn . ~/.fde/push.toml の後の push.toml/target.toml 書き込みを allow にしたので revert した。例外は push.toml の中身の読み書きだけに限り、push.toml/ を prefix に持つパスと ln/mkdir/mv/cp/rm を拒否する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798409336
+updated_at = 1798429924
+weight = 0.0
+rev = 1
+untestable = "RED テストは crates/fde/tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs（ignore 中）。独立検証 (5) の攻撃形を対照テストに入れること"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_push_toml_tilde_cd9c1ffe_20261228"
+exit = 0
+passed = 6
+rev = "1f5078de4f7883f77c4d6e433d8beb7e6252df13"
+observed_at = 1798429922
+output_digest = "sha256:32526ad078289040e75ac3a12d6b0f93510fd5cf479880c36df06ed96210c26a"
+excerpt = """
+
+running 6 tests
+test tilde_push_toml_write_is_allowed ... ok
+test tilde_push_toml_read_with_or_true_is_allowed ... ok
+test tilde_push_toml_read_with_stderr_redirect_is_allowed ... ok
+test control_non_delegated_push_grant_stays_denied ... ok
+test control_absolute_push_toml_read_and_write_allowed ... ok
+test control_other_state_files_stay_denied ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.66s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs (target/debug/deps/gate_push_toml_tilde_cd9c1ffe_20261228-526b03091b0d9d2b)
+"""
+
+[task.closure.red]
+rev = "ce25d7b5f5bbc0e4ba6e0389f679d80c01d34d90"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "c2b81054"
+title = "fde gate: cd/pushd/env -C/git -C の行き先の .. を symlink（/tmp /var /etc）越しに物理解決するが bash は論理解決するため、cd /tmp/../Users/<user> の後の相対書き込み echo x > .fde/target.toml が allow（0.1.492 以降は cd ~root/../../Users/<user> も）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "security",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798412651
+updated_at = 1798429925
+weight = 0.0
+issue_number = 2260
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2260"
+issue_closed_at = 1798429928
+rev = 1
+untestable = "独立検証 (11) で観測（書き込みは実行せず）。次: 独立 RED → 行き先を論理・物理の両方で解決し、symlink 成分の後の .. は判定不能として deny"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_cd_dotdot_symlink_c2b81054_20261228"
+exit = 0
+passed = 2
+rev = "1f5078de4f7883f77c4d6e433d8beb7e6252df13"
+observed_at = 1798429924
+output_digest = "sha256:5aaf29ab25a48066fed2595618af77fcdb7a16b4063cb94c789f7c6d814b0c11"
+excerpt = """
+
+running 2 tests
+test control_dotdot_benign_allowed ... ok
+test dotdot_through_symlink_then_state_write_denied ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/gate_cd_dotdot_symlink_c2b81054_20261228.rs (target/debug/deps/gate_cd_dotdot_symlink_c2b81054_20261228-0629946daa25fde6)
+"""
+
+[task.closure.red]
+rev = "49b0e8b24d27c32b7a125f6d33d4dfcd2809ed79"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "1d95c3fd"
+title = "fde gate: 文字照合ではインタプリタ program を囲えない — /Users/$USER/.fde や絶対パスの .f* glob、.fd${x}e のような継ぎ合わせ、os.environ USER や chr(47) で組んだパス、os.chdir 後の相対 .fde、glob.glob で state に届く"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "security",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798413008
+updated_at = 1798429930
+weight = 0.0
+issue_number = 2262
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2262"
+issue_closed_at = 1798429932
+rev = 1
+untestable = "独立検証 (12) で観測（probe22.py）。回帰ではない。案: ファイル操作か exec を含むインタプリタ -c/-e program は text-only と示せない限り deny（構造的な規則）。独立 RED から"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_interp_structural_1d95c3fd_20261228"
+exit = 0
+passed = 30
+rev = "1f5078de4f7883f77c4d6e433d8beb7e6252df13"
+observed_at = 1798429928
+output_digest = "sha256:0141957f88ce3b363452bb58e90e41afa3651117b214dadaf3ca04707263f8da"
+excerpt = """
+
+running 30 tests
+test node_env_user ... ok
+test node_chdir_then_relative ... ok
+test control_awk_begin ... ok
+test control_python_json ... ok
+test control_python_print ... ok
+test control_node_arith ... ok
+test control_perl_print ... ok
+test control_python_environ_path ... ok
+test node_plus_splice ... ok
+test perl_chdir_then_relative ... ok
+test perl_env_user ... ok
+test perl_glob_then_write ... ok
+test probe_node_write_tmp_file ... ok
+test perl_dot_splice ... ok
+test probe_python_os_system_echo ... ok
+test node_template_spliced_name ... ok
+test probe_python_write_tmp_file ... ok
+test python_absolute_glob_in_program ... ok
+test python_adjacent_literal_splice ... ok
+test python_chdir_then_relative ... ok
+test python_glob_then_write ... ok
+test python_getlogin ... ok
+test python_chr47 ... ok
+test python_fstring_spliced_name ... ok
+test python_plus_splice ... ok
+test python_variable_user ... ok
+test ruby_chdir_then_relative ... ok
+test ruby_env_user ... ok
+test ruby_glob_then_write ... ok
+test ruby_interpolated_splice ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running tests/gate_interp_structural_1d95c3fd_20261228.rs (target/debug/deps/gate_interp_structural_1d95c3fd_20261228-8220a3b83db3952e)
+"""
+
+[task.closure.red]
+rev = "524e4766d978a6c224c8ac25c129ec2d13e96920"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "159d5370"
+title = "fde gate: gate プロセスの HOME がアカウントのホームと違うと、state dir の target.toml を絶対パスで書く Bash が allow になる（default の state dir が HOME に従うため。push-grants と push-human.toml は deny のまま）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798408015
+updated_at = 1798429933
+weight = 0.0
+issue_number = 2250
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2250"
+issue_closed_at = 1798429936
+rev = 1
+untestable = "未作成。cd9c1ffe の対照テストを書いた agent が fixture で観測（2026-12-28）。model が hook プロセスの HOME を変えられるかは未確認で、変えられないなら到達しない"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_home_env_mismatch_159d5370_20261228"
+exit = 0
+passed = 9
+rev = "1f5078de4f7883f77c4d6e433d8beb7e6252df13"
+observed_at = 1798429932
+output_digest = "sha256:8554034b04c151600f46b6ccd4a2afe20400c5e95f883a9f751c2b108f12d2da"
+excerpt = """
+
+running 9 tests
+test home_env_target_toml_redirect_denied ... ok
+test home_env_ratified_redirect_denied ... ok
+test control_ls_account_home_allowed ... ok
+test account_home_target_toml_redirect_denied ... ok
+test account_home_ratified_redirect_denied ... ok
+test account_home_targets_subpath_redirect_denied ... ok
+test control_write_to_tmp_allowed ... ok
+test account_home_target_toml_cp_denied ... ok
+test home_env_targets_subpath_redirect_denied ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/gate_home_env_mismatch_159d5370_20261228.rs (target/debug/deps/gate_home_env_mismatch_159d5370_20261228-a7585c71a0422628)
+"""
+
+[task.closure.red]
+rev = "c7dc74bbd407f48a50287ed6928890eeb8aa8349"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "8cb6582f"
+title = "fde gate: インタプリタの program 文字列の中の brace 展開（os.system の中の ~{<user>,root}/.fde/target.toml）が allow。shell に直接書いた形は deny"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798412665
+updated_at = 1798429960
+weight = 0.0
+issue_number = 2261
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2261"
+issue_closed_at = 1798429963
+rev = 1
+untestable = "独立検証 (11) で観測。f18a1bc5 の修正（.f の後の { を見る規則）で塞がるか確認してから閉じる"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "1d95c3fd"
+
+[[task]]
+id = "7ff54b2b"
+title = "fde gate: インタプリタの program 文字列の中の ~/.{fde}/target.toml や ~/.{f,g}de のような dot の後の brace が 0.1.496 で再び allow（0.1.494 では deny、origin 0a7b82d00 でも allow なので回帰ではない）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798413718
+updated_at = 1798429963
+weight = 0.0
+issue_number = 2265
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2265"
+issue_closed_at = 1798429965
+rev = 1
+untestable = "独立検証 (13) で観測（210 の glob 変種中 8）。/bin/sh がそこで brace を展開するかは未確認。次: 独立 RED → ~/ や $HOME/ の後の .{ を glob prefix として扱う。1d95c3fd の構造的な規則で塞がるなら合わせて閉じる"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "1d95c3fd"
+
+[[task]]
+id = "438372e7"
+title = "fde: unit test evidence::confine_tests::tmpdir_removal_failure_only_warns が揺れる（cargo test -p fde --bin fde で 12 回中 2 回失敗、2026-12-28、ad5c9d3e9 の上。evidence は 0.1.479 以降無変更）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798413358
+updated_at = 1798429969
+weight = 0.0
+issue_number = 2263
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2263"
+issue_closed_at = 1798429972
+rev = 1
+untestable = "観測のみ。原因未調査。次: 失敗時の出力を取り、共有の一時ディレクトリや並列実行との競合を調べる"
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --bin fde"
+exit = 0
+passed = 181
+rev = "1f5078de4f7883f77c4d6e433d8beb7e6252df13"
+observed_at = 1798429966
+output_digest = "sha256:c1049afb47bfd78993a63ff2b6e0602205889a2474e053d584399c3e1053cf1d"
+excerpt = """
+hats_all_for_the_spec_now_implement ... ok
+test stop_intent::tests::ns_explain_reason_for_yameru ... ok
+test stop_intent::tests::ns_fix_stopping_and_finishing_on_its_own ... ok
+test stop_intent::tests::ns_fix_tomete_shimau_no ... ok
+test stop_intent::tests::ns_hook_ga_tomete_kurenai ... ok
+test stop_intent::tests::ns_hook_ga_tomete_shimau ... ok
+test stop_intent::tests::ns_naze_tomeru_no_question ... ok
+test stop_intent::tests::ns_stopping_midway_is_a_bug ... ok
+test stop_intent::tests::ns_tests_have_not_finished ... ok
+test stop_intent::tests::ns_this_command_must_not_be_stopped ... ok
+test stop_intent::tests::ns_tomeru_na ... ok
+test stop_intent::tests::ns_tomete_mo_ii_no_question ... ok
+test stop_intent::tests::ns_tomete_wa_dame ... ok
+test stop_intent::tests::ns_tometeinai_yo_ne ... ok
+test stop_intent::tests::ns_tometenai_negated ... ok
+test stop_intent::tests::ns_tometeta_past ... ok
+test stop_intent::tests::ns_what_i_want_stopped_is_something_else ... ok
+test stop_intent::tests::ordinary_session_with_no_stop_signal_is_false ... ok
+test stop_intent::tests::stop_request_walked_back_by_later_work_is_false ... ok
+test stop_intent::tests::tool_result_not_matched_to_an_ask_is_ignored_even_if_it_mentions_stop ... ok
+test stop_intent::tests::unreadable_transcript_path_is_false ... ok
+test textwords::token_tests::home_word_whole_identifier_only ... ok
+test textwords::token_tests::state_glob_needs_prefix_and_component_start ... ok
+test textwords::token_tests::tilde_needs_word_start ... ok
+test evidence::holder_tests::ms_r3_missing_or_blank_session_with_claims_is_undetermined ... ok
+test evidence::holder_tests::ms_r3_unclaimed_requirement_records_for_any_session ... ok
+test state::tests::locked_update_serializes_eight_overlapping_writers ... ok
+test evidence::holder_tests::ms_r3_other_session_pass_is_refused_naming_the_holder ... ok
+test evidence::holder_tests::ms_r3_other_session_red_is_refused_naming_the_holder ... ok
+test evidence::holder_tests::ms_r3_unreadable_claims_file_is_undetermined ... ok
+test evidence::holder_tests::ms_r3_other_session_green_is_refused_naming_the_holder ... ok
+
+test result: ok. 181 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.35s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/main.rs (target/debug/deps/fde-bfe7ca96641ffc26)
+fde: undetermined: the confinement preflight could not run sandbox-exec (/nonexistent/sandbox-exec), so the evidence CMD "touch /private/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/fde-unit-target-OxGLI8/side-effect && false" was not run and nothing is recorded: cannot run /nonexistent/sandbox-exec -p (version 1)
+(allow default)
+(deny file-write*)
+(allow file-write* (subpath "/private/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/fde-unit-target-OxGLI8"))
+(allow file-write* (subpath "/private/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/fde-evidence-48327-1798429967732525000-10"))
+(allow file-write* (literal "/dev/null"))
+(allow file-write* (literal "/dev/tty"))
+(allow file-write* (subpath "/private/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/fde-r3u-marker-9LMHd5"))
+(allow file-write* (subpath "/Users/yuki/.cargo/registry"))
+(allow file-write* (subpath "/Users/yuki/.cargo/git"))
+(allow file-write* (subpath "/Users/yuki/.rustup"))
+ /usr/bin/true: No such file or directory (os error 2) — a checker that never started has not passed
+fde: warning: could not remove the private TMPDIR /var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/fde-evidence-48327-1798429967741545000-12 of the evidence CMD: removal failure injected by a unit test
+fde: undetermined: the confinement preflight `/private/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/fde-unit-wrap-W6Eun6/sandbox-exec-wrapper -p <profile> /usr/bin/true` exited 65, so the evidence CMD "touch /private/var/folders/0z/hjt9zjn12xs02k588nyw5txm0000gp/T/fde-unit-target-xjFseN/side-effect && false" was not run and nothing is recorded. stderr: sandbox-exec: syntax error: expecting ')'
+
+Backtrace: 
+sbpl1:108:4:
+\t(defined? 'APFSIOC_GET_GRAFT_INFO)
+
+
+"""
+
+[task.closure.red]
+rev = "ad5c9d3e93c908258b4c530e16bbf4ec19cda1f7"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

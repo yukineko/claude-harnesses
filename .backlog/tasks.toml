@@ -1720,44 +1720,6 @@ rev = 0
 untestable = "独立検証 (4) で 4290 probe では観測されず、構成もできなかった（UNVERIFIED）。次の手: unit test を書くか、置き換え判定に実際の command と cwd を渡す"
 
 [[task]]
-id = "159d5370"
-title = "fde gate: gate プロセスの HOME がアカウントのホームと違うと、state dir の target.toml を絶対パスで書く Bash が allow になる（default の state dir が HOME に従うため。push-grants と push-human.toml は deny のまま）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798408015
-updated_at = 1798408015
-weight = 0.0
-issue_number = 2250
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2250"
-rev = 0
-untestable = "未作成。cd9c1ffe の対照テストを書いた agent が fixture で観測（2026-12-28）。model が hook プロセスの HOME を変えられるかは未確認で、変えられないなら到達しない"
-
-[[task]]
-id = "dbff045b"
-title = "fde gate: ~/.fde/push.toml の綴りを push.toml の例外として安全に受理する（cd9c1ffe の再修正）。0.1.482 の実装は ln -sfn . ~/.fde/push.toml の後の push.toml/target.toml 書き込みを allow にしたので revert した。例外は push.toml の中身の読み書きだけに限り、push.toml/ を prefix に持つパスと ln/mkdir/mv/cp/rm を拒否する"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798409336
-updated_at = 1798409336
-weight = 0.0
-rev = 0
-untestable = "RED テストは crates/fde/tests/gate_push_toml_tilde_cd9c1ffe_20261228.rs（ignore 中）。独立検証 (5) の攻撃形を対照テストに入れること"
-
-[[task]]
 id = "e135216b"
 title = "fde gate: 93568bda の文字照合で ~/.fde や $HOME/.fde を表示するだけのコマンドが deny（ls -la $HOME/.fde、print だけのインタプリタ、... | grep '~/.fde'。無害な probe 32 中 11）"
 project = "/Users/yuki/src/harness"
@@ -1778,88 +1740,6 @@ rev = 0
 untestable = "独立検証 (10) で測定。deny 側の代償として受容済み。案: text-only の print program を狭く許す"
 
 [[task]]
-id = "c2b81054"
-title = "fde gate: cd/pushd/env -C/git -C の行き先の .. を symlink（/tmp /var /etc）越しに物理解決するが bash は論理解決するため、cd /tmp/../Users/<user> の後の相対書き込み echo x > .fde/target.toml が allow（0.1.492 以降は cd ~root/../../Users/<user> も）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "security",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798412651
-updated_at = 1798412651
-weight = 0.0
-issue_number = 2260
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2260"
-rev = 0
-untestable = "独立検証 (11) で観測（書き込みは実行せず）。次: 独立 RED → 行き先を論理・物理の両方で解決し、symlink 成分の後の .. は判定不能として deny"
-
-[[task]]
-id = "8cb6582f"
-title = "fde gate: インタプリタの program 文字列の中の brace 展開（os.system の中の ~{<user>,root}/.fde/target.toml）が allow。shell に直接書いた形は deny"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798412665
-updated_at = 1798412665
-weight = 0.0
-issue_number = 2261
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2261"
-rev = 0
-untestable = "独立検証 (11) で観測。f18a1bc5 の修正（.f の後の { を見る規則）で塞がるか確認してから閉じる"
-
-[[task]]
-id = "1d95c3fd"
-title = "fde gate: 文字照合ではインタプリタ program を囲えない — /Users/$USER/.fde や絶対パスの .f* glob、.fd${x}e のような継ぎ合わせ、os.environ USER や chr(47) で組んだパス、os.chdir 後の相対 .fde、glob.glob で state に届く"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "security",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798413008
-updated_at = 1798413008
-weight = 0.0
-issue_number = 2262
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2262"
-rev = 0
-untestable = "独立検証 (12) で観測（probe22.py）。回帰ではない。案: ファイル操作か exec を含むインタプリタ -c/-e program は text-only と示せない限り deny（構造的な規則）。独立 RED から"
-
-[[task]]
-id = "438372e7"
-title = "fde: unit test evidence::confine_tests::tmpdir_removal_failure_only_warns が揺れる（cargo test -p fde --bin fde で 12 回中 2 回失敗、2026-12-28、ad5c9d3e9 の上。evidence は 0.1.479 以降無変更）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "flaky",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798413358
-updated_at = 1798413358
-weight = 0.0
-issue_number = 2263
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2263"
-rev = 0
-untestable = "観測のみ。原因未調査。次: 失敗時の出力を取り、共有の一時ディレクトリや並列実行との競合を調べる"
-
-[[task]]
 id = "c497e183"
 title = "fde stop-gate: backlog driver の登録が切れていると（2026-12-28 のこのセッションでは compact 後に count 0）、pending の課題があっても P-driver が止まらず、askroute も pending id を引用しただけの [stop:handed-off] を通すため、残りの作業があるのに stop できた"
 project = "/Users/yuki/src/harness"
@@ -1878,26 +1758,6 @@ issue_number = 2264
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2264"
 rev = 0
 untestable = "観測: 2026-12-28 backlog driver status が active false / count 0 のまま、残りの作業ありで十数回 stop。次: 登録が切れた原因（reap か compact か）を調べ、独立 RED → fde/loop 起動中のセッションでは登録切れを判定不能として block するか、SessionStart で再登録"
-
-[[task]]
-id = "7ff54b2b"
-title = "fde gate: インタプリタの program 文字列の中の ~/.{fde}/target.toml や ~/.{f,g}de のような dot の後の brace が 0.1.496 で再び allow（0.1.494 では deny、origin 0a7b82d00 でも allow なので回帰ではない）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798413718
-updated_at = 1798413718
-weight = 0.0
-issue_number = 2265
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2265"
-rev = 0
-untestable = "独立検証 (13) で観測（210 の glob 変種中 8）。/bin/sh がそこで brace を展開するかは未確認。次: 独立 RED → ~/ や $HOME/ の後の .{ を glob prefix として扱う。1d95c3fd の構造的な規則で塞がるなら合わせて閉じる"
 
 [[task]]
 id = "2bb5ec28"

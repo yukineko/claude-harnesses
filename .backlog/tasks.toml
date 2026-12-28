@@ -2039,3 +2039,21 @@ issue_number = 2290
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2290"
 rev = 0
 untestable = "RED は red-quotedamp bf2970804（13 RED）。修正は別 agent"
+
+[[task]]
+id = "2b0f31aa"
+title = "blastguard: ls <<& cat ~/.ssh/id_rsa が secrets profile で deny→allow（0.2.2058。bash では構文エラーと推定、未観測。verdict24 F7）。<<& と >>& の判定をテストで固定する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798456777
+updated_at = 1798456777
+weight = 0.0
+rev = 0
+untestable = "bash で実行しての観測は blastguard に止められた"

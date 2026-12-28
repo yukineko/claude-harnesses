@@ -1898,3 +1898,21 @@ issue_number = 2272
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2272"
 rev = 0
 untestable = "失敗時の register の stderr を取り、878a86d1d と同じ負荷で比べる"
+
+[[task]]
+id = "76e301a1"
+title = "blastguard: テストを生成するだけの python3 -I - スクリプトの本文にある /etc/hosts という文字列を literal scan が system harm として deny（2026-12-28 e6f92af2 の実装中）。凍結裁定（2026-12-12）に照らして扱いを決める"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431407
+updated_at = 1798431407
+weight = 0.0
+rev = 0
+untestable = "回避は Write ツール。誤検知を直すかは凍結裁定の範囲の判断"

@@ -1,0 +1,7 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint"
+"R2","cargo test -p fde --test ask_gate_r2_20261222","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:3a27d6332ac786c8d89212e14806035fedfcdef8","67a1e64ec361cf35afa482eb9464ead56d4d2b40dcc3648af71bfdfcbac43ab5"
+"R3","cargo test -p fde --features test-grant-dir --test ask_gate_r3_20261222","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:3a27d6332ac786c8d89212e14806035fedfcdef8","c897119874e6752cf3b7967594fbf5886bf93b6baabd72358fa548ff2de5b777"
+"R4","cargo test -p fde --test decide_r4_20261222","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:3a27d6332ac786c8d89212e14806035fedfcdef8","92836e409001011ce994651f6401b83370171c1b5633cfe3962dc4ea35eb4caa"
+"R5","cargo test -p fde --test pending_r5_20261222","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:3a27d6332ac786c8d89212e14806035fedfcdef8","3121380d2b4d70bea727b7f57354be93f56ab25f28a992b9abb3e14ac4b9e2c7"
+"R6","cargo test -p fde --test autonomy_docs_r6_20261222","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:3a27d6332ac786c8d89212e14806035fedfcdef8","84dc9256125850cf91ceb91fdaf07ae3c758bce14b15d530f9cc13b46b2420a7"
+"R7","cargo test -p fde --features test-grant-dir --test memory_gate_r7_20261222","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:3a27d6332ac786c8d89212e14806035fedfcdef8","9a4b33dc655a3cd67ee6351545eb1a536e118df5c6890aba753b1fc51713f87d"

@@ -2062,5 +2062,7 @@ notes = ""
 created_at = 1798432729
 updated_at = 1798432729
 weight = 0.0
+issue_number = 2284
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2284"
 rev = 0
 untestable = "どちらの rule が先に取るべきかを決めてから、テストか rule の順序を直す"

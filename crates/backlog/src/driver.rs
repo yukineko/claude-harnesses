@@ -132,7 +132,42 @@ mod slots;
 /// live drivers already fill the slot cap (docs/specs/fde-multiplex.md §3).
 pub fn register_checked(session_id: &str, pid: u32, project: &str) -> Result<DriverInfo> {
     slots::check(session_id, project)?;
-    register_at(session_id, pid, project, None)
+    let info = register_at(session_id, pid, project, None)?;
+    // c497e183: record the marker AFTER the registration so that a failure to
+    // write it is surfaced (the lapse guard would otherwise silently be absent).
+    write_marker(session_id, project)?;
+    Ok(info)
+}
+
+/// Per-session "this session registered as a driver" marker. Unlike the
+/// `*.driver` record it is NOT reaped by TTL: only `unregister` removes it, so
+/// `fde stop-gate` can tell "registration reaped (lapse)" from "never registered".
+/// Location: `<base_dir(backlog)>/driver-markers/<fnv1a64-hex(session)>.marker`.
+fn marker_path(session_id: &str) -> PathBuf {
+    base_dir("backlog")
+        .join("driver-markers")
+        .join(format!("{}.marker", session_slug(session_id)))
+}
+
+fn write_marker(session_id: &str, project: &str) -> Result<()> {
+    let path = marker_path(session_id);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .with_context(|| format!("create marker dir {}", dir.display()))?;
+    }
+    let body = serde_json::json!({"session_id": session_id, "project": project});
+    std::fs::write(&path, body.to_string())
+        .with_context(|| format!("write driver marker {}", path.display()))
+}
+
+/// Remove the session's marker (idempotent: absent is fine; other errors surface).
+pub fn remove_marker(session_id: &str) -> Result<()> {
+    let path = marker_path(session_id);
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).with_context(|| format!("remove driver marker {}", path.display())),
+    }
 }
 
 /// Register (or refresh) this session as a driver of `project`.

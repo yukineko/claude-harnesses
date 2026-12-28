@@ -595,7 +595,13 @@ pub fn run() -> ! {
         };
         // Piece 4: P-driver runs on every stop (also when P-report could not be
         // evaluated), and the two are combined (D-1).
-        let driver = p_driver::evaluate(p_driver::session_of(session.as_deref()).as_deref());
+        let driver = p_driver::evaluate(
+            p_driver::session_of(session.as_deref()).as_deref(),
+            payload
+                .as_ref()
+                .and_then(|v| v.get("cwd"))
+                .and_then(Value::as_str),
+        );
         let driver = driver_with_stop_context(driver, driver_stop, background);
         let driver_unchecked = matches!(driver, Driver::Undetermined(_));
         let outcome = combine(outcome, driver);

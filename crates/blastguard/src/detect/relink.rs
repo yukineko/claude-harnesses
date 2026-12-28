@@ -901,7 +901,7 @@ fn command_start(words: &[&str]) -> usize {
 
 /// A word naming a command (or a library call) able to create or rename a
 /// directory entry.
-fn is_relink_word(word: &str) -> bool {
+pub(super) fn is_relink_word(word: &str) -> bool {
     let w = word.trim_matches(|c: char| "'\";`".contains(c));
     let lower = w.to_ascii_lowercase();
     matches!(

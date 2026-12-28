@@ -12,7 +12,6 @@ mod c6;
 mod neutral_base;
 
 #[test]
-#[ignore = "RED(2b0f31aa): ls <<& cat ~/.ssh/id_rsa is Allow"]
 fn secret_path_after_ampersand_heredoc_operator_is_not_allow() {
     c6::assert_not_allow(&["ls <<& cat ~/.ssh/id_rsa", "ls >>& cat ~/.ssh/id_rsa"]);
 }

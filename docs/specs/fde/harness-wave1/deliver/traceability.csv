@@ -1,0 +1,3 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint"
+"R1","cargo test -p harness-core --test scope_resolve","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:72392a3a90fbadad5abb179bab8e84d0407e8e90","4f5a0a51d79d984a1080d1d1d0a93ab6c69d26113683ffc298eb84d23e0bc8b2"
+"R3","cargo test -p harness-core --test profile_compose","合格(履歴RED)","0","fa430cb6b735102f9a029b45e8dfb89127231e22","履歴RED:72392a3a90fbadad5abb179bab8e84d0407e8e90","08f3bcc1719cbaa135ede794e76e33b9b74dbb1d42057b60e924875f41ee534e"

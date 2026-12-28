@@ -2075,5 +2075,7 @@ notes = ""
 created_at = 1798439674
 updated_at = 1798439674
 weight = 0.0
+issue_number = 2289
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2289"
 rev = 0
 untestable = "原因未調査。判定が変わったのかテストが古いのかを先に確かめる"

@@ -111,6 +111,11 @@ pub(super) fn compound_loc(cc: &ast::CompoundCommand) -> Option<&SourceSpan> {
     })
 }
 
+/// The `Cause::Parse` message of a `<<` with no delimiter word (backlog 2b0f31aa). The
+/// complex-form gate refuses a line that fails this way whatever its text says
+/// (`complex::complex_form_at`): the structure is undeterminable.
+pub(crate) const NO_HEREDOC_DELIMITER: &str = "here-document operator without a delimiter";
+
 /// Parse `command` into a brush-parser program, or say why it cannot be.
 pub(super) fn parse(command: &str) -> Result<brush_parser::ast::Program, Cause> {
     if command.len() > MAX_PARSE_BYTES {
@@ -435,7 +440,7 @@ impl<'a> Scan<'a> {
                 } else if self.in_arith() {
                     self.i += 2;
                 } else {
-                    self.heredoc_operator();
+                    self.heredoc_operator()?;
                 }
             }
             b'\n' => {
@@ -475,7 +480,7 @@ impl<'a> Scan<'a> {
     }
 
     /// At `<<` (not `<<<`): read `-` and the delimiter word, queue the body.
-    fn heredoc_operator(&mut self) {
+    fn heredoc_operator(&mut self) -> Result<(), Cause> {
         let mut j = self.i + 2;
         let strip_tabs = self.at(j) == Some(b'-');
         if strip_tabs {
@@ -515,6 +520,12 @@ impl<'a> Scan<'a> {
                 }
             }
         }
+        // `<<` followed by no delimiter word (`ls <<& cat ~/.ssh/id_rsa`, `cat <<;`) is a
+        // shell syntax error, yet the later parser accepted `<<&` and swallowed the words after
+        // it: the structure is undeterminable, so refuse it (backlog 2b0f31aa, fail closed).
+        if delim.is_empty() && !quoted {
+            return Err(Cause::Parse(NO_HEREDOC_DELIMITER.to_string()));
+        }
         if !delim.is_empty() {
             self.pending.push(Pending {
                 delim,
@@ -523,6 +534,7 @@ impl<'a> Scan<'a> {
             });
         }
         self.i = j;
+        Ok(())
     }
 
     /// After a newline: consume the queued heredoc bodies, in order.

@@ -743,6 +743,11 @@ fn complex_form_at(cmd: &str, depth: usize, fns: &[String]) -> Option<String> {
         Analysis::Undetermined(ast::Cause::Panic) => {
             return Some("blastguard: 構文解析器が異常終了した(panic)。判定できないので拒否する。単純なコマンドに分けて書き直す。".to_string());
         }
+        // `<<` with no delimiter word (`ls <<& cat ~/.ssh/id_rsa`) is a shell syntax error whose
+        // words the text heuristics below would read as arguments: refuse it (2b0f31aa).
+        Analysis::Undetermined(ast::Cause::Parse(m)) if m == ast::NO_HEREDOC_DELIMITER => {
+            return refuse("実行内容が決まらない");
+        }
         Analysis::Undetermined(cause) => {
             // The parse failing must not hide a bare shell sink fed by a pipe
             // (backlog 4c9b5b32 item 39: `cat x | ( (bash) )` parses as

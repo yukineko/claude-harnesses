@@ -86,6 +86,7 @@ mod node_named;
 mod parse;
 mod shape;
 mod shell_forms;
+pub(crate) use parse::NO_HEREDOC_DELIMITER;
 pub(crate) use shape::{shape_facts, static_words};
 mod static_simple;
 pub(crate) use static_simple::is_single_static_command;

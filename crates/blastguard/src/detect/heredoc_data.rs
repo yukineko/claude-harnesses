@@ -1629,7 +1629,18 @@ pub(super) fn judged_with_python_body_replaced(
     depth: usize,
     ctx: &super::Ctx<'_>,
 ) -> Decision {
-    let judged = super::detect_bash_after_data_bodies(cmd, depth, ctx);
+    let mut judged = super::detect_bash_after_data_bodies(cmd, depth, ctx);
+    // The stand-in below hides a body that links (`os.symlink("/etc/x", "d")`) from the relink
+    // model, so a later write (`echo x > d/out.txt`) was judged against the unlinked tree
+    // (backlog 71978d22). The same program as a here-string IS modelled, so a body naming a
+    // relinking call with a redirect after the delimiter is also judged in that spelling.
+    if let Some(view) = python_heredoc_as_here_string(cmd) {
+        super::budget::charge_reentry(view.len());
+        judged = super::stronger(
+            judged,
+            super::detect_bash(&view, depth.saturating_add(1), ctx),
+        );
+    }
     match python_body_replaced_by_pass(cmd) {
         Some(Ok(bodyless)) => {
             super::budget::charge_reentry(bodyless.len());
@@ -1646,6 +1657,40 @@ pub(super) fn judged_with_python_body_replaced(
         ),
         None => judged,
     }
+}
+
+/// `cmd` with a quoted Python here-document `<<'EOF' … EOF` spelled as the here-string
+/// `<<< '…'` carrying the same body, when that body names a relinking call
+/// ([`super::relink::is_relink_word`]) and a redirect follows the delimiter; `None` otherwise,
+/// or when the opener cannot be located (the stand-in judgement is unchanged then).
+fn python_heredoc_as_here_string(cmd: &str) -> Option<String> {
+    let parts = super::heredoc::python_stdin_here_document(cmd)?;
+    if !parts.after.contains('>')
+        || !parts
+            .body
+            .split_whitespace()
+            .any(super::relink::is_relink_word)
+    {
+        return None;
+    }
+    let head = parts.without_body.get(..parts.head_len)?;
+    let tail = parts.without_body.get(parts.head_len..)?;
+    // The closing delimiter line is the first line of `tail`.
+    let (_, after_close) = tail.split_once('\n')?;
+    let opener_at = head.rfind("<<")?;
+    let (before, opener) = head.split_at(opener_at);
+    let rest = opener.strip_prefix("<<")?;
+    let rest = rest.strip_prefix('-').unwrap_or(rest);
+    let rest = rest.trim_start_matches([' ', '\t']);
+    let word_end = match rest.chars().next()? {
+        q @ ('\'' | '"') => rest[1..].find(q).map(|i| i + 2)?,
+        _ => rest
+            .find(|c: char| c.is_whitespace() || ";&|()<>".contains(c))
+            .unwrap_or(rest.len()),
+    };
+    let trailing = &rest[word_end..];
+    let body = parts.body.replace('\'', "'\\''");
+    Some(format!("{before}<<< '{body}'{trailing}\n{after_close}"))
 }
 
 /// Stand-in program lines, tried in order. Each is a complete Python program

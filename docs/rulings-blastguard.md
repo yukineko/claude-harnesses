@@ -2,6 +2,14 @@
 
 Moved verbatim from the per-project memory directory on 2026-12-13 (user ruling: memory dir <= 10240 bytes; non-rules live in repo docs, rules are enforced by mechanisms). One section per ruling note; dates and quotes preserved. Emails removed. Where a note cited a rule/test file that exists in the repo, it is listed under "enforcing rule/test".
 
+### blastguard-cmdstyle-only-20261229 (SUPERSEDES every ruling below)
+
+User ruling 2026-12-29, verbatim:
+「blastguardはコマンド実行の範囲のいとし、それ以外のことは一切するな。そして、cmdstyleにのっとっているかどうか、それ以外のコマンドについてはすべて拒否するだけとせよ。worktree内、temp内の処理についての判定はするな」
+「cmdstyleを独立にする意味があると思ってないので、それも統合する。」
+Earlier the same day: 「blastguardの処理ばかりやっていて、実用性がまったくない状態になっている。今の作業をやったあと、今後システムの破壊をするもの以外のすべてを凍結する」 (scope answer: 「blastguard の判定も縮小」).
+Spec: docs/specs/blastguard-cmdstyle.md. The rulings below describe the removed analyser and no longer bind blastguard's decision; they are kept as history.
+
 ### askrules-own-worktree-container-ruling
 
 - source memory file: `askrules-own-worktree-container-ruling.md`

@@ -2036,3 +2036,21 @@ issue_number = 2292
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2292"
 rev = 0
 untestable = "close 行の証跡の訂正"
+
+[[task]]
+id = "0c441b89"
+title = "blastguard: 19d77004 の =word carve-out と want 4e7485ea の main での reset --hard allow を、挙動を変えずに supported subset の形（allowlist、外は Undetermined）で作り直す（2026-12-28 ユーザー回答「両方残し作り直す」）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798458695
+updated_at = 1798458695
+weight = 0.0
+rev = 0
+untestable = "挙動は今のまま。作り直しの前に今の判定を固定するテストを独立 agent が書く"

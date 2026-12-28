@@ -125187,3 +125187,72 @@ untestable = "挙動は設計どおり（skill: state dir を Bash で直接覗�
 [task.closure]
 reason = "duplicate"
 duplicate_of = "5dbba811"
+
+[[task]]
+id = "b6cb9d4d"
+title = "fde gate: ~/.fde/push.toml を読むだけの Bash（cat）も state dir 名指しとして deny される（SKILL は push.toml を gate 対象外と記載）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "既に解消: guard crates/fde/tests/gate_cat_push_toml_b6cb9d4d_20261228.rs が今のコードで通る（cat ~/.fde/push.toml は allow）。baa1c9277 で main"
+created_at = 1797991158
+updated_at = 1798459983
+weight = 0.0
+rev = 1
+untestable = "SKILL.md (f)「push.toml は gate の対象外で、モデルが書いてよい」と gate の挙動の食い違い。2026-12-23 session c80e262a で 'cat ~/.fde/push.toml; ls ~/.fde/push-human.toml' が 'fde: denied: the Bash command names /home/hiroyuki_nakayama/.fde: the fde state directory ... is not writable by the model' で deny。push.toml / push-human.toml の読み取り（と push.toml の書き込み）を例外にするか、SKILL の記載を直す"
+
+[task.closure]
+reason = "discard"
+discard_reason = "既に解消: guard crates/fde/tests/gate_cat_push_toml_b6cb9d4d_20261228.rs が今のコードで通る（cat ~/.fde/push.toml は allow）。baa1c9277 で main"
+
+[[task]]
+id = "5dbba811"
+title = "fde gate: state dir を ls で読むだけのコマンドを『書き込めない』理由で deny する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-23 観測: ls ~/.fde/push-grants の後ろに grep -c を繋いだ読み取りが deny。理由は the fde state directory is not writable by the model。読み取りは書き込みではない。push grant が作られたかを確かめる手段が無い
+既に解消: guard crates/fde/tests/gate_ls_state_dir_5dbba811_20261228.rs が今のコードで通る。baa1c9277 で main"""
+created_at = 1798004424
+updated_at = 1798459983
+weight = 0.0
+rev = 1
+untestable = "観測は 1 件の実セッション deny のみ。gate テストの fixture で state dir を名指す読み取りの形を網羅できるかは未確認"
+
+[task.closure]
+reason = "discard"
+discard_reason = "既に解消: guard crates/fde/tests/gate_ls_state_dir_5dbba811_20261228.rs が今のコードで通る。baa1c9277 で main"
+
+[[task]]
+id = "59146913"
+title = "fde remote_gate: 053110dd の精密経路で、git grep の単引用符付き pathspec (git 自身が glob 展開する) が trust store の候補から外れる"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "既に解消: guard crates/fde/tests/gate_git_pathspec_glob_59146913_20261228.rs が今のコードで通る（trust store に届く単一引用符の pathspec glob は not allow）。baa1c9277 で main"
+created_at = 1798163952
+updated_at = 1798459984
+weight = 0.0
+rev = 1
+untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pathspec は git が glob として解釈するので、単引用符の中の * でも trust store に届きうる。ただし git grep は repo の外を読まないので実際に届く配置があるかは未観測。読み取りのみ。届く配置が見つかれば --repro-test で書き直す"
+
+[task.closure]
+reason = "discard"
+discard_reason = "既に解消: guard crates/fde/tests/gate_git_pathspec_glob_59146913_20261228.rs が今のコードで通る（trust store に届く単一引用符の pathspec glob は not allow）。baa1c9277 で main"

@@ -44,6 +44,88 @@ fn is_command_word(w: &Word) -> bool {
     w.redir == Redir::None && !is_assign_shape(w) && !KEYWORDS.contains(&word_text(w).as_str())
 }
 
+/// backlog c2b81054: `env -C DIR cmd` / `env --chdir=DIR cmd` runs `cmd` in `DIR`. `None`: the
+/// segment has no such option; `Some(None)`: it has one the gate cannot compute (fail closed:
+/// unknown cwd); `Some(Some(dir))`: the literal (tilde-expanded) directory.
+fn env_chdir(ws: &[&Word], home: Option<&str>) -> Option<Option<String>> {
+    if let Some(gi) = ws
+        .iter()
+        .position(|w| is_command_word(w) && word_text(w).rsplit('/').next() == Some("git"))
+    {
+        return git_chdir(&ws[gi + 1..], home);
+    }
+    let ei = ws
+        .iter()
+        .position(|w| is_command_word(w) && word_text(w).rsplit('/').next() == Some("env"))?;
+    let mut i = ei + 1;
+    while let Some(w) = ws.get(i) {
+        let t = word_text(w);
+        if !t.starts_with('-') || t == "--" {
+            if is_assign_shape(w) {
+                i += 1;
+                continue;
+            }
+            break;
+        }
+        let attached = t
+            .strip_prefix("--chdir=")
+            .or_else(|| t.strip_prefix("-C").filter(|r| !r.is_empty()));
+        let dir = match (attached, t.as_str()) {
+            (Some(d), _) => Some((d.to_string(), i + 1)),
+            (None, "-C" | "--chdir") => ws.get(i + 1).map(|d| (word_text(d), i + 2)),
+            _ => None,
+        };
+        match dir {
+            Some((d, next)) => {
+                let lit = ws
+                    .get(next - 1)
+                    .is_some_and(|w| w.expansion.is_none() && !w.glob);
+                let ok = lit && !d.is_empty() && !d.starts_with('-');
+                return Some(
+                    ok.then(|| match d.strip_prefix('~') {
+                        Some(_) => home
+                            .filter(|_| d == "~" || d.starts_with("~/"))
+                            .map(|h| format!("{h}{}", &d[1..])),
+                        None => Some(d),
+                    })
+                    .flatten(),
+                );
+            }
+            None if t == "-C" || t == "--chdir" => return Some(None),
+            None => i += if t == "-u" || t == "--unset" { 2 } else { 1 },
+        }
+    }
+    None
+}
+
+/// `git [--no-pager] -C DIR sub ...` runs in `DIR` (same answer shape as [`env_chdir`]; more
+/// than one `-C`, or a non-literal one, is a directory the gate cannot compute).
+fn git_chdir(args: &[&Word], home: Option<&str>) -> Option<Option<String>> {
+    let mut i = 0;
+    let mut dir: Option<Option<String>> = None;
+    while let Some(w) = args.get(i) {
+        match word_text(w).as_str() {
+            "--no-pager" => i += 1,
+            "-C" => {
+                let d = args.get(i + 1);
+                let lit = d.filter(|d| d.expansion.is_none() && !d.glob && !d.chars.is_empty());
+                let t = lit.map(|d| word_text(d)).filter(|t| !t.starts_with('-'));
+                let t = match t {
+                    Some(t) if t == "~" || t.starts_with("~/") => {
+                        home.map(|h| format!("{h}{}", &t[1..]))
+                    }
+                    Some(t) if t.starts_with('~') => None,
+                    other => other,
+                };
+                dir = Some(if dir.is_some() { None } else { t });
+                i += 2;
+            }
+            _ => break,
+        }
+    }
+    dir
+}
+
 /// The directory change simple command `ws` (the non-redirect words of one segment) makes.
 fn cd_effect(ws: &[&Word], home: Option<&str>, cdpath: bool) -> CdEffect {
     let Some(mut ci) = ws.iter().position(|w| is_command_word(w)) else {
@@ -181,6 +263,25 @@ pub(super) fn cwd_sets(
         for v in sets.values_mut() {
             *v = cur.clone();
         }
+    }
+    for (seg, ws) in &by_seg {
+        let plain: Vec<&Word> = ws
+            .iter()
+            .copied()
+            .filter(|w| w.redir == Redir::None)
+            .collect();
+        let Some(dir) = env_chdir(&plain, home) else {
+            continue;
+        };
+        let base = sets.get(seg).cloned().unwrap_or_default();
+        let moved = base
+            .iter()
+            .map(|c| match (c, &dir) {
+                (Cwd::Rel(p), Some(d)) => Cwd::Rel(join_cwd(p, d)),
+                _ => Cwd::Unknown,
+            })
+            .collect();
+        sets.insert(*seg, moved);
     }
     sets
 }

@@ -70,3 +70,38 @@ pub fn is_allowed_cd_out(
         .iter()
         .any(|h| dest.starts_with(canon(&h.join(".fde").join("push-grants"))))
 }
+
+/// backlog c2b81054: bash resolves `..` LOGICALLY (`cd -L`: `/tmp/../x` is `/x`) while
+/// `canonical_lenient` of the joined text resolves it PHYSICALLY through symlinks
+/// (`/tmp` -> `/private/tmp`, so `/tmp/../x` is `/private/x`). For every resolvable
+/// path word whose lexical (logical) resolution canonicalizes to a different place than
+/// the physical one, add the logical one as a second candidate: both are judged and a
+/// hit on either denies (so `cd /tmp/../<home> && echo x > .fde/target.toml` reaches
+/// the state dir). Covers `cd` / `pushd` / `env -C` / subshell cd / `git -C`, since all
+/// of them reach the gate as joined path text.
+pub(super) fn with_logical_twins(words: Vec<super::BashWord>) -> Vec<super::BashWord> {
+    use super::BashWord;
+    let mut twins = Vec::new();
+    for w in &words {
+        if let BashWord::Path {
+            spelled,
+            canonical,
+            raw,
+            via_glob,
+        } = w
+        {
+            let logical = super::canonical_lenient(raw);
+            if logical != *canonical {
+                twins.push(BashWord::Path {
+                    spelled: spelled.clone(),
+                    canonical: logical,
+                    raw: raw.clone(),
+                    via_glob: *via_glob,
+                });
+            }
+        }
+    }
+    let mut out = words;
+    out.extend(twins);
+    out
+}

@@ -11,10 +11,10 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 const GREEN: &str = "合格";
-/// The result of a PASS; it completes a regression guard only.
 /// `fde spec close`: a requirement implemented before fde tracked it, closed
 /// with a recorded (not re-observed) historical RED; it completes any requirement.
 pub(crate) const HISTORY_RED: &str = "合格(履歴RED)";
+/// The result of a PASS; it completes a regression guard only.
 const PASS: &str = "合格(失敗確認なし)";
 
 #[derive(Serialize)]

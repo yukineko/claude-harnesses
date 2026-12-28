@@ -2021,21 +2021,41 @@ rev = 0
 untestable = "原因未調査。判定が変わったのかテストが古いのかを先に確かめる"
 
 [[task]]
-id = "6da38754"
-title = "blastguard: shell_stages の lexer が引用・エスケープされた > / < の後の & を語に含め、次のコマンドを段として判定しない（true '>'& cat ~/.ssh/id_rsa が secrets profile で Allow。verdict23 F1。0.2.2054-2056 は未 rollout）"
+id = "2b0f31aa"
+title = "blastguard: ls <<& cat ~/.ssh/id_rsa が secrets profile で deny→allow（0.2.2058。bash では構文エラーと推定、未観測。verdict24 F7）。<<& と >>& の判定をテストで固定する"
 project = "/Users/yuki/src/harness"
 project_unresolved = false
 tags = [
-    "fail-open",
-    "p1",
+    "false-positive",
+    "p2",
 ]
 touched_files = []
 status = "pending"
 notes = ""
-created_at = 1798453644
-updated_at = 1798453644
+created_at = 1798456777
+updated_at = 1798456777
 weight = 0.0
-issue_number = 2290
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2290"
+issue_number = 2291
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2291"
 rev = 0
-untestable = "RED は red-quotedamp bf2970804（13 RED）。修正は別 agent"
+untestable = "bash で実行しての観測は blastguard に止められた"
+
+[[task]]
+id = "f733d40c"
+title = "bg-9eda-reanchor R1/R3 の spec close 行の red-rev 5712233d2 で、main_tree_write_via_indirection_red と main_tree_bulk_discard_guard を写しても落ちない（verdict24 F4）。RED の証跡を取り直すか red-rev を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798456791
+updated_at = 1798456791
+weight = 0.0
+issue_number = 2292
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2292"
+rev = 0
+untestable = "close 行の証跡の訂正"

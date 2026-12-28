@@ -12,6 +12,9 @@ use serde::Serialize;
 
 const GREEN: &str = "合格";
 /// The result of a PASS; it completes a regression guard only.
+/// `fde spec close`: a requirement implemented before fde tracked it, closed
+/// with a recorded (not re-observed) historical RED; it completes any requirement.
+pub(crate) const HISTORY_RED: &str = "合格(履歴RED)";
 const PASS: &str = "合格(失敗確認なし)";
 
 #[derive(Serialize)]
@@ -89,7 +92,7 @@ pub(crate) fn pending(root: &Path) -> Result<Vec<Pending>, String> {
 /// Where one spec directory keeps its spec and its traceability table.
 pub(crate) struct Layout {
     pub(crate) spec: PathBuf,
-    trace: PathBuf,
+    pub(crate) trace: PathBuf,
     trace_name: &'static str,
 }
 
@@ -214,7 +217,10 @@ fn met_ids(csv: &str) -> Result<BTreeSet<String>, String> {
         }
         let cell = |i: usize| row.get(i).map(String::as_str);
         let guard = kind.and_then(cell) == Some("guard");
-        if cell(result) == Some(GREEN) || (guard && cell(result) == Some(PASS)) {
+        if cell(result) == Some(GREEN)
+            || cell(result) == Some(HISTORY_RED)
+            || (guard && cell(result) == Some(PASS))
+        {
             met.extend(cell(id).map(str::to_owned));
         }
     }
@@ -222,7 +228,7 @@ fn met_ids(csv: &str) -> Result<BTreeSet<String>, String> {
 }
 
 /// Rows of quoted cells (`"` doubled inside), ended by CRLF or LF.
-fn parse_csv(text: &str) -> Result<Vec<Vec<String>>, String> {
+pub(crate) fn parse_csv(text: &str) -> Result<Vec<Vec<String>>, String> {
     let mut chars = text.chars().peekable();
     let mut rows = Vec::new();
     let mut row = Vec::new();

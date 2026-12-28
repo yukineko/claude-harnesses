@@ -255,6 +255,8 @@ shasum -a 256 <F> | cut -c1-12
 
 ### 3-1b. compass から wants-list への補充（D-4 / D-5）
 
+追跡前に実装済みで fde が未消化と数える要件は、`fde spec close <SPEC_DIR> --req <ID> --test <CMD> --red-rev <REV>` で `合格(履歴RED)` として閉じられる（RED は記録された主張で、`fde spec pending` は met と数える）。
+
 3-1 で空だったときだけ、1 サイクルに 1 回行う。再ピック（`backlog next --claim` をもう 1 度）しても backlog がまだ空のときに行う。charter が clear かどうかは下の `--record` が `compass evaluate` で判定して記録する。
 
 先に `fde spec refill --record` を呼ぶ（提案の出力は読み取り専用。`--record` は fde 自身が、この session の補充記録 `<state dir>/charter-refill/<session>.json` を書く。モデルが state dir に書いてはならない。stop-gate はキューが空のとき、この記録が無い・読めない・`needs_recarve` の driver の停止を block する）。wants-list が空なら、未消化の spec 要件から want を起こし、それも無ければ charter の DoD のうち spec が無いものから spec を起こす。1 行 1 JSON の `action` ごとに:

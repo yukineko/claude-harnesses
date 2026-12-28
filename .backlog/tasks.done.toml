@@ -124343,3 +124343,28 @@ rev = "2fd058166ba6fc4f00da7fc611c4165e670daa36"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "0802da5f"
+title = "commit 済みの .bak ファイル 3 つ（.claude-plugin/marketplace.json.bak、crates/fde/.claude-plugin/plugin.json.bak、crates/fde/Cargo.toml.bak）を除去し、.bak の commit を拒む検査を足す（verdict16 F4）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "hygiene",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798431367
+updated_at = 1798432920
+weight = 0.0
+issue_number = 2270
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2270"
+issue_closed_at = 1798432923
+rev = 1
+untestable = "除去は git rm。検査は pre-commit の新規ゲートとして RED から"
+
+[task.closure]
+reason = "duplicate"
+duplicate_of = "fc01ab1c"

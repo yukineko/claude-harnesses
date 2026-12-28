@@ -30,6 +30,7 @@
 //! | `fde resolve [TARGET]` | JSON `{"root": "<abs path>", "state_key": "<key>"}` | 0 resolved / 2 undetermined |
 //! | `fde begin [TARGET] --spec FILE` | — | 0 registered / 1 refused (spec missing, not a file, or inside the target) / 2 undetermined (incl. a spec the later stages would refuse: not UTF-8 / not Spec IR TOML, bad or duplicate ids, a malformed assumption; nothing is registered and an existing registration is untouched) |
 //! | `fde spec pending [--root DIR]` | one JSON `{"spec","req","reason"}` line per unmet requirement of `DIR/docs/specs/fde/*/` (`no_green` / `no_trace`) | 0 listed (also when nothing is unmet) / 2 undetermined (nothing on stdout) |
+//! | `fde spec close SPEC_DIR --req ID --test CMD --red-rev REV` | run CMD (argv, no shell) at HEAD in the repo, REV an ancestor of HEAD: append a `合格(履歴RED)` traceability row (the RED is a recorded claim); `fde spec pending` counts it as met | 0 closed, 1 refused, 2 undetermined (nothing written) |
 //! | `fde ratify [TARGET] [--spec FILE]` | — | 0 recorded (with the target HEAD commit and dirty flag) / 1 refused (not registered, or FILE is not the registered spec) / 2 undetermined (incl. a target HEAD or dirty flag that cannot be determined, e.g. a repository without commits; nothing is recorded) |
 //! | `fde ratify --delegated --verdict FILE [TARGET]` | — | delegated ratification (`delegate.rs`, `ratify::ratify_delegated`): 0 recorded (delegation record in `ratification.json`, verdict copy `ratify-verdict.json`) / 1 refused, nothing written (config not `delegated-reversible`, not a linked worktree, blocking assumption, bad or unresolved verdict, verdict inside the target, not registered; `--spec` / a missing `--verdict` / `--verdict` without `--delegated` too) / 2 undetermined |
 //! | `fde status [TARGET]` | — | **0 ratified / 1 unratified (incl. not registered, spec changed since ratification, and a TARGET that no longer exists but is — after canonicalizing its nearest existing ancestor, or spelled exactly — the root of a registered target: stderr says `gone` and names `fde forget`) / 2 undetermined (state unreadable or corrupt; a nonexistent TARGET that is not a registered root; or, once a ratification is recorded, the spec unreadable or missing)** |
@@ -127,6 +128,7 @@ mod sandbox_profiles;
 mod schema_hint;
 mod skew;
 mod smoke;
+mod spec_close;
 mod spec_pending;
 mod spec_refill;
 mod stall;
@@ -352,6 +354,17 @@ enum SpecSub {
         /// Repository directory (default: the git top-level of the cwd).
         #[arg(long)]
         root: Option<PathBuf>,
+    },
+    /// Close a requirement implemented before fde tracked it: run CMD (whitespace-split argv, no shell) at HEAD in the repo; on exit 0 record a `合格(履歴RED)` traceability row with the resolved RED rev (an ancestor of HEAD; the RED is a recorded claim, not re-observed). Exit 1 refused (nothing written), 2 undetermined.
+    Close {
+        /// The spec directory (`docs/specs/fde/<spec>/`).
+        spec_dir: PathBuf,
+        #[arg(long)]
+        req: String,
+        #[arg(long)]
+        test: String,
+        #[arg(long)]
+        red_rev: String,
     },
     /// Read-only loop step 3-1b: print one JSON line per proposal -- a want for each unmet, not-yet-proposed requirement, else a spec for each charter DoD no spec names, else {"action":"none"}; exit 2 when undetermined.
     Refill {
@@ -804,6 +817,15 @@ fn run(cmd: Cmd) -> i32 {
         Cmd::Spec {
             sub: SpecSub::Pending { root },
         } => run_spec_pending(root),
+        Cmd::Spec {
+            sub:
+                SpecSub::Close {
+                    spec_dir,
+                    req,
+                    test,
+                    red_rev,
+                },
+        } => spec_close::run(&spec_dir, &req, &test, &red_rev),
         Cmd::Spec {
             sub: SpecSub::Refill { root, record },
         } => run_spec_refill(root, record),

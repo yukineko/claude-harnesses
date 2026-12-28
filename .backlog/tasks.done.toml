@@ -126174,3 +126174,297 @@ rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "a0754e25"
+title = "fde gate trust store: 二重引用符で囲んだ regex を glob とみなして読み取り git grep を拒否する (053110dd の A3 で残した誤検知)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = 'fde-053110dd の仮定 A3 で残した誤検知 (2026-12-25)。remote_gate の glob_reaches は、二重引用符で囲んだ regex (例: git grep -ho "/[a-z]*" -- client) を、今も trust store への glob とみなして deny する。053110dd の修正で精密に判定するのは、単引用符だけを使い、許可表 (cd・ls・cat・wc・uniq・sort・head・tail・grep・git grep の読み取りオプション) に当たるコマンドだけ。二重引用符の中は ${...} の入れ子などシェルの規則が複雑で、精密に再現できないため deny 側に残した (検証 F9)。直すなら crate::bashwords の字句解析を再利用する案を検討する。制限側に倒れた誤検知なので p2。'
+created_at = 1798162662
+updated_at = 1798494985
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_git_grep_dq_regex_a0754e25_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459906
+detail = """
+exit 101: un `cargo fix --test "gate_git_grep_dq_regex_a0754e25_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/gate_git_grep_dq_regex_a0754e25_20261228.rs (target/debug/deps/gate_git_grep_dq_regex_a0754e25_20261228-b4822b5cb162de00)
+error: test failed, to rerun pass `-p fde --test gate_git_grep_dq_regex_a0754e25_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_git_grep_dq_regex_a0754e25_20261228"
+exit = 0
+passed = 2
+rev = "dbd3632a90635d449aca4766a80ca42212a47048"
+observed_at = 1798494977
+output_digest = "sha256:bf9e23ead50990dd53d578a1ac5abcec2ca8b9b3430668936cb5bd76cc30582f"
+excerpt = """
+
+running 2 tests
+test double_quoted_slash_regex_git_grep_is_allowed ... ok
+test control_single_quoted_slash_regex_git_grep_is_allowed ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+
+   Compiling fde v0.1.527 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+warning: unused import: `Engagement`
+ --> crates/fde/tests/gate_git_grep_dq_regex_a0754e25_20261228.rs:8:52
+  |
+8 | use common::{pretooluse_payload, run_gate, stdout, Engagement, TempPlace};
+  |                                                    ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::io::Write`
+  --> crates/fde/tests/gate_git_grep_dq_regex_a0754e25_20261228.rs:10:5
+   |
+10 | use std::io::Write;
+   |     ^^^^^^^^^^^^^^
+
+warning: unused imports: `Command` and `Stdio`
+  --> crates/fde/tests/gate_git_grep_dq_regex_a0754e25_20261228.rs:11:20
+   |
+11 | use std::process::{Command, Stdio};
+   |                    ^^^^^^^  ^^^^^
+
+warning: `fde` (test "gate_git_grep_dq_regex_a0754e25_20261228") generated 3 warnings (run `cargo fix --test "gate_git_grep_dq_regex_a0754e25_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.79s
+     Running tests/gate_git_grep_dq_regex_a0754e25_20261228.rs (target/debug/deps/gate_git_grep_dq_regex_a0754e25_20261228-e08b6de6e3374f1a)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "46272c14"
+title = "fde gate: 外の cwd からの単なる読み取り file <state>/x と cd <state> && file x が deny (同じ形の cat は allow)。file が READ_ONLY_COMMANDS に無いための過剰 deny の可能性"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798172998
+updated_at = 1798494987
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_file_cmd_state_46272c14_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459887
+detail = """
+exit 101: warnings (run `cargo fix --test "gate_file_cmd_state_46272c14_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.53s
+     Running tests/gate_file_cmd_state_46272c14_20261228.rs (target/debug/deps/gate_file_cmd_state_46272c14_20261228-ad06805da6eb8907)
+error: test failed, to rerun pass `-p fde --test gate_file_cmd_state_46272c14_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_file_cmd_state_46272c14_20261228"
+exit = 0
+passed = 4
+rev = "dbd3632a90635d449aca4766a80ca42212a47048"
+observed_at = 1798494985
+output_digest = "sha256:ae2707182c642d028fb637ef8fd77962a8b9c5539bc69cf4be5293c0d93a74a5"
+excerpt = """
+
+running 4 tests
+test control_cat_on_state_path_is_allowed ... ok
+test control_rm_in_state_is_denied ... ok
+test file_on_state_path_from_outside_cwd_is_allowed ... ok
+test cd_state_then_file_is_allowed ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+   Compiling fde v0.1.527 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+warning: unused import: `Engagement`
+ --> crates/fde/tests/gate_file_cmd_state_46272c14_20261228.rs:8:52
+  |
+8 | use common::{pretooluse_payload, run_gate, stdout, Engagement, TempPlace};
+  |                                                    ^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::io::Write`
+  --> crates/fde/tests/gate_file_cmd_state_46272c14_20261228.rs:10:5
+   |
+10 | use std::io::Write;
+   |     ^^^^^^^^^^^^^^
+
+warning: unused imports: `Command` and `Stdio`
+  --> crates/fde/tests/gate_file_cmd_state_46272c14_20261228.rs:11:20
+   |
+11 | use std::process::{Command, Stdio};
+   |                    ^^^^^^^  ^^^^^
+
+warning: `fde` (test "gate_file_cmd_state_46272c14_20261228") generated 3 warnings (run `cargo fix --test "gate_file_cmd_state_46272c14_20261228" -p fde` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/gate_file_cmd_state_46272c14_20261228.rs (target/debug/deps/gate_file_cmd_state_46272c14_20261228-29ed2bab353e1060)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "427bef8b"
+title = "fde test push_grant_docs::env_confine_v6_anchors が main で落ちる: docs/specs/push-grant.md に anchor「re-run the printed commands」が無い（2026-12-28 実測、e00bfdd26）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "docs",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798461076
+updated_at = 1798494988
+weight = 0.0
+issue_number = 2294
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2294"
+issue_closed_at = 1798494991
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test push_grant_docs"
+rev = "e00bfdd26f73bf54863e269a4d40774a6a9dcb77"
+observed_at = 1798461076
+detail = """
+exit 101: d out; finished in 0.01s
+
+   Compiling fde v0.1.522 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests/push_grant_docs.rs (target/debug/deps/push_grant_docs-34314a4126d341d4)
+error: test failed, to rerun pass `-p fde --test push_grant_docs`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test push_grant_docs"
+exit = 0
+passed = 5
+rev = "dbd3632a90635d449aca4766a80ca42212a47048"
+observed_at = 1798494987
+output_digest = "sha256:98ae04b4eb166db1f24f269f799535d54e7f95ca3e804fe051c551d5a96a9eda"
+excerpt = """
+
+running 5 tests
+test ttl_stated_equals_issuer_constant_3600 ... ok
+test operating_rule_section_f6 ... ok
+test round3_f3_anchors_and_forbidden_strings ... ok
+test scope_and_bypass_anchors_present ... ok
+test env_confine_v6_anchors ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+   Compiling fde v0.1.527 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/push_grant_docs.rs (target/debug/deps/push_grant_docs-4026c3e465a2050d)
+"""
+
+[task.closure.red]
+rev = "e00bfdd26f73bf54863e269a4d40774a6a9dcb77"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "bc67ee65"
+title = "fde test wants_order_r2_loop_skill_20261223 が 2 本失敗と報告（2026-12-28、c497e183 の実装役。未確認）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798431434
+updated_at = 1798494993
+weight = 0.0
+issue_number = 2275
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2275"
+issue_closed_at = 1798494995
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test wants_order_r2_loop_skill_20261223 -- --ignored whole_skill_"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459915
+detail = """
+exit 101: ivate/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests/wants_order_r2_loop_skill_20261223.rs (target/debug/deps/wants_order_r2_loop_skill_20261223-013c0b9d050469af)
+error: test failed, to rerun pass `-p fde --test wants_order_r2_loop_skill_20261223`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test wants_order_r2_loop_skill_20261223"
+exit = 0
+passed = 8
+rev = "dbd3632a90635d449aca4766a80ca42212a47048"
+observed_at = 1798494992
+output_digest = "sha256:d0b96582dc2ae50b568add9d45ba290581187420fd55472406c3a739dd9c17bb"
+excerpt = """
+
+running 8 tests
+test section_3_1a_names_want_to_advance ... ok
+test section_3_1a_drops_the_old_condition ... ok
+test section_3_1a_parks_human_judgment_wants_and_drops_them ... ok
+test whole_skill_has_no_old_order ... ok
+test stop_exit_section_names_p_wants ... ok
+test section_3_1a_re_adds_answered_wants ... ok
+test section_3_1_names_want_to_advance_and_3_1a ... ok
+test whole_skill_states_the_new_order ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.527 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests/wants_order_r2_loop_skill_20261223.rs (target/debug/deps/wants_order_r2_loop_skill_20261223-d0a55693ba2d7305)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

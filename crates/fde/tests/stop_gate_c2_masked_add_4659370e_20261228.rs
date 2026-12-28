@@ -234,7 +234,6 @@ fn assert_visible_undetermined(out: &Output) {
 // unmasked successful add still clears it (existing tests cover that).
 
 #[test]
-#[ignore = "RED(4659370e): C2 counts a masked backlog add as filed"]
 fn backlog_add_piped_to_tail_does_not_count_as_filed() {
     let f = Fx::new();
     let lines = turn(&[
@@ -249,7 +248,6 @@ fn backlog_add_piped_to_tail_does_not_count_as_filed() {
 }
 
 #[test]
-#[ignore = "RED(4659370e): C2 counts a masked backlog add as filed"]
 fn backlog_add_with_or_true_does_not_count_as_filed() {
     let f = Fx::new();
     let lines = turn(&[
@@ -264,7 +262,6 @@ fn backlog_add_with_or_true_does_not_count_as_filed() {
 }
 
 #[test]
-#[ignore = "RED(4659370e): C2 counts a masked backlog add as filed"]
 fn backlog_add_followed_by_echo_does_not_count_as_filed() {
     let f = Fx::new();
     let lines = turn(&[

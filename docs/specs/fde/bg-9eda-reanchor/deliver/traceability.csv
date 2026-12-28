@@ -1,0 +1,4 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint"
+"R1","cargo test -q -p blastguard --test main_tree_write_via_indirection_red_20261208","合格(履歴RED)","0","5ebf622ec923da54c1b6bb82bf319a999b80cabc","履歴RED:5712233d238b158794fa19a136c87e2c978d5154","7fa7c8066c314c980e876eff72e18cb32e28ed98aa9cd34964f3cacde343d37d"
+"R2","cargo test -q -p blastguard --test unknown_writer_main_tree_red_20261208","合格(履歴RED)","0","5ebf622ec923da54c1b6bb82bf319a999b80cabc","履歴RED:c08f8cc12ee1e748707cb59d5f2e60e6674ac023","2f7436698f329317f1cdd83fdcfc9c90d40020291c53cb00450b749e77283a60"
+"R3","cargo test -q -p blastguard --test main_tree_bulk_discard_guard_20261228","合格(履歴RED)","0","5ebf622ec923da54c1b6bb82bf319a999b80cabc","履歴RED:5712233d238b158794fa19a136c87e2c978d5154","67466bf43bb827dc13b43e7a35e70ecb5b537d5458697810da24888a81ff4253"

@@ -12,6 +12,9 @@ const MAX_DEPTH: usize = 4;
 pub(super) struct Stage {
     pub(super) tokens: Vec<String>,
     pub(super) heads: Vec<usize>,
+    /// True when the operator(s) right before this stage were a single `|` / `|&` (its stdin
+    /// is the previous stage's stdout). `;`, `&&`, `||`, `&` and newline are not pipes.
+    pub(super) piped: bool,
 }
 
 pub(super) fn stages(line: &str) -> Vec<Stage> {
@@ -26,8 +29,9 @@ const LEADING_RESERVED: [&str; 11] = [
 
 /// Quote-aware split into pipeline stages / list segments. Operators outside quotes
 /// (`; & | newline ( ) backtick`) end a stage; quotes are removed from the words.
-fn lex(line: &str) -> Vec<Vec<String>> {
-    let mut stages: Vec<Vec<String>> = Vec::new();
+fn lex(line: &str) -> Vec<(Vec<String>, bool)> {
+    let mut stages: Vec<(Vec<String>, bool)> = Vec::new();
+    let mut lead = String::new();
     let mut words: Vec<String> = Vec::new();
     let mut cur = String::new();
     let mut in_word = false;
@@ -73,8 +77,10 @@ fn lex(line: &str) -> Vec<Vec<String>> {
                     in_word = false;
                 }
                 if !words.is_empty() {
-                    stages.push(std::mem::take(&mut words));
+                    stages.push((std::mem::take(&mut words), is_pipe(&lead)));
+                    lead.clear();
                 }
+                lead.push(c);
             }
             c if c.is_whitespace() => {
                 if in_word {
@@ -92,13 +98,17 @@ fn lex(line: &str) -> Vec<Vec<String>> {
         words.push(cur);
     }
     if !words.is_empty() {
-        stages.push(words);
+        stages.push((words, is_pipe(&lead)));
     }
     stages
 }
 
+fn is_pipe(lead: &str) -> bool {
+    lead == "|" || lead == "|&"
+}
+
 fn collect(line: &str, depth: usize, out: &mut Vec<Stage>) {
-    for stage in lex(line) {
+    for (stage, piped) in lex(line) {
         let skip = stage
             .iter()
             .take_while(|w| LEADING_RESERVED.contains(&w.as_str()))
@@ -120,6 +130,10 @@ fn collect(line: &str, depth: usize, out: &mut Vec<Stage>) {
                 }
             }
         }
-        out.push(Stage { tokens, heads });
+        out.push(Stage {
+            tokens,
+            heads,
+            piped,
+        });
     }
 }

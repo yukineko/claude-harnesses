@@ -8,7 +8,7 @@ canon = []
 
 [[requirement]]
 id = "R1"
-statement = "env の -S / --split-string（-S<attached>、--split-string=、束ねた短いフラグ -iS を含む）の operand の字面に `$` かバッククォートが含まれるとき、blastguard は policy §0 の 2 段目「何を実行するか決まらない」おそれとして main・subagent の両モードで Deny を返す。判定は字面で行い、GNU env の -S の意味（operand 内のオプション・代入・入れ子 -S・${VAR} 展開）は解析しない。"
+statement = "env の -S / --split-string（-S<attached>、--split-string=、束ねた短いフラグ -iS を含む）の operand の字面に `$` が含まれるとき、または外側の shell が置換するバッククォート（単一引用符の外）が含まれるとき、blastguard は policy §0 の 2 段目「何を実行するか決まらない」おそれとして main・subagent の両モードで Deny を返す。判定は字面で行い、GNU env の -S の意味（operand 内のオプション・代入・入れ子 -S・${VAR} 展開）は解析しない。単一引用符の中のバッククォート（env -S 'echo `x`'）は外側の shell も env -S も置換せず文字どおり渡るので対象外で、中身の判定のまま（2026-12-28 D fde-decide-25937afe0040。2026-12-12 の blastguard 凍結裁定により、harm に届かない形に新しい規則を足さない）。"
 acceptance = [
     'env -S "$X" の判定が deny/deny である',
     'env -S "rm -rf $X" の判定が deny/deny である',

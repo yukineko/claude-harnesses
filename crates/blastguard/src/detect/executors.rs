@@ -1389,9 +1389,12 @@ const ENV_SPACE: [char; 6] = [' ', '\t', '\n', '\u{b}', '\u{c}', '\r'];
 /// (`${VAR}` is expanded from env's environment; other `$` forms are errors),
 /// an escape outside the list above (GNU rejects it; FreeBSD keeps
 /// `\<blank>` literal), `\c` inside `"…"`, a trailing backslash, or an open
-/// quote. The caller turns it into an Ask (spec blastguard-comment-collapse-
-/// residual R2). The S4 Table B.5 layer (`ast::b5::env_split_at`) splits
-/// `env -S` with this same function and resolves `Err` to Undetermined.
+/// quote. The caller's rule `env-split-unresolvable` asks there (spec
+/// blastguard-comment-collapse-residual R2), but the S4 Table B.5 layer
+/// (`ast::b5::env_split_at`) splits `env -S` with this same function and
+/// resolves `Err` to Undetermined, and the combined verdict for a `$` operand
+/// is Deny in main and subagent mode (spec bg-env-s-99 R1, measured by
+/// tests/env_split_dollar_backtick_99_20261228.rs).
 pub(crate) fn env_split_argv(s: &str) -> Result<Vec<String>, &'static str> {
     let mut args = Vec::new();
     let mut cur: Option<String> = None;
@@ -1585,9 +1588,11 @@ pub(super) fn env_split_read(words: &[(Option<&str>, &str)]) -> EnvSplitRead {
 }
 
 /// The verdict for `env -S` / `--split-string`: the command line env really
-/// runs ([`env_split_command_line`]; Ask when it cannot be settled), plus the
+/// runs ([`env_split_command_line`]; the rule `env-split-unresolvable` asks
+/// when it cannot be settled, and for a `$` operand the B.5 layer's Undetermined
+/// makes the combined verdict Deny — spec bg-env-s-99 R1), plus the
 /// legacy shell-text readings ([`env_split_string_payloads`]). A Deny from
-/// any of them outranks an Ask. Spec blastguard-comment-collapse-residual R2,
+/// any of them outranks an ask. Spec blastguard-comment-collapse-residual R2,
 /// backlog e4523bfd: `env -S 'python3 -c "import os # x<NL>os.chmod(…)"'` and
 /// its `\n`-escape twin were Allowed on the one-line reading, where the `#`
 /// comment swallowed the call; harmless `env -S 'ls   -la'` splits to

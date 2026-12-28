@@ -2014,5 +2014,7 @@ notes = ""
 created_at = 1798439622
 updated_at = 1798439622
 weight = 0.0
+issue_number = 2286
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2286"
 rev = 0
 untestable = "独立 agent が RED を書く。system harm（秘密の持ち出し）の Deny 側なので凍結裁定の例外"

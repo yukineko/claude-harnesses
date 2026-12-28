@@ -64,7 +64,7 @@ fn decision(out: &Output) -> Option<String> {
 }
 
 fn s(p: &Path) -> String {
-    p.to_str().expect("utf-8 path").to_string()
+    p.to_str().unwrap().to_string()
 }
 
 fn assert_allowed(out: &Output, what: &str) {
@@ -179,7 +179,7 @@ fn questions_with_out_inside_target_is_denied() {
     // symlink outside the target pointing into it
     let links = TempPlace::new("fde-links-");
     let link = links.path.join("into-target");
-    std::os::unix::fs::symlink(e.root(), &link).expect("symlink");
+    std::os::unix::fs::symlink(e.root(), &link).unwrap();
     let cmd = format!("fde questions {t} --out {}", s(&link));
     assert_not_allowed(
         &gate(&e, &elsewhere.path, &cmd),
@@ -223,7 +223,7 @@ fn chained_or_redirected_questions_is_denied() {
         format!("fde questions --out {o} & rm x"),
         format!("fde questions --out {o} > {t}/file"),
         format!("fde questions --out {o} >> {t}/file"),
-        format!("fde questions --out $(rm x)"),
+        "fde questions --out $(rm x)".to_string(),
         format!("fde questions --out {o} && fde ratify"),
     ];
     for cwd in target_cwds(&e) {

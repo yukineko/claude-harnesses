@@ -1954,5 +1954,7 @@ notes = ""
 created_at = 1798431434
 updated_at = 1798431434
 weight = 0.0
+issue_number = 2275
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2275"
 rev = 0
 untestable = "main で再現するかを先に確かめる"

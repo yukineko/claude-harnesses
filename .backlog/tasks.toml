@@ -1931,3 +1931,21 @@ issue_number = 2278
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2278"
 rev = 0
 untestable = "ガードテストを独立 agent が書き、PASS を記録する"
+
+[[task]]
+id = "f4d1c315"
+title = "blastguard spec bg-9eda-reanchor R2: unknown_writer_main_tree_red_20261208.rs のヘッダが 2026-12-08 裁定の Deny のまま、spec は Allow の probe を求める。再スコープ（5712233d2 ほか）に合わせて spec かテストの記述を直す"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432161
+updated_at = 1798432161
+weight = 0.0
+rev = 0
+untestable = "文書と spec の整合。どちらを正とするかを先に決める"

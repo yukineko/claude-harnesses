@@ -1854,5 +1854,7 @@ notes = ""
 created_at = 1798431367
 updated_at = 1798431367
 weight = 0.0
+issue_number = 2270
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2270"
 rev = 0
 untestable = "除去は git rm。検査は pre-commit の新規ゲートとして RED から"

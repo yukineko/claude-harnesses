@@ -236,34 +236,6 @@ rev = 1
 untestable = "gate の許可範囲の設計判断（skill 記述との食い違い）"
 
 [[task]]
-id = "2cfe57fb"
-title = "fde pending がセッション・repo 共通のため、別 repo のセッションの stop-gate に他 repo の pending が出て誤って resolve される"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "観測 2026-12-24: harness セッション(a12784b8)が積んだ p-048e5aaa(harness の e55ff40d の判断)が、隣の AEGIS セッション(pid 414199)の fde stop-gate に出て、ユーザーが「こちらでは何もしない」と答え resolve された。判断は未了のまま消え、harness 側で p-cc336691 として積み直した。同じく p-246a2abe / p-3a79f67a も AEGIS 側で表示されている。pending に project(repo root)を持たせ、stop-gate は自分の repo の pending だけ出すべき。"
-created_at = 1798074998
-updated_at = 1798459910
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test pending_cross_repo_2cfe57fb_20261228 -- --ignored"
-rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
-observed_at = 1798459909
-detail = """
-exit 101: tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
-     Running tests/pending_cross_repo_2cfe57fb_20261228.rs (target/debug/deps/pending_cross_repo_2cfe57fb_20261228-28bf496af5b03683)
-error: test failed, to rerun pass `-p fde --test pending_cross_repo_2cfe57fb_20261228`"""
-
-[[task]]
 id = "65d23497"
 title = "fde push-grant: pre-push 案内に verdict の必須キー(decision=push, remote_url/ref/sha)と単独呼び出しの形が無く、試行錯誤で 3 回拒否される"
 project = "/home/hiroyuki_nakayama/src/harness"

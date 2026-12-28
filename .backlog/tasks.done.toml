@@ -125256,3 +125256,626 @@ untestable = "push 前検証 (2026-12-25) の P6、UNVERIFIED。git grep の pat
 [task.closure]
 reason = "discard"
 discard_reason = "既に解消: guard crates/fde/tests/gate_git_pathspec_glob_59146913_20261228.rs が今のコードで通る（trust store に届く単一引用符の pathspec glob は not allow）。baa1c9277 で main"
+
+[[task]]
+id = "3dd31016"
+title = "fde: g1_ test failed once during I8 fix run, passed on all reruns"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+Observed once at 744cda164 run; I8 reviewer asked to look, no conclusion recorded. Exact test name not captured in the distilled log.
+DoD-C6 judgment: single flake, test name never captured, no data to reproduce (docs/rulings.md:43 not reproduced / no evidence). Re-file with a repro or stderr if it recurs."""
+created_at = 1797975724
+updated_at = 1798459867
+weight = 0.0
+issue_number = 2201
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2201"
+issue_closed_at = 1798459870
+rev = 1
+untestable = "single non-reproducing failure; no deterministic repro yet"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: single flake, test name never captured, no data to reproduce (docs/rulings.md:43 not reproduced / no evidence). Re-file with a repro or stderr if it recurs."
+
+[[task]]
+id = "e43b2721"
+title = "fde stop-gate(C2): subagent の deny と、起票手順文の付かない deny（reviewgate 等・panic 経路）を検出しない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+C2 は main の transcript と案内文付き deny だけを追う。subagent の transcript は別ファイル。reviewgate など harness_core::gate::issue_hint を使わない gate の deny も対象外。
+DoD-C6 judgment: open design question (which gates adopt issue_hint, how to follow subagent transcripts) = docs/rulings.md:43 open design questions; C2 deliberately scoped to main transcript + guided denies. Re-file only with a transcript fixture."""
+created_at = 1797932434
+updated_at = 1798459870
+weight = 0.0
+rev = 1
+untestable = "どの gate を issue_hint に寄せるか、subagent transcript をどう辿るかが未設計で、期待値を決められない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: open design question (which gates adopt issue_hint, how to follow subagent transcripts) = docs/rulings.md:43 open design questions; C2 deliberately scoped to main transcript + guided denies. Re-file only with a transcript fixture."
+
+[[task]]
+id = "5a7a24c9"
+title = "blastguard: cwd が git 管理外（壊れた worktree 内）だと、repo 外ディレクトリの rm -rf も main checkout 判定不能で deny"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-22、孤立 worktree（gitdir 消失）を cwd にしたまま ~/src/.harness-worktrees/<orphan> を rm -rf したら: rm: cannot determine the main checkout, so <path> cannot be placed — refusing。cwd を自 worktree に移すと通った。判定不能→deny は §3 どおりだが、対象が明らかに repo 外のときまで止めるのは誤検知候補。
+DoD-C6 judgment: false-positive relaxation of a deny; docs/rulings-blastguard.md:766-770 (2026-12-12 freeze) allows only system-harm Deny holes. Deny is the CLAUDE.md s3 restrictive side; workaround recorded in notes (cd into own worktree)."""
+created_at = 1797932447
+updated_at = 1798459871
+weight = 0.0
+rev = 1
+untestable = "壊れた gitdir を持つ worktree の fixture 化と、どこまでを『明らかに repo 外』とするかの仕様が未定"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: false-positive relaxation of a deny; docs/rulings-blastguard.md:766-770 (2026-12-12 freeze) allows only system-harm Deny holes. Deny is the CLAUDE.md s3 restrictive side; workaround recorded in notes (cd into own worktree)."
+
+[[task]]
+id = "35dfe27a"
+title = "昇格が拒否される ready want が先頭にあると、drop するまで next --claim が毎回非 0 で止まる（blocked 化するか裁定）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "want",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: docs/specs/fde/next-claim-promote spec A6 explicitly accepts this stall (restrictive side, reversible). Accepted cost, not a defect."
+created_at = 1797990978
+updated_at = 1798459872
+weight = 0.0
+rev = 1
+untestable = "設計判断（spec next-claim-promote A6、2026-12-23）。停滞は制限側として受け入れ済み。want を blocked にして後続の want / p2 を進めるかは人間の裁定が要る"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: docs/specs/fde/next-claim-promote spec A6 explicitly accepts this stall (restrictive side, reversible). Accepted cost, not a defect."
+
+[[task]]
+id = "a5882b37"
+title = "P-wants: headless の子プロセス(ctxrot distill の claude -p)に fde の Stop hook が届くか未観測"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+wants-order spec 検証 F7 (UNVERIFIED)。fde は GUARD_DISABLE を見ない(grep 0 件)。届くなら wants が残る repo で子プロセスが timeout まで block されうる。crates/ctxrot/src/hooks/distill.rs:21-22
+DoD-C6 judgment: env-unobservable (needs real headless claude -p; docs/rulings.md:43). grep GUARD_DISABLE crates/fde = 0 hits 2026-12-28; honoring it in fde would be a gate bypass, not done by design. distill child has a timeout so worst case is bounded."""
+created_at = 1797996608
+updated_at = 1798459872
+weight = 0.0
+rev = 1
+untestable = "実際の headless claude -p を起動し hook の配線を観測する必要があり、test runner(cargo test/pytest)の中で再現できない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: env-unobservable (needs real headless claude -p; docs/rulings.md:43). grep GUARD_DISABLE crates/fde = 0 hits 2026-12-28; honoring it in fde would be a gate bypass, not done by design. distill child has a timeout so worst case is bounded."
+
+[[task]]
+id = "88069972"
+title = "fde stop_intent: 配列 prompt の queued_command を読まない"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+5cbe5a79 push 前検証 F4（UNVERIFIED）。attachment.prompt を as_str でしか読まない。画像付き mid-turn 送信が配列になるかは未観測。
+DoD-C6 judgment: array-form queued_command never observed: grep -rlF of queued_command prompt array over ~/.claude/projects = 0 hits (2026-12-28). A fixture would encode a guessed shape (docs/rulings.md:43). Re-file when observed."""
+created_at = 1798009764
+updated_at = 1798459873
+weight = 0.0
+rev = 1
+untestable = "配列 prompt の queued_command が実 transcript で未観測で、記録の形が不明なため再現テストを書けない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: array-form queued_command never observed: grep -rlF of queued_command prompt array over ~/.claude/projects = 0 hits (2026-12-28). A fixture would encode a guessed shape (docs/rulings.md:43). Re-file when observed."
+
+[[task]]
+id = "a90e7fbf"
+title = "master 運用: 委任 push grant の書き込みを gate-check と同じ Bash 呼び出しに連結して fde gate に拒否された（2026-12-24、正しい拒否）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "cancelled"
+notes = """
+deny の要旨: grant コマンドは「--delegated --verdict PATH URL REF SHA だけの単独 1 コマンド」でしか許されない（連結・引用・リダイレクト・env 前置・ラップ不可）。対処: 単独の呼び出しにし直して 6eeaa7618 の grant を書いた。同じ文字列を含む python スクリプトも同じ規則で拒否される（gate はスクリプトの中身も読む）。gate 側の不具合ではない。
+DoD-C6 judgment: record of a correct deny; row itself says the gate is not at fault. Nothing to fix; skill already says grant is a standalone call."""
+created_at = 1798049080
+updated_at = 1798459873
+weight = 0.0
+issue_number = 2226
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2226"
+issue_closed_at = 1798459876
+rev = 1
+untestable = "gate は正しく拒否しており再現テストで直す欠陥が無い。master の手順違反（grant は必ず単独の Bash 呼び出し）を可視化するための記録。"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: record of a correct deny; row itself says the gate is not at fault. Nothing to fix; skill already says grant is a standalone call."
+
+[[task]]
+id = "7daabcd4"
+title = "fde gate deny の記録（このターン 3 件）: fde push-grant を含む Bash が拒否された"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = ["p2"]
+touched_files = []
+status = "cancelled"
+notes = """
+session efe84509, 2026-12-24
+DoD-C6 judgment: record of a correct deny (gate behaviour correct, record only). Nothing to fix."""
+created_at = 1798061426
+updated_at = 1798459877
+weight = 0.0
+issue_number = 2229
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2229"
+issue_closed_at = 1798459880
+rev = 1
+untestable = 'deny 本文: "fde: denied: the Bash command names `fde push-grant`; the only form the model may run is exactly one `fde push-grant --delegated --verdict PATH URL REF SHA` ..."。既存 a90e7fbf と同じ規則。迂回はしておらず、grant はすべて単独コマンドで実行した。gate の挙動は正しく、課題は記録のみ'
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: record of a correct deny (gate behaviour correct, record only). Nothing to fix."
+
+[[task]]
+id = "ff81623c"
+title = "fde: target.toml の置き場所を確かめる手段が無い（state dir の読み取り ls も deny、skill は旧パスを案内）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+観測 2026-12-24 fde 0.1.422: 人間に target.toml(extra_write_paths)を書いてもらった後、それが置かれたかを確かめるための読み取りだけの `ls <scoped state dir>/targets/<key>/` が「fde: denied: the Bash command names <state dir>: the fde state directory ... is not writable by the model ...」で拒否された(書き込みではない)。Read ツールでは読めた(File does not exist を返す)。
+加えて、target.toml の置き場所が (user, repo) scoped(<state>/1000/harness-4d6ecdea/targets/<key>/)に移っているのに、skill(b2・fde-t16)は `<state_dir>/targets/<state_key>/target.toml` と旧パスを書いており、案内を誤らせた(人間に誤パスへ書かせた)。
+直し方: (1) fde が target.toml の実パスと読めた内容を出すサブコマンド(例 `fde status` に target.toml の path と sandbox 設定を表示)を持つ、(2) skill の target.toml のパス記述を scoped 配置に合わせる、(3) 読み取り専用の ls/cat を state dir に許す。
+DoD-C6 judgment: part (2) already done: crates/fde/skills/fde/references/b2-delegated-ratify.md:4 now documents <state_dir>/targets/<state_key>/target.toml. Part (1) (read-only ls of state dir denied) is a design/feature request with no RED; Read tool works as workaround (per row)."""
+created_at = 1798078465
+updated_at = 1798459881
+weight = 0.0
+rev = 1
+untestable = "gate の許可範囲と skill 記述の食い違い（設計判断）"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: part (2) already done: crates/fde/skills/fde/references/b2-delegated-ratify.md:4 now documents <state_dir>/targets/<state_key>/target.toml. Part (1) (read-only ls of state dir denied) is a design/feature request with no RED; Read tool works as workaround (per row)."
+
+[[task]]
+id = "97cb92b0"
+title = "fde gate: 読むだけの git grep が remote trust store の規則で deny される（字面の誤検知の疑い）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+報告 2026-12-24(隣の AEGIS セッションから relay、ユーザー了承済み): AEGIS の worktree /home/hiroyuki_nakayama/src/.aegis-worktrees/agud-rename で、読むだけの `git grep`(client が参照するサーバーのファイル名・パスを数えるもの)が fde gate に「fde: denied: the remote trust store (`~/.harness/remote/trusted-keys`, `revoked-keys`) is human-only: the model may not enroll or revoke keys or write those files. The human registers keys by typing `! backlog remote enroll ...` …」で拒否された。コマンドは trust store に触れていない。検索語に remote / key / revoke 系の語が含まれていた可能性(正確なコマンド文字列は未入手)。字面の語で判定している誤検知の疑い(0892d1db と同種)。
+DoD-C6 judgment: exact command string unavailable (row says not obtained), so not reproducible; sibling 0892d1db closed. Re-file with the string."""
+created_at = 1798078470
+updated_at = 1798459881
+weight = 0.0
+rev = 1
+untestable = "正確なコマンド文字列が未入手で再現テストを書けない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: exact command string unavailable (row says not obtained), so not reproducible; sibling 0892d1db closed. Re-file with the string."
+
+[[task]]
+id = "a62cd725"
+title = "fde gate: fde forget にパイプを付けた呼び出しが deny — 単独形を要求する既存規則どおり(記録のみ)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+e55ff40d の後始末で 'fde forget <target> 2>&1 | tail -3; echo rc' が deny。理由は 'not exactly fde forget [TARGET]'。単独形で再実行して成功(gate が示す許可形)。deny 文言の冒頭が 'human-only' と読めるため、deliver 済みなら単独形で通る旨を先に出すと誤読が減る。
+DoD-C6 judgment: gate behaves correctly per existing rule (row: record only); wording preference only, deny already shows the allowed form."""
+created_at = 1798080221
+updated_at = 1798459882
+weight = 0.0
+rev = 1
+untestable = "gate の挙動は正しく、課題は deny 文言の分かりやすさのみ"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: gate behaves correctly per existing rule (row: record only); wording preference only, deny already shows the allowed form."
+
+[[task]]
+id = "df3a799d"
+title = "fde gate: 未批准 target がある間、target と無関係な絶対パスの glob（spec 置き場の specs/*.toml）も判定不能で拒否される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-24 session 0b6462d0。ls と wc で fde-specs 配下の specs/*.toml を見ようとして拒否。リテラルパスで回避（Read を使用）。glob の literal prefix が登録 target のどれとも重ならないなら展開して判定できる余地がある。
+DoD-C6 judgment: spec-conformant deny (unquoted glob = undetermined => deny, CLAUDE.md s3 restrictive); workaround Read tool / literal path; loosening is a permissive change with no observed harm from the deny."""
+created_at = 1798087713
+updated_at = 1798459882
+weight = 0.0
+rev = 1
+untestable = "仕様どおりの拒否（a-understand: 引用符外のグロブは判定不能で deny）。緩めるかは設計判断で、テストで決まる問いではない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: spec-conformant deny (unquoted glob = undetermined => deny, CLAUDE.md s3 restrictive); workaround Read tool / literal path; loosening is a permissive change with no observed harm from the deny."
+
+[[task]]
+id = "76c1c22d"
+title = "fde gate: git worktree lock --reason の引用符内の文に「fde forget」の語があると forget の呼び出しと誤認して拒否"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-24 session 0b6462d0。git -C <main> worktree lock --reason "<forget の語を含む文>" <target> が invokes_fde_forget で拒否された。引用符内の文はデータで、fde は実行しない。理由文から語を外すと通った。
+DoD-C6 judgment: docs/rulings.md:713 rules the deny stays (only echo/printf/grep/git commit excused; reword the text); same class, workaround in the row."""
+created_at = 1798089129
+updated_at = 1798459883
+weight = 0.0
+rev = 1
+untestable = "再現テストは書けるが、datatext の許可リスト（cat/echo/printf/tee/backlog add）に git worktree lock を足すかは仕様判断。まず方針が要る"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: docs/rulings.md:713 rules the deny stays (only echo/printf/grep/git commit excused; reword the text); same class, workaround in the row."
+
+[[task]]
+id = "bfcd056d"
+title = "fde stop-gate: モデルの記法違反に対する正しい gate deny も「起票されないまま残っている」として stop を block する"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = """
+2026-12-24 session 0b6462d0。grep -rn ... crates/*/hooks/hooks.json の glob を fde gate が deny（cmdstyle の『unquoted globs を使わない』に反した、正しい deny）。stop-gate は同じ deny 2 件を起票対象として block した。正しい deny を毎回起票させると backlog が雑音で埋まる。
+DoD-C6 judgment: subsumed by D fde-decide-b7400ac779a9 (rule shared by f2ab5cfa and 871b0662) (later successful same-program command resolves a compound-then-standalone deny). Re-file any residue with a fixture."""
+created_at = 1798093037
+updated_at = 1798459884
+weight = 0.0
+rev = 1
+untestable = "正しい deny か誤検知かは deny の文面からは機械判定できず、区別の仕方（モデルの申告・記法違反の種類で分ける等）が設計判断。テストで決まらない"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: subsumed by D fde-decide-b7400ac779a9 (rule shared by f2ab5cfa and 871b0662) (later successful same-program command resolves a compound-then-standalone deny). Re-file any residue with a fixture."
+
+[[task]]
+id = "15727b1a"
+title = "fde gate: 未批准 target がある間、cd と glob を含む読み取りの grep が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: record only (deny per spec); covered by the resolution rule in D fde-decide-b7400ac779a9 (871b0662)."
+created_at = 1798165019
+updated_at = 1798459884
+weight = 0.0
+rev = 1
+untestable = "2026-12-25。cd /home/hiroyuki_nakayama/src/harness && grep -rn ... crates/fde/src/gate/*.rs が deny: the Bash word crates/fde/src/gate/*.rs is a glob but the command also uses cd ... registered target ... is guarded。deny は仕様どおりで、glob を使わない単独の grep で読み直した。f231c2ff (stop-gate が正しい deny にも起票を求める) の事例 4。notes への追記は stop-gate が起票と数えなかった"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: record only (deny per spec); covered by the resolution rule in D fde-decide-b7400ac779a9 (871b0662)."
+
+[[task]]
+id = "0f050d97"
+title = "fde gate: intake 済み未批准 target への fde begin の再登録が deny される (正しい deny。spec は同じパスで書き換え済みのため不要だった。f231c2ff の事例)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: correct deny (re-registration unnecessary, spec path unchanged); record only."
+created_at = 1798166066
+updated_at = 1798459885
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 7f5e10e5 の spec 改訂後、fde begin --spec <同じパス> <target> が「registered target ... is not ratified ... its spec must be ratified first」で deny。登録は spec のパスを指すので再登録は不要で、仕様どおりの正しい deny"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: correct deny (re-registration unnecessary, spec path unchanged); record only."
+
+[[task]]
+id = "f756bea6"
+title = "運用: fde ratify --delegated と fde status を ; で連結し、ratify 前の判定で deny された (正しい deny。SKILL の『ratify は単独で呼ぶ』を守らなかった操作ミス。5f8ae200 の再批准)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: operator error against SKILL (ratify must be called alone); gate correct. Record only."
+created_at = 1798169449
+updated_at = 1798459885
+weight = 0.0
+rev = 1
+untestable = "2026-12-25。gate は正しく働いた。stop-gate が deny の起票を求めるための記録。同じ事例が続くなら skill の手順に例を足す"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: operator error against SKILL (ratify must be called alone); gate correct. Record only."
+
+[[task]]
+id = "03d3d0c2"
+title = "backlog test: want_to_advance_r1_20261223 の control_ready_want_is_promoted_over_higher_priority_captured_want が、複数の cargo test を同時に起動した初回に 1 度だけ FAILED (flaky の疑い。panic 本文は未取得)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "backlog",
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: one failure, 209 reruns => 0 failures (per row), panic body not captured; not reproduced at HEAD (docs/rulings.md:43)."
+created_at = 1798170821
+updated_at = 1798459886
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 33a86b1b のテスト agent が観測。再実行 209 回で 0 件。負荷が原因かは未確認"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: one failure, 209 reruns => 0 failures (per row), panic body not captured; not reproduced at HEAD (docs/rulings.md:43)."
+
+[[task]]
+id = "6d9a877f"
+title = "session-master gate: main への git merge で group lock を 3s 以内に取れず判定不能 Deny (再試行で通る一時的な競合)"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "session-master",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: one transient 3s group-lock timeout, retry passes; deny on lock failure is CLAUDE.md s3 fail-closed, accepted cost; lock holder unknown, no repro."
+created_at = 1798177130
+updated_at = 1798459887
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 に 1 回観測。同じコマンドの再実行で通った。lock の保持者は未確認"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: one transient 3s group-lock timeout, retry passes; deny on lock failure is CLAUDE.md s3 fail-closed, accepted cost; lock holder unknown, no repro."
+
+[[task]]
+id = "3099043f"
+title = 'blastguard: cwd が変数で決まる redirect (cd "$D" && echo x > ../pre-commit、> pre-commit) は Allow、同じ形の tee は Deny。protected/command_config に着地しうる redirect が判定不能で Allow'
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: answered by docs/rulings-blastguard.md:183 (undetermined/analysis limit => Allow, not a Deny reason; 2026-12-08 mission filter) and the 2026-12-12 freeze (rulings-blastguard.md:766-770: main-ref/repo-protection shape fixes frozen)."
+created_at = 1798186013
+updated_at = 1798459887
+weight = 0.0
+rev = 1
+untestable = "603d7111 の検証 F2 (2026-12-25、検証者が実測)。2026-12-08 使命フィルタ裁定 (判定不能は Deny の根拠にならない) の範囲内かは未確認"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: answered by docs/rulings-blastguard.md:183 (undetermined/analysis limit => Allow, not a Deny reason; 2026-12-08 mission filter) and the 2026-12-12 freeze (rulings-blastguard.md:766-770: main-ref/repo-protection shape fixes frozen)."
+
+[[task]]
+id = "e135216b"
+title = "fde gate: 93568bda の文字照合で ~/.fde や $HOME/.fde を表示するだけのコマンドが deny（ls -la $HOME/.fde、print だけのインタプリタ、... | grep '~/.fde'。無害な probe 32 中 11）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: over-deny already accepted as cost of the deny side (row: untestable reason says accepted); a narrow print-only allow is new permissive logic with no observed harm."
+created_at = 1798411879
+updated_at = 1798459888
+weight = 0.0
+issue_number = 2259
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2259"
+issue_closed_at = 1798459891
+rev = 1
+untestable = "独立検証 (10) で測定。deny 側の代償として受容済み。案: text-only の print program を狭く許す"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: over-deny already accepted as cost of the deny side (row: untestable reason says accepted); a narrow print-only allow is new permissive logic with no observed harm."
+
+[[task]]
+id = "2bb5ec28"
+title = "fde stop-gate P-driver: frozen-tagged pending tasks (97846da7, e04f0255) keep blocking stop although no workable task remains"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: rows 97846da7/e04f0255 no longer exist in .backlog/tasks.toml (tomllib scan 2026-12-28: no id match) and grep of crates/backlog/src crates/fde/src for a frozen status = 0 hits. Not reproducible at HEAD."
+created_at = 1798413972
+updated_at = 1798459892
+weight = 0.0
+issue_number = 2266
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2266"
+issue_closed_at = 1798459894
+rev = 1
+untestable = "Observed 2026-12-28; how P-driver should treat frozen rows is a design decision (skip vs block), not yet determined"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: rows 97846da7/e04f0255 no longer exist in .backlog/tasks.toml (tomllib scan 2026-12-28: no id match) and grep of crates/backlog/src crates/fde/src for a frozen status = 0 hits. Not reproducible at HEAD."
+
+[[task]]
+id = "76e301a1"
+title = "blastguard: テストを生成するだけの python3 -I - スクリプトの本文にある /etc/hosts という文字列を literal scan が system harm として deny（2026-12-28 e6f92af2 の実装中）。凍結裁定（2026-12-12）に照らして扱いを決める"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: false-positive relaxation; docs/rulings-blastguard.md:766-770 freeze allows only system-harm Deny holes; workaround Write tool (per row)."
+created_at = 1798431407
+updated_at = 1798459895
+weight = 0.0
+issue_number = 2273
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2273"
+issue_closed_at = 1798459897
+rev = 1
+untestable = "回避は Write ツール。誤検知を直すかは凍結裁定の範囲の判断"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: false-positive relaxation; docs/rulings-blastguard.md:766-770 freeze allows only system-harm Deny holes; workaround Write tool (per row)."
+
+[[task]]
+id = "68995b1e"
+title = "fde gate: Monitor ツールのコマンドも Bash と同じ規則で判定され、b0=$(git rev-parse ...) のような代入を含む見張りスクリプトをインラインで渡すと undetermined で deny（判定は正しい）。回避はスクリプトをファイルに書いて sh FILE で渡す。skill か deny 文にこの回避を書くか検討"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ux",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "DoD-C6 judgment: row says the deny is correct, only guidance wording could improve; cmdstyle already advises writing scripts to a file. Not worth a change."
+created_at = 1798437897
+updated_at = 1798459898
+weight = 0.0
+issue_number = 2285
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2285"
+issue_closed_at = 1798459901
+rev = 1
+untestable = "判定は制限側で正しい。案内文の改善だけ"
+
+[task.closure]
+reason = "discard"
+discard_reason = "DoD-C6 judgment: row says the deny is correct, only guidance wording could improve; cmdstyle already advises writing scripts to a file. Not worth a change."
+
+[[task]]
+id = "fee619cd"
+title = "ops (human only): delete stale test push grant under ~/.fde/push-grants; set up /private/etc/harness/remote with sudo per machine; deploy relay 0.1.2 to the VPS"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ops",
+    "p2",
+]
+touched_files = []
+status = "cancelled"
+notes = "Decided by D fde-decide-7bc04b561563: these are human-only host operations (sudo, VPS deploy, deletion), not model work. Exact steps now in docs/repo-operations.md under 人間だけが行う運用作業 (commit 284eb59c2)."
+created_at = 1797996015
+updated_at = 1798459935
+weight = 0.0
+issue_number = 2210
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2210"
+issue_closed_at = 1798459938
+rev = 1
+untestable = "manual host operations needing sudo / VPS access / deletion; only the user can perform them"
+
+[task.closure]
+reason = "discard"
+discard_reason = "Decided by D fde-decide-7bc04b561563: these are human-only host operations (sudo, VPS deploy, deletion), not model work. Exact steps now in docs/repo-operations.md under 人間だけが行う運用作業 (commit 284eb59c2)."
+
+[[task]]
+id = "08483608"
+title = "fde deliver: 環境由来で無効だった RED (83cd0f9a の eb300e454、bd2f39be の 4291f0962。どちらも sandbox の /var/tmp が読み取り専用) が traceability.csv に注記なしで残る"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798183891
+updated_at = 1798459939
+weight = 0.0
+rev = 1
+untestable = "2026-12-25 push 前検証 F1/F2 と bd2f39be。有効な RED はそれぞれ 0f9ba7879 と 2700659ba。納品記録に無効な RED を表す手段が無い"
+
+[task.closure]
+reason = "doc-only"
+doc_only_commit = "284eb59c25bcb1d3440062777edb89f457db7dbf"

@@ -1927,5 +1927,7 @@ notes = ""
 created_at = 1798432147
 updated_at = 1798432147
 weight = 0.0
+issue_number = 2278
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2278"
 rev = 0
 untestable = "ガードテストを独立 agent が書き、PASS を記録する"

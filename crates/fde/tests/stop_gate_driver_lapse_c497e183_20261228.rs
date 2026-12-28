@@ -54,6 +54,8 @@ fn assert_heartbeat(f: &Fixture) {
 }
 
 fn quiet_live(f: &Fixture) {
+    // Production layout: a real record under $HOME/.backlog/drivers/<bucket>/.
+    f.register(&f.session);
     f.status_live(&f.session);
     f.next_none();
     f.claims_empty();
@@ -63,6 +65,7 @@ fn quiet_live(f: &Fixture) {
 #[test]
 fn r1_stop_gate_heartbeats_a_registered_session() {
     let f = Fixture::new();
+    f.register(&f.session);
     f.live_with_task();
     let _ = f.run(false);
     assert_heartbeat(&f);
@@ -114,6 +117,9 @@ fn r1_prompt_submit_heartbeats_a_registered_session() {
 fn r3_marker_and_reaped_registration_blocks_naming_the_lapse() {
     let f = Fixture::new();
     write_marker(&f, &f.session);
+    // A real reap deletes this session's record; the bucket stays and another
+    // session's record may remain.
+    f.register(OTHER_SESSION);
     f.status_stale(&f.session);
     f.next_none();
     f.claims_empty();
@@ -137,6 +143,7 @@ fn r3_marker_and_reaped_registration_blocks_naming_the_lapse() {
 fn r3_marker_and_session_absent_from_status_also_blocks() {
     let f = Fixture::new();
     write_marker(&f, &f.session);
+    f.register(OTHER_SESSION);
     let out = json!({"active": false, "count": 0, "drivers": [], "stale": [],
         "project": f.project_str(), "undetermined": false});
     f.set("driver_status", &out.to_string(), 0);

@@ -1818,3 +1818,21 @@ issue_number = 2268
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2268"
 rev = 0
 untestable = "失敗の原因は未調査。main 460cc8fa1 での再現は未確認"
+
+[[task]]
+id = "bc55d420"
+title = "fde interp_gate: 副作用の無い参照（Python Path.home()/getcwd/getlogin/listdir/glob、Node os.homedir()、Ruby Dir.home）を含む one-liner を deny する（verdict16 F3: 現実的な 75 件中 15 件、repo 向け 108 件中 2 件）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431354
+updated_at = 1798431354
+weight = 0.0
+rev = 0
+untestable = "許可する must-allow の RED を独立 agent が書く。state dir に届かないことを program から読める場合だけ許可"

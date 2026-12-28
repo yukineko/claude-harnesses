@@ -1918,3 +1918,21 @@ issue_number = 2273
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2273"
 rev = 0
 untestable = "回避は Write ツール。誤検知を直すかは凍結裁定の範囲の判断"
+
+[[task]]
+id = "d897013d"
+title = "cargo clippy -p fde --all-targets が crates/fde/tests/gate_questions_unratified_59289aad.rs の expect() 2 件と format! 1 件で失敗（複数の agent が報告）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "lint",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431421
+updated_at = 1798431421
+weight = 0.0
+rev = 0
+untestable = "clippy の lint。テストで再現するものではない"

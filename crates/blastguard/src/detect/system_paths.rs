@@ -170,8 +170,8 @@ enum AdbPull<'a> {
     /// undeterminable (and `pull` can still be the subcommand: some word
     /// spells it, quoted or escaped, or is a non-literal word; see
     /// [`spelled_pull`]). The mission filter keeps
-    /// this Ask a Deny by its reason text (`mission::KEEP_SRC_REASON_PREFIXES`;
-    /// the shared `syspaths-unresolved-ask` rule id is not kept).
+    /// this Ask a Deny by its rule id (`syspaths-adb-unresolved-ask`, class
+    /// `adb_unresolved`; the shared `syspaths-unresolved-ask` id is not kept).
     UnknownOption,
     /// One operand only: `adb` writes into the cwd.
     Cwd,
@@ -350,7 +350,7 @@ fn system_mutation_facts(cmd: &str, rest: &[&str], ctx: &Ctx<'_>) -> Option<Syst
         if let Some(why) = why {
             return Some(facts_of(
                 cmd,
-                class::UNRESOLVED,
+                class::ADB_UNRESOLVED,
                 format!(
                     "`adb` has {why}, so where `pull` writes on the host cannot be determined; \
                      blastguard refuses to guess"

@@ -42,6 +42,16 @@ reason   = "{syspaths.detail}"
 tool = "system_paths"
 "syspaths.classes" = ["unresolved"]
 
+# adb pull の書き込み先が判定不能。専用 id にして mission が id で Deny に保つ
+# (共有 id `syspaths-unresolved-ask` は展開依存パスも含み、保たない)。
+[[rule]]
+id       = "syspaths-adb-unresolved-ask"
+decision = "ask"
+reason   = "{syspaths.detail}"
+[rule.match]
+tool = "system_paths"
+"syspaths.classes" = ["adb_unresolved"]
+
 # --- allow ---
 
 [[rule]]

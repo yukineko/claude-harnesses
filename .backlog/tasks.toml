@@ -1,4 +1,3 @@
-
 [[task]]
 id = "4659370e"
 title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
@@ -637,10 +636,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798175582
-updated_at = 1798175582
+updated_at = 1798460001
 weight = 0.0
-rev = 0
-untestable = "83cd0f9a の検証 F2 (UNVERIFIED、実行未確認)。gh_call.rs:29 の Undetermined が rule id を持たないため KEEP で拾えない"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c6_gh_unreadable_60c70696_20261228 -- --ignored --exact unreadable_gh_workflow_call_is_not_allow"
+rev = "190b452208ad5c896f5b4c855dcaa5b9202ddb4b"
+observed_at = 1798459999
+detail = """
+exit 101: ude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6bg/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.52s
+     Running tests/c6_gh_unreadable_60c70696_20261228.rs (target/debug/deps/c6_gh_unreadable_60c70696_20261228-266e618a7809191a)
+error: test failed, to rerun pass `-p blastguard --test c6_gh_unreadable_60c70696_20261228`"""
 
 [[task]]
 id = "ed41119d"
@@ -656,10 +665,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798176298
-updated_at = 1798176298
+updated_at = 1798459990
 weight = 0.0
-rev = 0
-untestable = "83cd0f9a 検証 F13 (UNVERIFIED、実行未確認)。exclude.rs:1099-1102 の判定は .github/workflows を含むパスだけ"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c6_workflow_dir_ed41119d_20261228 -- --ignored --exact rm_or_mv_of_github_parent_dir_is_not_allow"
+rev = "190b452208ad5c896f5b4c855dcaa5b9202ddb4b"
+observed_at = 1798459951
+detail = """
+exit 101: laude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6bg/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 37.62s
+     Running tests/c6_workflow_dir_ed41119d_20261228.rs (target/debug/deps/c6_workflow_dir_ed41119d_20261228-c62b8d9a7dce832c)
+error: test failed, to rerun pass `-p blastguard --test c6_workflow_dir_ed41119d_20261228`"""
 
 [[task]]
 id = "b753e404"
@@ -713,10 +732,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798177745
-updated_at = 1798177745
+updated_at = 1798459998
 weight = 0.0
-rev = 0
-untestable = "83cd0f9a の実装 agent が実バイナリ (fde-83cd0f9a 94be25b9b) で allow を観測 (2026-12-25)。ed41119d (親 dir) と重なる"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c6_workflow_forms_6afca193_20261228 -- --ignored --exact workflow_changing_forms_are_not_allow"
+rev = "190b452208ad5c896f5b4c855dcaa5b9202ddb4b"
+observed_at = 1798459995
+detail = """
+exit 101: -502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6bg/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.82s
+     Running tests/c6_workflow_forms_6afca193_20261228.rs (target/debug/deps/c6_workflow_forms_6afca193_20261228-9b4a375f602c44a0)
+error: test failed, to rerun pass `-p blastguard --test c6_workflow_forms_6afca193_20261228`"""
 
 [[task]]
 id = "3da9cf7a"
@@ -789,10 +818,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798180067
-updated_at = 1798180067
+updated_at = 1798460017
 weight = 0.0
-rev = 0
-untestable = "df09d7e3 実装 agent が修正前でも落ちることを観測 (2026-12-25)。失敗理由は未整理、fail-open/false-positive の内訳は未確認。7 件の起票と同じく nightly の仕分け (91c57b3a) と重複していないか未照合"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test verify_92f4a28d_r21_drop_variants -- --exact v_python_heredoc_symlink"
+rev = "190b452208ad5c896f5b4c855dcaa5b9202ddb4b"
+observed_at = 1798460016
+detail = """
+exit 101: claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6bg/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running tests/verify_92f4a28d_r21_drop_variants.rs (target/debug/deps/verify_92f4a28d_r21_drop_variants-de3177b8652152d3)
+error: test failed, to rerun pass `-p blastguard --test verify_92f4a28d_r21_drop_variants`"""
 
 [[task]]
 id = "5a14370e"
@@ -903,10 +942,20 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798187416
-updated_at = 1798187416
+updated_at = 1798460019
 weight = 0.0
-rev = 0
-untestable = "603d7111 実装 agent が修正前後で同名の失敗を観測 (2026-12-25)。裁定 (2026-12-10 .claude allow、12-22 ~/.claude 本体 deny) で期待が古いのか本物の fail-open かは未仕分け"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test backlog_20261128_detector_symlink_dotdot_protected_config -- --exact symlink_dotdot_protected_config_delete_is_deny"
+rev = "190b452208ad5c896f5b4c855dcaa5b9202ddb4b"
+observed_at = 1798460017
+detail = """
+exit 101: scratchpad/wt-c6bg/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running tests/backlog_20261128_detector_symlink_dotdot_protected_config.rs (target/debug/deps/backlog_20261128_detector_symlink_dotdot_protected_config-3bbb943876f853a5)
+error: test failed, to rerun pass `-p blastguard --test backlog_20261128_detector_symlink_dotdot_protected_config`"""
 
 [[task]]
 id = "dae44ede"
@@ -939,12 +988,22 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798379006
-updated_at = 1798379006
+updated_at = 1798460006
 weight = 0.0
 issue_number = 2233
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2233"
-rev = 0
-untestable = "review R80A-2 (verdict-d082-a): 実 hook での観測のみ。テストは別作業者が RED として書く必要がある"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c6_python_exec_4bcd4464_20261228 -- --ignored"
+rev = "190b452208ad5c896f5b4c855dcaa5b9202ddb4b"
+observed_at = 1798460005
+detail = """
+exit 101: mp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6bg/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/c6_python_exec_4bcd4464_20261228.rs (target/debug/deps/c6_python_exec_4bcd4464_20261228-7465c4117f2248d5)
+error: test failed, to rerun pass `-p blastguard --test c6_python_exec_4bcd4464_20261228`"""
 
 [[task]]
 id = "6b079041"
@@ -1220,12 +1279,22 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798456777
-updated_at = 1798456777
+updated_at = 1798460009
 weight = 0.0
 issue_number = 2291
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2291"
-rev = 0
-untestable = "bash で実行しての観測は blastguard に止められた"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test c6_ampersand_redir_2b0f31aa_20261228 -- --ignored --exact secret_path_after_ampersand_heredoc_operator_is_not_allow"
+rev = "190b452208ad5c896f5b4c855dcaa5b9202ddb4b"
+observed_at = 1798460007
+detail = """
+exit 101: 2/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6bg/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/c6_ampersand_redir_2b0f31aa_20261228.rs (target/debug/deps/c6_ampersand_redir_2b0f31aa_20261228-fa7bc9ee3b773222)
+error: test failed, to rerun pass `-p blastguard --test c6_ampersand_redir_2b0f31aa_20261228`"""
 
 [[task]]
 id = "f733d40c"

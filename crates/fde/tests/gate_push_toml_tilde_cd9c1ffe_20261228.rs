@@ -77,19 +77,16 @@ fn assert_deny(cmd: &str) {
 }
 
 #[test]
-#[ignore = "RED(dbff045b): 0.1.482 tilde exception reverted (ln -sfn . ~/.fde/push.toml hole); re-fix safely"]
 fn tilde_push_toml_read_with_stderr_redirect_is_allowed() {
     assert_allow("cat ~/.fde/push.toml 2>&1");
 }
 
 #[test]
-#[ignore = "RED(dbff045b): see above"]
 fn tilde_push_toml_read_with_or_true_is_allowed() {
     assert_allow("cat ~/.fde/push.toml || true");
 }
 
 #[test]
-#[ignore = "RED(dbff045b): see above"]
 fn tilde_push_toml_write_is_allowed() {
     assert_allow("echo 'remotes = []' > ~/.fde/push.toml");
 }

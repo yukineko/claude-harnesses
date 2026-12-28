@@ -83,6 +83,10 @@ fn is_literal(ex: &Exact, p: &Path) -> bool {
 /// protected file would let a write reach it); absent is fine.
 fn link_check(ex: &Exact) -> Option<Verdict> {
     match std::fs::symlink_metadata(&ex.canon) {
+        Ok(m) if m.file_type().is_symlink() => Some(Verdict::violation(format!(
+            "{} is a symlink: writing through it could reach the state dir",
+            ex.canon.display()
+        ))),
         Ok(m) if m.nlink() == 1 => None,
         Ok(m) => Some(Verdict::violation(format!(
             "{} has link count {} (not 1): it may be a hardlink of a protected file under \
@@ -268,9 +272,27 @@ fn exact_word(ex: &Exact, w: &BashWord) -> bool {
             canonical: Determination::Known(p),
             via_glob: false,
             ..
-        } => is_literal(ex, Path::new(spelled)) && *p == ex.canon,
+        } => (is_literal(ex, Path::new(spelled)) || home_spelling(spelled)) && *p == ex.canon,
         _ => false,
     }
+}
+
+/// (backlog dbff045b) `~/.fde/push.toml`, `~<name>/.fde/push.toml`, `$HOME/...`,
+/// `${HOME}/...`: a home-relative spelling of the exact file. It is only accepted
+/// together with `canonical == ex.canon` (the word really resolves to the account
+/// home's file) and a `push.toml` that is not a symlink ([`link_check`]); entry
+/// commands (`ln`/`rm`/`mv`/`cp`...) and words below `push.toml/` stay denied by
+/// [`bash_misuse`], which is what keeps `ln -sfn . ~/.fde/push.toml` out.
+fn home_spelling(spelled: &str) -> bool {
+    let Some(head) = spelled.strip_suffix("/.fde/push.toml") else {
+        return false;
+    };
+    head == "$HOME"
+        || head == "${HOME}"
+        || head.strip_prefix('~').is_some_and(|n| {
+            n.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        })
 }
 
 /// Set the exact `push.toml` aside in `checked` (see the module doc).
@@ -298,9 +320,21 @@ pub(super) fn apply(checked: &mut Checked, ex: &Exact, spelled_relative: bool) -
             if let Some(v) = link_check(ex) {
                 return Applied::Verdict(v);
             }
+            let spelled: Vec<String> = words
+                .iter()
+                .filter(|w| is_exact(w))
+                .filter_map(|w| match w {
+                    BashWord::Path { spelled, .. } => Some(spelled.clone()),
+                    _ => None,
+                })
+                .collect();
             words.retain(|w| !is_exact(w));
             let mut t = text.clone();
-            for pat in [ex.lit.to_str(), ex.canon.to_str()].into_iter().flatten() {
+            let pats = [ex.lit.to_str(), ex.canon.to_str()]
+                .into_iter()
+                .flatten()
+                .chain(spelled.iter().map(String::as_str));
+            for pat in pats {
                 t = scrub_one(&t, pat);
             }
             *text = t;

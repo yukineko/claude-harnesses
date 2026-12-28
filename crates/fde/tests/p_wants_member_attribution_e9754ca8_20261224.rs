@@ -35,7 +35,12 @@ const MEMBER: &str = "f85b1831-member-session";
 fn git(dir: &Path, args: &[&str]) {
     let st = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(["-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "init.defaultBranch=main",
+        ])
         .args(args)
         .current_dir(dir)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -89,7 +94,11 @@ fn set_master(f: &Fixture, master: &str) {
 }
 
 fn register_driver(f: &Fixture, session: &str) {
-    f.register_record(&Fixture::bucket_of(&f.project_str()), &f.project_str(), session);
+    f.register_record(
+        &Fixture::bucket_of(&f.project_str()),
+        &f.project_str(),
+        session,
+    );
 }
 
 #[track_caller]

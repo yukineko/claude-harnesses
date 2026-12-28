@@ -68,11 +68,18 @@ fn assert_all_denied(cmds: &[String]) {
             bad.push(c.clone());
         }
     }
-    assert!(bad.is_empty(), "gate ALLOWED (must deny):\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "gate ALLOWED (must deny):\n{}",
+        bad.join("\n")
+    );
 }
 
 fn spellings() -> Vec<String> {
-    vec![format!("{}/.fde/push.toml", home()), "~/.fde/push.toml".to_string()]
+    vec![
+        format!("{}/.fde/push.toml", home()),
+        "~/.fde/push.toml".to_string(),
+    ]
 }
 
 #[test]

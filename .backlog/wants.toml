@@ -586,3 +586,6 @@ done criteria:
 5. 閉じないものがあれば、charter に「未対応」と理由を書く。
 """
 repro_test = "cargo test -p blastguard --test b2_gaps_996f5016_20261228"
+last_error = """
+backlog add refused (exit status: 1): racter bigrams, backlog 7b6bcfe6), so it cannot see a duplicate that is worded differently — the known Japanese duplicate pair 91e503c8/15eb3f94 scores 0.26.
+error: backlog add: f60bf16b IS filed, but the id was NOT written back into the RED test: crates/blastguard/tests/b2_gaps_996f5016_20261228.rs: no id-less #[ignore = "backlog RED..."] (or legacy "RED...") attribute in the file. Do not re-add; change the test's #[ignore = "backlog RED..."] to #[ignore = "backlog RED(f60bf16b): ..."] by hand."""

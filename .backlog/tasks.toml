@@ -1878,3 +1878,21 @@ issue_number = 2271
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2271"
 rev = 0
 untestable = "Linux の unshare 環境で試験を足す"
+
+[[task]]
+id = "e0a88260"
+title = "backlog test cli_contract::claim_s_driver_active_count_drivers が負荷時に落ちる（cli_contract.rs:2111 で exit 1、統合 tree で 2/10・1/8・1/30、idle の main で 0/30）。register の marker 書き込み（c497e183）が原因かは未確認"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431394
+updated_at = 1798431394
+weight = 0.0
+rev = 0
+untestable = "失敗時の register の stderr を取り、878a86d1d と同じ負荷で比べる"

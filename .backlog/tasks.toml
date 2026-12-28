@@ -1102,36 +1102,6 @@ rev = 0
 untestable = "挙動は今のまま。作り直しの前に今の判定を固定するテストを独立 agent が書く"
 
 [[task]]
-id = "49285082"
-title = "fde gate: bash -c の中で fde に alias を張り、その alias で push-grant --delegated を呼ぶ形が gate を通る（base bdf469b2b でも同じ。verdict27 F3、未実行で静的判定）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798461380
-updated_at = 1798495210
-weight = 0.0
-issue_number = 2295
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2295"
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test gate_push_grant_alias_49285082_20261229 -- --ignored"
-rev = "f10866a351da1d614052af226fb5823f5e21ef85"
-observed_at = 1798495203
-detail = """
-exit 101: -502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.38s
-     Running tests/gate_push_grant_alias_49285082_20261229.rs (target/debug/deps/gate_push_grant_alias_49285082_20261229-e64af90aa0491c00)
-error: test failed, to rerun pass `-p fde --test gate_push_grant_alias_49285082_20261229`"""
-
-[[task]]
 id = "054c59c3"
 title = "blastguard: linked worktree (scratchpad/wt-65d2) 内の .githooks/pre-push への Edit が protected gate/config path で拒否される (Bash 経路は worktree lift あり。Edit 経路は未確認の疑い FP)。65d23497 が進まない"
 project = "/Users/yuki/src/harness"

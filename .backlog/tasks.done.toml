@@ -126566,3 +126566,69 @@ rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "49285082"
+title = "fde gate: bash -c の中で fde に alias を張り、その alias で push-grant --delegated を呼ぶ形が gate を通る（base bdf469b2b でも同じ。verdict27 F3、未実行で静的判定）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798461380
+updated_at = 1798496483
+weight = 0.0
+issue_number = 2295
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2295"
+issue_closed_at = 1798496490
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_push_grant_alias_49285082_20261229 -- --ignored"
+rev = "f10866a351da1d614052af226fb5823f5e21ef85"
+observed_at = 1798495203
+detail = """
+exit 101: -502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.38s
+     Running tests/gate_push_grant_alias_49285082_20261229.rs (target/debug/deps/gate_push_grant_alias_49285082_20261229-e64af90aa0491c00)
+error: test failed, to rerun pass `-p fde --test gate_push_grant_alias_49285082_20261229`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test gate_push_grant_alias_49285082_20261229"
+exit = 0
+passed = 7
+rev = "bf7d69a643866bb96fb07ef845f441d5a4e5e627"
+observed_at = 1798496355
+output_digest = "sha256:109dbe52ccb933089da0b1b6d97a19a40c8ed3e72be692444b61f152c68054dc"
+excerpt = """
+
+running 7 tests
+test variable_holding_fde_at_top_level ... ok
+test alias_defined_then_called_in_bash_c ... ok
+test control_exact_single_delegated_form ... ok
+test variable_holding_fde_in_sh_c ... ok
+test alias_with_expand_aliases_in_bash_c ... ok
+test env_fde_with_chaining ... ok
+test command_p_fde_with_chaining ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.60s
+
+   Compiling fde v0.1.530 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 57s
+     Running tests/gate_push_grant_alias_49285082_20261229.rs (target/debug/deps/gate_push_grant_alias_49285082_20261229-fe7db0a7a1050729)
+"""
+
+[task.closure.red]
+rev = "896e6902acf9d79ccb6df8e189e308d2059a2a14"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -1967,5 +1967,7 @@ notes = ""
 created_at = 1798432175
 updated_at = 1798432175
 weight = 0.0
+issue_number = 2280
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2280"
 rev = 0
 untestable = "pin を独立 agent が書く"

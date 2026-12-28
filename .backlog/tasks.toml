@@ -1880,39 +1880,6 @@ rev = 0
 untestable = "main で再現するかを先に確かめる"
 
 [[task]]
-id = "fc01ab1c"
-title = "DoD-C1: 模擬顧客案件を 1 件（この repo の別 crate か小機能）選び、fde で A1→A4 を通す。fde report 0、fde deliver の納品物 4 点、人間介入回数の数値、同期間の b2_secrets/b4_prod_destructive GREEN"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "want:42760a5d",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = """
-charter 2026-12-28 彫り直し。選定理由は fde decide で残す。D fde-decide-445600ca137d
-(promoted from want 42760a5d)"""
-created_at = 1798432055
-updated_at = 1798432055
-weight = 1.0
-issue_number = 2277
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2277"
-rev = 0
-
-[task.repro]
-outcome = "reproduced"
-cmd = "python3 -m pytest scripts/test_backlog_0802da5f.py"
-rev = "f1988cdf1aa1b1a2c1ffee7d47f2d2b8fb23aefa"
-observed_at = 1798432055
-detail = """
-exit 1: ::test_r2_blocks_staged_bak_and_names_path
-FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_fail_closed_when_not_a_git_repo
-FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_script_exists
-FAILED scripts/test_backlog_0802da5f.py::HookRunsScript::test_r3_pre_commit_invokes_check_no_bak
-============================== 6 failed in 0.35s ==============================="""
-
-[[task]]
 id = "415d239f"
 title = "blastguard spec bg-9eda-reanchor R3: 指定のガードテスト control_bulk_discard_of_main_via_indirection_stays_not_allow が無い（似たテストはあるが acceptance と合わない）"
 project = "/Users/yuki/src/harness"

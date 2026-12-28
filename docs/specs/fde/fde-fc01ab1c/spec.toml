@@ -1,0 +1,56 @@
+[spec]
+id = "fde-fc01ab1c"
+title = "commit 済みの .bak を除去し、.bak の commit を pre-commit で拒む（DoD-C1 の模擬顧客案件、backlog 0802da5f）"
+status = "draft"
+provenance_commit = "222718034"
+date = "2026-12-28"
+canon = []
+
+[[requirement]]
+id = "R1"
+statement = "git の index に *.bak のパスが 1 つも無い。現在 commit 済みの .claude-plugin/marketplace.json.bak、crates/fde/.claude-plugin/plugin.json.bak、crates/fde/Cargo.toml.bak の 3 つを git rm で除く"
+acceptance = [
+    "python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r1 が、修正前の HEAD で FAILED、修正後に passed",
+]
+canon = [
+    "scripts/test_backlog_0802da5f.py 「test_r1_no_bak_path_in_index」 (独立 agent が書いた RED、3f6035f54)",
+    "backlog 0802da5f 「commit 済みの .bak ファイル 3 つ（.claude-plugin/marketplace.json.bak、crates/fde/.claude-plugin/plugin.json.bak、crates/fde/Cargo.toml.bak）を除去し、.bak の commit を拒む検査を足す（verdict16 F4）」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R2"
+statement = "新しい pre-commit ゲート scripts/check-no-bak.py を置く。引数なしで repo の cwd から実行し、stage された差分が *.bak のパスを追加するなら非 0 で終わり、そのパスを出力に含める。*.bak を含まない stage は 0 で終わる。stage の一覧を読めない（git repo でない等）ときは非 0（fail-closed、CLAUDE.md §3）"
+acceptance = [
+    "python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r2 が、修正前の HEAD で FAILED、修正後に 4 本すべて passed",
+]
+canon = [
+    "CLAUDE.md §3 「判定不能 — IO 失敗 / ロック取得失敗 / subprocess の異常終了 / パース不能 / panic / 空集合 — は `clean` ではない。必ず `block` か `ask` に解決する。」",
+    "scripts/test_backlog_0802da5f.py 「test_r2_fail_closed_when_not_a_git_repo」",
+]
+falsifiable = true
+
+[[requirement]]
+id = "R3"
+statement = ".githooks/pre-commit がコメントでない行で scripts/check-no-bak.py を実行する"
+acceptance = [
+    "python3 -m pytest scripts/test_backlog_0802da5f.py -k test_r3 が、修正前の HEAD で FAILED、修正後に passed",
+]
+canon = [
+    "scripts/test_backlog_0802da5f.py 「test_r3_pre_commit_invokes_check_no_bak」",
+]
+falsifiable = true
+
+[[assumption]]
+id = "A0"
+statement = "type: harness"
+basis = "対象は harness 自身の repo の pre-commit ゲートと index。"
+reversible = true
+blocking = false
+
+[[assumption]]
+id = "A1"
+statement = "対象は拡張子がちょうど小文字の .bak のパスだけ。.BAK や .orig など他の退避ファイル、既に commit 済みの .bak の変更・rename は R2 の対象に含めない"
+basis = "RED のヘッダが「.BAK や他の変種、rename、tracked な .bak の変更は扱わない」と明記している。範囲を広げると誤検知の評価が要る"
+reversible = true
+blocking = false

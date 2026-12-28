@@ -426,6 +426,7 @@ run check-file-growth.py      file-growth
 run check-scoped-spawn-unwind.py scoped-spawn-unwind
 run check-never-executed.py never-executed
 run check-goal-charter-sync.py goal-charter-sync
+run check-no-bak.py           no-bak
 
 if [ "$rc" -ne 0 ]; then
     cat >&2 <<'EOF'

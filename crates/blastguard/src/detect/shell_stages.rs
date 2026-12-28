@@ -36,7 +36,12 @@ fn lex(line: &str) -> Vec<(Vec<String>, bool)> {
     let mut cur = String::new();
     let mut in_word = false;
     let mut chars = line.chars().peekable();
+    // True only when the previous character was an unquoted, unescaped `>` / `<` (an
+    // operator); any other step clears it, so a quoted or escaped `>` never makes `&` a
+    // redirect and the stage ends at the `&` instead.
+    let mut redir_op = false;
     while let Some(c) = chars.next() {
+        let was_redir = std::mem::take(&mut redir_op);
         match c {
             '\'' => {
                 in_word = true;
@@ -72,9 +77,7 @@ fn lex(line: &str) -> Vec<(Vec<String>, bool)> {
                 }
             }
             // Redirect operators `2>&1`, `>&2`, `<&3`, `&>f`: the `&` belongs to the word.
-            '&' if (in_word && (cur.ends_with('>') || cur.ends_with('<')))
-                || chars.peek() == Some(&'>') =>
-            {
+            '&' if was_redir || chars.peek() == Some(&'>') => {
                 in_word = true;
                 cur.push(c);
             }
@@ -98,6 +101,7 @@ fn lex(line: &str) -> Vec<(Vec<String>, bool)> {
             c => {
                 in_word = true;
                 cur.push(c);
+                redir_op = c == '>' || c == '<';
             }
         }
     }

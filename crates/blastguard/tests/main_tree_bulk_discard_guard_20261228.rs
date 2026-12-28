@@ -244,7 +244,6 @@ fn main_lib(e: &Env) -> String {
     std::fs::read_to_string(e.main.join("src").join("lib.rs")).unwrap()
 }
 
-
 #[test]
 fn control_bulk_discard_of_main_via_indirection_stays_not_allow() {
     let e = env_prod("bulk", false);

@@ -2009,6 +2009,8 @@ charter current_gap
 created_at = 1798432415
 updated_at = 1798432415
 weight = 2.0
+issue_number = 2282
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2282"
 rev = 0
 
 [task.repro]

@@ -2055,5 +2055,7 @@ notes = ""
 created_at = 1798456777
 updated_at = 1798456777
 weight = 0.0
+issue_number = 2291
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2291"
 rev = 0
 untestable = "bash で実行しての観測は blastguard に止められた"

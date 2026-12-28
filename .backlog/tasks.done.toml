@@ -125979,3 +125979,61 @@ rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "1e3347c6"
+title = "fde skill (c)/(d): テスト agent・実装 agent の起動に model sonnet 必須と書かれていない（modelguard が deny）"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1797990176
+updated_at = 1798460761
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test skill_model_sonnet_1e3347c6_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459907
+detail = """
+exit 101: tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/skill_model_sonnet_1e3347c6_20261228.rs (target/debug/deps/skill_model_sonnet_1e3347c6_20261228-79d696792e178a9b)
+error: test failed, to rerun pass `-p fde --test skill_model_sonnet_1e3347c6_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test skill_model_sonnet_1e3347c6_20261228"
+exit = 0
+passed = 2
+rev = "932ddfec5f04b8d2d81b0feeef8cc47905978299"
+observed_at = 1798460755
+output_digest = "sha256:d423ae4cce59270240b4cb8a35c31113252a9aefe65037ad7e6adf5622f2a36b"
+excerpt = """
+
+running 2 tests
+test section_c_red_states_the_sonnet_model_requirement ... ok
+test section_d_fix_states_the_sonnet_model_requirement ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.522 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.16s
+     Running tests/skill_model_sonnet_1e3347c6_20261228.rs (target/debug/deps/skill_model_sonnet_1e3347c6_20261228-f9089a1f9e0b878f)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

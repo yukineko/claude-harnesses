@@ -26,7 +26,6 @@ fn decide(cmd: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(46272c14): fde gate denies read-only file(1) on the state dir"]
 fn file_on_state_path_from_outside_cwd_is_allowed() {
     let d = decide(r####"file {STATE}/x"####);
     assert!(
@@ -37,7 +36,6 @@ fn file_on_state_path_from_outside_cwd_is_allowed() {
 }
 
 #[test]
-#[ignore = "RED(46272c14): fde gate denies read-only file(1) on the state dir"]
 fn cd_state_then_file_is_allowed() {
     let d = decide(r####"cd {STATE} && file x"####);
     assert!(

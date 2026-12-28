@@ -1424,8 +1424,8 @@ forge・condukt のスケジューラが再利用）。
 
 ### module 責務
 
-- **`detect/secrets`** — B2（秘密情報、profile の `deny = ["secrets"]` のときだけ有効）。秘密ファイルの読み取り（reader 一覧: cat 系に加え diff・sdiff・diff3・cmp・paste・join・comm・column・fold・fmt・rev・dd）、`$HOME` か その祖先を根にした再帰 Grep、秘密のパスや秘密名の環境変数を語に含むネットワーク程序（curl・wget・nc・ssh・dig・nslookup・host・drill など。`ssh -i <key>` を含む）を Deny。env / printenv の dump は、ネットワーク程序へ pipe で届くときだけ Deny（`env; curl` は Deny しない。`(env) | curl`・`{ env; } | curl`・`env | (curl)` は Deny）。dump とネットワーク程序が同じコマンドにあり、`<(`・`>(` を含むか括弧が釣り合わないときは構造を判定できないので Deny（fail-closed）。backlog 996f5016、f60bf16b、RED `tests/b2_gaps_996f5016_20261228.rs`・`tests/b2_env_pipe_group_20261228.rs`。
-- **`detect/shell_stages`** — コマンド文字列を段（stage）に割る字句解析。各段は先行する演算子を持ち、単独の `|` か `|&` が先行する段を `piped` とする（`||` は数えない）。`detect/secrets` の pipe 判定が使う。I/O なし。
+- **`detect/secrets`** — B2（秘密情報、profile の `deny = ["secrets"]` のときだけ有効）。秘密ファイルの読み取り（reader 一覧: cat 系に加え diff・sdiff・diff3・cmp・paste・join・comm・column・fold・fmt・rev・dd）、`$HOME` か その祖先を根にした再帰 Grep、秘密のパスや秘密名の環境変数を語に含むネットワーク程序（curl・wget・nc・ssh・dig・nslookup・host・drill など。`ssh -i <key>` を含む）を Deny。env / printenv の dump（`2>&1`・`2>/dev/null`・`0</dev/null` などの redirect が付いていても dump）は、ネットワーク程序へ pipe で届くときだけ Deny（`env; curl` は Deny しない。`(env) | curl`・`{ env; } | curl`・`env | (curl)` は Deny）。dump とネットワーク程序が同じコマンドにあり、`<(`・`>(` を含むか括弧が釣り合わないときは構造を判定できないので Deny（fail-closed）。backlog 996f5016、f60bf16b、RED `tests/b2_gaps_996f5016_20261228.rs`・`tests/b2_env_pipe_group_20261228.rs`。
+- **`detect/shell_stages`** — コマンド文字列を段（stage）に割る字句解析。各段は先行する演算子を持ち、単独の `|` か `|&` が先行する段を `piped` とする（`||` は数えない）。`2>&1`・`>&2`・`&>f` の `&` は演算子ではなく語の一部（redirect）として扱う。`detect/secrets` の pipe 判定が使う。I/O なし。
 - **`main`** — CLI エントリ。version/help 短絡 → `hook::run_hook(run)`。`run` が stdin parse →
   `detect` → deny 時のみ `deny_json` を print。ターン非破壊契約の実装点。
 - **`detect`** — 純粋な破壊操作検出器。`detect`（tool 名で dispatch）、`detect_write`（`detect/file_tool`）、`detect_bash`、

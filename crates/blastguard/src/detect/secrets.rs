@@ -347,17 +347,37 @@ fn balanced(line: &str) -> bool {
     paren == 0 && quote.is_none()
 }
 
+/// Words that are not redirections: `2>&1`, `>&2`, `0</dev/null`, `&>f` are dropped, and a
+/// bare `>` / `2>` / `<` also drops its target word (`env > f`, `env 2> /dev/null`).
+fn non_redirect_words(words: &[String]) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut skip_target = false;
+    for w in words {
+        if std::mem::take(&mut skip_target) {
+            continue;
+        }
+        let body = w.trim_start_matches(|c: char| c.is_ascii_digit() || c == '&');
+        if body.starts_with(['<', '>']) {
+            let target = body.trim_start_matches(['<', '>', '&', '|']);
+            skip_target = target.is_empty();
+        } else {
+            out.push(w.as_str());
+        }
+    }
+    out
+}
+
 fn is_env_dump(st: &Stage) -> bool {
     let name = st
         .tokens
         .first()
         .map(|t| normalized_command(t))
         .unwrap_or_default();
-    let rest = &st.tokens[st.tokens.len().min(1)..];
+    let rest = non_redirect_words(&st.tokens[st.tokens.len().min(1)..]);
     match name.as_str() {
         "env" | "set" => rest.is_empty(),
         "printenv" => rest.is_empty() || rest.iter().any(|a| secret_env_name(a)),
-        "export" | "declare" | "typeset" => rest.first().is_some_and(|a| a == "-p"),
+        "export" | "declare" | "typeset" => rest.first().is_some_and(|a| *a == "-p"),
         _ => false,
     }
 }

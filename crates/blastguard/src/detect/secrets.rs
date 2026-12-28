@@ -22,7 +22,7 @@
 //! A `Grep` whose root is `$HOME` (or an ancestor of it) is DENIED (it reaches every home
 //! secret). `ssh` (`-i <key>`), `dig` / `nslookup` / `host` / `drill` are network programs
 //! here: a secret path or secret-named variable in their words is DENIED. An environment
-//! dump counts only when piped into a network program (`env; curl` is two independent
+//! dump counts only when a pipe (also through `( )` / `{ }` groups) or a `<( )` substitution or unbalanced grouping links it to a network program (`env; curl` is two independent
 //! commands and is not denied).
 //!
 //! Not covered (so not claimed): a `Glob` rooted at `$HOME`, a parent of a secret that is
@@ -324,6 +324,29 @@ fn secret_env_ref(word: &str) -> Option<String> {
     None
 }
 
+/// Quote-aware `(` / `)` / `{` / `}` balance; `false` when the grouping is not closed.
+fn balanced(line: &str) -> bool {
+    let (mut paren, mut quote) = (0i32, None::<char>);
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some('"'), '\\') | (None, '\\') => {
+                chars.next();
+            }
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(c),
+            (None, '(') => paren += 1,
+            (None, ')') => paren -= 1,
+            _ => {}
+        }
+        if paren < 0 {
+            return false;
+        }
+    }
+    paren == 0 && quote.is_none()
+}
+
 fn is_env_dump(st: &Stage) -> bool {
     let name = st
         .tokens
@@ -349,12 +372,16 @@ pub(super) fn deny_bash(command: &str, cwd: &Path) -> Option<String> {
 fn scan(command: &str, cwd: &Path, home: &Path, depth: usize) -> Option<(&'static str, String)> {
     let sts = stages(command);
     let mut dump = false;
+    // A pipe seen after some dump: a later network stage may be fed by it.
+    let mut armed = false;
     let mut net: Option<String> = None;
+    let mut net_any: Option<String> = None;
     for st in &sts {
-        // An environment dump only feeds a network program through a pipe chain
-        // (`env | ... | curl`); `env; curl` runs them independently.
-        if !st.piped {
-            dump = false;
+        // An environment dump reaches a network program through a pipe after it
+        // (`env | ... | curl`, `(env) | curl`, `{ env; } | curl`); `env; curl` and
+        // `(env); curl` run independently. Order is tracked per stage, not per group.
+        if dump && st.piped {
+            armed = true;
         }
         dump |= is_env_dump(st);
         // `< path` / `<path` redirect: a read whatever the program is.
@@ -410,9 +437,19 @@ fn scan(command: &str, cwd: &Path, home: &Path, depth: usize) -> Option<(&'stati
                         }
                     }
                 }
-                if dump && st.piped {
+                net_any.get_or_insert_with(|| name.clone());
+                if armed {
                     net.get_or_insert(name);
                 }
+            }
+        }
+    }
+    if net.is_none() && dump {
+        // Structure the stage model cannot follow: a process substitution (`@<(env)`) or
+        // unbalanced grouping. Undetermined resolves to the restrictive side (§3).
+        if let Some(n) = net_any {
+            if command.contains("<(") || command.contains(">(") || !balanced(command) {
+                net = Some(n);
             }
         }
     }

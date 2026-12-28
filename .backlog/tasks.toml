@@ -1914,5 +1914,7 @@ notes = ""
 created_at = 1798431407
 updated_at = 1798431407
 weight = 0.0
+issue_number = 2273
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2273"
 rev = 0
 untestable = "回避は Write ツール。誤検知を直すかは凍結裁定の範囲の判断"

@@ -604,3 +604,47 @@ overwatch review-queue --since <ts> --limit <n>
   しない**（2026-08-06: 1 回の呼び出しで他 6 plugin の並行 bump が黙って巻き戻り、conflict は残らず VERSION DRIFT
   として後から検出された）。自分の plugin の hunk だけを行アンカーで解決し、merge commit の前にそのチェックを回し、
   merge は main ではなく worktree で行う。
+
+## 人間だけが行う運用作業
+
+モデルはこの 3 つを実行しない（sudo・VPS・削除は CLAUDE.md §2 の「元に戻せない判断・外に出る判断」で、gate も
+`~/.fde` への触れを拒否する）。人間が各自のホストで行う。出典: backlog `fee619cd`（2026-12-28 に cancel）、
+判断記録 D `fde-decide-7bc04b561563`（人間が行う作業として docs に手順を残し、行は閉じる）。
+手順の根拠は `docs/specs/push-grant.md`・`docs/specs/remote-coordination.md` §14・
+`docs/guides/remote-relay-setup.md`。**この手順はモデルが実行して確かめたものではない**（根拠文書の記述の転記）。
+
+### 1. 古いテスト用 push grant の削除（各マシン）
+
+grant は `<pw_dir>/.fde/push-grants/<sha>-<sha256(ref)>.json`（`pw_dir` は `getpwuid` のアカウントのホーム。
+`$HOME` ではない。有効期限 3600 秒。`docs/specs/push-grant.md`）。モデルはここを書けない。
+
+1. 人間が自分のシェルで `ls -l ~/.fde/push-grants/` を実行し、テスト用（期限切れ・既知のテスト sha）のものだけを特定する。
+2. `rm ~/.fde/push-grants/<sha>-<hash>.json` を、特定した 1 ファイルずつ実行する（ワイルドカードで消さない）。
+3. 再度 `ls -l ~/.fde/push-grants/` で消えたことを確認する。
+
+### 2. 各マシンでの `/private/etc/harness/remote` の設定（sudo）
+
+macOS の置き場は `/private/etc/harness/remote/`（Linux は `/etc/harness/remote/`）。root 所有・ファイル 0644・
+ディレクトリ 0755 でなければ、backlog は受理側で拒否する（`docs/specs/remote-coordination.md` §14.2〜14.4）。
+`enroll` / `revoke` は実効 uid が root でないと何も書かずに拒否する。
+
+1. `sudo backlog remote enroll --kind answer --key-file harness-answer.pub --fingerprint SHA256:xxxx --storage presence-required`
+   （人間の回答鍵。マシン鍵は `--kind` を変えて同様に。引数の正本は `backlog remote enroll --help`）。
+   ディレクトリは無ければ 0755 で作られ、`trusted-keys` は 0644・root 所有で原子的に書かれる。
+2. 拒否メッセージが出たときは、メッセージ中の `sudo chown root ...` / `sudo chmod 0644 ...` /
+   `sudo chmod 0755 /private/etc/harness/remote` をそのまま実行する（§14.3）。
+3. `backlog remote list`（root 不要）で確認する。
+4. `machine-id`（回答の宛先束縛）は同じ置き場に root 所有で置く。`nonces` は `~/.harness/remote/` のまま（ユーザー書き込み）。
+
+### 3. relay 0.1.2 の VPS への deploy
+
+`crates/relay/Cargo.toml` の version が 0.1.2。手順の正本は `docs/guides/remote-relay-setup.md` §3。
+外部への送信（本番 VPS）なので人間が行う。
+
+1. VPS で `git clone <このリポジトリ> && cd harness` の後、`cargo build --release -p relay`。
+2. `sudo install -m 0755 target/release/relay /usr/local/bin/relay`。
+3. `/etc/systemd/system/harness-relay.service`（ガイド §3.4 の例。`--listen 127.0.0.1:8787 --data-dir
+   /var/lib/harness-relay --allowed-signers /etc/harness-relay/allowed_signers`）を置き、
+   `sudo systemctl restart harness-relay`。
+4. 起動ログに `listening 127.0.0.1:8787` が出ることを確認する。relay は必ず 127.0.0.1 に bind し、
+   公開面は TLS のリバースプロキシだけにする。

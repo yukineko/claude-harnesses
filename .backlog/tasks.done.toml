@@ -124261,3 +124261,85 @@ rev = "960d814d9d9e64bbb6bbaebc7a841c615a082b95"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "f60bf16b"
+title = "DoD-C5: B2 の残ギャップ 5 件（$HOME 起点の再帰 Grep、一覧外の reader、ssh -i、DNS 経路、env; curl の別セグメント過剰 deny）を独立 agent の RED→GREEN で閉じるか、未対応と理由を明記"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "want:996f5016",
+    "p1",
+]
+touched_files = []
+status = "done"
+notes = """
+charter current_gap
+(promoted from want 996f5016)"""
+created_at = 1798432415
+updated_at = 1798432708
+weight = 2.0
+issue_number = 2282
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2282"
+issue_closed_at = 1798432710
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test b2_gaps_996f5016_20261228"
+rev = "960d814d9d9e64bbb6bbaebc7a841c615a082b95"
+observed_at = 1798432415
+detail = """
+exit 101: _separate_segments_is_not_denied
+
+test result: FAILED. 9 passed; 10 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running tests/b2_gaps_996f5016_20261228.rs (target/debug/deps/b2_gaps_996f5016_20261228-ae0991310abfb50d)
+error: test failed, to rerun pass `-p blastguard --test b2_gaps_996f5016_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p blastguard --test b2_gaps_996f5016_20261228"
+exit = 0
+passed = 19
+rev = "39e8e2e06db3afbae5248931774319b8fd584f54"
+observed_at = 1798432705
+output_digest = "sha256:5cf2f9dd3c4bd9ce0fe79260c26eb73117912f05fd2623eb7b18c0830769a84d"
+excerpt = """
+
+running 19 tests
+test gap1_control_grep_in_project_is_allowed ... ok
+test gap1_grep_rooted_at_home_is_denied ... ok
+test gap1_grep_rooted_at_home_with_glob_filter_is_denied ... ok
+test gap1_control_grep_of_ssh_dir_is_denied_today ... ok
+test gap2_control_diff_of_project_files_is_allowed ... ok
+test gap3_ssh_identity_file_is_denied ... ok
+test gap2_control_cat_ssh_key_is_denied_today ... ok
+test gap3_control_ssh_without_key_is_allowed ... ok
+test gap2_paste_reads_aws_credentials_is_denied ... ok
+test gap2_diff_reads_ssh_key_is_denied ... ok
+test gap3_control_curl_key_path_is_denied_today ... ok
+test gap4_control_dig_plain_domain_is_allowed ... ok
+test gap5_control_env_piped_to_curl_is_still_denied ... ok
+test gap4_control_curl_with_secret_env_is_denied_today ... ok
+test gap5_env_then_curl_separate_segments_is_not_denied ... ok
+test gap4_nslookup_with_braced_secret_env_is_denied ... ok
+test gap4_dig_with_secret_env_label_is_denied ... ok
+test gap4_dig_f_secret_file_is_denied ... ok
+test gap5_printenv_then_wget_separate_segments_is_not_denied ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.93s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running tests/b2_gaps_996f5016_20261228.rs (target/debug/deps/b2_gaps_996f5016_20261228-ba095db27c585b10)
+"""
+
+[task.closure.red]
+rev = "2fd058166ba6fc4f00da7fc611c4165e670daa36"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

@@ -535,7 +535,7 @@ title = "DoD-C1: 模擬顧客案件を 1 件（この repo の別 crate か小�
 notes = "charter 2026-12-28 彫り直し。選定理由は fde decide で残す。D fde-decide-445600ca137d"
 priority = "p1"
 project = "/Users/yuki/src/harness"
-status = "queued"
+status = "done"
 captured_at = 1798431462
 criteria = """
 # 42760a5d — DoD-C1: 模擬顧客案件を fde で 1 本通す
@@ -571,7 +571,7 @@ title = "DoD-C5: B2 の残ギャップ 5 件（$HOME 起点の再帰 Grep、一�
 notes = "charter current_gap"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "ready"
+status = "dropped"
 captured_at = 1798431462
 criteria = """
 # 996f5016 — DoD-C5: B2 の残ギャップ 5 件
@@ -586,6 +586,7 @@ done criteria:
 5. 閉じないものがあれば、charter に「未対応」と理由を書く。
 """
 repro_test = "cargo test -p blastguard --test b2_gaps_996f5016_20261228"
+drop_reason = "完了済み（取り下げではない）。昇格で課題 f60bf16b が起票されたが、id の書き戻しに失敗して want が ready のまま残った（4f40bb15）。f60bf16b は b2_gaps_996f5016_20261228 19/19 と red-rev 2fd058166 で done。want を queued に進める手段が無いので drop で閉じる"
 last_error = """
 backlog add refused (exit status: 1): racter bigrams, backlog 7b6bcfe6), so it cannot see a duplicate that is worded differently — the known Japanese duplicate pair 91e503c8/15eb3f94 scores 0.26.
 error: backlog add: f60bf16b IS filed, but the id was NOT written back into the RED test: crates/blastguard/tests/b2_gaps_996f5016_20261228.rs: no id-less #[ignore = "backlog RED..."] (or legacy "RED...") attribute in the file. Do not re-add; change the test's #[ignore = "backlog RED..."] to #[ignore = "backlog RED(f60bf16b): ..."] by hand."""

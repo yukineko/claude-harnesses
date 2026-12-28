@@ -1918,3 +1918,21 @@ issue_number = 2266
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2266"
 rev = 0
 untestable = "Observed 2026-12-28; how P-driver should treat frozen rows is a design decision (skip vs block), not yet determined"
+
+[[task]]
+id = "6b14dbae"
+title = "fde loop: キューが空でも charter からの補充をしていない driver の stop を stop-gate が block し、charter が要彫り直しなら AI が彫り直して fde decide を残す（2026-12-28 裁定）。補充の記録は取った時点の .backlog の指紋に結び付け、古い記録では block する"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798427806
+updated_at = 1798427806
+weight = 0.0
+rev = 0
+untestable = "RED は branch worktree-agent-a26cf6afca5df58f7（8d085c999、13 本）。実装 9cac04423 は 13/13。鮮度（store_fingerprint）の RED を同じ作者が追加中。merge は push (16) の後"

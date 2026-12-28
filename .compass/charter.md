@@ -22,6 +22,7 @@
 ## current_gap
 【2026-12-28 — 彫り直し（compass C2: charter 最終更新 d774fb94b から 1181 commits）】
 - DoD-C1 の具体化（AI 判断、D レコード fde-decide-445600ca137d）: 模擬顧客案件は「この repo の別 crate か小機能を 1 件」とし、選定理由を `fde decide` で残す。測定は (1) その案件の `fde report` が 0、(2) `fde deliver` の納品物 4 点が出る、(3) その実行の人間介入回数が interventions の集計に数値で出る、(4) 同じ期間に `cargo test -p blastguard --test b2_secrets --test b4_prod_destructive` が GREEN。
+- DoD-C1 初回測定（2026-12-28、案件 fde-fc01ab1c = backlog 0802da5f「.bak の除去と commit 拒否」、backlog task fc01ab1c）: 委任批准（condukt-verifier-sonnet、指摘 7 件すべて解決）→ R1〜R3 を独立 agent の RED → 別 agent の実装 → GREEN、`fde report` exit 0、`fde deliver` が test-spec.md・test-report.md・traceability.csv・questions.md の 4 点を出力、`fde intake done` で close。人間介入回数: 0（この実行の時間帯に、このセッションへのユーザー発言も AskUserQuestion も無い。interventions log の同時間帯の記録は task 通知・stop-hook feedback と、tool 呼び出しを分類した H5 が 9 件で、人間の入力ではない）。同じ期間に `cargo test -p blastguard --test b2_secrets --test b4_prod_destructive` は 9 / 13 passed。未計測: 案件が小さく（要件 3 つ）、経済性の代表値かは判断できない。fde は旧版 0.1.479 のまま実行した（セッションを再起動していない）。
 - 測定（`git log -1200 --name-only main`）: 12-23〜12-28 の作業はパス数で fde 684・injectguard 406・blastguard 403・backlog 84 と、gate の穴埋めに偏った。DoD-C1 は 12-11 以降 17 日間未着手。wants-list は 53 件中 done 1・dropped 52。
 - 判断（未検証の見立て）: 不足しているのは機構ではなく「1 件を通した実績」。gate の穴埋めを続けても DoD に近づかない（CLAUDE.md §0 の停滞）。穴埋めは p0/p1 の issue として順番どおりに扱う。未検証: B6（監査ログ）と A7（納品経路）の実装度、refill の autonomy-enforce-1 R5 以降、wants 52 件が dropped になった理由。
 【2026-12-11 — 外向きの gap（新北極星に対する）】

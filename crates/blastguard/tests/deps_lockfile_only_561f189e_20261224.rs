@@ -222,7 +222,10 @@ fn install_with_undeterminable_package_is_denied() {
 
 #[test]
 fn one_install_in_a_compound_command_denies() {
-    assert_deps_denied(&enabled(), &["cargo build --locked && npm install left-pad"]);
+    assert_deps_denied(
+        &enabled(),
+        &["cargo build --locked && npm install left-pad"],
+    );
 }
 
 #[test]
@@ -255,9 +258,16 @@ fn without_deps_profile_behaviour_is_unchanged() {
         fx.write_layer("baseline.toml", "deny = [\"secrets\"]\n");
         fx
     }] {
-        for c in ["npm install left-pad", "pip install requests", "cargo add serde"] {
+        for c in [
+            "npm install left-pad",
+            "pip install requests",
+            "cargo add serde",
+        ] {
             let (_, rule, out) = fx.run(c);
-            assert_ne!(rule, "deps", "deps 無指定では deps rule は出ない ({c}): {out}");
+            assert_ne!(
+                rule, "deps",
+                "deps 無指定では deps rule は出ない ({c}): {out}"
+            );
         }
     }
 }
@@ -280,7 +290,10 @@ fn any_layer_enabling_deps_enables_it_and_false_does_not_loosen() {
     let cwd = fx.repo("proj2");
     fx.write_repo_layer(&cwd, "[deps]\nlockfile_only = false\n");
     let (denied, rule, out) = fx.run_in(&cwd, "npm install left-pad");
-    assert!(denied && rule == "deps", "repo は baseline を緩められない: {out}");
+    assert!(
+        denied && rule == "deps",
+        "repo は baseline を緩められない: {out}"
+    );
 }
 
 #[test]

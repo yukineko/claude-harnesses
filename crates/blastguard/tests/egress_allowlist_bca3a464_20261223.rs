@@ -283,7 +283,10 @@ fn empty_allow_list_denies_every_host() {
 
 #[test]
 fn non_network_commands_are_unaffected_when_egress_is_set() {
-    assert_not_denied(&enabled(), &["ls", "cargo test", "echo curl https://evil.test"]);
+    assert_not_denied(
+        &enabled(),
+        &["ls", "cargo test", "echo curl https://evil.test"],
+    );
 }
 
 #[test]
@@ -294,7 +297,10 @@ fn without_egress_profile_behaviour_is_unchanged() {
         fx
     }] {
         let (_, rule, out) = fx.run("curl https://anything.test/x");
-        assert_ne!(rule, "egress", "egress 無指定では egress rule は出ない: {out}");
+        assert_ne!(
+            rule, "egress",
+            "egress 無指定では egress rule は出ない: {out}"
+        );
         let (_, rule, out) = fx.run("git clone https://anything.test/r.git");
         assert_ne!(rule, "egress", "{out}");
     }
@@ -307,7 +313,10 @@ fn layers_compose_by_intersection_and_repo_cannot_widen_baseline() {
         "baseline.toml",
         "[egress]\nallow = [\"github.com\", \"example.com\"]\n",
     );
-    fx.write_layer("user.toml", "[egress]\nallow = [\"github.com\", \"user.test\"]\n");
+    fx.write_layer(
+        "user.toml",
+        "[egress]\nallow = [\"github.com\", \"user.test\"]\n",
+    );
     let cwd = fx.repo("proj2");
     fx.write_repo_layer(
         &cwd,

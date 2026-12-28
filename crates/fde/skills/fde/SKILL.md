@@ -71,7 +71,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
   (interventions の D レコード。記録できなければ exit 2 で、必要なものが stderr に出る)。
 - **僅差・人間の判断が要るもの**は、質問文に `[close-call: 理由]` を付ける内容として
   `fde pending add --question <Q> --need <必要なもの> [--options <O>...]` に積み、区切りでまとめて聞く(1 回 4 問まで)。
-  回答は `fde pending resolve <id> --answer <A>`。一覧は `fde pending list`。
+  回答は `fde pending resolve <id> --answer <A>`。一覧は `fde pending list`(今いる repo の項目だけ。repo 未記録の旧項目はどこでも出る。resolve は id 指定でどこからでも可)。
 - **不可能なら**、何をしてほしいか・何があればできるかを `--need` に書いて止まる(`--need` が空の項目は積めない)。
   他の判定がすべて allow で background task が無い stop では、`fde stop-gate` が未解決の一覧を出して 1 回 block する
   (同じ一覧では 2 回止めない。pending が読めないときは止めずに `systemMessage` で言う)。

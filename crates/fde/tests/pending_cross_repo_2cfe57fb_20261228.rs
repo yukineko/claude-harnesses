@@ -33,7 +33,6 @@ fn add_in(f: &Fixture, q: &str, need: &str) {
 }
 
 #[test]
-#[ignore = "RED(2cfe57fb): a pending from repo A blocks repo B stop-gate"]
 fn a_pending_filed_in_repo_a_does_not_block_the_stop_gate_of_repo_b() {
     let a = Fixture::for_session("session-in-repo-a");
     let mut b = Fixture::for_session("session-in-repo-b");

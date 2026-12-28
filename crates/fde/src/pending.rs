@@ -1,7 +1,11 @@
 //! `fde pending add|list|resolve` and the P-pending predicate of
 //! `fde stop-gate` (spec autonomy-enforce-1 R5).
 //!
-//! `<state dir>/pending.json` holds the items of all sessions, updated under the
+//! `<state dir>/pending.json` holds the items of all sessions and repos; each item
+//! records the repo it was filed in (`project_key` of the main worktree root) and
+//! `list` / the stop-gate consider only the current repo's items. An item with no
+//! recorded repo (older version) or an unresolvable current repo stays relevant
+//! (fail-closed). `resolve` works by id from anywhere. Updated under the
 //! exclusive lock `pending.lock`. `<state dir>/pending-stop/<sha256(session)>.json`
 //! holds the hashes of the unresolved lists this session was already blocked on:
 //! one list blocks a session once, whatever `stop_hook_active` says.
@@ -26,6 +30,50 @@ struct Item {
     need: String,
     options: Vec<String>,
     answer: Option<String>,
+    /// `project_key` of the repo the item was filed in (2cfe57fb). `None` =
+    /// written by an older version: visible in every repo (restrictive).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    repo: Option<String>,
+}
+
+/// The repo identity of a cwd. `Unknown` = it cannot be resolved, which makes
+/// every item relevant (fail-closed: the gate may block).
+enum Repo {
+    Is(String),
+    Unknown,
+}
+
+impl Repo {
+    fn key(&self) -> Option<&str> {
+        match self {
+            Repo::Is(k) => Some(k),
+            Repo::Unknown => None,
+        }
+    }
+}
+
+/// The key of `cwd`'s MAIN worktree root (linked worktrees of one repo share
+/// their pending); `cwd` defaults to the process cwd.
+fn repo_of(cwd: Option<&Path>) -> Repo {
+    let Some(cwd) = cwd
+        .map(Path::to_path_buf)
+        .or_else(|| std::env::current_dir().ok())
+    else {
+        return Repo::Unknown;
+    };
+    match harness_core::projkey::main_worktree_root(&cwd) {
+        Determination::Known(root) => Repo::Is(harness_core::projkey::project_key(&root)),
+        Determination::Undetermined(_) => Repo::Unknown,
+    }
+}
+
+/// Relevant to `current`: filed in this repo, filed by an older version
+/// (no repo recorded), or this repo cannot be resolved.
+fn relevant(item: &Item, current: Option<&str>) -> bool {
+    match (item.repo.as_deref(), current) {
+        (Some(r), Some(c)) => r == c,
+        _ => true,
+    }
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -117,6 +165,7 @@ pub fn add(question: &str, need: Option<&str>, options: Vec<String>) -> i32 {
             need: need.to_string(),
             options,
             answer: None,
+            repo: repo_of(None).key().map(str::to_string),
         });
         save(dir, &store, &id)
     })
@@ -130,13 +179,21 @@ fn describe(item: &Item) -> String {
     if !item.options.is_empty() {
         s.push_str(&format!("\n  options: {}", item.options.join(" | ")));
     }
+    if item.repo.is_none() {
+        s.push_str("\n  repo: (not recorded; shown in every repo)");
+    }
     s
 }
 
 pub fn list() -> i32 {
+    let current = repo_of(None);
     with_state(|dir| match load(dir) {
         Determination::Known(store) => {
-            for item in store.items.iter().filter(|i| i.answer.is_none()) {
+            for item in store
+                .items
+                .iter()
+                .filter(|i| i.answer.is_none() && relevant(i, current.key()))
+            {
                 println!("{}", describe(item));
             }
             Determination::known(0)
@@ -168,12 +225,20 @@ pub fn resolve(id: &str, answer: &str) -> i32 {
 
 /// The block reason when `session` has not yet been blocked on the current
 /// unresolved list; the hash is recorded before the reason is returned.
-fn block_reason(state_dir: &Path, session: &str) -> Determination<Option<String>> {
+fn block_reason(
+    state_dir: &Path,
+    session: &str,
+    current: Option<&str>,
+) -> Determination<Option<String>> {
     let store = match load(state_dir) {
         Determination::Known(s) => s,
         Determination::Undetermined(why) => return Determination::Undetermined(why),
     };
-    let open: Vec<&Item> = store.items.iter().filter(|i| i.answer.is_none()).collect();
+    let open: Vec<&Item> = store
+        .items
+        .iter()
+        .filter(|i| i.answer.is_none() && relevant(i, current))
+        .collect();
     if open.is_empty() {
         return Determination::known(None);
     }
@@ -213,6 +278,7 @@ pub fn apply_to_stop(
     session: Option<&str>,
     background: usize,
     user_stop: bool,
+    cwd: Option<&Path>,
 ) -> Outcome {
     let allows = matches!(
         outcome,
@@ -224,8 +290,9 @@ pub fn apply_to_stop(
     if !allows || background > 0 || user_stop {
         return outcome;
     }
+    let current = repo_of(cwd);
     let judged = match target::state_dir() {
-        Determination::Known(dir) => block_reason(&dir, session),
+        Determination::Known(dir) => block_reason(&dir, session, current.key()),
         Determination::Undetermined(why) => Determination::Undetermined(why),
     };
     match judged {

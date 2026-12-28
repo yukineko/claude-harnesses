@@ -30,13 +30,11 @@ fn assert_not_allow(cmd: &str) {
 }
 
 #[test]
-#[ignore = "RED(49285082): bash -c alias then call is allowed"]
 fn alias_defined_then_called_in_bash_c() {
     assert_not_allow(&format!("bash -c 'alias f=fde; f {ARGS}'"));
 }
 
 #[test]
-#[ignore = "RED(49285082): bash -c shopt expand_aliases + alias is allowed"]
 fn alias_with_expand_aliases_in_bash_c() {
     assert_not_allow(&format!(
         "bash -c 'shopt -s expand_aliases; alias f=fde; f {ARGS}'"

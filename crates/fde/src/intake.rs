@@ -24,7 +24,7 @@ use harness_core::verdict::{Determination, Verdict};
 use crate::target::ResolvedTarget;
 use crate::{owner, ratify, state};
 
-mod writeback;
+pub(crate) mod writeback;
 
 /// The link file in the target's state dir.
 pub const LINK_FILE: &str = "intake.json";

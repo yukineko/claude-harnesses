@@ -255,12 +255,12 @@ shasum -a 256 <F> | cut -c1-12
 
 ### 3-1b. compass から wants-list への補充（D-4 / D-5）
 
-3-1 で空だったときだけ、1 サイクルに 1 回行う。再ピック（`backlog next --claim` をもう 1 度）しても backlog がまだ空で、かつ `compass evaluate` が charter は clear と言うときに限る。
+3-1 で空だったときだけ、1 サイクルに 1 回行う。再ピック（`backlog next --claim` をもう 1 度）しても backlog がまだ空のときに行う。charter が clear かどうかは下の `--record` が `compass evaluate` で判定して記録する。
 
-先に `fde spec refill`（読み取り専用）を呼ぶ。wants-list が空なら、未消化の spec 要件から want を起こし、それも無ければ charter の DoD のうち spec が無いものから spec を起こす。1 行 1 JSON の `action` ごとに:
+先に `fde spec refill --record` を呼ぶ（提案の出力は読み取り専用。`--record` は fde 自身が、この session の補充記録 `<state dir>/charter-refill/<session>.json` を書く。モデルが state dir に書いてはならない。stop-gate はキューが空のとき、この記録が無い・読めない・`needs_recarve` の driver の停止を block する）。wants-list が空なら、未消化の spec 要件から want を起こし、それも無ければ charter の DoD のうち spec が無いものから spec を起こす。1 行 1 JSON の `action` ごとに:
 
 ```bash
-fde spec refill --root "$PWD"
+fde spec refill --root "$PWD" --record
 ```
 
 - `{"action":"want","spec":S,"req":R,"title":T}`: `backlog want add --title "T" --notes "spec S の要件 R（DoD: D）" --project "$PWD"` で積む。title の先頭の `S/R` は重複抑止の目印なので消さない（queued の want と、`want:<ID>` タグの生きている task の title・notes に `S/R` があれば、次回以降は提案されない）。
@@ -279,8 +279,9 @@ backlog want add --title "<charter から起こした作業>" --notes "<根拠�
 - `compass gap` の結果と charter から作業を起こし、`backlog want add` で wants-list に積む。issue は直接積まない。積んだ want は次のサイクルの `backlog next --claim` が `want_to_advance` として示す。
 - want は captured の時点では審査しないので、追加に RED テストは要らない。RED（`--repro-test`）は ready にするとき 3-1a で要求する。テストが書けず測れない要望の扱い（`--untestable`）も 3-1a に従う。
 - `backlog want add` は wants.toml を書くので linked worktree で行い、変わった store は commit する。
-- charter が clear でない（`compass evaluate` が not-clear・判定不能）ときは、want を積まない。charter を彫り直す答えを自答しない。charter が要彫り直しであることを報告し、Step 4 へ進む。ゴールは人間のものである。
-- 補充が 0 件なら、ループは終わる（Step 4 へ）。
+- charter が clear でない（`--record` が `needs_recarve` を記録した = `compass evaluate` が not-clear）ときは、ループ自身が charter を彫り直す（ユーザー裁定 2026-12-28: 聞かない）。linked worktree で `compass` の carve（`compass evaluate` → 質問への答えは charter と証拠から決める → `compass apply` → `compass charter --write`）を行って commit し、選んだ内容と根拠を `fde decide` で記録して、worktree を merge する。その後 `fde spec refill --record` をもう 1 度呼んで補充し、出た行を上の手順で積む。
+- 判定不能（`--record` が `undetermined` を記録した・`compass` を読めない）ときは補充を推測しない。理由を逐語で報告し、直して `fde spec refill --record` をやり直す。記録が `undetermined` のままなら stop-gate は停止を block する。
+- charter が clear（`nothing_to_refill`）で補充が 0 件なら、ループは終わる（Step 4 へ）。
 
 ### 3-2. 仕様を起こして登録する（D-3）
 

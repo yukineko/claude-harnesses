@@ -344,6 +344,28 @@ impl Fixture {
         self.set("next", "no pending tasks\n", 0);
     }
 
+    /// The empty-queue refill step was performed (2026-12-28 ruling): the driver's stop is no
+    /// longer blocked by the charter-refill check.
+    pub fn refill_done(&self) {
+        let dir = self.state.join("charter-refill");
+        std::fs::create_dir_all(&dir).unwrap();
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        for n in ["tasks.toml", "wants.toml"] {
+            if let Ok(b) = std::fs::read(self.project.join(".backlog").join(n)) {
+                h.update(b);
+            }
+        }
+        let fp: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        std::fs::write(
+            dir.join(format!("{}.json", self.session)),
+            format!(
+                r#"{{"result":"nothing_to_refill","charter":"clear","store_fingerprint":"{fp}"}}"#
+            ),
+        )
+        .unwrap();
+    }
+
     pub fn next_unjudgeable(&self) {
         self.set("next", "", 1);
     }

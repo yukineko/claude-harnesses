@@ -33,7 +33,7 @@ impl Plan {
     }
 }
 
-fn find(name: &str) -> Result<PathBuf, String> {
+pub(crate) fn find(name: &str) -> Result<PathBuf, String> {
     match harness_core::plugin_bin::resolve(name) {
         Determination::Known(Some(p)) => Ok(p),
         Determination::Known(None) => Err(format!(
@@ -139,12 +139,12 @@ fn manual(name: &str, args: &[&str]) -> String {
     v.join(" ")
 }
 
-struct Out {
-    stdout: String,
+pub(crate) struct Out {
+    pub(crate) stdout: String,
     text: String,
 }
 
-fn exec(exe: &Path, args: &[&str], dir: Option<&Path>) -> Result<Out, String> {
+pub(crate) fn exec(exe: &Path, args: &[&str], dir: Option<&Path>) -> Result<Out, String> {
     let mut c = Command::new(exe);
     c.args(args);
     if let Some(d) = dir {

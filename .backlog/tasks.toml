@@ -2054,5 +2054,7 @@ notes = ""
 created_at = 1798439649
 updated_at = 1798439649
 weight = 0.0
+issue_number = 2288
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2288"
 rev = 0
 untestable = "doc の位置の修正"

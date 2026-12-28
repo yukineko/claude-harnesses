@@ -1874,5 +1874,7 @@ notes = ""
 created_at = 1798431381
 updated_at = 1798431381
 weight = 0.0
+issue_number = 2271
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2271"
 rev = 0
 untestable = "Linux の unshare 環境で試験を足す"

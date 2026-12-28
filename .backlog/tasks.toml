@@ -1934,5 +1934,7 @@ notes = ""
 created_at = 1798431421
 updated_at = 1798431421
 weight = 0.0
+issue_number = 2274
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2274"
 rev = 0
 untestable = "clippy の lint。テストで再現するものではない"

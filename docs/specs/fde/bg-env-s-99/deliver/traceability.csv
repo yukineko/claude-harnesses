@@ -1,0 +1,2 @@
+﻿"要件ID","試験コマンド","結果","終了コード","コミット","証跡ID","要件fingerprint"
+"R2","cargo test -q -p blastguard --test env_split_dollar_backtick_99_20261228 --test env_split_string_55_20261222","合格(履歴RED)","0","5ebf622ec923da54c1b6bb82bf319a999b80cabc","履歴RED:2b931af6f7b95605b403e9569d3f1954769bfa3f","4ccf819cc3e4d9693e9017252105faf916ed0b494d42f4645a97441cef847420"

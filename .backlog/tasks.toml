@@ -1834,5 +1834,7 @@ notes = ""
 created_at = 1798431354
 updated_at = 1798431354
 weight = 0.0
+issue_number = 2269
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2269"
 rev = 0
 untestable = "許可する must-allow の RED を独立 agent が書く。state dir に届かないことを program から読める場合だけ許可"

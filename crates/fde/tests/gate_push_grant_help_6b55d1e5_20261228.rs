@@ -26,7 +26,6 @@ fn decide(cmd: &str) -> String {
 }
 
 #[test]
-#[ignore = "RED(6b55d1e5): fde gate denies push-grant --help and a quoted mention"]
 fn push_grant_help_piped_to_head_is_allowed() {
     let d = decide(r####"fde push-grant --help | head"####);
     assert!(
@@ -37,7 +36,6 @@ fn push_grant_help_piped_to_head_is_allowed() {
 }
 
 #[test]
-#[ignore = "RED(6b55d1e5): fde gate denies push-grant --help and a quoted mention"]
 fn backlog_add_notes_mentioning_push_grant_is_allowed() {
     let d = decide(r####"backlog add --title t --notes "see fde push-grant in the docs""####);
     assert!(

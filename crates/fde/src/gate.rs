@@ -204,6 +204,7 @@ use crate::ratify;
 use crate::target::{self, ResolvedTarget};
 
 mod cd_out;
+mod push_help;
 mod push_toml;
 mod questions_out;
 mod readlist;
@@ -1446,11 +1447,7 @@ pub fn evaluate(payload: &str) -> Verdict {
 /// `ls crates/fde ask-record`) does not match. A word that cannot be resolved
 /// ends the scan of that command without a match; the text check
 /// [`invokes_ask_record`] is ORed with this one and covers what words cannot.
-fn word_invokes_ask_record(command: &str) -> bool {
-    word_invokes_fde_verb(command, "ask-record")
-}
-
-/// [`word_invokes_ask_record`] generalised over the verb (R4: `push-grant`).
+/// Generalised over the verb (`ask-record`, R4 `push-grant`).
 pub(crate) fn word_invokes_fde_verb(command: &str, verb: &str) -> bool {
     let Some(cmds) = crate::bashwords::simple_commands(command) else {
         return false;
@@ -1605,6 +1602,8 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
     // denied whether or not a target is registered.
     if let Request::Bash { command, .. } = &req {
         if !is_allowed_push_grant(command)
+            && !push_help::is_push_grant_help_only(command)
+            && !push_help::is_backlog_add_only(command)
             && (word_invokes_fde_verb(command, "push-grant")
                 || (invokes_fde_verb(command, "push-grant") && !only_prints_text(command)))
         {
@@ -1623,7 +1622,7 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
         if let Some(v) = crate::remote_gate::bash_verdict(command) {
             return v;
         }
-        if invokes_ask_record(command) || word_invokes_ask_record(command) {
+        if invokes_ask_record(command) || word_invokes_fde_verb(command, "ask-record") {
             return Verdict::violation(
                 "the Bash command names `fde ask-record`, the PostToolUse hook that records a \
                  human AskUserQuestion approval; only that hook may run it (a payload fed from \

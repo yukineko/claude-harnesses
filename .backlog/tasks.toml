@@ -1915,5 +1915,7 @@ notes = ""
 created_at = 1798431490
 updated_at = 1798431490
 weight = 0.0
+issue_number = 2276
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2276"
 rev = 0
 untestable = "RED は worktree-agent-a3dc491608c2174b3 の single_command_droppable_ask_does_not_hide_push_ask。凍結裁定 2026-12-12 の範囲（Main-ref shape fixes are frozen）。push は委任の grant と pre-push で縛る"

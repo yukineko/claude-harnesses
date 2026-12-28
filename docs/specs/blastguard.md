@@ -739,8 +739,11 @@ forge・condukt のスケジューラが再利用）。
   R1/R2）以降、未知 wrapper の後ろの行も原文で判定し（`detect/payload.rs` の `reanalysis_text`。原文が読めず
   区切りが失われたら Ask）。blastguard 0.2.525 以降、`env -S`／`--split-string` の operand は env 自身の分割規則
   （GNU coreutils `build_argv` と FreeBSD/macOS `split_spaces` の共通部分）で argv に分割し `env <argv…>` として判定する
-  （`detect/executors.rs` の `env_split_argv` / `env_split_string_verdict`）。`$`／`${VAR}`、両実装で結果が違うか拒否される
-  エスケープ、閉じない quote、shell 側の展開など規則で確定できないものは Ask（subagent では Deny）。従来の shell 文字列
+  （`detect/executors.rs` の `env_split_argv` / `env_split_string_verdict`）。operand の字面に `$` かバッククォートがあれば
+  （`${VAR}` を含め、解析せず字面で判定。spec bg-env-s-99 R1）main・subagent とも Deny（policy §0 の 2 段目）。
+  既知の例外: 単引用符内のバッククォート（``env -S 'echo `x`'``）は現状 Allow で、R1 に反する未修正の gap
+  （RED: `crates/blastguard/tests/env_split_single_quoted_backtick_99_20261228_red.rs`）。
+  両実装で結果が違うか拒否されるエスケープ、閉じない quote など規則で確定できないものも Deny。従来の shell 文字列
   としての読みも追加の読みとして判定する。`env -S 'ls   -la'` は Allow のまま。
 - **`open()` 系呼び出しの mode は構文で判定する（`detect/interpreter/open_mode.rs`、backlog 6cac93af、
   blastguard 0.2.493）** — inline program 中の `open` / `fdopen` / `opensync`（`io.` / `codecs.` / `os.` 等の

@@ -1947,5 +1947,7 @@ notes = ""
 created_at = 1798432161
 updated_at = 1798432161
 weight = 0.0
+issue_number = 2279
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2279"
 rev = 0
 untestable = "文書と spec の整合。どちらを正とするかを先に決める"

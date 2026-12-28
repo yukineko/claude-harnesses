@@ -14,6 +14,10 @@ pub mod class {
     pub const HOME: &str = "home";
     /// 変更されるファイルのパスが、解決できない展開に依存している (どこに着くか判定不能)。
     pub const UNRESOLVED: &str = "unresolved";
+    /// `adb pull` の host 側の書き込み先が判定不能 (未知のグローバルオプション / cwd 不明)。
+    /// `unresolved` と別語にして専用の rule id (`syspaths-adb-unresolved-ask`) を持たせ、mission が
+    /// 理由文ではなく id で Deny に保つ。
+    pub const ADB_UNRESOLVED: &str = "adb_unresolved";
     /// どのオペランドもシステム側ではない (または配置できる理由が展開以外)。
     pub const ELSEWHERE: &str = "elsewhere";
     /// この呼び出しは名前付きファイルを変更しない (`sed` の `-i` 無し、`rsync` の削除フラグ無し 等)。

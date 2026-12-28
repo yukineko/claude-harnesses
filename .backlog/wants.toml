@@ -535,7 +535,7 @@ title = "DoD-C1: 模擬顧客案件を 1 件（この repo の別 crate か小�
 notes = "charter 2026-12-28 彫り直し。選定理由は fde decide で残す。D fde-decide-445600ca137d"
 priority = "p1"
 project = "/Users/yuki/src/harness"
-status = "ready"
+status = "queued"
 captured_at = 1798431462
 criteria = """
 # 42760a5d — DoD-C1: 模擬顧客案件を fde で 1 本通す
@@ -553,6 +553,7 @@ done criteria:
 repro test: `crates/fde/tests/dodc1_case_0802da5f_20261228.rs` — 案件の要件（index に *.bak が無い・pre-commit 検査が .bak の stage を拒む）を検査し、HEAD で FAIL する。
 """
 repro_test = "python3 -m pytest scripts/test_backlog_0802da5f.py"
+task_id = "fc01ab1c"
 
 [[want]]
 id = "e9389fa4"
@@ -570,5 +571,18 @@ title = "DoD-C5: B2 の残ギャップ 5 件（$HOME 起点の再帰 Grep、一�
 notes = "charter current_gap"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "captured"
+status = "ready"
 captured_at = 1798431462
+criteria = """
+# 996f5016 — DoD-C5: B2 の残ギャップ 5 件
+
+RED: crates/blastguard/tests/b2_gaps_996f5016_20261228.rs（独立 agent、2fd058166。main で 19 本中 10 本 FAIL、対照 9 本 PASS）。
+
+done criteria:
+1. ギャップ 1（$HOME 起点の再帰 Grep）、2（一覧外の reader: diff / paste）、4（DNS: dig / nslookup に secret 展開、dig -f <secret file>）が customer profile（deny = ["secrets"]）で Deny。system harm の Deny 側なので凍結裁定 2026-12-12 の例外の範囲。
+2. ギャップ 3（ssh -i <key>）は Deny（curl --key が既に Deny であることとの整合。AI 判断、D レコード）。
+3. ギャップ 5（env; curl を別セグメントに置いた形）は Deny にしない（誤検知）。env | curl -d @- は Deny のまま。
+4. `cargo test -p blastguard --test b2_gaps_996f5016_20261228` が 19/19、`--test b2_secrets --test b4_prod_destructive` が GREEN のまま。
+5. 閉じないものがあれば、charter に「未対応」と理由を書く。
+"""
+repro_test = "cargo test -p blastguard --test b2_gaps_996f5016_20261228"

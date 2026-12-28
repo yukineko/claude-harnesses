@@ -126468,3 +126468,101 @@ rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "96a4e1d4"
+title = "fde test stage3_p6_delegation_audit::an_askuserquestion_stop_answer_allows_without_the_audit が失敗（fugu-router の delegation-audit block。8d085c999 と 422e3b3ab で観測、main では未確認）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = ""
+created_at = 1798428020
+updated_at = 1798495084
+weight = 0.0
+issue_number = 2268
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2268"
+issue_closed_at = 1798495086
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test stage3_p6_delegation_audit -- --ignored an_askuserquestion_stop_answer_allows_without_the_audit"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459913
+detail = """
+exit 101: piling fde v0.1.520 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running tests/stage3_p6_delegation_audit.rs (target/debug/deps/stage3_p6_delegation_audit-a0ff4cfa6334b1e7)
+error: test failed, to rerun pass `-p fde --test stage3_p6_delegation_audit`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test stage3_p6_delegation_audit"
+exit = 0
+passed = 39
+rev = "b973bfc79e8f69da834a13c85e562343adc8e577"
+observed_at = 1798495074
+output_digest = "sha256:eb7bfc9badb32b5dfa369dfb51b5d70c0fbe6fec448d4c57d31c46ecc3a52e1c"
+excerpt = """
+
+running 39 tests
+test a_done_session_is_not_audited ... ok
+test a_live_driver_for_the_project_stands_down_before_the_audit ... ok
+test a_record_command_quoted_only_in_prose_does_not_clear_the_audit ... ok
+test a_fugu_router_command_that_is_not_a_delegation_record_does_not_clear_it ... ok
+test a_failed_task_counts_as_a_completion ... ok
+test a_flow_session_without_any_run_id_is_not_audited ... ok
+test a_missing_transcript_file_is_not_audited ... ok
+test an_askuserquestion_stop_answer_allows_without_the_audit ... ok
+test a_run_id_that_is_not_a_run_on_disk_is_not_audited ... ok
+test a_run_with_no_terminal_task_is_not_audited ... ok
+test a_session_that_never_acquired_the_backlog_lock_is_not_audited ... ok
+test an_already_warned_session_is_not_warned_again ... ok
+test an_empty_transcript_is_not_audited ... ok
+test a_run_id_in_prose_or_a_non_condukt_command_is_not_attributed ... ok
+test an_idle_session_with_little_activity_is_not_audited ... ok
+test an_executed_record_with_flow_delegation_clears_the_audit ... ok
+test autoflow_disable_wins_and_leaves_the_flag_unset ... ok
+test an_executed_record_with_only_the_delegation_flag_clears_the_audit ... ok
+test an_idle_session_with_enough_activity_becomes_continuing_and_is_audited ... ok
+test an_explicit_user_stop_allows_and_does_not_consume_the_audit ... ok
+test an_unreadable_run_state_is_the_undetermined_block_not_the_audit ... ok
+test enabled_false_in_the_config_wins_and_leaves_the_flag_unset ... ok
+test corrupt_transcript_lines_are_skipped_not_fatal ... ok
+test no_run_file_at_all_is_not_audited ... ok
+test flow_run_completed_without_a_record_blocks_with_the_advisory ... ok
+test skill_documentation_quoting_the_lock_command_is_not_evidence ... ok
+test the_advisory_fires_in_record_requested_too ... ok
+test a_recorded_delegation_lets_clean_predicates_allow ... ok
+test the_advisory_is_not_repeated_and_the_pending_branch_speaks_next ... ok
+test the_audit_does_not_wait_for_pending_work ... ok
+test the_audit_ignores_stop_hook_active ... ok
+test the_run_id_may_come_from_a_run_flag_of_a_condukt_command ... ok
+test after_the_audit_a_clean_condukt_does_not_unblock_an_incomplete_report ... ok
+test the_run_id_may_come_only_from_an_observed_tool_result ... ok
+test an_explicit_stop_beats_the_audit_with_report_and_driver_clean ... ok
+test the_audit_block_is_a_block_when_report_and_driver_are_clean ... ok
+test once_everything_is_clean_and_warned_the_stop_is_allowed ... ok
+test the_audit_block_is_not_hidden_by_an_incomplete_report ... ok
+test the_audit_block_is_not_hidden_by_a_driver_with_work ... ok
+
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.18s
+
+   Compiling fde v0.1.528 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.58s
+     Running tests/stage3_p6_delegation_audit.rs (target/debug/deps/stage3_p6_delegation_audit-c80f011534b0d170)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

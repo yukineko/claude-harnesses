@@ -17,11 +17,11 @@ canon = [
 
 [[requirement]]
 id = "R1"
-statement = "fde に AskUserQuestion 専用の PreToolUse hook 入口（例 `fde ask-gate`。既存の `fde gate` と別の hooks.json エントリ、matcher は `AskUserQuestion` だけ）を足す。既存の `fde gate` の matcher と判定は変えない。ask-gate は stdin の payload の tool_input.questions[] だけを見て、次の R2・R3 の deny 以外はすべて allow（出力なし exit 0）する。payload が読めない・JSON でない・questions が無いとき、および ask-gate 自身の panic も allow（Ask は人間に聞く経路＝制限側。入口は harness_core の run_guarded ではなく、panic を allow に落とす形にし、その旨を module doc に書く）。fde の人間経路の marker（`[fde-ratify `・`[fde-forget `・`[fde-handover `）を含む質問と、`ratify = \"human\"` の批准の質問は、R2・R3 の対象外で常に allow。"
+statement = "fde に AskUserQuestion 専用の PreToolUse hook 入口（例 `fde ask-gate`。既存の `fde gate` と別の hooks.json エントリ、matcher は `AskUserQuestion` だけ）を足す。既存の `fde gate` の matcher と判定は変えない。ask-gate は stdin の payload の tool_input.questions[] だけを見て、次の R2・R3 の deny 以外はすべて allow（出力なし exit 0）する。payload が読めない・JSON でない・questions が無いとき、および ask-gate 自身の panic は deny（判定不能は制限側。CLAUDE.md §3。9ae83b942・backlog bb0d60de で allow から改めた。その旨を module doc に書く）。fde の人間経路の marker（`[fde-ratify `・`[fde-forget `・`[fde-handover `）を含む質問と、`ratify = \"human\"` の批准の質問は、R2・R3 の対象外で常に allow。"
 acceptance = [
     "crates/fde/hooks/hooks.json に matcher `AskUserQuestion` の PreToolUse エントリがあり、既存の `Bash|Edit|Write|MultiEdit|NotebookEdit` エントリは変わらない",
     "登録済み・未批准の target があるテスト用 state dir で、`[fde-ratify <key> <fp> R1]` を含む AskUserQuestion の payload を ask-gate に与えると allow（exit 0・deny 出力なし）",
-    "壊れた JSON・questions 無しの payload で allow",
+    "壊れた JSON・questions 無しの payload で deny（9ae83b942 で allow から改めた）",
     "既存の fde gate と ask-record のテストが通る",
 ]
 falsifiable = true
@@ -82,7 +82,7 @@ falsifiable = true
 
 [[requirement]]
 id = "R7"
-statement = "規則を memory に置いて済ませることを止める（ユーザー裁定「memoryに記載しました、は漏れる」）。fde に別の PreToolUse 入口（例 `fde memory-gate`、hooks.json の別エントリ、matcher `Write|Edit|MultiEdit`。既存の fde gate とは別）を足す。書き込み先（tool_input.file_path を絶対化し、親ディレクトリを正規化〈symlink 解決・`..` 除去〉したもの）が `<account home>/.claude/projects/<任意>/memory/` 直下の `.md`（MEMORY.md を除く）のとき、書き込み後の内容（Write は content、Edit/MultiEdit は現在のファイルに編集を適用した結果）の frontmatter を見て、`type: feedback` なら deny する。frontmatter が無い・解析できないときも deny（必要なもの: `type: user|project|reference` の frontmatter）。理由は「振る舞いの規則は memory ではなくコードにする: `fde pending add` か backlog に spec 化の項目を積み、hook / gate / バイナリで強制する」。`type: user` / `project` / `reference` と MEMORY.md の編集、memory ディレクトリ外は allow。panic・payload が読めないときは allow。免責の根拠（CLAUDE.md §1 の下流消費者の列挙）: この deny/allow を入力にする判定は無い（消費者は書き込みを試みたモデルだけ）。allow しても失われるのは誘導 1 回で、安全・main・データは壊れない。Edit/MultiEdit で適用後の内容が決まらない（old_string が無い・複数回あり replace_all でない・ファイルが読めない）ときは、Claude Code 自身がその Edit を失敗させるので allow（ゲートは判定しない）。既存の `type: feedback` ファイルへの Edit も deny（誤字修正でも、規則は memory に置かない）。既存ファイルの移行（feedback の削除・コード化）はこの要件の対象外。2026-12-22 時点で memory ディレクトリの type 無しファイルは MEMORY.md だけ（`grep -rL` で観測）。Bash による memory への書き込みはこの要件の対象外とし、既知の抜けとして R6 の文書に書く。"
+statement = "規則を memory に置いて済ませることを止める（ユーザー裁定「memoryに記載しました、は漏れる」）。fde に別の PreToolUse 入口（例 `fde memory-gate`、hooks.json の別エントリ、matcher `Write|Edit|MultiEdit`。既存の fde gate とは別）を足す。書き込み先（tool_input.file_path を絶対化し、親ディレクトリを正規化〈symlink 解決・`..` 除去〉したもの）が `<account home>/.claude/projects/<任意>/memory/` 直下の `.md`（MEMORY.md を除く）のとき、書き込み後の内容（Write は content、Edit/MultiEdit は現在のファイルに編集を適用した結果）の frontmatter を見て、`type: feedback` なら deny する。frontmatter が無い・解析できないときも deny（必要なもの: `type: user|project|reference` の frontmatter）。理由は「振る舞いの規則は memory ではなくコードにする: `fde pending add` か backlog に spec 化の項目を積み、hook / gate / バイナリで強制する」。`type: user` / `project` / `reference` と MEMORY.md の編集、memory ディレクトリ外は allow。panic・payload が JSON でない・`tool_name` が無いときは deny（判定不能は制限側。9ae83b942・backlog bb0d60de で allow から改めた）。免責の根拠（CLAUDE.md §1 の下流消費者の列挙）: この deny/allow を入力にする判定は無い（消費者は書き込みを試みたモデルだけ）。allow しても失われるのは誘導 1 回で、安全・main・データは壊れない。Edit/MultiEdit で適用後の内容が決まらない（old_string が無い・複数回あり replace_all でない・ファイルが読めない）ときは、Claude Code 自身がその Edit を失敗させるので allow（ゲートは判定しない）。既存の `type: feedback` ファイルへの Edit も deny（誤字修正でも、規則は memory に置かない）。既存ファイルの移行（feedback の削除・コード化）はこの要件の対象外。2026-12-22 時点で memory ディレクトリの type 無しファイルは MEMORY.md だけ（`grep -rL` で観測）。Bash による memory への書き込みはこの要件の対象外とし、既知の抜けとして R6 の文書に書く。"
 acceptance = [
     "テスト用の memory ディレクトリ（パス規則は同じ形）へ `type: feedback` の frontmatter を持つ Write の payload を与えると deny、理由に `fde pending add` か backlog を含む",
     "同じ場所への `type: project` / `type: reference` / `type: user` の Write と、MEMORY.md の Edit は allow",

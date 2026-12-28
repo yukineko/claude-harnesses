@@ -28,13 +28,13 @@ falsifiable = true
 
 [[requirement]]
 id = "R2"
-statement = "usage_log の Outcome に Deny / Ask を、Event に任意の rule を追加し、record_verdict を公開する。blastguard の Deny / Ask 経路で gate 名・outcome・rule id を記録する（Allow は記録しない）。"
+statement = "usage_log の Outcome に Deny / Ask を、Event に任意の rule を追加し、record_verdict を公開する。blastguard の Deny / Ask 経路で gate 名・outcome・rule id を記録する（Allow も 1 行記録する。harness-dodc3 R2 で改めた）。"
 acceptance = [
     'HARNESS_USAGE_DIR を一時 dir にして record_verdict(Kind::Gate, "blastguard", Outcome::Deny, Some("rm.root")) を呼ぶと、当日の JSONL に "outcome":"deny" と "rule":"rm.root" を含む行がちょうど 1 行増える。Outcome::Ask では "outcome":"ask" になる。',
     "rule に空白を含む文字列・空文字・65 バイト以上の文字列を渡すと Err が返り、JSONL に行が書かれない（rule を落として書く挙動でもない）。",
     'rule が None のとき、既存の Event と同じ JSON になる（"rule" キーが null か省略かは既存形式の読み手が壊れない側に統一し、テストで固定する）。',
     'blastguard の PreToolUse hook に Bash の rm -rf / を与えて HARNESS_USAGE_DIR 付きで起動すると、当日 JSONL に "name":"blastguard"・"outcome":"deny"・空でない "rule" を含む行が 1 行増える。',
-    "blastguard に Allow になるコマンド（例: ls）を与えても、JSONL に blastguard の行が増えない。",
+    "blastguard に Allow になるコマンド（例: ls）を与えると、JSONL に blastguard の \"outcome\":\"allow\" の行がちょうど 1 行増える（harness-dodc3 R2。tests/usage_verdict_wiring.rs）。",
     "usage_log.rs の冒頭 doc とコメントのうち「verdict を記録しない」と読める記述を、R2（2026-12-10 裁定）に合わせて同じ commit で直す。",
     "Event に rule フィールドを足すため、既存の Event リテラル（harness-core の src と tests）を更新し、既存の usage_log テストが通る。harness-core と blastguard の version を micro 上げ、blastguard は 3 ファイルを lockstep で上げる。",
 ]

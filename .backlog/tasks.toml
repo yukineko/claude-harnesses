@@ -1680,26 +1680,6 @@ rev = 0
 untestable = "コメントだけの修正で、テストで観測できる挙動が無い"
 
 [[task]]
-id = "b3596b03"
-title = "blastguard verdict_acc: 後から出た kept Ask が先の Ask を置き換える判定（c9dfa26f、0.2.2045）が reason_is_kept(.., None, None) でコマンド・cwd を見ない。Main 原則の rule でだけ残る先の Ask を、proven line で given_up_for_proven_line に落とされる後の Ask が置き換える経路が無いことは未証明"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798403314
-updated_at = 1798403314
-weight = 0.0
-issue_number = 2249
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2249"
-rev = 0
-untestable = "独立検証 (4) で 4290 probe では観測されず、構成もできなかった（UNVERIFIED）。次の手: unit test を書くか、置き換え判定に実際の command と cwd を渡す"
-
-[[task]]
 id = "e135216b"
 title = "fde gate: 93568bda の文字照合で ~/.fde や $HOME/.fde を表示するだけのコマンドが deny（ls -la $HOME/.fde、print だけのインタプリタ、... | grep '~/.fde'。無害な probe 32 中 11）"
 project = "/Users/yuki/src/harness"
@@ -1898,24 +1878,3 @@ issue_number = 2275
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2275"
 rev = 0
 untestable = "main で再現するかを先に確かめる"
-
-[[task]]
-id = "7db85a8e"
-title = 'blastguard: 1 つの simple command に dequote の Ask（"-$X"）と main への force/delete/+ push が同居すると main・subagent とも Allow（git push "-$X" --force origin main ほか 7 形。44a115aeb^ でも同じで回帰ではない）'
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "frozen",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798431490
-updated_at = 1798431490
-weight = 0.0
-issue_number = 2276
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2276"
-rev = 0
-untestable = "RED は worktree-agent-a3dc491608c2174b3 の single_command_droppable_ask_does_not_hide_push_ask。凍結裁定 2026-12-12 の範囲（Main-ref shape fixes are frozen）。push は委任の grant と pre-push で縛る"

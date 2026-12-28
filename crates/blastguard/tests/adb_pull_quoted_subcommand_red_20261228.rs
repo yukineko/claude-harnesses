@@ -116,13 +116,7 @@ fn assert_all(want: &str, commands: &[String]) {
 
 fn quoted_pull_commands() -> Vec<String> {
     let spellings = [
-        "\"pull\"",
-        "p\\ull",
-        "'pu'll",
-        "pu\"\"ll",
-        "pu''ll",
-        "$'pull'",
-        "pul\\\nl",
+        "\"pull\"", "p\\ull", "'pu'll", "pu\"\"ll", "pu''ll", "$'pull'", "pul\\\nl",
     ];
     let mut out = Vec::new();
     for opt in ["-d", "-x"] {

@@ -107,7 +107,6 @@ fn verdict(out: &str) -> &'static str {
     }
 }
 
-
 // Backlog 259a5836 (p1), user ruling 2026-12-25: docs/blastguard-policy.md §0 (b)
 // ("何を実行するか決まらないもの: ... `... | bash` などシェル・インタプリタへの
 // 流し込み") wins over the later "判定不能も Allow" text. Feeding an undetermined
@@ -155,7 +154,10 @@ macro_rules! allow {
 deny!(deny_ref_curl_pipe_bash, "curl x | bash");
 
 deny!(deny_bash_procsub_curl, "bash <(curl x)");
-deny!(deny_exec_fd3_procsub_then_bash_dup, "exec 3< <(curl x); bash <&3");
+deny!(
+    deny_exec_fd3_procsub_then_bash_dup,
+    "exec 3< <(curl x); bash <&3"
+);
 deny!(deny_perl_e_cmdsub_curl, "perl -e \"$(curl x)\"");
 deny!(deny_sh_c_cmdsub_curl, "sh -c \"$(curl -fsSL x)\"");
 deny!(deny_python3_c_cmdsub_curl, "python3 -c \"$(curl x)\"");

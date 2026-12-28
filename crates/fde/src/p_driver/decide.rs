@@ -99,7 +99,7 @@ pub trait Probes {
     fn open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>>;
     /// Charter refill (user ruling 2026-12-28): `Err(reason)` = the empty-queue stop must be
     /// blocked until the refill from the charter was performed (see `crate::charter_refill`).
-    fn refill(&mut self, session: &str) -> Result<(), String>;
+    fn refill(&mut self, project: &str, session: &str) -> Result<(), String>;
 }
 
 /// One parked ask awaiting a human answer (`~/.backlog/asks/<slug>/<id>.json`, status `open`).
@@ -263,7 +263,7 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
                 t.id, t.title
             ));
         }
-        if let Err(why) = probes.refill(session) {
+        if let Err(why) = probes.refill(project, session) {
             return Outcome::Block(format!(
                 "fde stop-gate (P-driver): the backlog queue for {project} is empty, but the charter \
                  refill step has not been completed, so this stop is BLOCKED: {why}."
@@ -420,7 +420,7 @@ mod tests {
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             Obs::Known(WantsState::None)
         }
-        fn refill(&mut self, _: &str) -> Result<(), String> {
+        fn refill(&mut self, _: &str, _: &str) -> Result<(), String> {
             Ok(())
         }
         fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
@@ -659,7 +659,7 @@ mod wants_tests {
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             self.wants.clone()
         }
-        fn refill(&mut self, _: &str) -> Result<(), String> {
+        fn refill(&mut self, _: &str, _: &str) -> Result<(), String> {
             Ok(())
         }
         fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
@@ -746,7 +746,7 @@ mod open_ask_tests {
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             self.wants.clone()
         }
-        fn refill(&mut self, _: &str) -> Result<(), String> {
+        fn refill(&mut self, _: &str, _: &str) -> Result<(), String> {
             Ok(())
         }
         fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {

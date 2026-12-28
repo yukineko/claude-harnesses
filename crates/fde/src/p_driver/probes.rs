@@ -473,9 +473,9 @@ pub fn scan_open_asks(asks_dir: &Path) -> Obs<Vec<OpenAsk>> {
 }
 
 impl Probes for Real {
-    fn refill(&mut self, session: &str) -> Result<(), String> {
+    fn refill(&mut self, project: &str, session: &str) -> Result<(), String> {
         match crate::target::state_dir() {
-            Determination::Known(dir) => crate::charter_refill::judge(&dir, session),
+            Determination::Known(dir) => crate::charter_refill::judge(&dir, Path::new(project), session),
             Determination::Undetermined(why) => Err(format!(
                 "the fde state directory is undetermined ({}), so the charter refill record cannot be \
                  read; refill from the charter (`fde spec refill --record`)",

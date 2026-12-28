@@ -775,11 +775,13 @@ fn run_spec_refill(root: Option<PathBuf>, record: bool) -> i32 {
 }
 
 /// Write `$CLAUDE_CODE_SESSION_ID`'s charter-refill record under the state dir (fde writes it, never the model).
-fn write_refill_record(_root: &Path, result: &str, charter: &str) -> Result<(), String> {
+fn write_refill_record(root: &Path, result: &str, charter: &str) -> Result<(), String> {
     let session = std::env::var("CLAUDE_CODE_SESSION_ID")
         .map_err(|_| "CLAUDE_CODE_SESSION_ID is not set; no refill record written".to_owned())?;
     match target::state_dir() {
-        Determination::Known(dir) => charter_refill::write(&dir, session.trim(), result, charter),
+        Determination::Known(dir) => {
+            charter_refill::write(&dir, root, session.trim(), result, charter)
+        }
         Determination::Undetermined(why) => Err(why.to_string()),
     }
 }

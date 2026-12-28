@@ -1858,3 +1858,21 @@ issue_number = 2270
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2270"
 rev = 0
 untestable = "除去は git rm。検査は pre-commit の新規ゲートとして RED から"
+
+[[task]]
+id = "d0690df8"
+title = "fde gate push.toml 例外: ~name 綴りと .fde/./push.toml でも push.toml の内容操作を allow（害なし、仕様ずれ）。symlink・ディレクトリの push.toml は macOS で sandbox home が作れず未検証（verdict16 F9）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "spec-drift",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431381
+updated_at = 1798431381
+weight = 0.0
+rev = 0
+untestable = "Linux の unshare 環境で試験を足す"

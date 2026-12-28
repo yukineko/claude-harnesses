@@ -1599,13 +1599,14 @@ fn evaluate_with(req: Request, state: &Path, payload_sid: Option<&str>) -> Verdi
     }
     // R4: `fde push-grant` records a delegated main-push grant. Exactly one form
     // is the model's to run; any other invocation, anywhere in the command, is
-    // denied whether or not a target is registered.
+    // denied whether or not a target is registered. 49285082: indirect spellings
+    // (alias / function / non-`fde` program word) too: `push_help::indirect_push_grant`.
     if let Request::Bash { command, .. } = &req {
         if !is_allowed_push_grant(command)
             && !push_help::is_push_grant_help_only(command)
             && !push_help::is_backlog_add_only(command)
             && (word_invokes_fde_verb(command, "push-grant")
-                || (invokes_fde_verb(command, "push-grant") && !only_prints_text(command)))
+                || (push_help::indirect_push_grant(command) && !only_prints_text(command)))
         {
             return Verdict::violation(
                 "the Bash command names `fde push-grant`; the only form the model may run is \

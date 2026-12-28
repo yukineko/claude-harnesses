@@ -401,6 +401,14 @@ pub(crate) fn claim_rechecked_skipping(
         let mut excluded: HashSet<String> = live_lease_view(project, "next --claim")?
             .into_keys()
             .collect();
+        // Same-session re-claim by id (backlog ca370e24): the caller's own
+        // live lease on the `--id` target must not exclude it. The locked
+        // section in `claim_ledger` re-verifies this authoritatively.
+        if let (Some(id), Some(sid)) = (only, session_id) {
+            if claim_ledger::session_holds(identity, id, sid, None) {
+                excluded.remove(id);
+            }
+        }
         excluded.extend(skip.iter().cloned());
         let Some(cand) = store::next_excluding(tasks_path, tag, project, &excluded)? else {
             match below_p1.take().map(|h| h()).transpose()? {
@@ -564,7 +572,15 @@ pub(crate) fn claim_rechecked_skipping(
             }
         }
         let claimed = claim_ledger::claim_pinned(
-            tasks_path, tag, project, identity, session_id, None, &skip, &cand.id,
+            tasks_path,
+            tag,
+            project,
+            identity,
+            session_id,
+            None,
+            &skip,
+            &cand.id,
+            only.is_some(),
         )?;
         match claimed {
             Determination::Known(claim_ledger::PinnedClaim::Claimed(t)) => return Ok(Some(*t)),

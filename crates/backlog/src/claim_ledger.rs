@@ -443,6 +443,7 @@ pub(crate) fn claim_next(
         override_dir,
         &HashSet::new(),
         None,
+        false,
     )?;
     debug_assert!(
         moved.is_none(),
@@ -472,6 +473,15 @@ pub(crate) enum PinnedClaim {
 ///
 /// `Undetermined` keeps the meaning it has in [`claim_next`]: a refusal
 /// (ledger lock / read / reservation, or the tasks-file lock).
+///
+/// Same-session re-claim (backlog ca370e24): only when `renew_own` (set for an
+/// explicit `--id` claim, never for a queue pick) and `pinned` already has a live
+/// lease and EVERY live entry for it carries a non-empty session id equal to
+/// the caller's non-empty `session_id`, the claim is idempotent: the lease is
+/// refreshed (`heartbeat_at`) and no second entry is written. LIMITS: only the
+/// pinned (`--id`) path; a different, empty or absent session id, an entry
+/// without a session id, a lease aged out, or an unreadable/corrupt ledger all
+/// keep the normal refusal.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn claim_pinned(
     store_path: &Path,
@@ -482,6 +492,7 @@ pub(crate) fn claim_pinned(
     override_dir: Option<&Path>,
     skip: &HashSet<String>,
     pinned: &str,
+    renew_own: bool,
 ) -> Result<Determination<PinnedClaim>> {
     let (claimed, moved) = claim_inner(
         store_path,
@@ -492,6 +503,7 @@ pub(crate) fn claim_pinned(
         override_dir,
         skip,
         Some(pinned),
+        renew_own,
     )?;
     // A mismatch is checked FIRST: the inner refused the reservation on
     // purpose, and the Undetermined it produced for that is not a lock or IO
@@ -520,6 +532,7 @@ fn claim_inner(
     override_dir: Option<&Path>,
     skip: &HashSet<String>,
     pinned: Option<&str>,
+    renew_own: bool,
 ) -> Result<(Determination<Option<Task>>, Option<String>)> {
     let dir = claims_dir(override_dir);
     if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -552,6 +565,14 @@ fn claim_inner(
     // (backlog 78cee053): without this the locked pick would keep landing on
     // the skipped ticket and the pinned claim could never succeed.
     excluded.extend(skip.iter().cloned());
+    // Same-session re-claim by id (backlog ca370e24): see `renewable_by`.
+    let renewing: Option<&str> = match (pinned, session_id) {
+        (Some(want), Some(sid)) if renew_own && renewable_by(&ledger, want, sid, now) => {
+            excluded.remove(want);
+            Some(want)
+        }
+        _ => None,
+    };
     // Set when the locked pick is not the pinned candidate (see below).
     let mut moved: Option<String> = None;
 
@@ -577,6 +598,17 @@ fn claim_inner(
                     t.id
                 ));
             }
+        }
+        if renewing == Some(t.id.as_str()) {
+            // Already leased by this very session: refresh, never a 2nd entry.
+            for e in ledger
+                .entries
+                .iter_mut()
+                .filter(|e| e.id == t.id && is_live(e, now))
+            {
+                e.heartbeat_at = Some(now);
+            }
+            return write_ledger(&path, &ledger);
         }
         ledger.entries.push(ClaimRecord {
             id: t.id.clone(),
@@ -682,6 +714,47 @@ pub(crate) enum ReleaseRefusal {
     NoSessionId,
     /// The ledger could not be stat'ed / locked / read / parsed / written.
     Ledger(String),
+}
+
+/// Is `id` already leased by exactly `session_id` (backlog ca370e24)? True only
+/// when at least one entry for `id` is live and EVERY live entry for `id`
+/// carries a non-empty session id equal to the caller's non-empty one (the
+/// comparison `release_lease` uses). An empty/absent session id on either side,
+/// another session's entry, or no live entry is `false` (restrictive: the
+/// normal refusal stays). An unreadable ledger never reaches here.
+fn renewable_by(ledger: &Ledger, id: &str, session_id: &str, now: i64) -> bool {
+    if session_id.trim().is_empty() {
+        return false;
+    }
+    let mut any = false;
+    for e in ledger
+        .entries
+        .iter()
+        .filter(|e| e.id == id && is_live(e, now))
+    {
+        any = true;
+        match e.session_id.as_deref().filter(|s| !s.trim().is_empty()) {
+            Some(s) if s == session_id => {}
+            _ => return false,
+        }
+    }
+    any
+}
+
+/// Unlocked, read-only probe: does `session_id` already hold the live lease on
+/// `id`? Any failure (absent / unreadable ledger) is `false` (restrictive).
+/// A hint only: the claim itself re-checks under the ledger lock.
+pub(crate) fn session_holds(
+    identity: &str,
+    id: &str,
+    session_id: &str,
+    override_dir: Option<&Path>,
+) -> bool {
+    let dir = claims_dir(override_dir);
+    match read_ledger(&ledger_path(&dir, identity)) {
+        Determination::Known(l) => renewable_by(&l, id, session_id, now_unix()),
+        Determination::Undetermined(_) => false,
+    }
 }
 
 /// Release the LIVE lease on `id` held by `session_id` in `identity`'s

@@ -1898,3 +1898,22 @@ issue_number = 2275
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2275"
 rev = 0
 untestable = "main で再現するかを先に確かめる"
+
+[[task]]
+id = "7db85a8e"
+title = 'blastguard: 1 つの simple command に dequote の Ask（"-$X"）と main への force/delete/+ push が同居すると main・subagent とも Allow（git push "-$X" --force origin main ほか 7 形。44a115aeb^ でも同じで回帰ではない）'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "frozen",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431490
+updated_at = 1798431490
+weight = 0.0
+rev = 0
+untestable = "RED は worktree-agent-a3dc491608c2174b3 の single_command_droppable_ask_does_not_hide_push_ask。凍結裁定 2026-12-12 の範囲（Main-ref shape fixes are frozen）。push は委任の grant と pre-push で縛る"

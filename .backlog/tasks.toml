@@ -1838,3 +1838,21 @@ issue_number = 2269
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2269"
 rev = 0
 untestable = "許可する must-allow の RED を独立 agent が書く。state dir に届かないことを program から読める場合だけ許可"
+
+[[task]]
+id = "0802da5f"
+title = "commit 済みの .bak ファイル 3 つ（.claude-plugin/marketplace.json.bak、crates/fde/.claude-plugin/plugin.json.bak、crates/fde/Cargo.toml.bak）を除去し、.bak の commit を拒む検査を足す（verdict16 F4）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "hygiene",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431367
+updated_at = 1798431367
+weight = 0.0
+rev = 0
+untestable = "除去は git rm。検査は pre-commit の新規ゲートとして RED から"

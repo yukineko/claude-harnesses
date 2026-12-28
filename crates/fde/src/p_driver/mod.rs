@@ -48,7 +48,7 @@ pub fn session_of(payload_session: Option<&str>) -> Option<String> {
 }
 
 /// Judge this stop for the driver predicate (flow's `gather`).
-pub fn evaluate(session: Option<&str>, cwd: Option<&str>) -> Outcome {
+pub fn evaluate(session: Option<&str>) -> Outcome {
     let root = drivers_root();
     let Some(session) = session else {
         // No session id: if there is no driver record at all, nobody is a
@@ -76,37 +76,16 @@ pub fn evaluate(session: Option<&str>, cwd: Option<&str>) -> Outcome {
             )])
         }
     };
-    let mut projects = projects;
-    let mut fallback = false;
     if projects.is_empty() {
-        // No registry record. The registry is not the only witness: ask backlog
-        // about the stopping cwd's project (c497e183). Listed => still a driver
-        // (heartbeat below); not listed => lapse iff the marker says it registered.
-        match cwd_liveness(session, cwd) {
-            Obs::Known(Some(p)) => {
-                projects = vec![p];
-                fallback = true;
-            }
-            Obs::Known(None) => return lapse_check(session),
-            Obs::Unknown(why) => {
-                return match lapse_check(session) {
-                    Outcome::AllowSilent => Outcome::AllowSilent,
-                    _ => Outcome::Undetermined(vec![format!(
-                        "driver liveness for the stopping project (marker present): {why}"
-                    )]),
-                }
-            }
-        }
+        // No registration record: lapse iff the marker says it registered.
+        return lapse_check(session);
     }
     // c497e183 R1: this session is a registered driver and is stopping, so it
     // is alive: refresh the heartbeat before judging, so a long wait on
     // background agents cannot let the registration age past the TTL.
     let hb_failures = heartbeat_all(session, &projects);
-    let mut real = Wrapped {
-        inner: Real {
-            session: session.to_string(),
-        },
-        no_registry_bucket: fallback,
+    let mut real = Real {
+        session: session.to_string(),
     };
     let outcome = decide::combine(
         projects
@@ -115,43 +94,6 @@ pub fn evaluate(session: Option<&str>, cwd: Option<&str>) -> Outcome {
             .collect(),
     );
     with_heartbeat_failures(outcome, hb_failures)
-}
-
-/// [`Real`] plus one rule: when the session has no registry record (liveness
-/// came from `backlog driver status` for the cwd only), there is no driver
-/// bucket under which this session could have parked a mux ask, so the ask
-/// lookup (which resolves the bucket from the record) is `Known(empty)` rather
-/// than an unreadable store. Every other observation is delegated unchanged.
-struct Wrapped {
-    inner: Real,
-    no_registry_bucket: bool,
-}
-
-impl decide::Probes for Wrapped {
-    fn liveness(&mut self, p: &str) -> Obs<decide::Liveness> {
-        self.inner.liveness(p)
-    }
-    fn next(&mut self, p: &str) -> Obs<Option<decide::Task>> {
-        self.inner.next(p)
-    }
-    fn claims(&mut self, p: &str) -> Obs<Vec<String>> {
-        self.inner.claims(p)
-    }
-    fn holder(&mut self, p: &str, hk: &str) -> Obs<decide::Holder> {
-        self.inner.holder(p, hk)
-    }
-    fn circuit(&mut self, p: &str) -> Obs<decide::Circuit> {
-        self.inner.circuit(p)
-    }
-    fn wants(&mut self, p: &str) -> Obs<decide::WantsState> {
-        self.inner.wants(p)
-    }
-    fn open_asks(&mut self, p: &str) -> Obs<Vec<decide::OpenAsk>> {
-        if self.no_registry_bucket {
-            return Obs::Known(Vec::new());
-        }
-        self.inner.open_asks(p)
-    }
 }
 
 /// Heartbeat each project; return one line per failure.
@@ -190,15 +132,10 @@ fn with_heartbeat_failures(o: Outcome, fails: Vec<String>) -> Outcome {
 
 /// For the UserPromptSubmit hook: heartbeat every registration of `session`;
 /// `Some(note)` when anything failed or could not be determined.
-pub fn heartbeat_note(session: Option<&str>, cwd: Option<&str>) -> Option<String> {
+pub fn heartbeat_note(session: Option<&str>) -> Option<String> {
     let session = session?;
     match probes::scan_registry(&drivers_root(), session) {
-        Registry::Projects(mut p) => {
-            if p.is_empty() {
-                if let Obs::Known(Some(c)) = cwd_liveness(session, cwd) {
-                    p.push(c);
-                }
-            }
+        Registry::Projects(p) => {
             let f = heartbeat_all(session, &p);
             (!f.is_empty()).then(|| {
                 format!(
@@ -210,34 +147,6 @@ pub fn heartbeat_note(session: Option<&str>, cwd: Option<&str>) -> Option<String
         Registry::Unknown(why) => Some(format!(
             "fde: driver heartbeat not refreshed: the registry could not be read ({why})"
         )),
-    }
-}
-
-/// `Some(cwd)` when `backlog driver status --project <cwd>` lists this session
-/// as live; `None` when it does not (or there is no cwd).
-fn cwd_liveness(session: &str, cwd: Option<&str>) -> Obs<Option<String>> {
-    use decide::{Liveness, Probes};
-    let Some(cwd) = cwd.filter(|c| !c.trim().is_empty()) else {
-        return Obs::Known(None);
-    };
-    // Only when the registry holds no record at all: if other drivers are
-    // registered the registry is authoritative and this session is not among
-    // them (existing contract: no tool is invoked for such a session).
-    if !matches!(
-        probes::any_driver_record(&drivers_root()),
-        Obs::Known(false)
-    ) {
-        return Obs::Known(None);
-    }
-    let mut real = Real {
-        session: session.to_string(),
-    };
-    match real.liveness(cwd) {
-        Obs::Known(Liveness::Live) => Obs::Known(Some(cwd.to_string())),
-        // Stale with no registry record is a reaped registration: not a driver
-        // here; the marker decides (lapse).
-        Obs::Known(Liveness::Stale | Liveness::Absent) => Obs::Known(None),
-        Obs::Unknown(w) => Obs::Unknown(w),
     }
 }
 

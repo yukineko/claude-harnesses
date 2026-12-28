@@ -216,13 +216,7 @@ pub fn run_prompt_submit() -> ! {
         // c497e183: a prompt is proof the session is alive; refresh its driver
         // heartbeat so a long wait cannot let the registration be reaped. A
         // failure is surfaced (systemMessage), never swallowed.
-        let hb_note = crate::p_driver::heartbeat_note(
-            session_of(&raw).as_deref(),
-            serde_json::from_str::<serde_json::Value>(&raw)
-                .ok()
-                .and_then(|v| v.get("cwd").and_then(|c| c.as_str()).map(str::to_owned))
-                .as_deref(),
-        );
+        let hb_note = crate::p_driver::heartbeat_note(session_of(&raw).as_deref());
         let mut out: Option<serde_json::Value> = None;
         if let Some(session) = session_of(&raw) {
             let unknown = |why: &str| {

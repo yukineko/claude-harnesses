@@ -30,6 +30,8 @@
 //! Run: `cargo test -p fde --test spec_close_20261228`.
 //! Written by an independent test author (CLAUDE.md section 2(a)).
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};

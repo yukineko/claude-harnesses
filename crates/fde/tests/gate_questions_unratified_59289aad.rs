@@ -20,6 +20,8 @@
 //! State is always an `FDE_STATE_DIR` temp (`Engagement`); the real ~/.fde is
 //! never touched.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 mod common;
 
 use std::fs;

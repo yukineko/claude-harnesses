@@ -80,7 +80,7 @@ allowed-tools: Task, Bash, Read, Write, Edit, Grep, Glob, AskUserQuestion
 - **戻せない操作**は `[irreversible: <delete|production|payment|external-send|customer-submission>]` を付けて聞く。
 - `fde ask-gate`(PreToolUse、`AskUserQuestion`)は、ラベルが `(Recommended)` で終わる選択肢を持つ質問に
   `[close-call: 理由]` も `[irreversible: …]` も無ければ拒否する。`[fde-ratify `・`[fde-forget `・`[fde-handover ` を含む質問は対象外。
-  宣言の真偽は検査しない。判定できないときと ask-gate 自身の失敗は allow。
+  宣言の真偽は検査しない。判定できない payload（JSON でない・questions が無い）と ask-gate 自身の panic は deny（判定不能は制限側）。
 - **規則を memory に置かない**: `fde memory-gate`(PreToolUse、`Write|Edit|MultiEdit`)は、memory ディレクトリの
   `type: feedback` や `type` の無いメモの書き込みを拒否する。コードにする(`fde pending add` か backlog)。
   Bash 経由の memory への書き込みは判定しない(既知の抜け)。

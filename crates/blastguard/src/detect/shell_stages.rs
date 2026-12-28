@@ -71,6 +71,13 @@ fn lex(line: &str) -> Vec<(Vec<String>, bool)> {
                     }
                 }
             }
+            // Redirect operators `2>&1`, `>&2`, `<&3`, `&>f`: the `&` belongs to the word.
+            '&' if (in_word && (cur.ends_with('>') || cur.ends_with('<')))
+                || chars.peek() == Some(&'>') =>
+            {
+                in_word = true;
+                cur.push(c);
+            }
             ';' | '&' | '|' | '\n' | '(' | ')' | '`' => {
                 if in_word {
                     words.push(std::mem::take(&mut cur));

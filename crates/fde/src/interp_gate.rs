@@ -29,7 +29,21 @@
 //!    `.fde` (compared case-insensitively: APFS is). Relative literals are
 //!    allowed because `chdir` is itself refused and the cwd is judged by the
 //!    gate's other rules.
-//! 3. an inline program word that cannot be statically resolved
+//! 3. (bc55d420) a closed class of read-only reference one-liners passes even
+//!    though it reads home / cwd / user / a directory: the WHOLE program is
+//!    `[import os|glob|getpass|pathlib | from pathlib import Path;]
+//!    print(CALL)` with CALL one of `Path.home()`, `Path.cwd()`,
+//!    `pathlib.Path.home()|cwd()`, `os.getcwd()`, `getpass.getuser()`,
+//!    `os.listdir(LIT)`, `glob.glob(LIT)`; node `console.log(CALL)` with CALL
+//!    one of `process.cwd()`, `require('os').homedir()|platform()|hostname()`;
+//!    ruby `puts|p Dir.home|Dir.pwd`. LIT is a literal of `[A-Za-z0-9_./*?-]`,
+//!    relative, no `**`, every component `.` or not dot-prefixed (never `..`,
+//!    `.fde`, or any dot-f* name). Result is only printed; no second
+//!    statement, operator or string building can exist. Limits: listdir/glob
+//!    of a symlink inside the cwd lists names only (no content), and in a cwd
+//!    equal to the home dir `listdir('.')` prints the name `.fde` (no read of
+//!    its content). Anything not exactly this stays denied.
+//! 4. an inline program word that cannot be statically resolved
 //!    (`python3 -c "$P"`) or a program that does not lex is `Undetermined`.
 //!
 //! DOES NOT PROVE: heredoc / stdin-fed programs (`python3 - <<EOF`), script
@@ -699,6 +713,95 @@ fn reach_is_literal(pr: &Prog, text: &str) -> bool {
     })
 }
 
+/// Rule 4 (backlog bc55d420): the closed class of read-only reference
+/// one-liners. The whole program must be `[allowlisted imports;] print(CALL)`
+/// (python) / `console.log(CALL)` (node) / `puts Dir.home|pwd` (ruby), with
+/// CALL from the fixed tables below. Nothing else (no second statement, no
+/// operator, no string building) can be present, so the result is only
+/// printed and no path is formed. Anything else returns false (denied).
+const PY_IMPORTS: &[&str] = &["os", "glob", "getpass", "pathlib"];
+const PY_CALLS: &[&str] = &[
+    "Path.home()",
+    "Path.cwd()",
+    "pathlib.Path.home()",
+    "pathlib.Path.cwd()",
+    "os.getcwd()",
+    "getpass.getuser()",
+];
+const NODE_CALLS: &[&str] = &[
+    "process.cwd()",
+    "require('os').homedir()",
+    "require(\"os\").homedir()",
+    "require('os').platform()",
+    "require(\"os\").platform()",
+    "require('os').hostname()",
+    "require(\"os\").hostname()",
+];
+const RUBY_PROGRAMS: &[&str] = &["puts Dir.home", "puts Dir.pwd", "p Dir.home", "p Dir.pwd"];
+
+/// A `listdir` / `glob` argument: a non-empty literal made only of
+/// `[A-Za-z0-9_./*?-]`, relative, no `**`, and every component is `.` or does
+/// not start with `.` (so neither `..` nor `.fde` / any dot-f* name can be
+/// named, and `*` / `?` never match a leading dot).
+fn cwd_literal_ok(s: &str) -> bool {
+    !s.is_empty()
+        && !s.starts_with('/')
+        && !s.contains("**")
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_./*?-".contains(c))
+        && s.split('/').all(|c| c == "." || !c.starts_with('.'))
+}
+
+fn py_call_ok(call: &str) -> bool {
+    if PY_CALLS.contains(&call) {
+        return true;
+    }
+    for f in ["os.listdir(", "glob.glob("] {
+        if let Some(arg) = call.strip_prefix(f).and_then(|r| r.strip_suffix(')')) {
+            let b = arg.as_bytes();
+            let lit = b.len() >= 2
+                && (b[0] == b'\'' || b[0] == b'"')
+                && b[0] == b[b.len() - 1]
+                && arg[1..arg.len() - 1].find(['\'', '"']).is_none();
+            return lit && cwd_literal_ok(&arg[1..arg.len() - 1]);
+        }
+    }
+    false
+}
+
+fn py_import_ok(stmt: &str) -> bool {
+    if stmt == "from pathlib import Path" {
+        return true;
+    }
+    stmt.strip_prefix("import ")
+        .is_some_and(|r| r.split(',').all(|m| PY_IMPORTS.contains(&m.trim())))
+}
+
+fn readonly_print_only(pr: &Prog, text: &str) -> bool {
+    if pr.flag_cap {
+        return false;
+    }
+    match pr.lang {
+        Lang::Python => {
+            let stmts: Vec<&str> = text.split([';', '\n']).map(str::trim).collect();
+            let Some((last, pre)) = stmts.split_last() else {
+                return false;
+            };
+            pre.iter().all(|s| py_import_ok(s))
+                && last
+                    .strip_prefix("print(")
+                    .and_then(|r| r.strip_suffix(')'))
+                    .is_some_and(py_call_ok)
+        }
+        Lang::Node => text
+            .strip_prefix("console.log(")
+            .and_then(|r| r.strip_suffix(')'))
+            .is_some_and(|c| NODE_CALLS.contains(&c)),
+        Lang::Ruby => RUBY_PROGRAMS.contains(&text),
+        Lang::Perl | Lang::Awk => false,
+    }
+}
+
 fn judge(command: &str, depth: usize) -> Option<Verdict> {
     let Some(cmds) = crate::bashwords::simple_commands(command) else {
         return None; // does not lex: left to the gate's other rules
@@ -712,7 +815,7 @@ fn judge(command: &str, depth: usize) -> Option<Verdict> {
                      (`$`, `$(...)`, glob): what it reaches cannot be bounded, so it is denied",
                 ));
             };
-            if text_only(pr, text) || reach_is_literal(pr, text) {
+            if text_only(pr, text) || reach_is_literal(pr, text) || readonly_print_only(pr, text) {
                 continue;
             }
             return Some(Verdict::undetermined(format!(

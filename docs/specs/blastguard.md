@@ -739,8 +739,11 @@ forge・condukt のスケジューラが再利用）。
   R1/R2）以降、未知 wrapper の後ろの行も原文で判定し（`detect/payload.rs` の `reanalysis_text`。原文が読めず
   区切りが失われたら Ask）。blastguard 0.2.525 以降、`env -S`／`--split-string` の operand は env 自身の分割規則
   （GNU coreutils `build_argv` と FreeBSD/macOS `split_spaces` の共通部分）で argv に分割し `env <argv…>` として判定する
-  （`detect/executors.rs` の `env_split_argv` / `env_split_string_verdict`）。`$`／`${VAR}`、両実装で結果が違うか拒否される
-  エスケープ、閉じない quote、shell 側の展開など規則で確定できないものは Ask（subagent では Deny）。従来の shell 文字列
+  （`detect/executors.rs` の `env_split_argv` / `env_split_string_verdict`）。operand の字面に `$` かバッククォートがあれば
+  （`${VAR}` を含め、解析せず字面で判定。spec bg-env-s-99 R1）main・subagent とも Deny（policy §0 の 2 段目）。
+  既知の例外: 単引用符内のバッククォート（``env -S 'echo `x`'``）は現状 Allow で、R1 に反する未修正の gap
+  （RED: `crates/blastguard/tests/env_split_single_quoted_backtick_99_20261228_red.rs`）。
+  両実装で結果が違うか拒否されるエスケープ、閉じない quote など規則で確定できないものも Deny。従来の shell 文字列
   としての読みも追加の読みとして判定する。`env -S 'ls   -la'` は Allow のまま。
 - **`open()` 系呼び出しの mode は構文で判定する（`detect/interpreter/open_mode.rs`、backlog 6cac93af、
   blastguard 0.2.493）** — inline program 中の `open` / `fdopen` / `opensync`（`io.` / `codecs.` / `os.` 等の
@@ -1424,8 +1427,8 @@ forge・condukt のスケジューラが再利用）。
 
 ### module 責務
 
-- **`detect/secrets`** — B2（秘密情報、profile の `deny = ["secrets"]` のときだけ有効）。秘密ファイルの読み取り（reader 一覧: cat 系に加え diff・sdiff・diff3・cmp・paste・join・comm・column・fold・fmt・rev・dd）、`$HOME` か その祖先を根にした再帰 Grep、秘密のパスや秘密名の環境変数を語に含むネットワーク程序（curl・wget・nc・ssh・dig・nslookup・host・drill など。`ssh -i <key>` を含む）を Deny。env / printenv の dump は、ネットワーク程序へ pipe で届くときだけ Deny（`env; curl` は Deny しない。`(env) | curl`・`{ env; } | curl`・`env | (curl)` は Deny）。dump とネットワーク程序が同じコマンドにあり、`<(`・`>(` を含むか括弧が釣り合わないときは構造を判定できないので Deny（fail-closed）。backlog 996f5016、f60bf16b、RED `tests/b2_gaps_996f5016_20261228.rs`・`tests/b2_env_pipe_group_20261228.rs`。
-- **`detect/shell_stages`** — コマンド文字列を段（stage）に割る字句解析。各段は先行する演算子を持ち、単独の `|` か `|&` が先行する段を `piped` とする（`||` は数えない）。`detect/secrets` の pipe 判定が使う。I/O なし。
+- **`detect/secrets`** — B2（秘密情報、profile の `deny = ["secrets"]` のときだけ有効）。秘密ファイルの読み取り（reader 一覧: cat 系に加え diff・sdiff・diff3・cmp・paste・join・comm・column・fold・fmt・rev・dd）、`$HOME` か その祖先を根にした再帰 Grep、秘密のパスや秘密名の環境変数を語に含むネットワーク程序（curl・wget・nc・ssh・dig・nslookup・host・drill など。`ssh -i <key>` を含む）を Deny。env / printenv の dump（`2>&1`・`2>/dev/null`・`0</dev/null` などの redirect が付いていても dump）は、ネットワーク程序へ pipe で届くときだけ Deny（`env; curl` は Deny しない。`(env) | curl`・`{ env; } | curl`・`env | (curl)` は Deny）。dump とネットワーク程序が同じコマンドにあり、`<(`・`>(` を含むか括弧が釣り合わないときは構造を判定できないので Deny（fail-closed）。backlog 996f5016、f60bf16b、RED `tests/b2_gaps_996f5016_20261228.rs`・`tests/b2_env_pipe_group_20261228.rs`。
+- **`detect/shell_stages`** — コマンド文字列を段（stage）に割る字句解析。各段は先行する演算子を持ち、単独の `|` か `|&` が先行する段を `piped` とする（`||` は数えない）。`2>&1`・`>&2`・`&>f` の `&` は演算子ではなく語の一部（redirect）として扱う。`detect/secrets` の pipe 判定が使う。I/O なし。
 - **`main`** — CLI エントリ。version/help 短絡 → `hook::run_hook(run)`。`run` が stdin parse →
   `detect` → deny 時のみ `deny_json` を print。ターン非破壊契約の実装点。
 - **`detect`** — 純粋な破壊操作検出器。`detect`（tool 名で dispatch）、`detect_write`（`detect/file_tool`）、`detect_bash`、

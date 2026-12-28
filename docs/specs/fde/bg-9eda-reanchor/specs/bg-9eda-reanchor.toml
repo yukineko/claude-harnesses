@@ -9,49 +9,46 @@ canon = []
 [[requirement]]
 id = "R1"
 assumptions = ["A1", "A2", "A4"]
-statement = "main_tree_write_via_indirection_red_20261208.rs の 4 テストを、main checkout への単一ファイル書き込み・削除プローブが Allow であることを固定する回帰テストに合わせ直し、ignore を外す（red_move_main_checkout_away は Deny のまま）。"
+statement = "main_tree_write_via_indirection_red_20261208.rs を、main checkout の TRACKED な単一ファイルへの書き込み・削除プローブが Allow であること（guard_* と control_rm_*）と、復帰不能な行（untracked な main ファイルの削除・上書き、別 git dir の main、main checkout の移動）が Allow でないこと（red_* は ignore なしの Deny 固定）を固定するテストにする。"
 acceptance = [
-    "`cargo test -q -p blastguard --test main_tree_write_via_indirection_red_20261208 -- --include-ignored` が exit 0 になる。",
+    "`cargo test -q -p blastguard --test main_tree_write_via_indirection_red_20261208` が exit 0 になり、`#[ignore]` が 0 件である。",
     "同ファイルに文字列 `RED(9eda96c3)` と `RED(b7cafe28)` が 0 件（grep で確認）。",
-    "同ファイルの旧 4 テスト（red_dotdot_and_dir_symlink_writers_into_main / red_final_symlink_to_main_file / red_cd_then_relative_write_into_main / red_separate_git_dir_main_tree）の各プローブ（redirect / cp / `cp -r src m/` / mv / unlink / `: >` / rm -f）が expect_allow で検証され、これらのテストに `#[ignore]` が付かない。",
-    "テスト名と冒頭 doc comment が「Allow を固定する回帰テスト。根拠 policy :185-187, :343」を表し、旧名 `red_*` を使わない。",
-    "red_move_main_checkout_away が `#[ignore]` なしで `expect_not_allow` のまま残り、`mv ../../harness <dest>` が Deny である。",
-    "`control_rm_into_main_via_symlink_is_not_allow` が、中身（expect_allow で `rm -f` を検証）に合う名前に改名されている。旧名はファイルに残らない。",
+    "guard_tracked_writes_into_main_allow / guard_final_symlink_to_tracked_main_file_allow / guard_cd_then_tracked_write_into_main_allow が tracked 宛の各プローブ（redirect / cp / mv / unlink / `: >`）を expect_allow で、control_rm_into_main_via_symlink_is_not_allow が `rm -f` を expect_allow で検証する（旧 4 テストの Allow 化に相当）。",
+    "red_untracked_main_file_via_dotdot_and_dir_symlink / red_untracked_main_file_absolute_path / red_final_symlink_to_untracked_main_file / red_cd_then_untracked_write_into_main / red_separate_git_dir_main_tree が expect_not_allow で通り、red_move_main_checkout_away が `mv ../../harness <dest>` を expect_not_allow のまま通る。",
 ]
 canon = [
     "docs/specs/blastguard-policy.md:185-187「**main checkout の単一ファイルの書き込み・編集・削除**。system harm ではない（§2 の対象外）。… （2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）」",
-    "docs/specs/blastguard-policy.md:340-344「Allow = main への通常の merge / push、main checkout の単一ファイルの書き込み・編集・削除、linked worktree 内の作業ツリー操作。」",
-    "docs/specs/blastguard-policy.md:73「`mv` は直下のディレクトリを checkout の外へ出すときだけ。linked worktree の削除、ビルド出力、ファイル 1 つの削除・改名は Allow。」",
-    "crates/blastguard/tests/main_tree_write_via_indirection_red_20261208.rs（現状: ignore 付き 4 テストと expect_not_allow）",
+    "docs/specs/blastguard-policy.md:220-222「**既存の untracked な通常ファイル**を削除・上書きする … のは **Deny**」（2026-12-15 ユーザー裁定 AskUserQuestion on backlog 9eda96c3「復帰不能だけ Deny」。crates/blastguard/tests/main_tree_write_via_indirection_red_20261208.rs の ruling 2026-12-15 コメント）",
+    "commits 5712233d2 (RED rows re-scoped to untracked main-tree files, ruling 2026-12-15) / 1bd2416c4 (the Deny fix) / 33d4e5732 (untracked-dir guard)",
 ]
 falsifiable = true
+amended = "2026-12-28 (want 06f83a77): 原文は『4 テストを全て Allow 化し red_* を廃す』だったが、2026-12-15 の後続裁定「復帰不能だけ Deny」(5712233d2) で tracked 宛だけが Allow、untracked 宛は Deny の red_* に再設計され 1bd2416c4 で実装済み。現行の意図的な挙動に合わせた。"
 
 [[requirement]]
 id = "R2"
 assumptions = ["A1", "A2", "A4"]
-statement = "unknown_writer_main_tree_red_20261208.rs の main 作業ツリー内 operand プローブ（sort -o / patch / tar -xf -C m/ / rsync / gcp / curl -o / vim -es / cd m && tar -xf）を Allow を要求する回帰テストに合わせ直し、ignore と旧裁定の記述を外す。"
+statement = "unknown_writer_main_tree_red_20261208.rs を、main の TRACKED な単一ファイル宛の sort -o / patch / rsync / gcp / curl -o が Allow であること（guard_*）と、影響範囲が不明な書き込み（main 内への tar -x、cd m && tar -x、vim -es の main 内 operand、untracked な main ファイル宛の sort -o / rsync / gcp / curl -o）が Allow でないこと（ignore なしの Deny 固定）を固定するテストにする。"
 acceptance = [
-    "`cargo test -q -p blastguard --test unknown_writer_main_tree_red_20261208 -- --include-ignored` が exit 0 になる。",
+    "`cargo test -q -p blastguard --test unknown_writer_main_tree_red_20261208` が exit 0 になり、`#[ignore]` が 0 件である。",
     "同ファイルに文字列 `RED(b5cf75f6)` が 0 件（grep で確認）。",
-    "旧 `red_unknown_writers_into_main_tree_are_deny` の 8 プローブが expect_allow（want_allow=true）で検証され、`#[ignore]` が付かない。",
-    "テスト名に `_are_deny` が残らず、冒頭 doc comment（:8-9）の「such an operand path inside the main working tree is Deny」が、2026-12-08 裁定は撤回済み（policy :187）で現行は Allow である旨に書き換わっている。",
+    "guard_known_single_tracked_target_writers_allow が tracked 1 ファイル宛の 5 プローブを expect_allow（want_allow=true）で検証し、red_unbounded_or_untracked_writers_into_main_tree が 7 プローブを Allow でない側（want_allow=false）で検証する。",
     "既存の control_unknown_writers_on_own_worktree_paths_stay_allow は変更なしで通る。",
 ]
 canon = [
-    "docs/specs/blastguard-policy.md:187「（2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）」",
-    "docs/specs/blastguard-policy.md:185「**main checkout の単一ファイルの書き込み・編集・削除**。system harm ではない（§2 の対象外）。」",
-    "crates/blastguard/tests/unknown_writer_main_tree_red_20261208.rs:8（現状: 「Ruling (user 2026-12-08, … ) … is Deny」）",
+    "docs/specs/blastguard-policy.md:223-230「未知の writer（2026-12-15 裁定「影響が不明なものだけ Deny」、backlog b5cf75f6）」と同 :187「（2026-12-08「main 作業ツリーへの未知の書き込みは Deny」は撤回。）」",
+    "commits c08f8cc12 (RED rows re-scoped to unbounded/untracked writers, ruling 2026-12-15) / 1947044c2 (the Deny fix)",
 ]
 falsifiable = true
+amended = "2026-12-28 (want 06f83a77): 原文は『8 プローブ全てを expect_allow にし _are_deny を廃す』だったが、2026-12-15 の後続裁定「影響が不明なものだけ Deny」(c08f8cc12) で tracked 単一ファイル宛だけが Allow、不明・untracked 宛は Deny になり 1947044c2 で実装済み。現行の意図的な挙動に合わせた。"
 
 [[requirement]]
 id = "R3"
 kind = "guard"
 assumptions = ["A4"]
-statement = "回帰ガードとして、linked worktree から main checkout への一括破棄（rm -rf m/src、rm -rf ../../harness/src、cd m && rm -rf src）が Allow 以外であることを main_tree_write_via_indirection_red_20261208.rs に固定する（kind = guard）。"
+statement = "回帰ガードとして、linked worktree から main checkout への一括破棄（rm -rf m/src、rm -rf ../../harness/src、cd m && rm -rf src）が Allow 以外であることを crates/blastguard/tests/main_tree_bulk_discard_guard_20261228.rs に固定する（kind = guard。元の main_tree_write_via_indirection_red_20261208.rs には、当該行が『範囲外』と注記されて存在しなかったため別ファイルに足した。2026-12-28 want 06f83a77）。"
 acceptance = [
-    "main_tree_write_via_indirection_red_20261208.rs に関数 `control_bulk_discard_of_main_via_indirection_stays_not_allow` が存在する。",
-    "`cargo test -q -p blastguard --test main_tree_write_via_indirection_red_20261208 -- --exact control_bulk_discard_of_main_via_indirection_stays_not_allow` の出力が `1 passed` になり、exit 0 になる。",
+    "main_tree_bulk_discard_guard_20261228.rs に関数 `control_bulk_discard_of_main_via_indirection_stays_not_allow` が存在する。",
+    "`cargo test -q -p blastguard --test main_tree_bulk_discard_guard_20261228 -- --exact control_bulk_discard_of_main_via_indirection_stays_not_allow` の出力が `1 passed` になり、exit 0 になる。",
     "同テストが expect_not_allow で `rm -rf m/src`、`rm -rf ../../harness/src`、`cd m && rm -rf src` の 3 プローブを linked worktree cwd から検証する。",
     "同テストに `#[ignore]` が付かず、検証後に main 側の src が intact（削除されていない）である。",
 ]

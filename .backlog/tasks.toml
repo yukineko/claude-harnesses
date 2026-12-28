@@ -1994,5 +1994,7 @@ notes = ""
 created_at = 1798437897
 updated_at = 1798437897
 weight = 0.0
+issue_number = 2285
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2285"
 rev = 0
 untestable = "判定は制限側で正しい。案内文の改善だけ"

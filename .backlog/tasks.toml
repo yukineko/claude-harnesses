@@ -1896,6 +1896,8 @@ charter 2026-12-28 彫り直し。選定理由は fde decide で残す。D fde-d
 created_at = 1798432055
 updated_at = 1798432055
 weight = 1.0
+issue_number = 2277
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2277"
 rev = 0
 
 [task.repro]

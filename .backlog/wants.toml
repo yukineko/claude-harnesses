@@ -561,9 +561,10 @@ title = "DoD-C4: fde spec refill の提案 16 件のうち実装済み（harness
 notes = "測定: fde spec refill の出力に実装済みの提案が 0 件"
 priority = "p2"
 project = "/Users/yuki/src/harness"
-status = "specified"
+status = "done"
 captured_at = 1798431462
 untestable = "提案が実装済みかは spec の要件ごとに code を読む判断で、1 本のテストに落とせない。可逆（spec の状態と wants の行だけ）。根拠は実装箇所の file:line で残し、D レコードに記録する"
+decision_record = "fde-decide-093546898883"
 
 [[want]]
 id = "996f5016"
@@ -590,3 +591,21 @@ drop_reason = "完了済み（取り下げではない）。昇格で課題 f60b
 last_error = """
 backlog add refused (exit status: 1): racter bigrams, backlog 7b6bcfe6), so it cannot see a duplicate that is worded differently — the known Japanese duplicate pair 91e503c8/15eb3f94 scores 0.26.
 error: backlog add: f60bf16b IS filed, but the id was NOT written back into the RED test: crates/blastguard/tests/b2_gaps_996f5016_20261228.rs: no id-less #[ignore = "backlog RED..."] (or legacy "RED...") attribute in the file. Do not re-add; change the test's #[ignore = "backlog RED..."] to #[ignore = "backlog RED(f60bf16b): ..."] by hand."""
+
+[[want]]
+id = "5d352827"
+title = "spec autonomy-enforce-1 R1・R7 と harness-wave1 R2 を今の実装に合わせて改訂する（R1/R7 は fail-closed 修正 9ae83b942 で壊れた payload を deny に変えた、wave1 R2 は harness-dodc3 R2 で Allow も usage に 1 行書く）。改訂後に fde spec close で閉じる"
+notes = "DoD-C4 の残り。close13 (094ea06d1) の報告"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798438211
+
+[[want]]
+id = "06f83a77"
+title = "spec bg-9eda-reanchor R1-R3 と bg-env-s-99 R1・R3 を、範囲を変えた後のテストに合わせて改訂するか、足りないテストを足す（R1: red_* の名前が残る、env -S rm -rf $X・A=1 $X・backtick が無い、R3 は文書の整合でテストが無い）。415d239f・f4d1c315・1be9dd63 と重なる"
+notes = "DoD-C4 の残り"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798438211

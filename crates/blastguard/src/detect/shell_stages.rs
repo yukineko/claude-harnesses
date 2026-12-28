@@ -12,7 +12,7 @@ const MAX_DEPTH: usize = 4;
 pub(super) struct Stage {
     pub(super) tokens: Vec<String>,
     pub(super) heads: Vec<usize>,
-    /// True when the operator(s) right before this stage were a single `|` / `|&` (its stdin
+    /// True when the operators right before this stage include a single `|` / `|&` (its stdin
     /// is the previous stage's stdout). `;`, `&&`, `||`, `&` and newline are not pipes.
     pub(super) piped: bool,
 }
@@ -104,7 +104,9 @@ fn lex(line: &str) -> Vec<(Vec<String>, bool)> {
 }
 
 fn is_pipe(lead: &str) -> bool {
-    lead == "|" || lead == "|&"
+    // Groups / subshells put `(` `)` between the pipe and the stage (`(env) | curl`,
+    // `env | (curl)`); a `||` is an OR list, not a pipe.
+    lead.replace("||", "").contains('|')
 }
 
 fn collect(line: &str, depth: usize, out: &mut Vec<Stage>) {

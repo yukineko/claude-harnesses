@@ -387,3 +387,21 @@ count = 1
 scope = "shared"
 kind = "tree-locus"
 evidence = "record_review(): the main worktree is only the cwd handed to `overwatch record-finding` (overwatch stores per main worktree); the value keys nothing on disk in fde. Undetermined resolves to exit 2 with no grant written."
+
+# ── fde pending (2cfe57fb) ───────
+
+[[consumer]]
+file = "crates/fde/src/pending.rs"
+symbol = "main_worktree_root"
+count = 1
+scope = "shared"
+kind = "store-key"
+evidence = "repo_of() keys a pending item by the project_key of main_worktree_root(cwd) so linked worktrees of one repo share their pending items; the store itself (<state>/pending.json) is account-wide and unchanged. Pinned by crates/fde/tests/pending_cross_repo_2cfe57fb_20261228.rs. Restrictive reading: shared."
+
+[[consumer]]
+file = "crates/fde/src/pending.rs"
+symbol = "project_key"
+count = 1
+scope = "shared"
+kind = "store-key"
+evidence = "Same call site as main_worktree_root above: the key string recorded in Item.repo and compared by relevant(). Restrictive reading: shared."

@@ -707,7 +707,17 @@ pub fn run() -> ! {
         let outcome = if driver_unchecked || branch_spoke {
             outcome
         } else {
-            crate::pending::apply_to_stop(outcome, session.as_deref(), background, user_stop)
+            crate::pending::apply_to_stop(
+                outcome,
+                session.as_deref(),
+                background,
+                user_stop,
+                payload
+                    .as_ref()
+                    .and_then(|v| v.get("cwd"))
+                    .and_then(Value::as_str)
+                    .map(std::path::Path::new),
+            )
         };
         let rendered = render(&outcome, active);
         let blocks = rendered

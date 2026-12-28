@@ -2075,5 +2075,7 @@ notes = ""
 created_at = 1798456791
 updated_at = 1798456791
 weight = 0.0
+issue_number = 2292
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2292"
 rev = 0
 untestable = "close 行の証跡の訂正"

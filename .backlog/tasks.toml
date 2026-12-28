@@ -1971,3 +1971,21 @@ issue_number = 2280
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2280"
 rev = 0
 untestable = "pin を独立 agent が書く"
+
+[[task]]
+id = "11b980e8"
+title = "fde gate: 未批准 target で cd <target> と連結した fde ratify --delegated --verdict を拒否したとき、理由文が「fde ratify --delegated --verdict <file> で批准せよ」と、いま拒否した形そのものを勧める。単独呼び出しで target を引数に渡す必要があると書くべき（2026-12-28 観測）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "ux",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432400
+updated_at = 1798432400
+weight = 0.0
+rev = 0
+untestable = "理由文の改善。gate の判定（deny）は正しい"

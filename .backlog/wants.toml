@@ -528,3 +528,30 @@ project = "/Users/yuki/src/harness"
 status = "dropped"
 captured_at = 1798377568
 drop_reason = "完了: main の作業ツリーでの git reset --hard <ref> を、clean・HEAD を別 ref が保持・target が手元の ignored/untracked パスを上書きしない（ASCII 大文字小文字無視、非 ASCII は deny）・submodule/filter 属性/filter.* 設定なし・stat 検査を弱める設定なし、のときだけ allow（RED 4b98f4e71 / fix b7d3d9ac2、レビューで見つかった R80B-1・R81-1・R82-1・R83-1・R84・R85-1 をそれぞれ RED→fix）。最終レビュー verdict-c6cb push、pushed 815de5b34、blastguard 0.2.2032 を --canary で rollout 済み"
+
+[[want]]
+id = "42760a5d"
+title = "DoD-C1: 模擬顧客案件を 1 件（この repo の別 crate か小機能）選び、fde で A1→A4 を通す。fde report 0、fde deliver の納品物 4 点、人間介入回数の数値、同期間の b2_secrets/b4_prod_destructive GREEN"
+notes = "charter 2026-12-28 彫り直し。選定理由は fde decide で残す。D fde-decide-445600ca137d"
+priority = "p1"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798431462
+
+[[want]]
+id = "e9389fa4"
+title = "DoD-C4: fde spec refill の提案 16 件のうち実装済み（harness-wave1 R1-R3、autonomy-enforce-1 R1-R4 など）を spec ごとに閉じ、残りを wants に載せる"
+notes = "測定: fde spec refill の出力に実装済みの提案が 0 件"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798431462
+
+[[want]]
+id = "996f5016"
+title = "DoD-C5: B2 の残ギャップ 5 件（$HOME 起点の再帰 Grep、一覧外の reader、ssh -i、DNS 経路、env; curl の別セグメント過剰 deny）を独立 agent の RED→GREEN で閉じるか、未対応と理由を明記"
+notes = "charter current_gap"
+priority = "p2"
+project = "/Users/yuki/src/harness"
+status = "captured"
+captured_at = 1798431462

@@ -1680,26 +1680,6 @@ rev = 0
 untestable = "コメントだけの修正で、テストで観測できる挙動が無い"
 
 [[task]]
-id = "b3596b03"
-title = "blastguard verdict_acc: 後から出た kept Ask が先の Ask を置き換える判定（c9dfa26f、0.2.2045）が reason_is_kept(.., None, None) でコマンド・cwd を見ない。Main 原則の rule でだけ残る先の Ask を、proven line で given_up_for_proven_line に落とされる後の Ask が置き換える経路が無いことは未証明"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798403314
-updated_at = 1798403314
-weight = 0.0
-issue_number = 2249
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2249"
-rev = 0
-untestable = "独立検証 (4) で 4290 probe では観測されず、構成もできなかった（UNVERIFIED）。次の手: unit test を書くか、置き換え判定に実際の command と cwd を渡す"
-
-[[task]]
 id = "e135216b"
 title = "fde gate: 93568bda の文字照合で ~/.fde や $HOME/.fde を表示するだけのコマンドが deny（ls -la $HOME/.fde、print だけのインタプリタ、... | grep '~/.fde'。無害な probe 32 中 11）"
 project = "/Users/yuki/src/harness"
@@ -1758,3 +1738,143 @@ issue_number = 2268
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2268"
 rev = 0
 untestable = "失敗の原因は未調査。main 460cc8fa1 での再現は未確認"
+
+[[task]]
+id = "bc55d420"
+title = "fde interp_gate: 副作用の無い参照（Python Path.home()/getcwd/getlogin/listdir/glob、Node os.homedir()、Ruby Dir.home）を含む one-liner を deny する（verdict16 F3: 現実的な 75 件中 15 件、repo 向け 108 件中 2 件）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431354
+updated_at = 1798431354
+weight = 0.0
+issue_number = 2269
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2269"
+rev = 0
+untestable = "許可する must-allow の RED を独立 agent が書く。state dir に届かないことを program から読める場合だけ許可"
+
+[[task]]
+id = "0802da5f"
+title = "commit 済みの .bak ファイル 3 つ（.claude-plugin/marketplace.json.bak、crates/fde/.claude-plugin/plugin.json.bak、crates/fde/Cargo.toml.bak）を除去し、.bak の commit を拒む検査を足す（verdict16 F4）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "hygiene",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431367
+updated_at = 1798431367
+weight = 0.0
+issue_number = 2270
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2270"
+rev = 0
+untestable = "除去は git rm。検査は pre-commit の新規ゲートとして RED から"
+
+[[task]]
+id = "d0690df8"
+title = "fde gate push.toml 例外: ~name 綴りと .fde/./push.toml でも push.toml の内容操作を allow（害なし、仕様ずれ）。symlink・ディレクトリの push.toml は macOS で sandbox home が作れず未検証（verdict16 F9）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "spec-drift",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431381
+updated_at = 1798431381
+weight = 0.0
+issue_number = 2271
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2271"
+rev = 0
+untestable = "Linux の unshare 環境で試験を足す"
+
+[[task]]
+id = "e0a88260"
+title = "backlog test cli_contract::claim_s_driver_active_count_drivers が負荷時に落ちる（cli_contract.rs:2111 で exit 1、統合 tree で 2/10・1/8・1/30、idle の main で 0/30）。register の marker 書き込み（c497e183）が原因かは未確認"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "flaky",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431394
+updated_at = 1798431394
+weight = 0.0
+issue_number = 2272
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2272"
+rev = 0
+untestable = "失敗時の register の stderr を取り、878a86d1d と同じ負荷で比べる"
+
+[[task]]
+id = "76e301a1"
+title = "blastguard: テストを生成するだけの python3 -I - スクリプトの本文にある /etc/hosts という文字列を literal scan が system harm として deny（2026-12-28 e6f92af2 の実装中）。凍結裁定（2026-12-12）に照らして扱いを決める"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431407
+updated_at = 1798431407
+weight = 0.0
+issue_number = 2273
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2273"
+rev = 0
+untestable = "回避は Write ツール。誤検知を直すかは凍結裁定の範囲の判断"
+
+[[task]]
+id = "d897013d"
+title = "cargo clippy -p fde --all-targets が crates/fde/tests/gate_questions_unratified_59289aad.rs の expect() 2 件と format! 1 件で失敗（複数の agent が報告）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "lint",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431421
+updated_at = 1798431421
+weight = 0.0
+issue_number = 2274
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2274"
+rev = 0
+untestable = "clippy の lint。テストで再現するものではない"
+
+[[task]]
+id = "bc67ee65"
+title = "fde test wants_order_r2_loop_skill_20261223 が 2 本失敗と報告（2026-12-28、c497e183 の実装役。未確認）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431434
+updated_at = 1798431434
+weight = 0.0
+issue_number = 2275
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2275"
+rev = 0
+untestable = "main で再現するかを先に確かめる"

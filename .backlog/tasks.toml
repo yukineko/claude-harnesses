@@ -1894,5 +1894,7 @@ notes = ""
 created_at = 1798431394
 updated_at = 1798431394
 weight = 0.0
+issue_number = 2272
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2272"
 rev = 0
 untestable = "失敗時の register の stderr を取り、878a86d1d と同じ負荷で比べる"

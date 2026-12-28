@@ -213,30 +213,42 @@ pub fn run_prompt_submit() -> ! {
             print_json(&json!({"decision": "block", "reason": reason}));
             std::process::exit(0)
         }
+        // c497e183: a prompt is proof the session is alive; refresh its driver
+        // heartbeat so a long wait cannot let the registration be reaped. A
+        // failure is surfaced (systemMessage), never swallowed.
+        let hb_note = crate::p_driver::heartbeat_note(session_of(&raw).as_deref());
+        let mut out: Option<serde_json::Value> = None;
         if let Some(session) = session_of(&raw) {
-            match target::state_dir() {
+            let unknown = |why: &str| {
+                json!({"systemMessage": format!(
+                    "fde: 再開マーカーを判定できませんでした（判定不能）: {why}"
+                )})
+            };
+            out = match target::state_dir() {
                 Determination::Known(dir) => match consume_marker(&dir, &session) {
-                    Determination::Known(true) => print_json(&json!({
+                    Determination::Known(true) => Some(json!({
                         "hookSpecificOutput": {
                             "hookEventName": "UserPromptSubmit",
                             "additionalContext": RESUME_INJECT,
                         }
                     })),
-                    Determination::Known(false) => {}
-                    Determination::Undetermined(why) => print_json(&json!({
-                        "systemMessage": format!(
-                            "fde: 再開マーカーを判定できませんでした（判定不能）: {}",
-                            why.as_str()
-                        )
-                    })),
+                    Determination::Known(false) => None,
+                    Determination::Undetermined(why) => Some(unknown(why.as_str())),
                 },
-                Determination::Undetermined(why) => print_json(&json!({
-                    "systemMessage": format!(
-                        "fde: 再開マーカーを判定できませんでした（判定不能）: {}",
-                        why.as_str()
-                    )
-                })),
-            }
+                Determination::Undetermined(why) => Some(unknown(why.as_str())),
+            };
+        }
+        if let Some(note) = hb_note {
+            let mut v = out.unwrap_or_else(|| json!({}));
+            let msg = match v.get("systemMessage").and_then(|m| m.as_str()) {
+                Some(m) => format!("{m}\n{note}"),
+                None => note,
+            };
+            v["systemMessage"] = json!(msg);
+            out = Some(v);
+        }
+        if let Some(v) = out {
+            print_json(&v);
         }
         // The allow is likewise recorded here: `exit` bypasses the wrapper.
         harness_core::gate::run::exit_allow()

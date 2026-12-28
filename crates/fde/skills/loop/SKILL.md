@@ -121,6 +121,8 @@ backlog driver register --session-id "$CLAUDE_CODE_SESSION_ID" --project "$PWD"
 driver の同時登録数は `~/.backlog/config.toml` の `driver_slots`（既定 2）で上限が決まる（docs/specs/fde-multiplex.md §10）。
 slot が埋まっていて register が拒否されたら、この session は driver にならない。リトライのループにせず、拒否理由を逐語で報告して終わる（エラーではなく、上限による正常な出口）。
 
+登録は heartbeat が 30 分途絶えると reap されるが、`fde stop-gate` と `fde prompt-submit` が登録中のあいだ heartbeat を自動更新する。register は per-session マーカーも残すので、reap されたのに stop しようとすると stop-gate が lapse として block する（再 register して続行するか、止めるなら Step 4 の unregister。マーカーは unregister だけが消す）。heartbeat の更新に失敗したときは systemMessage / block 理由に出る（黙って通さない）。
+
 register が成功したら、origin との差を確かめる。register が拒否されたときは fetch も merge もしない。
 対象は loop を起動した project の repo（`$PWD` の repo）だけで、fde の target（顧客 repo を含む）には fetch も merge もしない。
 

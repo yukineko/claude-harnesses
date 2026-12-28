@@ -350,6 +350,27 @@ fn run(program: &str, args: &[&str], cwd: &Path) -> Obs<boundary::CommandOutput>
     det(boundary::run_with_timeout(&mut cmd, PROBE_TIMEOUT))
 }
 
+/// `backlog driver heartbeat --session-id <sid> --project <p>` (c497e183 R1).
+/// Exit status decides: a failed heartbeat is `Unknown`, never success.
+pub fn heartbeat(session: &str, project: &str) -> Obs<()> {
+    let o = run(
+        "backlog",
+        &[
+            "driver",
+            "heartbeat",
+            "--session-id",
+            session,
+            "--project",
+            project,
+        ],
+        &project_dir(project),
+    );
+    match on_success(o) {
+        Obs::Known(_) => Obs::Known(()),
+        Obs::Unknown(w) => Obs::Unknown(w),
+    }
+}
+
 fn on_success(o: Obs<boundary::CommandOutput>) -> Obs<String> {
     match o {
         Obs::Known(out) => det(out.stdout_on_success()),

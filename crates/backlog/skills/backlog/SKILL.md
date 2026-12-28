@@ -35,6 +35,7 @@ backlog lock acquire --session-id <id> --project <path>
 backlog lock release --project <path> [--session-id <id>]   # 保有セッションだけが解放できる（既定は CLAUDE_CODE_SESSION_ID。他セッション保有・session id 無し・読めないロックは非 0 で拒否しロックを残す）
 ```
 
+- driver 登録は heartbeat が TTL（1800 秒）を超えて途絶えると reap される。`register` は `~/.backlog/driver-markers/<fnv1a64(session)>.marker` も書き、このマーカーは TTL では消えず `unregister` だけが消す。`fde stop-gate` / `fde prompt-submit` は登録中セッションの heartbeat を自動更新し、マーカーがあるのに登録が無い（lapse）stop は block する（c497e183）。
 - `lock acquire` は**人が意図的に全セッションを締め出すときだけ**使うこと。保有中（heartbeat が stale でも）は保有セッション以外の `next --claim` が非 0 で拒否される。
 - キュー操作は必ず repo の中から実行すること。
 - `store_dir` を pin していなければ、repo root が上に無い cwd では `add` / `list` / `next` は拒否し、`~/.backlog` へフォールバックしない。

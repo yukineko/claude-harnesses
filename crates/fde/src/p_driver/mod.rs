@@ -77,15 +77,108 @@ pub fn evaluate(session: Option<&str>) -> Outcome {
         }
     };
     if projects.is_empty() {
-        return Outcome::AllowSilent;
+        // No registration record: lapse iff the marker says it registered.
+        return lapse_check(session);
     }
+    // c497e183 R1: this session is a registered driver and is stopping, so it
+    // is alive: refresh the heartbeat before judging, so a long wait on
+    // background agents cannot let the registration age past the TTL.
+    let hb_failures = heartbeat_all(session, &projects);
     let mut real = Real {
         session: session.to_string(),
     };
-    decide::combine(
+    let outcome = decide::combine(
         projects
             .iter()
             .map(|p| decide::decide_project(session, p, &mut real))
             .collect(),
-    )
+    );
+    with_heartbeat_failures(outcome, hb_failures)
+}
+
+/// Heartbeat each project; return one line per failure.
+fn heartbeat_all(session: &str, projects: &[String]) -> Vec<String> {
+    projects
+        .iter()
+        .filter_map(|p| match probes::heartbeat(session, p) {
+            Obs::Known(()) => None,
+            Obs::Unknown(why) => Some(format!(
+                "`backlog driver heartbeat --session-id {session} --project {p}` failed: {why}"
+            )),
+        })
+        .collect()
+}
+
+/// A heartbeat failure must not pass silently (decision, 2026-12-28, reversible):
+/// a block stays a block with the failure appended; an allow becomes
+/// `Undetermined` (a visible "allowed UNCHECKED" message), never a quiet allow.
+fn with_heartbeat_failures(o: Outcome, fails: Vec<String>) -> Outcome {
+    if fails.is_empty() {
+        return o;
+    }
+    let note = format!(
+        "driver heartbeat not refreshed (registration may lapse): {}",
+        fails.join("; ")
+    );
+    match o {
+        Outcome::Block(r) => Outcome::Block(format!("{r}\n{note}")),
+        Outcome::Undetermined(mut u) => {
+            u.push(note);
+            Outcome::Undetermined(u)
+        }
+        Outcome::AllowSilent | Outcome::Allow(_) => Outcome::Undetermined(vec![note]),
+    }
+}
+
+/// For the UserPromptSubmit hook: heartbeat every registration of `session`;
+/// `Some(note)` when anything failed or could not be determined.
+pub fn heartbeat_note(session: Option<&str>) -> Option<String> {
+    let session = session?;
+    match probes::scan_registry(&drivers_root(), session) {
+        Registry::Projects(p) => {
+            let f = heartbeat_all(session, &p);
+            (!f.is_empty()).then(|| {
+                format!(
+                    "fde: driver heartbeat not refreshed (registration may lapse): {}",
+                    f.join("; ")
+                )
+            })
+        }
+        Registry::Unknown(why) => Some(format!(
+            "fde: driver heartbeat not refreshed: the registry could not be read ({why})"
+        )),
+    }
+}
+
+/// Per-session marker written by `backlog driver register`, removed only by
+/// `unregister` (never by TTL reaping). Same slug as backlog's `session_slug`.
+fn marker_path(session: &str) -> PathBuf {
+    base_dir("backlog")
+        .join("driver-markers")
+        .join(format!("{}.marker", probes::session_slug(session)))
+}
+
+/// No registration record found for `session`. Marker present => the session
+/// registered and the registration was reaped (lapse): BLOCK. No marker => it
+/// never registered: not ours to gate. Marker unreadable => undetermined.
+fn lapse_check(session: &str) -> Outcome {
+    let path = marker_path(session);
+    match harness_core::boundary::read_to_string(&path) {
+        harness_core::verdict::Determination::Known(None) => Outcome::AllowSilent,
+        harness_core::verdict::Determination::Known(Some(_)) => Outcome::Block(format!(
+            "fde stop-gate (P-driver): this session registered as a backlog driver but its \
+             registration has lapsed (reaped after the heartbeat TTL; marker {} remains). \
+             A driver does not stop silently: re-register (`backlog driver register --session-id \
+             {session} --project <project>`) and continue, or `backlog driver unregister` \
+             (loop Step 4) if you are deliberately stopping.",
+            path.display()
+        )),
+        harness_core::verdict::Determination::Undetermined(why) => {
+            Outcome::Undetermined(vec![format!(
+                "the driver marker {}: {}",
+                path.display(),
+                why.as_str()
+            )])
+        }
+    }
 }

@@ -350,6 +350,27 @@ fn run(program: &str, args: &[&str], cwd: &Path) -> Obs<boundary::CommandOutput>
     det(boundary::run_with_timeout(&mut cmd, PROBE_TIMEOUT))
 }
 
+/// `backlog driver heartbeat --session-id <sid> --project <p>` (c497e183 R1).
+/// Exit status decides: a failed heartbeat is `Unknown`, never success.
+pub fn heartbeat(session: &str, project: &str) -> Obs<()> {
+    let o = run(
+        "backlog",
+        &[
+            "driver",
+            "heartbeat",
+            "--session-id",
+            session,
+            "--project",
+            project,
+        ],
+        &project_dir(project),
+    );
+    match on_success(o) {
+        Obs::Known(_) => Obs::Known(()),
+        Obs::Unknown(w) => Obs::Unknown(w),
+    }
+}
+
 fn on_success(o: Obs<boundary::CommandOutput>) -> Obs<String> {
     match o {
         Obs::Known(out) => det(out.stdout_on_success()),
@@ -473,6 +494,16 @@ pub fn scan_open_asks(asks_dir: &Path) -> Obs<Vec<OpenAsk>> {
 }
 
 impl Probes for Real {
+    fn refill(&mut self, project: &str, session: &str) -> Result<(), String> {
+        match crate::target::state_dir() {
+            Determination::Known(dir) => crate::charter_refill::judge(&dir, Path::new(project), session),
+            Determination::Undetermined(why) => Err(format!(
+                "the fde state directory is undetermined ({}), so the charter refill record cannot be \
+                 read; refill from the charter (`fde spec refill --record`)",
+                why.as_str()
+            )),
+        }
+    }
     fn open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>> {
         let base = harness_core::config::base_dir("backlog");
         // `ask park` writes under the ACCOUNT home (remote_sig::asks_dir), so

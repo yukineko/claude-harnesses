@@ -1891,6 +1891,7 @@ fn run(cli: Cli) -> Result<()> {
                 project,
             } => {
                 driver::unregister_at(&session_id, &project, None)?;
+                driver::remove_marker(&session_id)?;
                 println!("driver unregistered");
             }
             DriverAction::Status { project } => {

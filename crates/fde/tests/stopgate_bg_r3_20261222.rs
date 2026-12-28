@@ -82,6 +82,7 @@ fn driver_has_no_work(env: &Env) {
     f.register(&f.session);
     f.status_live(&f.session);
     f.next_none();
+    f.refill_done();
     f.claims_empty();
     f.circuit_continue();
 }

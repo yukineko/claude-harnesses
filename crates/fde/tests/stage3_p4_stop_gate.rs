@@ -277,6 +277,7 @@ fn live_driver_no_pending_but_own_flow_claim_blocks() {
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_none();
+    f.refill_done();
     let now = unix_now();
     f.claims_json(json!({
         format!("hk-{TASK_ID}"): {
@@ -297,6 +298,7 @@ fn live_driver_no_pending_and_only_other_runs_claims_allows() {
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_none();
+    f.refill_done();
     let now = unix_now();
     f.claims_json(json!({
         "hk-zzz": {
@@ -370,6 +372,7 @@ fn stale_registration_without_remaining_work_allows() {
     f.register(SESSION);
     f.status_stale(SESSION);
     f.next_none();
+    f.refill_done();
     f.claims_empty();
     f.circuit_continue();
     f.run(false).assert_allow();
@@ -396,6 +399,7 @@ fn claims_exit_nonzero_allows_unchecked() {
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_none();
+    f.refill_done();
     f.set("claims", "", 3);
     f.circuit_continue();
     assert_undetermined_allow(&f.run(false));
@@ -407,6 +411,7 @@ fn driver_status_undetermined_allows_unchecked() {
     f.register(SESSION);
     f.status_undetermined();
     f.next_none();
+    f.refill_done();
     f.claims_empty();
     f.circuit_continue();
     assert_undetermined_allow(&f.run(false));
@@ -418,6 +423,7 @@ fn driver_status_nonzero_exit_allows_unchecked() {
     f.register(SESSION);
     f.set("driver_status", "", 2);
     f.next_none();
+    f.refill_done();
     f.claims_empty();
     f.circuit_continue();
     assert_undetermined_allow(&f.run(false));
@@ -440,6 +446,7 @@ fn claims_garbage_output_allows_unchecked() {
     f.register(SESSION);
     f.status_live(SESSION);
     f.next_none();
+    f.refill_done();
     f.set("claims", "<<garbage>>\n", 0);
     f.circuit_continue();
     assert_undetermined_allow(&f.run(false));

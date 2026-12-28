@@ -13,11 +13,17 @@
 - DoD-C1（外向き・主）: 模擬顧客案件 1 件を fde で A1→A4 まで通し、user / repo プロファイル（B1〜B6）下で実行し、監査ログと納品物が出力される。人間の介入回数を記録する（経済性の初回測定）。DESIGN-client-delivery の『完了の定義』と同一。
 - DoD-C2（外向き・主）: 波 2 の B4（本番破壊）と B2（秘密情報）が、顧客プロファイル下で Deny を返すことを、独立 agent が書いた RED→GREEN テストで確定している（裁定 R6: 事故実例に直接対応する 2 項目を先頭にする）。
 - DoD-C3（外向き・主）: 各 hook 呼び出しで (user, repo) スコープが決定論的に解決され（F1）、判定結果が usage ログに記録される（C1, R2）。解決不能は制限側（§3）。
+- DoD-C4（従、2026-12-28 追加）: `fde spec refill` が出す提案のうち実装済みのもの（2026-12-28 時点で 16 件中、harness-wave1 R1〜R3・autonomy-enforce-1 R1〜R4 などを grep で実装済みと確認）を spec ごとに閉じ、残りを wants に載せる。測定は `fde spec refill` の出力に実装済みの提案が 0 件になること。
+- DoD-C5（従、2026-12-28 追加）: B2 の残ギャップ 5 件（current_gap 参照）を、独立 agent の RED→GREEN で閉じるか、閉じないものは「未対応」と理由を明記する。
 
 ## measuring_stick
 【2026-12-11 以降の主軸】顧客に納品できる状態への接近距離（DoD-C1〜C3 の確定数、模擬案件での人間介入回数の減少）÷ コスト。各確定は利害のない agent の RED を先に観測してから GREEN（CLAUDE.md §2）。土台（旧 DoD）の確定は、外向きの DoD を支える範囲で評価する。
 
 ## current_gap
+【2026-12-28 — 彫り直し（compass C2: charter 最終更新 d774fb94b から 1181 commits）】
+- DoD-C1 の具体化（AI 判断、D レコード fde-decide-445600ca137d）: 模擬顧客案件は「この repo の別 crate か小機能を 1 件」とし、選定理由を `fde decide` で残す。測定は (1) その案件の `fde report` が 0、(2) `fde deliver` の納品物 4 点が出る、(3) その実行の人間介入回数が interventions の集計に数値で出る、(4) 同じ期間に `cargo test -p blastguard --test b2_secrets --test b4_prod_destructive` が GREEN。
+- 測定（`git log -1200 --name-only main`）: 12-23〜12-28 の作業はパス数で fde 684・injectguard 406・blastguard 403・backlog 84 と、gate の穴埋めに偏った。DoD-C1 は 12-11 以降 17 日間未着手。wants-list は 53 件中 done 1・dropped 52。
+- 判断（未検証の見立て）: 不足しているのは機構ではなく「1 件を通した実績」。gate の穴埋めを続けても DoD に近づかない（CLAUDE.md §0 の停滞）。穴埋めは p0/p1 の issue として順番どおりに扱う。未検証: B6（監査ログ）と A7（納品経路）の実装度、refill の autonomy-enforce-1 R5 以降、wants 52 件が dropped になった理由。
 【2026-12-11 — 外向きの gap（新北極星に対する）】
 - DESIGN-client-delivery の波 0〜4 は一部着手済み（2026-12-14 訂正: B0・F1・C1・B1・B2〈機構のみ〉・B4〈機構のみ〉・A2・A4 は commit 済み。状態表は docs/ANALYSIS-goal-gap-20261214.md §1）。DoD-C1〜C3 の確定数は 2（DoD-C2・DoD-C3。2026-12-13 記録）。
 - DoD-C3 確定（2026-12-13）: fde target harness-dodc3（委任批准、R1〜R4 RED 1e1d6d086 → GREEN、人間の最終確認 同意する）を 09a1a9336 で統合。後から入った memgate の hook が R3 の網羅表に無く main で RED になった（`registered hook (memgate, "gate") is in neither table nor exclusion list`）ので、判定を持つ hook として表に追加（1657e12e2、除外リストではない）。HEAD 3d6c297ba で `cargo test -p harness-core --test dodc3_r1_scope --test dodc3_r2_verdict --test dodc3_r3_coverage --test dodc3_r4_undetermined` が 7 / 9 / 6 / 5 passed。未計測: memgate の `Verdict::Silent` 経路が usage ログに 1 行書くかは個別に確かめていない。
@@ -31,8 +37,9 @@
 作業リストは wants-list（`backlog want list`）に置く。charter はここで作業リストを定め、loop は wants-list から実行する。
 順序（2026-12-23 ユーザー裁定、逐語「wants-listにないときはp2にすすみ、それもないならcharterを実施し、wants-listに作業リストを定め、loopはwants-listからタスクを実行する」）:
 p0/p1 issue → wants-list → p2 issue → どれも無ければ charter を実施して wants-list に作業リストを定める。
-2026-12-23 に定めた作業リスト（施策 22 件をコードで実測: done 11 / partial 5 / not-started 5 / undetermined 1。
-旧 next_action の B0 は 24be122a9 で実装済み、770a3cb41 で fetchguard ごと撤去）は wants b947c94d ほか 12 件。
+2026-12-28 に定めた作業リスト（wants に積む）: (1) DoD-C1 の模擬案件の選定と実行、(2) DoD-C4 の refill の棚卸し、(3) DoD-C5 の B2 残ギャップ。
+彫り直しの判断（2026-12-28 ユーザー発言「彫りなおす必要があると判定するなら彫りなおせばいい。聞かなくていい」）: compass が要彫り直しと判定したら AI が彫り直し、`fde decide` で D を残す。
+（旧: 2026-12-23 の作業リスト wants b947c94d ほか 12 件は、2026-12-28 時点で dropped または done。）
 
 ## parked
 

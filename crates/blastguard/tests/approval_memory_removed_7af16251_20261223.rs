@@ -58,8 +58,8 @@ struct Out {
 
 impl Fx {
     fn new(name: &str) -> Fx {
-        let root = neutral_base::neutral_base()
-            .join(format!("bg-7af16251-{}-{name}", std::process::id()));
+        let root =
+            neutral_base::neutral_base().join(format!("bg-7af16251-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let base = std::fs::canonicalize(&root).unwrap();
@@ -74,7 +74,11 @@ impl Fx {
         std::fs::write(primary.join("a.txt"), "a\n").unwrap();
         git(&home, &primary, &["add", "."]);
         git(&home, &primary, &["commit", "-q", "-m", "init"]);
-        Fx { base, home, primary }
+        Fx {
+            base,
+            home,
+            primary,
+        }
     }
 
     fn store(&self) -> PathBuf {
@@ -126,7 +130,11 @@ impl Fx {
                 })
                 .unwrap_or_else(|| "allow".into())
         };
-        Out { code: out.status.code(), decision, stdout }
+        Out {
+            code: out.status.code(),
+            decision,
+            stdout,
+        }
     }
 
     fn payload(&self, event: &str, tool: &str, input: serde_json::Value) -> serde_json::Value {
@@ -144,10 +152,13 @@ impl Fx {
     }
 
     fn pre_bash(&self, command: &str) -> Out {
-        let p = self.payload("PreToolUse", "Bash", serde_json::json!({ "command": command }));
+        let p = self.payload(
+            "PreToolUse",
+            "Bash",
+            serde_json::json!({ "command": command }),
+        );
         self.exec(&[], &p, &[])
     }
-
 }
 
 /// (2) a learned ask-rules table does not change a decision.
@@ -161,8 +172,14 @@ fn learned_rules_change_no_decision() {
     assert_eq!(before, "deny", "fixture: {probe:?} must be refused");
     // Seed several plausible learned-table spellings that would Allow the shape.
     for (name, body) in [
-        ("rules.toml", "[[allow]]\nshape = \"git push --force origin main\"\nallow = true\n"),
-        ("learned.json", "{\"allow\":[\"git push --force origin main\"]}"),
+        (
+            "rules.toml",
+            "[[allow]]\nshape = \"git push --force origin main\"\nallow = true\n",
+        ),
+        (
+            "learned.json",
+            "{\"allow\":[\"git push --force origin main\"]}",
+        ),
         ("table", "git push --force origin main\tallow\n"),
     ] {
         std::fs::write(learned.join(name), body).unwrap();
@@ -170,7 +187,10 @@ fn learned_rules_change_no_decision() {
     let after = fx.pre_bash(probe).decision;
     assert_eq!(before, after, "a learned rule changed the decision");
     let deny = fx.pre_bash("rm -rf /");
-    assert_eq!(deny.decision, "deny", "a Deny stays a Deny with learned data present");
+    assert_eq!(
+        deny.decision, "deny",
+        "a Deny stays a Deny with learned data present"
+    );
 }
 
 /// (3) hooks.json no longer registers record-approval.
@@ -179,7 +199,10 @@ fn hooks_json_has_no_record_approval() {
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("hooks/hooks.json");
     let raw = std::fs::read_to_string(&p).unwrap();
     let doc: serde_json::Value = serde_json::from_str(&raw).unwrap();
-    assert!(!raw.contains("record-approval"), "hooks.json still mentions record-approval");
+    assert!(
+        !raw.contains("record-approval"),
+        "hooks.json still mentions record-approval"
+    );
     assert!(
         doc["hooks"].get("PostToolUse").is_none(),
         "hooks.json still registers a PostToolUse hook: {}",
@@ -207,9 +230,15 @@ fn record_approval_subcommand_is_gone() {
         "record-approval still exits 0 as a working subcommand; stdout={}",
         o.stdout
     );
-    let help = Command::new(env!("CARGO_BIN_EXE_blastguard")).arg("--help").output().unwrap();
+    let help = Command::new(env!("CARGO_BIN_EXE_blastguard"))
+        .arg("--help")
+        .output()
+        .unwrap();
     let help = String::from_utf8_lossy(&help.stdout).into_owned();
-    assert!(!help.contains("record-approval"), "--help still lists record-approval");
+    assert!(
+        !help.contains("record-approval"),
+        "--help still lists record-approval"
+    );
 }
 
 // ---- (5) KEEP guards: GREEN before and after ----
@@ -227,9 +256,17 @@ fn write_decision(fx: &Fx, path: &Path, extra: &[(&str, &Path)]) -> String {
 fn keep_learned_dir_write_stays_denied() {
     let fx = Fx::new("keep-learned");
     let home_learned = fx.home.join(".blastguard/learned/x");
-    assert_eq!(write_decision(&fx, &home_learned, &[]), "deny", "~/.blastguard/learned/x");
+    assert_eq!(
+        write_decision(&fx, &home_learned, &[]),
+        "deny",
+        "~/.blastguard/learned/x"
+    );
     let proj_learned = fx.primary.join(".blastguard/learned/x");
-    assert_eq!(write_decision(&fx, &proj_learned, &[]), "deny", "<proj>/.blastguard/learned/x");
+    assert_eq!(
+        write_decision(&fx, &proj_learned, &[]),
+        "deny",
+        "<proj>/.blastguard/learned/x"
+    );
 }
 
 #[test]
@@ -238,5 +275,8 @@ fn keep_ask_rules_override_file_stays_protected() {
     let rules = fx.base.join("override-ask-rules.toml");
     std::fs::write(&rules, "# override\n").unwrap();
     let d = write_decision(&fx, &rules, &[("BLASTGUARD_ASK_RULES", rules.as_path())]);
-    assert_eq!(d, "deny", "a write to the BLASTGUARD_ASK_RULES file must stay denied");
+    assert_eq!(
+        d, "deny",
+        "a write to the BLASTGUARD_ASK_RULES file must stay denied"
+    );
 }

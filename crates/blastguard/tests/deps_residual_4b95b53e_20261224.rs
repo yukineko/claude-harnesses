@@ -156,7 +156,6 @@ fn assert_not_denied(fx: &Fx, cmds: &[&str]) {
     assert!(bad.is_empty(), "deny されるべきでない:\n{}", bad.join("\n"));
 }
 
-
 fn assert_not_deps_denied(fx: &Fx, cmds: &[&str]) {
     let mut bad = Vec::new();
     for c in cmds {
@@ -165,9 +164,12 @@ fn assert_not_deps_denied(fx: &Fx, cmds: &[&str]) {
             bad.push(format!("{c:?}: stdout={out}"));
         }
     }
-    assert!(bad.is_empty(), "deps で deny されるべきでない:\n{}", bad.join("\n"));
+    assert!(
+        bad.is_empty(),
+        "deps で deny されるべきでない:\n{}",
+        bad.join("\n")
+    );
 }
-
 
 #[test]
 fn pip_value_flags_before_verb_are_denied() {

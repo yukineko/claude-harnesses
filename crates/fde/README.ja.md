@@ -468,6 +468,10 @@ deliver は `--out` の 4 点に加え、target root の `docs/specs/fde/<spec-i
 
 `fde spec pending [--root DIR]`(DIR を省くと cwd の git top-level)は、`DIR/docs/specs/fde/*/` の `spec.toml` の要件のうち、同じディレクトリの `traceability.csv` に「結果」が `合格` の行が無いものを、1 行 1 JSON `{"spec","req","reason":"no_green"}` で出す。回帰ガード(`kind` 列が `guard`)は `合格(失敗確認なし)` の行でも消化済み。`traceability.csv` が無い spec は全要件が `no_trace`。**ディレクトリのレイアウトは 2 種類を読む**(共有 resolver `spec_pending::resolve`、`fde spec refill` も同じ): A = `<dir>/spec.toml` + `<dir>/traceability.csv`(`fde record` の出力)、B = specforge + `fde deliver` の出力 `<dir>/specs/<dir名>.toml`(specforge は `specs/fde-<dir名>.toml` とも書く)+ `<dir>/deliver/traceability.csv`(`delivery/` 綴りも読む。無ければ `no_trace`)。spec ファイルが 2 つ以上ある(A と B の併存を含む)・両綴りの trace が併存する・どちらのレイアウトの spec も無いのに他のファイルがある(例: `specforge.toml`/`req.md` だけの書きかけ)場合は曖昧/判定不能で exit 2。中身が空のディレクトリだけは spec ディレクトリではないので読み飛ばす。`docs/specs/fde` が無ければ何も出さず exit 0。`spec.toml` が読めない・parse できない・要件が 1 つも無い・id が無いか重複する場合と、csv が壊れている場合は、何も出さず exit 2 で、stderr に spec ディレクトリ名を含む理由を出す。記録された試験の再実行はしない。
 
+## 追跡前に実装済みの要件を閉じる(`fde spec close`)
+
+`fde spec close <SPEC_DIR> --req <ID> --test <CMD> --red-rev <REV>` は、fde が追跡する前に実装された要件を閉じる。CMD は空白区切りの argv(shell なし)として repo(SPEC_DIR から見つけた git top-level)を cwd に HEAD で実行し、終了 0 でなければならない。REV は commit に解決でき HEAD の祖先(または HEAD 自身)でなければならない。要件 ID が spec にあることも要る。成功すると、同じディレクトリの `traceability.csv` に結果 `合格(履歴RED)`・CMD・HEAD の sha・解決した RED の sha(`証跡ID` 列に `履歴RED:<sha>`)・`fde deliver` と同じ要件 fingerprint(`change::fingerprints`)の行を 1 行追加する(同じ要件の以前の `合格(履歴RED)` 行は置き換える。一時ファイル + rename で原子的に書く)。`fde spec pending` はこの結果を met と数える。**RED は記録された主張であり観測ではない**(REV で CMD が落ちたことは検証しない。HEAD の作業ツリーが clean かも見ない)。拒否(CMD 失敗・REV 不正/祖先でない・未知の要件)は exit 1、判定不能(git・spec・csv が読めない、CMD を起動できない)は exit 2。どちらも何も書かない。
+
 ## wants の補充提案(`fde spec refill`、backlog e2b034b4)
 
 `fde spec refill [--root DIR]` は loop の step 3-1b が `compass gap` の前に呼ぶ読み取り専用コマンド(何も書かない)。1 行 1 JSON を出す。判定の順:

@@ -17,6 +17,7 @@ mod questions;
 mod record;
 mod reqfp;
 mod text;
+pub(crate) use text::csv_cell;
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -30,7 +31,7 @@ use crate::git;
 use crate::sandbox_cfg::Confinement;
 use crate::target;
 pub use questions::run as questions_run;
-use text::{csv_cell, md_cell, md_id, md_span, Redactor};
+use text::{md_cell, md_id, md_span, Redactor};
 
 /// Secret masking only, for `fde evidence export` (see [`text::secrets_only`]).
 pub(crate) fn redact_secrets(s: &str) -> (String, bool) {

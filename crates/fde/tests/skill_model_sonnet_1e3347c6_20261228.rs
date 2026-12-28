@@ -29,7 +29,6 @@ fn sections() -> (String, String) {
 }
 
 #[test]
-#[ignore = "RED(1e3347c6): fde skill (c)/(d) do not state model sonnet"]
 fn section_c_red_states_the_sonnet_model_requirement() {
     let (c, _) = sections();
     assert!(
@@ -39,7 +38,6 @@ fn section_c_red_states_the_sonnet_model_requirement() {
 }
 
 #[test]
-#[ignore = "RED(1e3347c6): fde skill (c)/(d) do not state model sonnet"]
 fn section_d_fix_states_the_sonnet_model_requirement() {
     let (_, d) = sections();
     assert!(

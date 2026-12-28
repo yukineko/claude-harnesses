@@ -15,7 +15,7 @@ CMD の実行中に HEAD が変わると `fde evidence` は exit 2 で何も記�
 
 各 `[[requirement]]` について:
 
-1. **テスト agent**(Task で起動、実装はさせない)に、`acceptance` を突くテストを target 内に書かせる。
+1. **テスト agent**(Task で起動、実装はさせない。起動は `model: sonnet` で行う。modelguard がそれ以外のモデルでの起動を deny する)に、`acceptance` を突くテストを target 内に書かせる。
 2. テストコマンド `CMD` を 1 つ決め、以後この要件では同じ文字列を使う。
 3. `fde evidence red --req <REQ-ID> --cmd '<CMD>' [TARGET]` — fde が target root で `CMD` を実行し、
    **終了ステータスが非 0 のときだけ** RED を記録する(0 なら exit 1 で拒否)。
@@ -61,7 +61,7 @@ CMD の実行中に HEAD が変わると `fde evidence` は exit 2 で何も記�
 **`parallel` が空でも納品可能とは限らない。** 空は「今バッチにできる要件が無い」だけを意味する。dirty な tree で取った GREEN は
 コミット後に取り直す必要があり、これは `parallel` に現れない。報告の前に `fde report` を見て `dirty` が無いことを確かめる。
 
-1. 実装は `condukt` / `condukt-loop` に委譲し、target の worktree で行う。**テスト agent とは別の agent** にする。
+1. 実装は `condukt` / `condukt-loop` に委譲し、target の worktree で行う。**テスト agent とは別の agent** にする。実装 agent も `model: sonnet` で起動する(modelguard がそれ以外のモデルでの起動を deny する)。
    証跡の `CMD` に使うテストは、自分で `fde evidence red|green|pass` を実行してはならない(入れ子の sandbox-exec は
    `sandbox_apply: Operation not permitted` で拒否される)。台帳は直接用意(seed)する。
 2. fde は `CMD` を **target root** で実行するので、修正を target root の作業ツリーに統合してから記録する。

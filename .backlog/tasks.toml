@@ -2052,5 +2052,7 @@ notes = ""
 created_at = 1798458695
 updated_at = 1798458695
 weight = 0.0
+issue_number = 2293
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2293"
 rev = 0
 untestable = "挙動は今のまま。作り直しの前に今の判定を固定するテストを独立 agent が書く"

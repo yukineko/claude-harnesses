@@ -2058,3 +2058,22 @@ issue_number = 2288
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2288"
 rev = 0
 untestable = "doc の位置の修正"
+
+[[task]]
+id = "338a0328"
+title = "blastguard test egress_exec_closure が 2 本失敗（main と 3f695fcba で同じ。verdict20 F2）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "false-positive",
+    "test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798439674
+updated_at = 1798439674
+weight = 0.0
+rev = 0
+untestable = "原因未調査。判定が変わったのかテストが古いのかを先に確かめる"

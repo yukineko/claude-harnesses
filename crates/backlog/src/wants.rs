@@ -658,6 +658,9 @@ fn p1_lead_weight(tasks_path: &Path) -> Result<f64, String> {
 
 /// File the task through the real `backlog add --repro-test` (the ordinary
 /// repro gate; no bypass). A refusal is returned as `Err(stderr tail)`.
+/// The id write-back into the RED test's `#[ignore]` is skipped on this path
+/// (backlog 4f40bb15): a want's RED has no `#[ignore]`, so its absence is the
+/// expected case, not an error. Store write failures still fail the add.
 fn file_task(w: &Want, tag: &str, weight: f64) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot locate backlog: {e}"))?;
     let project = if w.project.is_empty() {
@@ -680,6 +683,7 @@ fn file_task(w: &Want, tag: &str, weight: f64) -> Result<(), String> {
             &w.repro_test,
         ])
         .args(["--weight", &weight.to_string(), "--notes", &notes])
+        .env(crate::red_writeback::SKIP_ENV, "1")
         .output()
         .map_err(|e| format!("cannot run backlog add: {e}"))?;
     if out.status.success() {

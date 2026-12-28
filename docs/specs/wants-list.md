@@ -79,6 +79,8 @@ captured --(spec)--> specified --(RED)--> ready --(promote)--> queued(backlog ta
 - **promote**: `backlog add --repro-test <その RED コマンド> --tag want:<ID>` を**通常の add と同じ門**で呼び、
   通ったときだけ want を `queued` にして task id を記録する。add が REFUSED なら want は `ready` に戻り、
   理由を `last_error` に残す（沈黙しない）。**門の迂回経路は作らない**（G3）。
+  want の RED は `#[ignore]` を持たない（loop SKILL 3-1a）ので、promote 経路の add は id の
+  `#[ignore = "backlog RED..."]` への書き戻しを行わない（4f40bb15。通常の `add --repro-test` は従来どおり書き戻しが必須）。
   → 要望は「RED テストが書けた時点で」初めて issue 側の実行キューに乗る。実行・検証・done は既存の
   `/fde:loop`（`fde intake` → RED→fix→GREEN → `fde intake done`）をそのまま使う。
 - **done**: backlog task が done になった時点で want を done へ。`fde intake done` が書き戻す

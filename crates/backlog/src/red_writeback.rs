@@ -41,6 +41,9 @@
 //!   `=` (inline value); combined/repeated known short no-value flags (`-vv`).
 //!   The row is already filed and is NOT rolled back; the message says so, so
 //!   the caller does not re-add.
+//! - Want promotion (`want promote`, `next --claim` auto-promotion) runs its
+//!   `add` child with [`SKIP_ENV`]=1 and skips the write-back entirely (backlog
+//!   4f40bb15): a want's RED has no `#[ignore]`, so its absence is expected.
 //! - Idempotent: when the target (the filter-selected attribute, or with no
 //!   filters: no id-less RED and some attribute already `RED(<id>)`) already
 //!   carries this id, the file is left unchanged.
@@ -58,6 +61,9 @@ use std::time::Duration;
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Set to `1` by want promotion on its `add` child to skip the write-back.
+pub const SKIP_ENV: &str = "BACKLOG_SKIP_RED_WRITEBACK";
+
 /// What the write-back did when it did not fail.
 #[derive(Debug, PartialEq, Eq)]
 enum Done {
@@ -73,6 +79,13 @@ enum Done {
 /// failure prints `error:` and exits 1 (the row stays filed).
 pub fn after_add(repro: Option<&str>, id: &str) {
     let Some(repro) = repro else { return };
+    // Want promotion (backlog 4f40bb15): a want's RED carries no `#[ignore]`
+    // (loop SKILL 3-1a), so there is nothing to write back. `want::file_task`
+    // sets this on its own `add` child only; an ordinary `add` is unaffected.
+    if std::env::var_os(SKIP_ENV).is_some_and(|v| v == "1") {
+        eprintln!("backlog add: id write-back skipped (want promotion: RED has no #[ignore])");
+        return;
+    }
     match write_back(repro, id) {
         Ok(Done::Written(p)) => eprintln!(
             "backlog add: wrote RED({id}) into the #[ignore] of {p} (working tree only, NOT \

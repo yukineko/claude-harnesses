@@ -157,6 +157,9 @@ fn r3_marker_with_live_registration_and_no_work_does_not_lapse_block() {
     let f = Fixture::new();
     write_marker(&f, &f.session);
     quiet_live(&f);
+    // The empty queue also needs the 2026-12-28 charter-refill record; this test pins only that
+    // the marker does not lapse-block, so the refill step is recorded as done.
+    f.refill_done();
     f.run(false).assert_allow();
 }
 

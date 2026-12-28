@@ -1938,3 +1938,21 @@ issue_number = 2274
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2274"
 rev = 0
 untestable = "clippy の lint。テストで再現するものではない"
+
+[[task]]
+id = "bc67ee65"
+title = "fde test wants_order_r2_loop_skill_20261223 が 2 本失敗と報告（2026-12-28、c497e183 の実装役。未確認）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798431434
+updated_at = 1798431434
+weight = 0.0
+rev = 0
+untestable = "main で再現するかを先に確かめる"

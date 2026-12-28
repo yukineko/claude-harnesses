@@ -58,34 +58,6 @@ rev = 0
 untestable = "レビュー 2026-12-23 commit 82363810f。F2 CONFIRMED: WantFile に deny_unknown_fields が無く [[wants]] が空として読まれ p2 を claim（既存挙動、影響拡大）。F3 CONFIRMED: claim の --help が tracked store を書かないと記載のまま。F4 UNVERIFIED: claim_recheck.rs:310 の any(p0|p1) と task.priority() の最初の p タグの不一致（[p2,p1]）。F5 UNVERIFIED: mirror_close_for の println closed issue が stdout に混ざる（既存）"
 
 [[task]]
-id = "6b55d1e5"
-title = "fde gate: push-grant サブコマンドの --help が deny され、さらに backlog add の引数文字列にそのコマンド名が含まれるだけでも deny される（誤検知）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1797991970
-updated_at = 1798459906
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test gate_push_grant_help_6b55d1e5_20261228 -- --ignored"
-rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
-observed_at = 1798459904
-detail = """
-exit 101: nings (run `cargo fix --test "gate_push_grant_help_6b55d1e5_20261228" -p fde` to apply 3 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
-     Running tests/gate_push_grant_help_6b55d1e5_20261228.rs (target/debug/deps/gate_push_grant_help_6b55d1e5_20261228-04fc20313509c423)
-error: test failed, to rerun pass `-p fde --test gate_push_grant_help_6b55d1e5_20261228`"""
-
-[[task]]
 id = "871b0662"
 title = "fde stop-gate: 正しい deny を正しい形で解消済みでも『起票されないまま残っている』で block する"
 project = "/home/hiroyuki_nakayama/src/harness"

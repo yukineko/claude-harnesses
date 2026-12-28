@@ -2021,26 +2021,6 @@ rev = 0
 untestable = "原因未調査。判定が変わったのかテストが古いのかを先に確かめる"
 
 [[task]]
-id = "6da38754"
-title = "blastguard: shell_stages の lexer が引用・エスケープされた > / < の後の & を語に含め、次のコマンドを段として判定しない（true '>'& cat ~/.ssh/id_rsa が secrets profile で Allow。verdict23 F1。0.2.2054-2056 は未 rollout）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "fail-open",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798453644
-updated_at = 1798453644
-weight = 0.0
-issue_number = 2290
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2290"
-rev = 0
-untestable = "RED は red-quotedamp bf2970804（13 RED）。修正は別 agent"
-
-[[task]]
 id = "2b0f31aa"
 title = "blastguard: ls <<& cat ~/.ssh/id_rsa が secrets profile で deny→allow（0.2.2058。bash では構文エラーと推定、未観測。verdict24 F7）。<<& と >>& の判定をテストで固定する"
 project = "/Users/yuki/src/harness"

@@ -11,6 +11,11 @@
 //!   `PreToolUse:<Tool> hook error:` and contains the filing command of
 //!   [`harness_core::gate::issue_hint`]. A failed command that only prints the
 //!   hint is wrapped as `Exit code N` by the harness, so it does not match.
+//! - filing: a non-error result of a foreground Bash call whose LAST simple
+//!   command is `backlog add` / `fde pending add`. A filing whose status is
+//!   masked (followed by `| cmd`, `|| cmd`, `; cmd`, or backgrounded with `&`)
+//!   does not count: the recorded result can look successful although the add
+//!   failed, so the stop stays blocked (fail-closed, bug 4659370e).
 //! - `stop_hook_active`: never blocks on its own, only adds a `systemMessage`.
 //! - cannot determine (no path, unreadable, a corrupt line in the turn): a
 //!   visible message, never a block of its own and never silence. It does not
@@ -178,9 +183,17 @@ fn filing_marker() -> &'static str {
         .unwrap_or(hint)
 }
 
-/// A foreground Bash call that runs `backlog add` or `fde pending add`. A
-/// mention in an argument or a here-document body does not count, and neither
-/// does a command that does not lex.
+/// A foreground Bash call whose LAST simple command is `backlog add` or
+/// `fde pending add`, so that its exit status reaches the tool result
+/// unmasked (`cd d && backlog add ...` counts). A filing followed by a pipe,
+/// `||`, `;`/`&&` + another command, or a trailing `&` does not count (the
+/// recorded result may look successful while the add failed; fail-closed:
+/// the stop stays blocked, bug 4659370e). A mention in an argument or a
+/// here-document body does not count, and neither does a command that does
+/// not lex. Not checked: the `added: <id>` success line; the success side of
+/// `scan_result` reads only `is_error`, and the existing C2 tests record a
+/// plain `ok` result for a successful add (so requiring the line is a
+/// separate change).
 fn is_filing_call(block: &Value) -> bool {
     if block.get("name").and_then(Value::as_str) != Some("Bash") {
         return false;
@@ -196,8 +209,14 @@ fn is_filing_call(block: &Value) -> bool {
         return false;
     };
     let stripped = crate::heredoc::strip_inert_bodies(command);
+    // The status of a command list is the status of its last command, so a
+    // filing call that is followed by anything (`| tail`, `|| true`,
+    // `; echo`) or that is backgrounded (`&`) has its failure masked.
+    if stripped.trim_end().ends_with('&') && !stripped.trim_end().ends_with("&&") {
+        return false;
+    }
     crate::bashwords::simple_commands(&stripped)
-        .is_some_and(|commands| commands.iter().any(|words| is_filing(words)))
+        .is_some_and(|commands| commands.last().is_some_and(|words| is_filing(words)))
 }
 
 fn is_filing(words: &[Option<String>]) -> bool {

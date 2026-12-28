@@ -1,32 +1,4 @@
 [[task]]
-id = "4659370e"
-title = "fde stop-gate(C2): backlog add の失敗を | tail / || true / ; echo で成功と数える"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "gate-block-to-issue C2 の検出は Bash 全体の成否で起票済みと判定するため、パイプや || true で add の失敗が隠れる。実装 agent と push 前検証の双方が指摘（コード追跡のみ）。"
-created_at = 1797932429
-updated_at = 1798459912
-weight = 0.0
-rev = 1
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test stop_gate_c2_masked_add_4659370e_20261228 -- --ignored"
-rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
-observed_at = 1798459911
-detail = """
-exit 101: `cargo fix --test "stop_gate_c2_masked_add_4659370e_20261228" -p fde` to apply 1 suggestion)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
-     Running tests/stop_gate_c2_masked_add_4659370e_20261228.rs (target/debug/deps/stop_gate_c2_masked_add_4659370e_20261228-1b17700020b9fc86)
-error: test failed, to rerun pass `-p fde --test stop_gate_c2_masked_add_4659370e_20261228`"""
-
-[[task]]
 id = "edf0a0ee"
 title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
 project = "/home/hiroyuki_nakayama/src/harness"

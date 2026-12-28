@@ -1951,3 +1951,21 @@ issue_number = 2279
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2279"
 rev = 0
 untestable = "文書と spec の整合。どちらを正とするかを先に決める"
+
+[[task]]
+id = "1be9dd63"
+title = 'blastguard spec bg-env-s-99 R2: env -S "rm -rf $X" を Deny に固定するテストが無い'
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432175
+updated_at = 1798432175
+weight = 0.0
+rev = 0
+untestable = "pin を独立 agent が書く"

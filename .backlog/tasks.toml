@@ -1911,3 +1911,21 @@ FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_fail_closed_w
 FAILED scripts/test_backlog_0802da5f.py::CheckNoBakScript::test_r2_script_exists
 FAILED scripts/test_backlog_0802da5f.py::HookRunsScript::test_r3_pre_commit_invokes_check_no_bak
 ============================== 6 failed in 0.35s ==============================="""
+
+[[task]]
+id = "415d239f"
+title = "blastguard spec bg-9eda-reanchor R3: 指定のガードテスト control_bulk_discard_of_main_via_indirection_stays_not_allow が無い（似たテストはあるが acceptance と合わない）"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "fail-open",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798432147
+updated_at = 1798432147
+weight = 0.0
+rev = 0
+untestable = "ガードテストを独立 agent が書き、PASS を記録する"

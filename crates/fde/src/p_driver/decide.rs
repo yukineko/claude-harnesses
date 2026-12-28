@@ -97,6 +97,9 @@ pub trait Probes {
     fn wants(&mut self, project: &str) -> Obs<WantsState>;
     /// Mux asks (docs/specs/fde-multiplex.md §4.1) whose status is `open`.
     fn open_asks(&mut self, project: &str) -> Obs<Vec<OpenAsk>>;
+    /// Charter refill (user ruling 2026-12-28): `Err(reason)` = the empty-queue stop must be
+    /// blocked until the refill from the charter was performed (see `crate::charter_refill`).
+    fn refill(&mut self, session: &str) -> Result<(), String>;
 }
 
 /// One parked ask awaiting a human answer (`~/.backlog/asks/<slug>/<id>.json`, status `open`).
@@ -260,6 +263,12 @@ pub fn decide_project<P: Probes>(session: &str, project: &str, probes: &mut P) -
                 t.id, t.title
             ));
         }
+        if let Err(why) = probes.refill(session) {
+            return Outcome::Block(format!(
+                "fde stop-gate (P-driver): the backlog queue for {project} is empty, but the charter \
+                 refill step has not been completed, so this stop is BLOCKED: {why}."
+            ));
+        }
         return Outcome::Allow(format!(
             "fde stop-gate (P-driver): the backlog queue for {project} is empty and this session holds no \
              flow claims, so this stop is allowed. Run /flow Step 4 now \
@@ -410,6 +419,9 @@ mod tests {
         }
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             Obs::Known(WantsState::None)
+        }
+        fn refill(&mut self, _: &str) -> Result<(), String> {
+            Ok(())
         }
         fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
             Obs::Known(vec![])
@@ -647,6 +659,9 @@ mod wants_tests {
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             self.wants.clone()
         }
+        fn refill(&mut self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
         fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
             Obs::Known(vec![])
         }
@@ -730,6 +745,9 @@ mod open_ask_tests {
         }
         fn wants(&mut self, _: &str) -> Obs<WantsState> {
             self.wants.clone()
+        }
+        fn refill(&mut self, _: &str) -> Result<(), String> {
+            Ok(())
         }
         fn open_asks(&mut self, _: &str) -> Obs<Vec<OpenAsk>> {
             self.asks.clone()

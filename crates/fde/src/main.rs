@@ -84,6 +84,7 @@ mod ask_gate;
 mod barrier;
 mod bashwords;
 mod change;
+mod charter_refill;
 mod claims;
 mod classify;
 mod datatext;
@@ -105,6 +106,7 @@ mod heredoc;
 mod hint_gate;
 mod ingest;
 mod intake;
+mod interp_gate;
 mod kind;
 mod memory_gate;
 mod owner;
@@ -133,7 +135,6 @@ mod stop_deny;
 mod stop_gate;
 mod stop_intent;
 mod target;
-mod interp_gate;
 mod textwords;
 mod tilde_user;
 mod wait;
@@ -357,6 +358,9 @@ enum SpecSub {
         /// Repository directory (default: the git top-level of the cwd).
         #[arg(long)]
         root: Option<PathBuf>,
+        /// Also write this session's charter-refill record (`<state dir>/charter-refill/$CLAUDE_CODE_SESSION_ID.json`) that the stop-gate reads: produced / nothing_to_refill (+ `compass evaluate` clear or not clear) / needs_recarve / undetermined.
+        #[arg(long)]
+        record: bool,
     },
 }
 
@@ -720,22 +724,64 @@ fn run_spec_pending(root: Option<PathBuf>) -> i32 {
     0
 }
 
-fn run_spec_refill(root: Option<PathBuf>) -> i32 {
+fn run_spec_refill(root: Option<PathBuf>, record: bool) -> i32 {
     let root = match spec_root(root) {
         Ok(r) => r,
         Err(code) => return code,
     };
     let items = match spec_refill::refill(&root) {
         Ok(items) => items,
-        Err(why) => return undetermined(why),
+        Err(why) => {
+            if record {
+                let _ = write_refill_record(&root, "undetermined", "not_clear");
+            }
+            return undetermined(why);
+        }
     };
-    for item in items {
+    for item in &items {
         let code = emit(&item.to_string());
         if code != 0 {
             return code;
         }
     }
+    if !record {
+        return 0;
+    }
+    // `none` with wants_nonempty / already_proposed means work exists in the queue side: produced.
+    let nothing = items.len() == 1
+        && items[0].get("action").and_then(|a| a.as_str()) == Some("none")
+        && matches!(
+            items[0].get("reason").and_then(|r| r.as_str()),
+            Some("nothing_to_refill" | "no_goal_toml")
+        );
+    let (result, charter) = if !nothing {
+        ("produced", "clear")
+    } else {
+        match charter_refill::charter_clear(&root) {
+            Ok(true) => ("nothing_to_refill", "clear"),
+            Ok(false) => ("needs_recarve", "not_clear"),
+            Err(_) => ("undetermined", "not_clear"),
+        }
+    };
+    if let Err(why) = write_refill_record(&root, result, charter) {
+        return undetermined(why);
+    }
+    if result == "undetermined" {
+        return undetermined(
+            "`compass evaluate` could not be read; the refill record says undetermined",
+        );
+    }
     0
+}
+
+/// Write `$CLAUDE_CODE_SESSION_ID`'s charter-refill record under the state dir (fde writes it, never the model).
+fn write_refill_record(_root: &Path, result: &str, charter: &str) -> Result<(), String> {
+    let session = std::env::var("CLAUDE_CODE_SESSION_ID")
+        .map_err(|_| "CLAUDE_CODE_SESSION_ID is not set; no refill record written".to_owned())?;
+    match target::state_dir() {
+        Determination::Known(dir) => charter_refill::write(&dir, session.trim(), result, charter),
+        Determination::Undetermined(why) => Err(why.to_string()),
+    }
 }
 
 fn run(cmd: Cmd) -> i32 {
@@ -757,8 +803,8 @@ fn run(cmd: Cmd) -> i32 {
             sub: SpecSub::Pending { root },
         } => run_spec_pending(root),
         Cmd::Spec {
-            sub: SpecSub::Refill { root },
-        } => run_spec_refill(root),
+            sub: SpecSub::Refill { root, record },
+        } => run_spec_refill(root, record),
         Cmd::Skew { require } => run_skew(require.as_deref().unwrap_or(skew::SELF_VERSION)),
         Cmd::Begin { target, spec } => with_target(target.as_deref(), |t, state| {
             // fde-t17 R1: a primary work tree shared with linked worktrees is

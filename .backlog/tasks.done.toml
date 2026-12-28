@@ -126117,3 +126117,60 @@ rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
 kind = "not-executed"
 executed = false
 note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "2cfe57fb"
+title = "fde pending がセッション・repo 共通のため、別 repo のセッションの stop-gate に他 repo の pending が出て誤って resolve される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "観測 2026-12-24: harness セッション(a12784b8)が積んだ p-048e5aaa(harness の e55ff40d の判断)が、隣の AEGIS セッション(pid 414199)の fde stop-gate に出て、ユーザーが「こちらでは何もしない」と答え resolve された。判断は未了のまま消え、harness 側で p-cc336691 として積み直した。同じく p-246a2abe / p-3a79f67a も AEGIS 側で表示されている。pending に project(repo root)を持たせ、stop-gate は自分の repo の pending だけ出すべき。"
+created_at = 1798074998
+updated_at = 1798494493
+weight = 0.0
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test pending_cross_repo_2cfe57fb_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459909
+detail = """
+exit 101: tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s
+     Running tests/pending_cross_repo_2cfe57fb_20261228.rs (target/debug/deps/pending_cross_repo_2cfe57fb_20261228-28bf496af5b03683)
+error: test failed, to rerun pass `-p fde --test pending_cross_repo_2cfe57fb_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test pending_cross_repo_2cfe57fb_20261228"
+exit = 0
+passed = 1
+rev = "254a67bbd9526a5ed264853fc3e7c7b0cfa8f948"
+observed_at = 1798494485
+output_digest = "sha256:da4d1f5778d9158a857786d3d66e674860f79d5f0979dfced7566148a6a8b969"
+excerpt = """
+
+running 1 test
+test a_pending_filed_in_repo_a_does_not_block_the_stop_gate_of_repo_b ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+   Compiling fde v0.1.524 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.68s
+     Running tests/pending_cross_repo_2cfe57fb_20261228.rs (target/debug/deps/pending_cross_repo_2cfe57fb_20261228-5f4a714caef55fff)
+"""
+
+[task.closure.red]
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"

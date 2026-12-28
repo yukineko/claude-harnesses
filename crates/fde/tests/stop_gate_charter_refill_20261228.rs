@@ -68,10 +68,24 @@ fn write_record(f: &Fixture, body: &str) {
     fs::write(p, body).unwrap();
 }
 
+/// SHA-256 (lowercase hex) of tasks.toml bytes ++ wants.toml bytes (missing
+/// file = empty), the store fingerprint contract of the freshness follow-up.
+fn fingerprint(f: &Fixture) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    for n in ["tasks.toml", "wants.toml"] {
+        if let Ok(b) = fs::read(f.project.join(".backlog").join(n)) {
+            h.update(b);
+        }
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn record(f: &Fixture, result: &str, charter: &str) {
     write_record(
         f,
-        &json!({"result": result, "charter": charter}).to_string(),
+        &json!({"result": result, "charter": charter, "store_fingerprint": fingerprint(f)})
+            .to_string(),
     );
 }
 
@@ -185,6 +199,77 @@ fn explicit_user_stop_still_allows_without_refill_record() {
     .to_string();
     fs::write(&f.transcript, line + "\n").unwrap();
     f.run(false).assert_allow();
+}
+
+// ---- freshness: the record is bound to the queue state it was taken in -------
+//
+// Contract: the record carries `store_fingerprint` = SHA-256 (lowercase hex) of
+// the bytes of `<project>/.backlog/tasks.toml` followed by `.backlog/wants.toml`
+// (a missing file counts as empty) at record time; stop-gate recomputes it and a
+// mismatch is stale -> block naming "refill" and "stale".
+// DOES NOT PROVE: how the gate locates the repo for a linked worktree, or the
+// hex case (lowercase is assumed).
+
+fn backlog_file(f: &Fixture, name: &str, body: &str) {
+    let d = f.project.join(".backlog");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(d.join(name), body).unwrap();
+}
+
+fn assert_stale_block(f: &Fixture) {
+    let o = f.run(false);
+    o.assert_block();
+    let r = o.reason();
+    assert!(
+        r.contains("refill") && r.contains("stale"),
+        "must name a stale refill; got: {r}"
+    );
+}
+
+#[test]
+fn fresh_produced_record_allows() {
+    let f = Fixture::new();
+    empty_queue_driver(&f);
+    backlog_file(&f, "tasks.toml", "# t\n");
+    record(&f, "produced", "clear");
+    f.run(false).assert_allow();
+}
+
+#[test]
+fn tasks_toml_changed_since_record_is_stale() {
+    let f = Fixture::new();
+    empty_queue_driver(&f);
+    backlog_file(&f, "tasks.toml", "# t\n");
+    record(&f, "produced", "clear");
+    backlog_file(&f, "tasks.toml", "# t changed\n");
+    assert_stale_block(&f);
+}
+
+#[test]
+fn wants_toml_changed_since_record_is_stale() {
+    let f = Fixture::new();
+    empty_queue_driver(&f);
+    record(&f, "produced", "clear");
+    backlog_file(&f, "wants.toml", "# w appeared\n");
+    assert_stale_block(&f);
+}
+
+#[test]
+fn record_without_store_fingerprint_is_stale() {
+    let f = Fixture::new();
+    empty_queue_driver(&f);
+    write_record(&f, r#"{"result":"produced","charter":"clear"}"#);
+    assert_stale_block(&f);
+}
+
+#[test]
+fn unreadable_store_blocks() {
+    let f = Fixture::new();
+    empty_queue_driver(&f);
+    record(&f, "produced", "clear");
+    // tasks.toml as a directory: unreadable as a file, so no fingerprint.
+    fs::create_dir_all(f.project.join(".backlog").join("tasks.toml")).unwrap();
+    f.run(false).assert_block();
 }
 
 // ---- (a) loop SKILL 3-1b ------------------------------------------------------

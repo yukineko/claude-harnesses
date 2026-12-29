@@ -126,12 +126,9 @@ class MacroAck(unittest.TestCase):
         self.assertNotEqual(rc, 0, out)
         self.assertIn("lacks generated test name", out, "anti-vacuity: today's refusal text")
 
-    # (2) TARGET, RED today
-    def test_2_deletion_with_matching_ack_passes_macro_file_replaced(self) -> None:
-        self.delete_old_add(REPL_LACKING)
-        rc, out = self.scan(self.ack(OLD_PATH, "macro-file-replaced"))
-        self.assertEqual(rc, 0, out)
-
+    # (2) TARGET, RED today. The implementer chose the `test-removed` kind only (the author's note:
+    # "If the implementer picks only one kind, delete the other test"): a `macro-file-replaced` ack
+    # keeps meaning "every name is redefined" (20261212 suite tests 16c-16e).
     def test_2b_deletion_with_matching_ack_passes_test_removed(self) -> None:
         self.delete_old_add(REPL_LACKING)
         rc, out = self.scan(self.ack(OLD_PATH, "test-removed"))

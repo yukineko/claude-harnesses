@@ -608,3 +608,32 @@ exit 101: rd v0.2.2064 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8
     Finished `test` profile [unoptimized + debuginfo] target(s) in 13.80s
      Running tests/facts_boundary_20261130.rs (target/debug/deps/facts_boundary_20261130-b52222bbab5ec06a)
 error: test failed, to rerun pass `-p blastguard --test facts_boundary_20261130`"""
+
+[[task]]
+id = "15360964"
+title = "blastguard: readonly_migrate_red_20261201 red since phase 1 (detect/readonly.rs uses Decision::; frozen)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "test-hygiene",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798530424
+updated_at = 1798530424
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test readonly_migrate_red_20261201"
+rev = "e848f00b559f1e8ba8d8b53b92c5381742ee0b5d"
+observed_at = 1798530424
+detail = """
+exit 101: ivate/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running tests/readonly_migrate_red_20261201.rs (target/debug/deps/readonly_migrate_red_20261201-98688355fea493d2)
+error: test failed, to rerun pass `-p blastguard --test readonly_migrate_red_20261201`"""

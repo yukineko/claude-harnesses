@@ -29,6 +29,7 @@
 pub mod bang_run;
 pub mod bang_transcript;
 pub mod cli_help;
+pub mod cmdstyle;
 pub mod deletion;
 pub mod detect;
 pub mod exclude;

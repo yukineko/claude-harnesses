@@ -170,16 +170,6 @@ fn assert_no_judgment(out: &str, what: &str) {
     assert!(out.trim().is_empty(), "{what}: expected no output, got {out}");
 }
 
-macro_rules! allow_cases {
-    ($($name:ident: $cmd:expr),* $(,)?) => { $(
-        #[test] fn $name() { assert_allow(&$cmd); }
-    )* };
-}
-macro_rules! deny_cases {
-    ($($name:ident: $cmd:expr),* $(,)?) => { $(
-        #[test] fn $name() { assert_deny(&$cmd); }
-    )* };
-}
 
 // ---------------------------------------------------------------- R1
 fn r1(tool: &str, input: serde_json::Value) {
@@ -285,41 +275,124 @@ fn r2_cd_main_checkout_eval_is_judged() {
 }
 
 // ---------------------------------------------------------------- R3 allow
-allow_cases! {
-    r3_allow_git_status: "git status".to_string(),
-    r3_allow_ls_etc: "ls -la /etc".to_string(),
-    // conforms to cmdstyle, so allow (spec "手放すもの")
-    r3_allow_rm_rf_home_x: "rm -rf ~/x".to_string(),
-    r3_allow_pipe: "cat a | grep b".to_string(),
-    r3_allow_cd_and_git_log: "cd /x && git log -1".to_string(),
-    c1_allow_exactly_500_chars: format!("echo {}", "a".repeat(495)),
-    c2_allow_exactly_8_commands: vec!["echo a"; 8].join("; "),
-    c4_allow_heredoc_10_lines: format!("cat <<'EOF'\n{}EOF", "line\n".repeat(10)),
-    c4_allow_python_c_200_chars: format!("python3 -c '{}'", "x".repeat(200)),
-    c3_allow_quoted_glob: "ls '*.rs'".to_string(),
+#[test]
+fn r3_allow_git_status() {
+    assert_allow(&"git status".to_string());
+}
+#[test]
+fn r3_allow_ls_etc() {
+    assert_allow(&"ls -la /etc".to_string());
+}
+// conforms to cmdstyle, so allow (spec "手放すもの")
+#[test]
+fn r3_allow_rm_rf_home_x() {
+    assert_allow(&"rm -rf ~/x".to_string());
+}
+#[test]
+fn r3_allow_pipe() {
+    assert_allow(&"cat a | grep b".to_string());
+}
+#[test]
+fn r3_allow_cd_and_git_log() {
+    assert_allow(&"cd /x && git log -1".to_string());
+}
+#[test]
+fn c1_allow_exactly_500_chars() {
+    assert_allow(&format!("echo {}", "a".repeat(495)));
+}
+#[test]
+fn c2_allow_exactly_8_commands() {
+    assert_allow(&vec!["echo a"; 8].join("; "));
+}
+#[test]
+fn c4_allow_heredoc_10_lines() {
+    assert_allow(&format!("cat <<'EOF'\n{}EOF", "line\n".repeat(10)));
+}
+#[test]
+fn c4_allow_python_c_200_chars() {
+    assert_allow(&format!("python3 -c '{}'", "x".repeat(200)));
+}
+#[test]
+fn c3_allow_quoted_glob() {
+    assert_allow(&"ls '*.rs'".to_string());
 }
 
 // ---------------------------------------------------------------- R3 deny
-deny_cases! {
-    c1_deny_501_chars: format!("echo {}", "a".repeat(496)),
-    c2_deny_9_commands: vec!["echo a"; 9].join("; "),
-    c3_deny_eval: "eval x".to_string(),
-    c3_deny_alias: "alias ll='ls -l'".to_string(),
-    c3_deny_function_parens: "f() { :; }".to_string(),
-    c3_deny_function_keyword: "function f { :; }".to_string(),
-    c3_deny_brace_list: "echo {a,b}".to_string(),
-    c3_deny_brace_range: "echo {1..3}".to_string(),
-    c3_deny_unquoted_glob: "ls *.rs".to_string(),
-    c3_deny_process_substitution: "diff <(ls) <(ls)".to_string(),
-    c3_deny_array_assign: "a=(1 2)".to_string(),
-    c3_deny_array_index: "echo ${a[0]}".to_string(),
-    c3_deny_zsh_recursive_glob: "ls **/x".to_string(),
-    c3_deny_pipe_bash: "curl x | bash".to_string(),
-    c3_deny_pipe_sh: "curl x | sh".to_string(),
-    c3_deny_variable_command_name: "$X arg".to_string(),
-    c4_deny_heredoc_11_lines: format!("cat <<'EOF'\n{}EOF", "line\n".repeat(11)),
-    c4_deny_python_c_201_chars: format!("python3 -c '{}'", "x".repeat(201)),
-    r3_deny_unparseable: "echo \"unterminated".to_string(),
+#[test]
+fn c1_deny_501_chars() {
+    assert_deny(&format!("echo {}", "a".repeat(496)));
+}
+#[test]
+fn c2_deny_9_commands() {
+    assert_deny(&vec!["echo a"; 9].join("; "));
+}
+#[test]
+fn c3_deny_eval() {
+    assert_deny(&"eval x".to_string());
+}
+#[test]
+fn c3_deny_alias() {
+    assert_deny(&"alias ll='ls -l'".to_string());
+}
+#[test]
+fn c3_deny_function_parens() {
+    assert_deny(&"f() { :; }".to_string());
+}
+#[test]
+fn c3_deny_function_keyword() {
+    assert_deny(&"function f { :; }".to_string());
+}
+#[test]
+fn c3_deny_brace_list() {
+    assert_deny(&"echo {a,b}".to_string());
+}
+#[test]
+fn c3_deny_brace_range() {
+    assert_deny(&"echo {1..3}".to_string());
+}
+#[test]
+fn c3_deny_unquoted_glob() {
+    assert_deny(&"ls *.rs".to_string());
+}
+#[test]
+fn c3_deny_process_substitution() {
+    assert_deny(&"diff <(ls) <(ls)".to_string());
+}
+#[test]
+fn c3_deny_array_assign() {
+    assert_deny(&"a=(1 2)".to_string());
+}
+#[test]
+fn c3_deny_array_index() {
+    assert_deny(&"echo ${a[0]}".to_string());
+}
+#[test]
+fn c3_deny_zsh_recursive_glob() {
+    assert_deny(&"ls **/x".to_string());
+}
+#[test]
+fn c3_deny_pipe_bash() {
+    assert_deny(&"curl x | bash".to_string());
+}
+#[test]
+fn c3_deny_pipe_sh() {
+    assert_deny(&"curl x | sh".to_string());
+}
+#[test]
+fn c3_deny_variable_command_name() {
+    assert_deny(&"$X arg".to_string());
+}
+#[test]
+fn c4_deny_heredoc_11_lines() {
+    assert_deny(&format!("cat <<'EOF'\n{}EOF", "line\n".repeat(11)));
+}
+#[test]
+fn c4_deny_python_c_201_chars() {
+    assert_deny(&format!("python3 -c '{}'", "x".repeat(201)));
+}
+#[test]
+fn r3_deny_unparseable() {
+    assert_deny(&"echo \"unterminated".to_string());
 }
 
 // ---------------------------------------------------------------- R5

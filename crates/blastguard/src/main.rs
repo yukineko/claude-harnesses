@@ -1,6 +1,8 @@
 // テスト内の unwrap/expect は意図的な assert であって fail-open ではないので許可する。
 // production 側は workspace の [workspace.lints.clippy] で deny のまま。
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+// Phase 1 of docs/specs/blastguard-cmdstyle.md: the old analyser is no longer called; phase 2 deletes it.
+#![allow(dead_code)]
 //! blastguard — a Claude Code PreToolUse hook that denies project-destroying
 //! Bash commands and file operations.
 //!
@@ -100,6 +102,14 @@ fn main() {
                 println!("GROUNDS: {}", p.grounds);
                 exit(0);
             }
+            "session-start" => {
+                blastguard::cmdstyle::emit_guidance("SessionStart");
+                exit(0);
+            }
+            "subagent-start" => {
+                blastguard::cmdstyle::emit_guidance("SubagentStart");
+                exit(0);
+            }
             "retro" => {
                 exit(run_retro(rest));
             }
@@ -125,7 +135,7 @@ fn main() {
     // and turned into a deny; a panic anywhere else on this path (stdin read,
     // parse, the decision print) is caught here and BLOCKS
     // (exit 2). See `run_verdict_guarded`.
-    run_verdict_guarded(run);
+    exit(blastguard::cmdstyle::run_pre_tool_use());
 }
 
 /// Run the PreToolUse verdict path under a FAIL-CLOSED panic barrier.

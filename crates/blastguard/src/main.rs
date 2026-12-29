@@ -131,11 +131,16 @@ fn main() {
             }
         }
     }
-    // The verdict path. Panics inside the ANALYSIS are caught by `analyse`
-    // and turned into a deny; a panic anywhere else on this path (stdin read,
-    // parse, the decision print) is caught here and BLOCKS
-    // (exit 2). See `run_verdict_guarded`.
-    exit(blastguard::cmdstyle::run_pre_tool_use());
+    // The verdict path (user ruling 2026-12-29: cmdstyle only). A panic anywhere
+    // on it (stdin read, parse, the cmdstyle check, the decision print) is caught
+    // by `run_verdict_guarded` and BLOCKS (exit 2); a non-zero code returned by
+    // `run_pre_tool_use` is passed through.
+    run_verdict_guarded(|| {
+        let code = blastguard::cmdstyle::run_pre_tool_use();
+        if code != 0 {
+            exit(code);
+        }
+    });
 }
 
 /// Run the PreToolUse verdict path under a FAIL-CLOSED panic barrier.

@@ -531,6 +531,12 @@ pub fn decide(raw: &str) -> Option<String> {
 
 /// Entry for the no-argument PreToolUse hook.
 pub fn run_pre_tool_use() -> i32 {
+    // Fault injection for the panic-barrier test (`tests/cmdstyle_panic_blocks_20261229.rs`):
+    // it can only make the hook panic, which the caller's barrier turns into a block (exit 2),
+    // so setting it never allows anything.
+    if std::env::var_os("BLASTGUARD_FAULT_PANIC").is_some() {
+        panic!("BLASTGUARD_FAULT_PANIC set: injected panic on the verdict path");
+    }
     let mut raw = String::new();
     let out = match std::io::stdin().read_to_string(&mut raw) {
         Ok(_) => decide(&raw),

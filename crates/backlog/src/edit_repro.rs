@@ -19,7 +19,7 @@
 //!
 //! Blastguard classification (user ruling 2026-11-14): when `--tag` or
 //! `--title` is given and the resulting task is a blastguard task without a
-//! `fail-open` / `false-positive` tag, the edit is refused and nothing is
+//! `fail-open` / `false-positive` / `test-hygiene` tag, the edit is refused and nothing is
 //! written (checked before the repro runs and again under the lock).
 //!
 //! Only a `pending` task's repro can be replaced. Any other status is refused
@@ -214,7 +214,7 @@ fn parse_edit_status(status: Option<&str>) -> Result<Option<Status>> {
 
 /// User ruling 2026-11-14 ([`crate::task::blastguard_classification_error`]):
 /// an edit that sets `--tag` or `--title` must not leave a blastguard task
-/// without `fail-open` / `false-positive`. Edits touching neither (e.g.
+/// without `fail-open` / `false-positive` / `test-hygiene`. Edits touching neither (e.g.
 /// `--notes`, `--status`) are not checked, so legacy untagged rows stay
 /// editable.
 fn require_blastguard_classification(task: &Task, fields: &Fields<'_>) -> Result<()> {

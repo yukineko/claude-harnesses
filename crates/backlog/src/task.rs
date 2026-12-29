@@ -455,8 +455,11 @@ impl Task {
 pub const TAG_WONTFIX: &str = "wontfix";
 
 /// The classification tags a blastguard task must carry (user ruling
-/// 2026-11-14). At least one is required; both is allowed.
-pub const BLASTGUARD_CLASSIFICATION_TAGS: [&str; 2] = ["fail-open", "false-positive"];
+/// 2026-11-14). At least one is required; several are allowed. `test-hygiene`
+/// (user ruling 2026-12-29) classifies a red or stale test that is neither a
+/// fail-open nor a false positive; the weekly metric counts it as neither.
+pub const BLASTGUARD_CLASSIFICATION_TAGS: [&str; 3] =
+    ["fail-open", "false-positive", "test-hygiene"];
 
 /// User ruling 2026-11-14: a blastguard backlog item must be classified, so the
 /// weekly metric `scripts/blastguard-discovery-rate.py` can count it.
@@ -476,8 +479,8 @@ pub fn blastguard_classification_error(title: &str, tags: &[String]) -> Option<S
     }
     Some(format!(
         "REFUSED, nothing written: a blastguard task (tag `blastguard` or a title starting \
-         with `blastguard`) must carry `--tag fail-open` or `--tag false-positive` (user \
-         ruling 2026-11-14; the weekly metric scripts/blastguard-discovery-rate.py counts \
+         with `blastguard`) must carry `--tag fail-open`, `--tag false-positive` or \
+         `--tag test-hygiene` (user ruling 2026-11-14, test-hygiene 2026-12-29; the weekly metric scripts/blastguard-discovery-rate.py counts \
          unclassified items as unknown). Tags given: [{}]",
         tags.join(", ")
     ))

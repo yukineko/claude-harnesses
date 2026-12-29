@@ -59,3 +59,18 @@ fn guidance_states_the_single_call_form() {
         "guidance must say the push-grant call is a single standalone call (no `; echo`, no chaining):\n{b}"
     );
 }
+
+#[test]
+fn guidance_names_refutation_evidence_for_refuted_findings() {
+    // check_verdict (push_delegate.rs) needs `resolution` for CONFIRMED /
+    // UNVERIFIED findings but `refutation_evidence` for REFUTED ones.
+    let b = delegated_block();
+    assert!(
+        b.contains("refutation_evidence") && b.contains("REFUTED"),
+        "guidance must say REFUTED findings need `refutation_evidence`:\n{b}"
+    );
+    assert!(
+        b.contains("resolution") && b.contains("CONFIRMED") && b.contains("UNVERIFIED"),
+        "guidance must say CONFIRMED/UNVERIFIED findings need `resolution`:\n{b}"
+    );
+}

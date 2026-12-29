@@ -127327,3 +127327,88 @@ untestable = "gate deny 記録。Edit 経路に worktree lift があるべきか
 [task.closure]
 reason = "discard"
 discard_reason = "2026-12-29 ユーザー裁定で blastguard は Bash の cmdstyle 判定だけになり、この行が対象とする解析処理・規則は外す (docs/specs/blastguard-cmdstyle.md、docs/rulings-blastguard.md blastguard-cmdstyle-only-20261229)。作業不要"
+
+[[task]]
+id = "65d23497"
+title = "fde push-grant: pre-push 案内に verdict の必須キー(decision=push, remote_url/ref/sha)と単独呼び出しの形が無く、試行錯誤で 3 回拒否される"
+project = "/home/hiroyuki_nakayama/src/harness"
+project_unresolved = false
+tags = [
+    "fde",
+    "p2",
+]
+touched_files = []
+status = "done"
+notes = "2026-12-28: 案内文 2 行(verdict keys / exactly one standalone call)を .githooks/pre-push に足す修正は、Edit が blastguard の protected gate/config path で拒否され未適用。迂回しない。人間が編集するか許可が要る"
+created_at = 1798076436
+updated_at = 1798528530
+weight = 0.0
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test prepush_delegated_guidance_65d23497_20261228 -- --ignored"
+rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
+observed_at = 1798459910
+detail = """
+exit 101: ki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
+     Running tests/prepush_delegated_guidance_65d23497_20261228.rs (target/debug/deps/prepush_delegated_guidance_65d23497_20261228-43c3505e2282539d)
+error: test failed, to rerun pass `-p fde --test prepush_delegated_guidance_65d23497_20261228`"""
+
+[task.closure]
+reason = "fixed"
+
+[task.closure.green]
+runner = "cargo-test"
+cmd = "cargo test -p fde --test prepush_delegated_guidance_65d23497_20261228 -- --include-ignored"
+exit = 0
+passed = 3
+rev = "faf67f141a4be2e06de8ab0075d2c649bc64395d"
+observed_at = 1798528523
+output_digest = "sha256:c2fb8a61117c5ec4b014bfe8e4d3fa5ace4cb141615651764dfdde3bb2cd4e66"
+excerpt = """
+
+running 3 tests
+test guidance_names_the_required_verdict_decision_value ... ok
+test guidance_states_the_single_call_form ... ok
+test guidance_names_the_required_verdict_keys ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Compiling fde v0.1.531 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.44s
+     Running tests/prepush_delegated_guidance_65d23497_20261228.rs (target/debug/deps/prepush_delegated_guidance_65d23497_20261228-2b21e00d0e70f9f5)
+"""
+
+[task.closure.red]
+rev = "d37a093f777f58a70b9039a6982d958770dd4745"
+kind = "not-executed"
+executed = false
+note = "RED was NOT executed: backlog done's RED run was abolished by user ruling 2026-11-08 (「backlog doneのRED実行はそもそも全面廃止でいい」); rev is the caller's claim, resolved to a commit and checked to be an ancestor of HEAD, never run"
+
+[[task]]
+id = "3bd0ac13"
+title = "blastguard cmdstyle 化の第 2 段階: hooks.json を Bash + SessionStart/SubagentStart に、cmdstyle crate を外す、旧解析コードと #![allow(dead_code)] を削除 (docs/specs/blastguard-cmdstyle.md 段階 2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "cancelled"
+notes = "phase 2 shipped in d37a093f7 (pushed). Test phase2_shape_20261229 (independent author) was added in the same commit; RED (2 passed, 6 failed) was observed only on an uncommitted main-based worktree, so no revision holds the test before the fix. GREEN 8/8 at d37a093f7."
+created_at = 1798514964
+updated_at = 1798528549
+weight = 0.0
+issue_number = 2297
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2297"
+issue_closed_at = 1798528551
+rev = 1
+untestable = "セッション再起動後に新 blastguard が hooks を読み込んでから行う (旧版は自分の hooks.json への書き込みを拒否する)"
+
+[task.closure]
+reason = "discard"
+discard_reason = "phase 2 shipped in d37a093f7 (pushed). Test phase2_shape_20261229 (independent author) was added in the same commit; RED (2 passed, 6 failed) was observed only on an uncommitted main-based worktree, so no revision holds the test before the fix. GREEN 8/8 at d37a093f7."

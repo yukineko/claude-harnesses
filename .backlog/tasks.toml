@@ -217,34 +217,6 @@ rev = 1
 untestable = "gate の許可範囲の設計判断（skill 記述との食い違い）"
 
 [[task]]
-id = "65d23497"
-title = "fde push-grant: pre-push 案内に verdict の必須キー(decision=push, remote_url/ref/sha)と単独呼び出しの形が無く、試行錯誤で 3 回拒否される"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-28: 案内文 2 行(verdict keys / exactly one standalone call)を .githooks/pre-push に足す修正は、Edit が blastguard の protected gate/config path で拒否され未適用。迂回しない。人間が編集するか許可が要る"
-created_at = 1798076436
-updated_at = 1798461598
-weight = 0.0
-rev = 2
-
-[task.repro]
-outcome = "reproduced"
-cmd = "cargo test -p fde --test prepush_delegated_guidance_65d23497_20261228 -- --ignored"
-rev = "07bdccfe85f5276d203ebb7381eb6a60cb5ee6fc"
-observed_at = 1798459910
-detail = """
-exit 101: ki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-c6fde/crates/fde)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s
-     Running tests/prepush_delegated_guidance_65d23497_20261228.rs (target/debug/deps/prepush_delegated_guidance_65d23497_20261228-43c3505e2282539d)
-error: test failed, to rerun pass `-p fde --test prepush_delegated_guidance_65d23497_20261228`"""
-
-[[task]]
 id = "523a8bec"
 title = "fde intake done: A3 で再批准に引き継いだ RED を現 epoch の RED witness と数えず exit 2 (no RED witness)"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -565,27 +537,6 @@ issue_number = 2292
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2292"
 rev = 1
 untestable = "close 行の証跡の訂正"
-
-[[task]]
-id = "3bd0ac13"
-title = "blastguard cmdstyle 化の第 2 段階: hooks.json を Bash + SessionStart/SubagentStart に、cmdstyle crate を外す、旧解析コードと #![allow(dead_code)] を削除 (docs/specs/blastguard-cmdstyle.md 段階 2)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "blastguard",
-    "false-positive",
-    "p1",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798514964
-updated_at = 1798514964
-weight = 0.0
-issue_number = 2297
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2297"
-rev = 0
-untestable = "セッション再起動後に新 blastguard が hooks を読み込んでから行う (旧版は自分の hooks.json への書き込みを拒否する)"
 
 [[task]]
 id = "7ffad514"

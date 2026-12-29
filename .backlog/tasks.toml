@@ -622,5 +622,7 @@ notes = ""
 created_at = 1798518314
 updated_at = 1798518314
 weight = 0.0
+issue_number = 2299
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2299"
 rev = 0
 untestable = "過去 commit の ack 数の差の調査。gate が assertion-removed ack を要求しなくなった条件を特定するまで再現テストの形が決まらない"

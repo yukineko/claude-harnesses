@@ -582,5 +582,7 @@ notes = ""
 created_at = 1798514964
 updated_at = 1798514964
 weight = 0.0
+issue_number = 2297
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2297"
 rev = 0
 untestable = "セッション再起動後に新 blastguard が hooks を読み込んでから行う (旧版は自分の hooks.json への書き込みを拒否する)"

@@ -577,3 +577,32 @@ issue_number = 2299
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2299"
 rev = 0
 untestable = "過去 commit の ack 数の差の調査。gate が assertion-removed ack を要求しなくなった条件を特定するまで再現テストの形が決まらない"
+
+[[task]]
+id = "d9269b88"
+title = "blastguard: facts_boundary_20261130 red since phase 1 (facts/find_xargs.rs contains ask(); frozen)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "test-hygiene",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798530388
+updated_at = 1798530388
+weight = 0.0
+rev = 0
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p blastguard --test facts_boundary_20261130"
+rev = "e848f00b559f1e8ba8d8b53b92c5381742ee0b5d"
+observed_at = 1798530388
+detail = """
+exit 101: rd v0.2.2064 (/private/tmp/claude-502/-Users-yuki-src-harness/39e842e8-1d4c-47c4-ab7f-c84f015a5770/scratchpad/wt-want06/crates/blastguard)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.80s
+     Running tests/facts_boundary_20261130.rs (target/debug/deps/facts_boundary_20261130-b52222bbab5ec06a)
+error: test failed, to rerun pass `-p blastguard --test facts_boundary_20261130`"""

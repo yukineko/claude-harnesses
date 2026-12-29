@@ -606,3 +606,21 @@ issue_number = 2298
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2298"
 rev = 0
 untestable = "起動時 daily の観測のみ。cargo-deny 未導入か、daily が旧 blastguard 経路を通るかを調べる必要があり、まだ再現テストを書けない"
+
+[[task]]
+id = "da7e9fae"
+title = "test-weakening gate: checker 出力の ack 1142 行に対し 583 行の commit が通った理由が未解明 (blastguard 108f7dcd1)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "test-weakening",
+    "p2",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798518314
+updated_at = 1798518314
+weight = 0.0
+rev = 0
+untestable = "過去 commit の ack 数の差の調査。gate が assertion-removed ack を要求しなくなった条件を特定するまで再現テストの形が決まらない"

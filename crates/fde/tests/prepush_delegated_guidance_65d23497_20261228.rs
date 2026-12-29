@@ -26,7 +26,6 @@ fn delegated_block() -> String {
 }
 
 #[test]
-#[ignore = "RED(65d23497): pre-push delegated guidance lacks verdict keys and single-call form"]
 fn guidance_names_the_required_verdict_decision_value() {
     let b = delegated_block();
     assert!(
@@ -37,7 +36,6 @@ fn guidance_names_the_required_verdict_decision_value() {
 }
 
 #[test]
-#[ignore = "RED(65d23497): pre-push delegated guidance lacks verdict keys and single-call form"]
 fn guidance_names_the_required_verdict_keys() {
     let b = delegated_block();
     // `remote_url` is the key the live refusal names; `ref` / `sha` are written
@@ -54,7 +52,6 @@ fn guidance_names_the_required_verdict_keys() {
 }
 
 #[test]
-#[ignore = "RED(65d23497): pre-push delegated guidance lacks verdict keys and single-call form"]
 fn guidance_states_the_single_call_form() {
     let b = delegated_block().to_lowercase();
     assert!(

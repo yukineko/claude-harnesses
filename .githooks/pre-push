@@ -324,6 +324,8 @@ EOF
             echo "pre-push:   fde push-grant --delegated --verdict <FILE> $2 refs/heads/main $_pg_s" >&2
         done
         echo "pre-push: premises: <FILE> is a verdict from a verifier agent other than the author (author and verifier differ), findings non-empty and all resolved, stored outside the target; record the review entry first (overwatch record-finding); the sha must equal refs/heads/main. Then push again." >&2
+        echo "pre-push: verdict keys: decision = \"push\" (a ratify verdict is refused), author, verifier, and remote_url, ref, sha (equal to the three arguments above), findings[] each with status/resolution." >&2
+        echo "pre-push: run it as exactly one standalone Bash call (single command: no ';', '&&', '|', redirect or 'echo rc=\$?' after it); the fde gate refuses any other form." >&2
     fi
     if [ -n "$_pg_ask" ]; then
         echo "pre-push: ask the human with AskUserQuestion; the question text must contain, for each ref:" >&2

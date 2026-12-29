@@ -565,3 +565,24 @@ issue_number = 2292
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2292"
 rev = 1
 untestable = "close 行の証跡の訂正"
+
+[[task]]
+id = "3bd0ac13"
+title = "blastguard cmdstyle 化の第 2 段階: hooks.json を Bash + SessionStart/SubagentStart に、cmdstyle crate を外す、旧解析コードと #![allow(dead_code)] を削除 (docs/specs/blastguard-cmdstyle.md 段階 2)"
+project = "/Users/yuki/src/harness"
+project_unresolved = false
+tags = [
+    "blastguard",
+    "false-positive",
+    "p1",
+]
+touched_files = []
+status = "pending"
+notes = ""
+created_at = 1798514964
+updated_at = 1798514964
+weight = 0.0
+issue_number = 2297
+issue_url = "https://github.com/yukineko/claude-harnesses/issues/2297"
+rev = 0
+untestable = "セッション再起動後に新 blastguard が hooks を読み込んでから行う (旧版は自分の hooks.json への書き込みを拒否する)"

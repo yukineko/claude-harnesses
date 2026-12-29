@@ -304,6 +304,11 @@ def crate_tests_dir(path: str):
     return None
 
 
+def old_names_enumerable(old_masked: str) -> bool:
+    """True when the deleted file's generated test names can be listed."""
+    return enumerate_test_names(old_masked) is not None
+
+
 def replacement_detail(old_path: str, old_masked: str, added: list, undetermined, claimed=frozenset()):
     """`(detail, old_names)` for the `macro-file-replaced` finding, or raise
     `undetermined(msg)`. `added` is [(path, masked_source)] of files the same
@@ -362,6 +367,21 @@ def add_finding(results: list, old: str, old_masked: str, added: list, acked: se
                         "acknowledged": True, "covered": []})
         return
     kind = "macro-file-replaced"
+    # User ruling 2026-12-29 (「ゲートに裁定での削除を許す」): a whole-file deletion of a
+    # macro-template test file whose generated names ARE enumerable may be acknowledged by a
+    # `test-weakening-justified: <path>:test-removed` line even when no
+    # replacement redefines every name. Only the `:test-removed` kind counts: a `:macro-file-replaced`
+    # ack still means "every name is redefined" (tests 16c-16e of the 20261212 suite).
+    # Without that line the replacement check below still runs.
+    if old_names_enumerable(old_masked) and (old, "test-removed") in acked:
+        results[:] = [r for r in results if not (
+            r["path"] == old and r["kind"] == "test-removed"
+            and r["detail"].startswith("invocations of test-generating macro"))]
+        results.append({"path": old, "kind": kind,
+                        "detail": "deleted macro-template test file; its generated tests are removed "
+                                  "(human-acknowledged deletion)",
+                        "acknowledged": True, "covered": []})
+        return
     claimed = set()
     for r in results:
         if r["kind"] == kind:

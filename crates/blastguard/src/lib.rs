@@ -5,8 +5,11 @@
 //! other harness crates (e.g. specguard's forge validates an LLM-generated
 //! `test_cmd` with [`detect::detect`] before ever handing it to `sh -c`).
 //!
-//! The binary (`src/main.rs`) is the PreToolUse hook; this lib exposes the same
-//! detection so callers don't reimplement it. Detection is pure (no I/O): the
+//! The binary (`src/main.rs`) is the PreToolUse hook and judges ONLY cmdstyle
+//! conformance ([`cmdstyle`], docs/specs/blastguard-cmdstyle.md, 2026-12-29 ruling);
+//! it no longer calls the detector below. The detector stays in this lib only
+//! because other crates (riskgrade, condukt, specguard, daily) link
+//! [`detect::detect`] as a library. Detection is pure (no I/O): the
 //! one place that needs the filesystem — resolving a destructive target's real
 //! path to decide whether it lands inside this session's own tree — takes an
 //! INJECTED resolver ([`scope::RealPathResolver`]) that only the binary
@@ -26,16 +29,12 @@
 //! (never `ask` in a registered driver session); a library consumer that never
 //! calls it gets the gate unchanged.
 
-pub mod bang_run;
-pub mod bang_transcript;
-pub mod cli_help;
 pub mod cmdstyle;
 pub mod deletion;
 pub mod detect;
 pub mod exclude;
 pub mod facts;
 pub mod flow_driver;
-pub mod hookio;
 pub mod interactive;
 pub mod main_delete;
 pub mod main_tree;
@@ -52,5 +51,4 @@ pub mod scope;
 pub mod shadow;
 pub mod shape;
 pub mod shape_types;
-pub mod subagent_rewrite;
 pub mod var_expansion_ban_call;

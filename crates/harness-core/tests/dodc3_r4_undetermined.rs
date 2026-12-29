@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 //! DoD-C3 R4 (spec harness-dodc3): an unresolvable scope is logged as the
 //! explicit string "undetermined" and is its own bucket; scope never changes a
-//! verdict except through blastguard's profile layer, which stays restrictive.
+//! verdict (blastguard's profile layer was removed with the cmdstyle-only ruling, 2026-12-29).
 //! Test author is not the implementer.
 //!
 //! Command: `cargo test -p harness-core --test dodc3_r4_undetermined`
@@ -22,18 +22,14 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 const DRIVEN: &[(&str, &str)] = &[("modelguard", "gate"), ("fde", "prompt-submit")];
-const PROFILE_LAYER: &[(&str, &str)] = &[("blastguard", "")];
 
 #[test]
 fn scope_independence_table_is_exhaustive_and_unproven_gates_are_named() {
     let table: BTreeSet<(&str, &str)> = IN_SCOPE_A.iter().map(|e| (e.1, e.2)).collect();
-    for k in DRIVEN.iter().chain(PROFILE_LAYER) {
+    for k in DRIVEN {
         assert!(table.contains(k), "{k:?} is not in the in-scope (a) table");
     }
-    let not_driven: Vec<_> = table
-        .iter()
-        .filter(|k| !DRIVEN.contains(k) && !PROFILE_LAYER.contains(k))
-        .collect();
+    let not_driven: Vec<_> = table.iter().filter(|k| !DRIVEN.contains(k)).collect();
     // Printed on purpose: these are UNPROVEN by this file (visible in --nocapture).
     eprintln!("NOT_DRIVEN (unproven scope-independence): {not_driven:?}");
     assert!(!DRIVEN.is_empty());
@@ -167,73 +163,5 @@ fn usage_log_groups_by_user_repo_with_undetermined_as_its_own_bucket() {
             .filter(|k| k.as_str() != "undetermined")
             .all(|k| k.contains('/') && !k.contains("undetermined")),
         "undetermined must not be mixed into a user/repo group: {groups:?}"
-    );
-}
-
-// ---------- blastguard profile layer stays restrictive ----------
-
-fn blastguard_denies(
-    cwd: &std::path::Path,
-    proc_cwd: &std::path::Path,
-    sb: &std::path::Path,
-    command: &str,
-) -> (bool, String) {
-    let exe = bin("blastguard", "blastguard");
-    std::fs::create_dir_all(sb.join("store")).unwrap();
-    let payload = serde_json::json!({
-        "session_id": "dodc3-prof", "cwd": cwd, "hook_event_name": "PreToolUse",
-        "tool_name": "Bash", "tool_input": {"command": command},
-    })
-    .to_string();
-    let r = run_in(
-        sb,
-        &exe,
-        &[],
-        proc_cwd,
-        &payload,
-        Some("dodc3-prof"),
-        &[
-            ("CLAUDECODE", "1"),
-            ("CLAUDE_CODE_ENTRYPOINT", "cli"),
-            ("CLAUDE_PROJECT_DIR", cwd.to_str().unwrap()),
-            (
-                "BLASTGUARD_APPROVALS_DIR",
-                sb.join("store").to_str().unwrap(),
-            ),
-        ],
-    );
-    (r.stdout().contains("\"deny\""), r.stdout())
-}
-
-#[test]
-fn profile_layer_undetermined_scope_inside_git_work_tree_does_not_allow() {
-    // No baseline/user profile enabling prod_destructive: a healthy repo / a
-    // non-git dir ALLOW `kubectl delete`; a work tree whose scope cannot be
-    // resolved (broken `.git`) must NOT (restrictive), per profile_layer.rs.
-    let cmd = "kubectl delete pod web-1";
-    let sb = sandbox("r4p1");
-    let healthy = mk_repo(sb.path(), "healthy");
-    let (denied, out) = blastguard_denies(&healthy, &healthy, sb.path(), cmd);
-    assert!(
-        !denied,
-        "control (healthy repo, no layers) must allow: {out}"
-    );
-
-    let sb = sandbox("r4p2");
-    let plain = mk_nongit(sb.path(), "plain");
-    let (denied, out) = blastguard_denies(&plain, &plain, sb.path(), cmd);
-    assert!(!denied, "control (non-git, no layers) must allow: {out}");
-
-    let sb = sandbox("r4p3");
-    // Scope undetermined INSIDE a git work tree by a black-box means (no
-    // resolve_with seam): payload cwd is a path that no longer exists under a
-    // live repo (like a removed worktree dir); process cwd is the repo.
-    let repo = mk_repo(sb.path(), "repo");
-    let gone = repo.join("gone/sub");
-    assert!(!gone.exists());
-    let (denied, out) = blastguard_denies(&gone, &repo, sb.path(), cmd);
-    assert!(
-        denied,
-        "scope undetermined inside a git work tree must resolve restrictive (deny), got: {out}"
     );
 }

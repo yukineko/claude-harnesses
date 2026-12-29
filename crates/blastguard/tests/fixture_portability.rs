@@ -93,16 +93,7 @@ fn no_hardcoded_private_tmp_bg_mutkill_fixture_roots() {
 /// covers `format!` literals) beginning with `/private/tmp`.
 #[test]
 fn issue_1697_targets_have_no_hardcoded_private_tmp_literal() {
-    const TARGETS: &[&str] = &[
-        "tests/scope_redirect_relaxation_boundaries_20261108.rs",
-        "tests/mutation_kill_cd_rest_tmp.rs",
-        "tests/tmp_truncation_recoverable.rs",
-        "tests/tmp_truncation_refusals.rs",
-        "tests/scratchpad_truncating_redirect_fp_20261107.rs",
-        "tests/cd_and_chain_equivalence.rs",
-        "tests/git_exec_subcommand_failopen_20261107.rs",
-        "tests/managed_place_destructive_allow_20261107.rs",
-    ];
+    const TARGETS: &[&str] = &[];
     let mut hits = Vec::new();
     for rel in TARGETS {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);

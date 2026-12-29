@@ -252,12 +252,10 @@ fn relaxed_find_exec_rm_confined_to_the_project() {
 
 #[test]
 fn relaxed_truncating_forms_inside_the_project() {
-    for cmd in ["truncate -s 0 target/log.txt"] {
-        assert_plain_allow(cmd, scoped(cmd));
-    }
-    for cmd in ["shred target/secret.bin"] {
-        assert_confined_ask(cmd, scoped(cmd));
-    }
+    let cmd = "truncate -s 0 target/log.txt";
+    assert_plain_allow(cmd, scoped(cmd));
+    let cmd = "shred target/secret.bin";
+    assert_confined_ask(cmd, scoped(cmd));
 
     // TRUNCATING REDIRECTS MOVED ONE AXIS OVER (operator ruling, 2026-09-09):
     // recoverability is asked BEFORE location, because location is the weaker

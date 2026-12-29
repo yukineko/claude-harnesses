@@ -466,7 +466,7 @@ pub(super) fn overwrite_names_command_running_config(path: &str, ctx: &Ctx<'_>) 
         let nested = |first: &str| {
             first.eq_ignore_ascii_case("modules") || first.eq_ignore_ascii_case("worktrees")
         };
-        let not_executed = tail.first().map_or(true, |first| {
+        let not_executed = tail.first().is_none_or(|first| {
             if nested(first) {
                 !tail.iter().any(|c| c.eq_ignore_ascii_case("hooks"))
                     && !tail

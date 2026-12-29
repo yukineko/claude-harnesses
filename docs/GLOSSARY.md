@@ -56,7 +56,6 @@
 | benchkit | manual | ベンチ回帰＋SWE-bench ランナー。auto-gate 通過変更を無作為抽出し厳格監査へ回す事後サンプリング較正ループ（auditsample）を含む |
 | blastguard | always-on | Bash だけを見て、cmdstyle（500 文字・8 コマンド以下、eval/関数/glob 等なし）に合わないコマンドを PreToolUse で deny する。linked worktree と temp の中は判定しない。cmdstyle の指示文も SessionStart/SubagentStart で出す（`docs/specs/blastguard-cmdstyle.md`、2026-12-29 裁定） |
 | budgetguard | always-on | Stop でセッション/日次のコスト上限を監視し超過ターンを阻止する |
-| cmdstyle | always-on | 長い・複雑な Bash コマンドを書かせない指示を SessionStart と SubagentStart の `additionalContext` で注入する（判定はしない。書かれたコマンドを断るのは blastguard） |
 | compass | always-on | condukt 上流のゴール再接地＋次の一手導出（subscription-native） |
 | condukt | always-on | interpreter/researcher/worker/verifier + Rust binary の決定論オーケストレーションエンジン（cross-task lessons ライフサイクル＋`learning-signal` 計測集計を内蔵） |
 | context-governor | always-on | 組込みコンパクションの薄い制御層（pin + lossless-recall + retrieval + tool-hygiene） |

@@ -55,6 +55,6 @@ fn let_assignment_is_allow() {
 
 #[test]
 fn echo_default_expansion_with_command_substitution_is_allow() {
-    let cmd = format!("echo \u{24}{{x:-\u{24}(ls)}}");
-    assert_allow("subst", &cmd);
+    let cmd = "echo \u{24}{x:-\u{24}(ls)}";
+    assert_allow("subst", cmd);
 }

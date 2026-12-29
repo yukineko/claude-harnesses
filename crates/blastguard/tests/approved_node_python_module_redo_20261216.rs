@@ -4,6 +4,7 @@
 //!   * the approved shapes are Allow (positive controls), and
 //!   * shapes OUTSIDE the approved set are NOT Allow (they keep their pre-change
 //!     verdict, Ask or Deny; compared against base 45e82285d on 2026-12-16).
+//!
 //! Independent test author (CLAUDE.md section 2(a)): did not write the implementation.
 use blastguard::detect;
 use blastguard::model::Decision;

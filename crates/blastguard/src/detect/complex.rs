@@ -1493,7 +1493,7 @@ fn substitution_bodies(text: &str) -> Vec<String> {
                     out.push(body);
                 }
             }
-        } else if b[i] == b'`' && text[..i].matches('`').count() % 2 == 0 {
+        } else if b[i] == b'`' && text[..i].matches('`').count().is_multiple_of(2) {
             let end = text[i + 1..].find('`').map_or(b.len(), |k| i + 1 + k);
             out.push(text.get(i + 1..end).unwrap_or("").to_string());
         }
@@ -1750,7 +1750,7 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             if words.first().is_some_and(|w| wrapper_word(t, &name_of(w)))
                 && (1..words.len()).any(|k| {
                     let n = name_of(words[k]);
-                    t.pipe_sinks.iter().any(|s| *s == n)
+                    t.pipe_sinks.contains(&n)
                         && (shell_reads_stdin_flag(&n, words[k + 1..].iter().copied())
                             || only_options_and_redirections(&words[k + 1..]))
                 })
@@ -1773,7 +1773,7 @@ fn text_pipes_into_bare_sink(t: &Table, cmd: &str) -> bool {
             };
             let name = name_of(first);
             let after = words[i + 1..].iter().copied();
-            t.pipe_sinks.iter().any(|s| *s == name)
+            t.pipe_sinks.contains(&name)
                 && (shell_reads_stdin_flag(&name, after.clone())
                     || only_options_and_redirections(&words[i + 1..]))
         })

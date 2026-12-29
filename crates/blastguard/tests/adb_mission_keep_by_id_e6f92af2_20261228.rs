@@ -24,6 +24,7 @@ fn facts(class_name: &str, detail: &str) -> SystemPathsFacts {
     }
 }
 
+#[allow(clippy::panic)]
 fn ask_for(f: &SystemPathsFacts) -> (String, Option<String>) {
     let (out, id) = RuleSet::bundled().evaluate_system_paths(f);
     let Outcome::Covered(Decision::Ask(reason)) = out else {

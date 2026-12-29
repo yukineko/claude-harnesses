@@ -54,9 +54,8 @@ ALWAYS-ON (28)
   autoflow  —  PreCompact, Stop, UserPromptSubmit
   backlog  —  SessionStart
   beacon  —  Notification, Stop
-  blastguard  —  PostToolUse, PreToolUse
+  blastguard  —  PreToolUse, SessionStart, SubagentStart
   budgetguard  —  Stop
-  cmdstyle  —  SessionStart, SubagentStart
   compass  —  SessionStart, Stop
   condukt  —  PostToolUse, SessionStart, Stop, SubagentStop, UserPromptSubmit
   context-governor  —  PostToolUse, PreCompact, SessionStart, Stop, SubagentStop, UserPromptSubmit
@@ -97,7 +96,7 @@ MANUAL (14)
   trajectoryeval  —  CLI only
 ```
 
-Counts: **always-on 28 · event-scoped 0 · manual 14 · total 42** (2026-12-16: `ship` removed, block above edited by hand, not regenerated; 2026-12-11: `cmdstyle` row added by hand, counts bumped by one; 2026-12-08: donegate removed; tdd lost its Stop hook and moved to manual; block above edited by hand, not regenerated) (the two
+Counts: **always-on 27 · event-scoped 0 · manual 14 · total 41** (2026-12-29: `cmdstyle` removed (merged into blastguard), counts reduced by one; 2026-12-16: `ship` removed, block above edited by hand, not regenerated; 2026-12-11: `cmdstyle` row added by hand, counts bumped by one; 2026-12-08: donegate removed; tdd lost its Stop hook and moved to manual; block above edited by hand, not regenerated) (the two
 library crates `harness-core` and `mutategate` are excluded — they have no plugin
 surface). 2026-11-13: the `answerlang` row was added by hand (always-on: SessionStart, Stop,
 UserPromptSubmit) and the always-on/total counts bumped by one; the block was NOT regenerated at

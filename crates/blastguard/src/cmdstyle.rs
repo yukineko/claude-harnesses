@@ -535,7 +535,11 @@ pub fn run_pre_tool_use() -> i32 {
     // it can only make the hook panic, which the caller's barrier turns into a block (exit 2),
     // so setting it never allows anything.
     if std::env::var_os("BLASTGUARD_FAULT_PANIC").is_some() {
-        panic!("BLASTGUARD_FAULT_PANIC set: injected panic on the verdict path");
+        // `resume_unwind` raises the same unwinding payload `panic!` would (caught by the
+        // caller's `catch_unwind`) without the `clippy::panic` macro that production code denies.
+        std::panic::resume_unwind(Box::new(
+            "BLASTGUARD_FAULT_PANIC set: injected panic on the verdict path",
+        ));
     }
     let mut raw = String::new();
     let out = match std::io::stdin().read_to_string(&mut raw) {
@@ -545,6 +549,13 @@ pub fn run_pre_tool_use() -> i32 {
         )),
     };
     if let Some(s) = out {
+        // The caller's barrier records an allow for any normal return, and the first
+        // verdict line of an invocation wins, so a deny must claim the slot BEFORE it
+        // is printed (otherwise the usage log would read every cmdstyle deny as an allow).
+        harness_core::usage_log::record_gate_verdict_or_warn(
+            harness_core::usage_log::Outcome::Deny,
+            Some("cmdstyle"),
+        );
         println!("{s}");
     }
     0

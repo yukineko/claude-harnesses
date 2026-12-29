@@ -12,4 +12,4 @@ Bash コマンドが cmdstyle に合うかだけを判定する PreToolUse フ�
   - 構文を読めないコマンドは deny
 - `blastguard session-start` / `blastguard subagent-start` が cmdstyle の指示文を `additionalContext` として出す（`guidance.txt`）。
 
-cmdstyle に合うコマンドは内容を問わず通る（再帰削除なども止まらない）。それ以外の判定（システム path・main の保護・GHA・秘密情報など）は行わない。旧判定コードは phase 2 で削除する。
+cmdstyle に合うコマンドは内容を問わず通る（再帰削除なども止まらない）。それ以外の判定（システム path・main の保護・GHA・秘密情報など）は行わない。フックの経路から呼ばれなくなった旧判定コードのうち、バイナリ専用だったもの（`bang` / `retro` / `shape` / `log` サブコマンドなど）は phase 2 で削除した。`blastguard::detect::detect` は riskgrade / condukt / specguard / daily がライブラリとして使うので lib に残してある（フックは呼ばない）。

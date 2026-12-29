@@ -232,9 +232,16 @@ fn modelguard_stdout_and_exit_unchanged_by_recording_or_unwritable_dir() {
 
 // ---------- blastguard ----------
 
-fn run_blastguard(command: &str) -> (Run, Vec<Value>) {
+fn run_blastguard(command: &str, outside_temp: bool) -> (Run, Vec<Value>) {
     let sb = sandbox("r2b");
-    let repo = mk_repo(sb.path(), "proj");
+    let repo = if outside_temp {
+        // blastguard judges nothing inside temp or a linked worktree (spec blastguard-cmdstyle R2),
+        // so a deny fixture must run from a cwd outside both.
+        let home = std::env::var("HOME").unwrap();
+        std::path::PathBuf::from(home).join(".cache")
+    } else {
+        mk_repo(sb.path(), "proj")
+    };
     let exe = bin("blastguard", "blastguard");
     let payload = serde_json::json!({
         "session_id": "dodc3-bg",
@@ -268,7 +275,7 @@ fn run_blastguard(command: &str) -> (Run, Vec<Value>) {
 
 #[test]
 fn blastguard_safe_command_records_one_allow_deny_fixture_records_deny_with_rule() {
-    let (r, lines) = run_blastguard("ls");
+    let (r, lines) = run_blastguard("ls", false);
     assert_eq!(r.code(), Some(0));
     assert!(
         !r.stdout().contains("deny"),
@@ -283,7 +290,7 @@ fn blastguard_safe_command_records_one_allow_deny_fixture_records_deny_with_rule
     );
     assert_eq!(v[0]["outcome"], "allow");
 
-    let (r, lines) = run_blastguard("rm -rf /");
+    let (r, lines) = run_blastguard("true; true; true; true; true; true; true; true; true", true);
     assert!(
         r.stdout().contains("deny"),
         "control: must deny: {}",

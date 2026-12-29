@@ -629,11 +629,10 @@ fn textual_exec_var_extra(command: &str) -> Vec<String> {
                         continue;
                     }
                     skip_next = false;
-                    if x.starts_with('-') {
+                    if let Some(letters) = x.strip_prefix('-') {
                         // `-p` or bundled `-rp`: the LAST letter decides whether
                         // the next word is its argument (`-rt5` carries it).
                         let takes_arg = if head == "read" { "dinNptu" } else { "dnOsuCc" };
-                        let letters = &x[1..];
                         skip_next = !letters.is_empty()
                             && letters.chars().all(|c| c.is_ascii_alphabetic())
                             && letters

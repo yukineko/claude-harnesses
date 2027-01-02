@@ -1,24 +1,4 @@
 [[task]]
-id = "edf0a0ee"
-title = "backlog: untestable の行は next で払い出されない（2026-10-15 裁定の repro 無し不払い出しを維持）"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "backlog",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-gate-block-to-issue B の実装判断。起票した課題を自動で次の処理に回すなら例外の裁定が要る。あわせて未検証の判断2点: recheck は untestable 行を cancel しない / edit --repro-test 受理で untestable 理由を消す。merge_driver と GitHub mirror が untestable を保持するかも未確認。
-fde-decide-bfd02dcb8951 decided: keep untestable rows out of next (2026-10-15 ruling); next: independent RED/tests for (1) backlog recheck leaves untestable rows open, (2) edit --repro-test clears the untestable reason, (3) merge_driver round-trip of the untestable field. (NOT tested by the decider; a judgment, review via interventions D record.)"""
-created_at = 1797932438
-updated_at = 1798459952
-weight = 0.0
-rev = 1
-untestable = "払い出すべきかは仕様判断（ユーザー裁定）で、テストで決められない"
-
-[[task]]
 id = "f2ab5cfa"
 title = "fde stop-gate(C2): 書き方を変えて解消済みの deny も未起票として Stop を block する／fde --version を非リテラルとして deny"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -33,10 +13,22 @@ notes = """
 2026-12-22、ループ変数 $t の deny は変数なしで書き直し解消、fde --version の deny は別コマンドで目的を達成したが、Stop hook が両方を未起票として block。C2 は deny 後の成功した再試行を『対処済み』と数えない。さらに 'fde --version' は全語リテラルなのに『subcommand word cannot be statically resolved to a literal』で deny され、gate の誤検知候補。
 fde-decide-b7400ac779a9 decided: deny resolved by later success with same program+subcommand word and a shared non-flag arg (or substring of the denied compound); next: independent RED: transcript-fixture test in crates/fde (same harness as 4659370e): compound-denied then standalone-success => no block; denied then unrelated success => block. (NOT tested by the decider; a judgment, review via interventions D record.)"""
 created_at = 1797933310
-updated_at = 1798459953
+updated_at = 1798848235
 weight = 0.0
-rev = 1
-untestable = "どの再試行を同じ deny の『対処』とみなすか（同じ目的の判定）が仕様未定で、期待値を固定できない"
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test deny_resolved_by_retry_red_f2ab5cfa -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848233
+detail = """
+exit 101:  out; finished in 0.53s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.41s
+     Running tests/deny_resolved_by_retry_red_f2ab5cfa.rs (target/debug/deps/deny_resolved_by_retry_red_f2ab5cfa-6900361b1f7a62e6)
+error: test failed, to rerun pass `-p fde --test deny_resolved_by_retry_red_f2ab5cfa`"""
 
 [[task]]
 id = "5a705ed1"
@@ -52,10 +44,22 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1797991190
-updated_at = 1797991190
+updated_at = 1798848251
 weight = 0.0
-rev = 0
-untestable = "レビュー 2026-12-23 commit 82363810f。F2 CONFIRMED: WantFile に deny_unknown_fields が無く [[wants]] が空として読まれ p2 を claim（既存挙動、影響拡大）。F3 CONFIRMED: claim の --help が tracked store を書かないと記載のまま。F4 UNVERIFIED: claim_recheck.rs:310 の any(p0|p1) と task.priority() の最初の p タグの不一致（[p2,p1]）。F5 UNVERIFIED: mirror_close_for の println closed issue が stdout に混ざる（既存）"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p backlog --test wants_typo_red_5a705ed1 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848249
+detail = """
+exit 101: ; 0 measured; 0 filtered out; finished in 1.20s
+
+   Compiling backlog v0.3.273 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/backlog)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.36s
+     Running tests/wants_typo_red_5a705ed1.rs (target/debug/deps/wants_typo_red_5a705ed1-cf1794c57d963dbf)
+error: test failed, to rerun pass `-p backlog --test wants_typo_red_5a705ed1`"""
 
 [[task]]
 id = "871b0662"
@@ -72,10 +76,22 @@ notes = """
 2026-12-23 に 3 回観測: (1) 未批准 target を複合コマンドで名指し→単独 status で解消 (2) forget を echo と連結→単独で解消 (3) push 許可の取得を git fetch と連結→単独で解消。どれも gate は正しく誤用はモデル側。解消済み deny と未解消 deny を区別せず起票を要求するので、gate の不具合ではないものを起票させる圧力になる
 fde-decide-b7400ac779a9 decided: same resolution rule as f2ab5cfa; next: independent RED: same transcript fixture; its three cases (compound->standalone status/forget/fetch+grant) must resolve. (NOT tested by the decider; a judgment, review via interventions D record.)"""
 created_at = 1797997767
-updated_at = 1798459954
+updated_at = 1798848220
 weight = 0.0
-rev = 2
-untestable = "Stop payload の transcript 上で deny の後に同じ意図のコマンドが成功したかの判定は、実セッションの transcript の形に依存し、既存テスト基盤で同等の transcript を組む手段を確認していない"
+rev = 3
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test denyresolved_red_871b0662 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848210
+detail = """
+exit 101: gnored; 0 measured; 1 filtered out; finished in 0.81s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.16s
+     Running tests/denyresolved_red_871b0662.rs (target/debug/deps/denyresolved_red_871b0662-abb2166333e5bf1c)
+error: test failed, to rerun pass `-p fde --test denyresolved_red_871b0662`"""
 
 [[task]]
 id = "611a3885"
@@ -92,10 +108,22 @@ notes = """
 2026-12-23 観測: 5 agent 並行中に stop するたび P-wants が同じ want 一覧で block。spec R5 は background 中も block と定めた(裁定)。並べる作業が尽きた後は待つ以外にすることが無く、block ごとに 1 ターン消費。案: background task があり直前ターンに新規着手がある場合は block せず待ちを許す、または block 理由に『待つ間は sleep で同ターン内に待て』を出す
 fde-decide-58eac4aefe25 decided: keep spec R5, add a sleep-in-same-turn hint to the block reason; next: independent RED: test asserting the reason text when background tasks exist. (NOT tested by the decider; a judgment, review via interventions D record.)"""
 created_at = 1798001922
-updated_at = 1798459955
+updated_at = 1798848237
 weight = 0.0
-rev = 1
-untestable = "空回りのコスト(ターン数)は実セッションでしか測れず、既存テスト基盤では計測できない"
+rev = 2
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test wants_sleep_hint_red_611a3885 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848235
+detail = """
+exit 101: asured; 0 filtered out; finished in 0.91s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running tests/wants_sleep_hint_red_611a3885.rs (target/debug/deps/wants_sleep_hint_red_611a3885-8206bd462d31ab6a)
+error: test failed, to rerun pass `-p fde --test wants_sleep_hint_red_611a3885`"""
 
 [[task]]
 id = "635742b4"
@@ -111,10 +139,21 @@ touched_files = []
 status = "pending"
 notes = "2026-12-23 観測: cwd=~/src/.harness-worktrees(repo 外)で fde decide --question ... --chosen '... git --ext-diff ...' が deny。逐語: master 専用操作か判定不能（未知のプログラム fde が git を引数に取る（wrapper の可能性）。引数は 1 語の文字列で git の起動ではない。repo 内 cwd では同種の文で通ったかは未確認"
 created_at = 1798005569
-updated_at = 1798005569
+updated_at = 1798848273
 weight = 0.0
-rev = 0
-untestable = "session-master gate のテスト基盤で引用語を含む payload を流せるかは未確認"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p session-master --test quoted_git_red_635742b4 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848252
+detail = """
+exit 101: iage-0/crates/harness-core)
+   Compiling session-master v0.1.61 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/session-master)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.30s
+     Running tests/quoted_git_red_635742b4.rs (target/debug/deps/quoted_git_red_635742b4-94009cbe1e835fe7)
+error: test failed, to rerun pass `-p session-master --test quoted_git_red_635742b4`"""
 
 [[task]]
 id = "c2d4f70b"
@@ -131,29 +170,22 @@ notes = """
 2026-12-23 noarg-loop で観測。fde SKILL の順序は deliver → forget → worktree 削除だが、main への merge 直後に hook が session worktree を消したため target が gone になり、証跡ありで forget に人間の Ask が要った。
 fde-decide-355d1b57f338 decided: skip removal of a worktree that is a registered fde target, and when registration cannot be determined; next: independent RED: python test with a fake fde on PATH listing the target, assert worktree kept (check the exact fde list subcommand first). (NOT tested by the decider; a judgment, review via interventions D record.)"""
 created_at = 1798014124
-updated_at = 1798459956
+updated_at = 1798848225
 weight = 0.0
-rev = 1
-untestable = "git hook と fde の手順の順序の問題で、実 merge と hook の発火が要り単体の再現テストにならない"
+rev = 2
 
-[[task]]
-id = "9f9e3551"
-title = "backlog want promote: RED テストに #[ignore = backlog RED] が無いと課題を登録した後で id 書き戻しに失敗し、want が ready のまま next --claim を塞ぐ"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "backlog",
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "2026-12-23 want 3b75c67d で観測（課題 e2b034b4 は登録済み）。loop SKILL 3-1a は ignore を付ける指示を持たない。ignore を付けると repro_test（--ignored なし）が空で通るので、付ける場合は repro_test に -- --ignored が要る。promote は登録と書き戻しを不可分にするか、書き戻し不要の形を受け付けるべき。"
-created_at = 1798014888
-updated_at = 1798014888
-weight = 0.0
-rev = 0
-untestable = "実ストアでの promote 失敗の再現は既存の backlog テストの fixture で書ける見込みだが未作成。最初の作業は RED を書くこと"
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test postmergetarget_red_c2d4f70b -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848223
+detail = """
+exit 101:  measured; 1 filtered out; finished in 1.13s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
+     Running tests/postmergetarget_red_c2d4f70b.rs (target/debug/deps/postmergetarget_red_c2d4f70b-be515540342d3690)
+error: test failed, to rerun pass `-p fde --test postmergetarget_red_c2d4f70b`"""
 
 [[task]]
 id = "a354b514"
@@ -169,90 +201,22 @@ touched_files = []
 status = "pending"
 notes = "2026-12-23 観測。sleep と ls は書き込みをしない。cd /tmp で抜ければ通る。待機のたびに deny が出て stop-gate の未起票 deny になる。"
 created_at = 1798015297
-updated_at = 1798015297
-weight = 0.0
-rev = 0
-untestable = "gate テストの fixture で再現できる見込みだが未作成"
-
-[[task]]
-id = "128bb295"
-title = "DoD-C1 再測定（want 289815dc）は新しいセッションが要る: 隔離した FDE_STATE_DIR では gate-seen.json が書かれず fde ratify --delegated が gate-version-skew で止まる"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = ["p2"]
-touched_files = []
-status = "pending"
-notes = """
-verbatim: fde: gate-version-skew: gate=unknown required=0.1.418: no readable gate marker .../dodc1/state/gate-seen.json: No such file or directory (os error 2). ... run this in a NEW session (新しいセッションで実行すること) after the plugin rollout.
-fde-decide-6bef82a9964a decided: stays open: origin of charter DoD-C7 (.compass/charter.md:19,:48); excluded from the C6 flow; next: C7 measurement in a fresh session with the current fde closes it. (NOT tested by the decider; a judgment, review via interventions D record.)"""
-created_at = 1798061303
-updated_at = 1798459957
-weight = 0.0
-issue_number = 2227
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2227"
-rev = 1
-untestable = "セッションの fde gate hook は実 state dir（~/.fde）に gate-seen.json を書くので、隔離 state dir の CLI からは観測できない。模擬案件は scratchpad/dodc1/ に用意済み（toy repo・顧客テキスト・spec・questions.md）。新しいセッションを FDE_STATE_DIR を隔離先にして起動し、ratify --delegated → RED/GREEN → baseline → deliver を通して A1〜A4 を測る。A1 は部分的に PASS（questions.md の前提節は出る、ブロッキング質問の形式は未計測、evidence_quote が出ない）"
-
-[[task]]
-id = "fd157a6d"
-title = "fde gate: 未批准 target を名指す読み取り専用 fde status が target 外の cwd からだと deny される"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-観測 2026-12-24 fde 0.1.422: cwd = session worktree（target の外）から `fde status <未批准 target の絶対パス>` を単独で実行すると「fde: denied: the Bash command names <target>: registered target ... is not ratified」で拒否される。
-skill の fde-t16 は「未批准 target 内の読み取り: fde status|report|run next|resolve|evidence verify ... の単独呼び出し ... は gate が通す」と書くが、target の外の cwd から target を名指す同じ読み取りは拒否される。
-さらに、target のパスを含む文字列を notes に入れた `backlog add` も同じ理由で拒否された（引数に target パスが現れるだけで deny）。
-読み取り専用の呼び出しを許すか、skill に「target の外からは不可」と明記するかの判断が要る。
-fde-decide-6a5c27a2e1fb decided: do not loosen the gate; clarify SKILL.md fde-t16 that the read-only exemption applies only when cwd is inside the target; next: SKILL.md edit is code (not doc-only): needs fde lockstep version bump (Cargo.toml, plugin.json, marketplace.json, Cargo.lock); no test possible, close by cancel/reason citing the commit. (NOT tested by the decider; a judgment, review via interventions D record.)"""
-created_at = 1798073846
-updated_at = 1798459958
+updated_at = 1798848275
 weight = 0.0
 rev = 1
-untestable = "gate の許可範囲の設計判断（skill 記述との食い違い）"
 
-[[task]]
-id = "523a8bec"
-title = "fde intake done: A3 で再批准に引き継いだ RED を現 epoch の RED witness と数えず exit 2 (no RED witness)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "e55ff40d: spec 変更(R5/R6 に kind=guard)で再批准し R1-R4 の RED は 'unchanged (carried over)' と出た。fde report は 0 なのに fde intake done が 'no RED witness: the ledger has no RED record of the current evidence epoch with a HEAD' で exit 2。backlog done を直接実行して閉じた。intake done は carried RED を witness に使うべき。"
-created_at = 1798079066
-updated_at = 1798079066
-weight = 0.0
-rev = 0
-untestable = "fde の state dir への書き込みが要る再批准シナリオで、テスト化は fde クレート側の課題"
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test sleep_ls_red_a354b514 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848274
+detail = """
+exit 101:  failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s
 
-[[task]]
-id = "1f9bdab5"
-title = "fde loop: EnterWorktree で隔離したセッションの worktree を target にすると、未批准の間 Bash・cd・subagent がすべて詰まる"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = """
-観測(2026-12-24、このリポジトリの /fde ループ): セッションを EnterWorktree で linked worktree に隔離し、その worktree を `fde intake` で target に登録した。すると未批准の間、(1) セッションの cwd がその worktree なので全 Bash が fde gate に拒否される(「Bash runs in <wt> inside <wt>: registered target <wt> is not ratified」)、(2) `cd /home/.../src/harness` で外に出ても、隔離のため次の呼び出しで cwd が worktree に戻される(`Shell cwd was reset to <wt>`)、(3) 隔離中は他の worktree・main への git が Claude Code に拒否される(「This session is isolated in the worktree …」)、(4) そのセッションから起動した subagent も同じ cwd・隔離を受け、同じく拒否される。抜けるには ExitWorktree が要った。fde skill は「EnterWorktree は未批准 target から抜ける手段には使わない。抜けるには cd を使う」と書くが、隔離中は cd が保たれない。
-fde-decide-caf9b2e4d886 decided: doc rule in fde SKILL: never register your own EnterWorktree session worktree as an unratified target; next: SKILL.md edit needs fde lockstep version bump; not testable in the fde harness. (NOT tested by the decider; a judgment, review via interventions D record.)"""
-created_at = 1798083630
-updated_at = 1798459959
-weight = 0.0
-rev = 1
-untestable = "Claude Code 本体の worktree 隔離(cwd のリセット・git の拒否)と fde gate の相互作用で、fde のテストハーネスからは隔離を再現できない。"
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.39s
+     Running tests/sleep_ls_red_a354b514.rs (target/debug/deps/sleep_ls_red_a354b514-06b5791735056f2b)
+error: test failed, to rerun pass `-p fde --test sleep_ls_red_a354b514`"""
 
 [[task]]
 id = "4ac2de0d"
@@ -267,46 +231,22 @@ touched_files = []
 status = "pending"
 notes = "2026-12-24 session 0b6462d0。python3 -c で TOML を確かめてから && で fde begin --spec <spec> <未批准 target> を実行したら、拒否文が its spec must be ratified first: ratify it by delegation ... だった。同じ fde begin を単独で実行すると通った。同じセッションで変数 $F を使った printf/sed も拒否されたが、それは文書どおりの拒否（展開を含む語）で正しい。"
 created_at = 1798088035
-updated_at = 1798088035
+updated_at = 1798848248
 weight = 0.0
-rev = 0
-untestable = "拒否は正しく、問題は文言だけ。どの文言が正しいかは 923b44e5 の修正方針（理由ごとに文言を分ける）と合わせて決める仕様判断"
+rev = 1
 
-[[task]]
-id = "be8fa964"
-title = "fde intake done (c710d6d1 の後続): os 不明の RED (uncounted_unknown_os) を witness にしないことを確かめるテストが無い"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798165152
-updated_at = 1798165152
-weight = 0.0
-rev = 0
-untestable = "c710d6d1 の委任批准の検証 F5 (CONFIRMED、blocking ではない)。os 不明の record は schema 4 より前の台帳か取り込んだ record でしか作れず fixture が重い。§0 によりテストの完全性は後回し。fixture を作れれば --repro-test で書き直す"
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test chained_begin_reason_red_4ac2de0d -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848246
+detail = """
+exit 101: ltered out; finished in 0.79s
 
-[[task]]
-id = "d05925a2"
-title = "fde gate: 未批准 target がある間、変数代入 S=$(...) を含む Bash が判定不能で deny される (正しい deny。stop-gate の起票要求の事例、f231c2ff 参照)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798165937
-updated_at = 1798165937
-weight = 0.0
-rev = 0
-untestable = "2026-12-25。worktree add と S=$(git rev-parse) と sed を連ねたコマンドが「the Bash word S=$ contains $ ... the fde state directory ... is not writable by the model」で deny。仕様どおりの正しい deny で、展開を使わない単独の形に分けて実行し直した。f231c2ff (正しい deny にも起票を求める) の事例"
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running tests/chained_begin_reason_red_4ac2de0d.rs (target/debug/deps/chained_begin_reason_red_4ac2de0d-3a78b0dbf91e97ad)
+error: test failed, to rerun pass `-p fde --test chained_begin_reason_red_4ac2de0d`"""
 
 [[task]]
 id = "a24ec7f7"
@@ -321,28 +261,22 @@ touched_files = []
 status = "pending"
 notes = "fde-decide-561caeada57f decided: bounded cleanup: delete legacy gate-seen.json and per-session markers older than 30 days when writing a marker; next: independent RED: deterministic test with a temp state dir and set mtimes. (NOT tested by the decider; a judgment, review via interventions D record.)"
 created_at = 1798166247
-updated_at = 1798459960
+updated_at = 1798848240
 weight = 0.0
-rev = 1
-untestable = "e9239660 (be04e8312) で marker をセッションごとに分けた。終わったセッションの marker と旧形式のファイルが state dir に残り続ける。spec の assumption が起票を求めていた"
+rev = 2
 
-[[task]]
-id = "96068856"
-title = "fde test: 4446d946 の gate テストに --by-ask を含む handover の allow を確かめるテストが無い (検証 F5、§0 で後回し)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798167497
-updated_at = 1798167497
-weight = 0.0
-rev = 0
-untestable = "4446d946 の委任批准の検証で CONFIRMED。allow を確かめるテストは --by-ask を含まない 2 本だけで、--by-ask の分岐を取りこぼす実装を検出できない。テストを 1 本足す"
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test gate_seen_cleanup_red_a24ec7f7 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848238
+detail = """
+exit 101: red; 0 filtered out; finished in 0.78s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running tests/gate_seen_cleanup_red_a24ec7f7.rs (target/debug/deps/gate_seen_cleanup_red_a24ec7f7-fe98191d6ffba72d)
+error: test failed, to rerun pass `-p fde --test gate_seen_cleanup_red_a24ec7f7`"""
 
 [[task]]
 id = "ec58d8d4"
@@ -357,29 +291,22 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798168511
-updated_at = 1798168511
+updated_at = 1798848222
 weight = 0.0
-rev = 0
-untestable = "2026-12-25 5f8ae200 のテスト agent が sed -i で eprintln!( を含む行を足そうとして「uses cd and an extglob opener (!(, @(, +()」で deny。引用符内の文字列でも extglob とみなしているかは未確認 (推定)。Edit で回避"
+rev = 1
 
-[[task]]
-id = "b8fd0c0a"
-title = 'fde gate: sed のファイル名の語末の dangling backslash を write-capable にする判定にテストが無い ("$F"\ のように前に別の展開があると expansion に記録されない)'
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "fde",
-    "fail-open",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798173567
-updated_at = 1798173567
-weight = 0.0
-rev = 0
-untestable = "912ff647 の検証 F10 (軽微)。コマンド末尾でしか起きない稀な形"
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test quotedextglob_red_ec58d8d4 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848221
+detail = """
+exit 101: red; 0 measured; 1 filtered out; finished in 0.74s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running tests/quotedextglob_red_ec58d8d4.rs (target/debug/deps/quotedextglob_red_ec58d8d4-957e4ca1d2634f92)
+error: test failed, to rerun pass `-p fde --test quotedextglob_red_ec58d8d4`"""
 
 [[task]]
 id = "b753e404"
@@ -401,24 +328,6 @@ rev = 0
 untestable = "90056aaa のテスト agent が一時 probe で rc 0 を観測 (2026-12-25)。再現テストは未作成"
 
 [[task]]
-id = "7a5b74d8"
-title = "check-test-weakening: macro ファイルを展開→書き換えた範囲を一度に比べると (base を展開前に置く) UNDETERMINED になり、各 commit の承認行が効かない (bd2f39be の push 範囲)"
-project = "/home/hiroyuki_nakayama/src/harness"
-project_unresolved = false
-tags = [
-    "test-weakening",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798184276
-updated_at = 1798184276
-weight = 0.0
-rev = 0
-untestable = "2026-12-25 push 前検証 F1: --base efa8b135c で rc=2、5039f6ce6 で区切ると両区間 rc=0。pre-push は呼ばないので現状 push は止まらないが、範囲検査を入れると止まる"
-
-[[task]]
 id = "b856009c"
 title = "fde evidence red (macOS): sandbox-exec の拒否 (Operation not permitted) で落ちた CMD も RED として記録される。a0d3818d の EROFS 検出は Linux 専用"
 project = "/home/hiroyuki_nakayama/src/harness"
@@ -433,30 +342,22 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798184918
-updated_at = 1798184918
+updated_at = 1798848243
 weight = 0.0
-rev = 0
-untestable = "a0d3818d の検証 F6 (2026-12-25)。Operation not permitted は誤検知が多いので語での検出は不採用。Mac で直して Mac でテストする (2026-12-11 裁定)"
+rev = 1
 
-[[task]]
-id = "d0690df8"
-title = "fde gate push.toml 例外: ~name 綴りと .fde/./push.toml でも push.toml の内容操作を allow（害なし、仕様ずれ）。symlink・ディレクトリの push.toml は macOS で sandbox home が作れず未検証（verdict16 F9）"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "spec-drift",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798431381
-updated_at = 1798431381
-weight = 0.0
-issue_number = 2271
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2271"
-rev = 0
-untestable = "Linux の unshare 環境で試験を足す"
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test sandbox_denial_not_red_red_b856009c -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848241
+detail = """
+exit 101:  out; finished in 1.03s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.43s
+     Running tests/sandbox_denial_not_red_red_b856009c.rs (target/debug/deps/sandbox_denial_not_red_red_b856009c-70df94bc2ea286b9)
+error: test failed, to rerun pass `-p fde --test sandbox_denial_not_red_red_b856009c`"""
 
 [[task]]
 id = "e0a88260"
@@ -471,12 +372,31 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798431394
-updated_at = 1798431394
+updated_at = 1798848232
 weight = 0.0
 issue_number = 2272
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2272"
-rev = 0
-untestable = "失敗時の register の stderr を取り、878a86d1d と同じ負荷で比べる"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "bash scripts/tests/backlog-e0a88260-driver-test-under-load.sh"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848226
+detail = """
+exit 1: ) (parallelguard admission limit; undeterminable load counts as 1) and 1 are live
+
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    claim_s_driver_active_count_drivers
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 62 filtered out; finished in 0.64s
+
+error: test failed, to rerun pass `-p backlog --test cli_contract`"""
 
 [[task]]
 id = "11b980e8"
@@ -491,12 +411,24 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798432400
-updated_at = 1798432400
+updated_at = 1798848245
 weight = 0.0
 issue_number = 2281
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2281"
-rev = 0
-untestable = "理由文の改善。gate の判定（deny）は正しい"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "cargo test -p fde --test chained_ratify_reason_red_11b980e8 -- --ignored"
+rev = "aaa806ea72e89abc73b0a0a43f7e577344e3144c"
+observed_at = 1798848244
+detail = """
+exit 101: red out; finished in 0.75s
+
+   Compiling fde v0.1.535 (/Users/yuki/src/.harness-worktrees/bl-triage-0/crates/fde)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running tests/chained_ratify_reason_red_11b980e8.rs (target/debug/deps/chained_ratify_reason_red_11b980e8-94f89149c2b683ba)
+error: test failed, to rerun pass `-p fde --test chained_ratify_reason_red_11b980e8`"""
 
 [[task]]
 id = "915d852d"
@@ -517,66 +449,6 @@ issue_number = 2287
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2287"
 rev = 0
 untestable = "R を足すかを決めてから RED"
-
-[[task]]
-id = "f733d40c"
-title = "bg-9eda-reanchor R1/R3 の spec close 行の red-rev 5712233d2 で、main_tree_write_via_indirection_red と main_tree_bulk_discard_guard を写しても落ちない（verdict24 F4）。RED の証跡を取り直すか red-rev を直す"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "test",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = "fde-decide-f51ab59b919d decided: observation decides the label: re-run the two tests at 5712233d2^ and the recorded red-rev; next: independent re-run; if they pass there relabel R1/R3 as regression guards and fix the red-rev field, else record the true red-rev. (NOT tested by the decider; a judgment, review via interventions D record.)"
-created_at = 1798456791
-updated_at = 1798459962
-weight = 0.0
-issue_number = 2292
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2292"
-rev = 1
-untestable = "close 行の証跡の訂正"
-
-[[task]]
-id = "7ffad514"
-title = "daily: security が 'no such command: deny'、record-audit が旧解析器の Table B.5 Undetermined で block される (2026-12-29 起動時)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "daily",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798518300
-updated_at = 1798518300
-weight = 0.0
-issue_number = 2298
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2298"
-rev = 0
-untestable = "起動時 daily の観測のみ。cargo-deny 未導入か、daily が旧 blastguard 経路を通るかを調べる必要があり、まだ再現テストを書けない"
-
-[[task]]
-id = "da7e9fae"
-title = "test-weakening gate: checker 出力の ack 1142 行に対し 583 行の commit が通った理由が未解明 (blastguard 108f7dcd1)"
-project = "/Users/yuki/src/harness"
-project_unresolved = false
-tags = [
-    "test-weakening",
-    "p2",
-]
-touched_files = []
-status = "pending"
-notes = ""
-created_at = 1798518314
-updated_at = 1798518314
-weight = 0.0
-issue_number = 2299
-issue_url = "https://github.com/yukineko/claude-harnesses/issues/2299"
-rev = 0
-untestable = "過去 commit の ack 数の差の調査。gate が assertion-removed ack を要求しなくなった条件を特定するまで再現テストの形が決まらない"
 
 [[task]]
 id = "d9269b88"

@@ -322,10 +322,27 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798176304
-updated_at = 1798176304
+updated_at = 1798848500
 weight = 0.0
-rev = 0
-untestable = "90056aaa のテスト agent が一時 probe で rc 0 を観測 (2026-12-25)。再現テストは未作成"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "bash scripts/tests/backlog-b753e404-weakening-widening.sh"
+rev = "37aa9ef145093f766313065349cb19e47dcd363c"
+observed_at = 1798848499
+detail = '''
+exit 1: rees/bl-triage-0/scripts/test_check_test_weakening.py", line 333, in assertBlocks
+    self.assertEqual(rc, 1, f"expected BLOCK (exit 1)\nSTDOUT:{out}\nSTDERR:{err}")
+AssertionError: 0 != 1 : expected BLOCK (exit 1)
+STDOUT:check-test-weakening: no unacknowledged test weakening.
+
+STDERR:
+
+----------------------------------------------------------------------
+Ran 1 test in 0.779s
+
+FAILED (failures=1)'''
 
 [[task]]
 id = "b856009c"
@@ -443,12 +460,27 @@ touched_files = []
 status = "pending"
 notes = ""
 created_at = 1798439636
-updated_at = 1798439636
+updated_at = 1798848503
 weight = 0.0
 issue_number = 2287
 issue_url = "https://github.com/yukineko/claude-harnesses/issues/2287"
-rev = 0
-untestable = "R を足すかを決めてから RED"
+rev = 1
+
+[task.repro]
+outcome = "reproduced"
+cmd = "bash scripts/tests/backlog-915d852d-no-bak-rename.sh"
+rev = "37aa9ef145093f766313065349cb19e47dcd363c"
+observed_at = 1798848503
+detail = """
+exit 1:  recent call last):
+  File "/Users/yuki/src/.harness-worktrees/bl-triage-0/scripts/test_no_bak_rename_915d852d.py", line 50, in test_git_mv_to_bak_is_blocked
+    self.assertEqual(r.returncode, 1, f"rename to .bak passed: {r.stderr!r}")
+AssertionError: 0 != 1 : rename to .bak passed: ''
+
+----------------------------------------------------------------------
+Ran 1 test in 0.254s
+
+FAILED (failures=1)"""
 
 [[task]]
 id = "d9269b88"
